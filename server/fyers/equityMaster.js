@@ -20,7 +20,7 @@
 
 import axios from "axios";
 import { INDEX_MAP } from "./symbolMaster.js";
-import * as contractDb from "./data/FyersContractDatabase.js";
+import * as contractDb from "./FyersContractDatabase.js";
 import { scheduleDailyAt0830IST } from "../utils/dailyIstScheduler.js";
 //======================================================
 // CONFIGURATION

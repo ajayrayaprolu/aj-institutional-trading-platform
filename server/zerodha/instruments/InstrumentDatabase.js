@@ -9,7 +9,7 @@
 //
 // DATABASE LOCATION
 // -----------------
-// server/zerodha/data/zerodha-contract-master.db
+// server/zerodha/zerodha-contract-master.db
 //
 // NOTE
 // ----

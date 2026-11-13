@@ -301,8 +301,19 @@ export function createExecutionRouter({ service = null } = {}) {
   });
 
   router.get("/paper/snapshot", async (req, res) => {
-    try { requireFeatureForMode(req, "read"); return res.json(await (await resolveService()).getPaperSnapshot(req.query.broker ?? "fyers", { scope:{userId:req.executionScope.userId,tenantId:req.executionScope.tenantId}, accountKey:req.query.accountKey ?? "primary" })); }
-    catch (error) { return handleError(res,error); }
+    try {
+      requireFeatureForMode(req, "read");
+      const service = await resolveService();
+      const options = {
+        scope: { userId: req.executionScope.userId, tenantId: req.executionScope.tenantId },
+        accountKey: req.query.accountKey ?? "primary",
+      };
+      // Return the Paper ledger immediately. Quote marking/fill simulation is
+      // queued once per scoped account and cannot hold the reporting request.
+      const snapshot = service.getStoredPaperSnapshot(req.query.broker ?? "fyers", options);
+      service.queuePaperSnapshotRefresh(req.query.broker ?? "fyers", options);
+      return res.json(snapshot);
+    } catch (error) { return handleError(res,error); }
   });
 
   router.post("/paper/orders", async (req, res) => {

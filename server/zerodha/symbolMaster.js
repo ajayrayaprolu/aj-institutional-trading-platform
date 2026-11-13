@@ -1,5 +1,5 @@
 //======================================================
-// server/zerodha/SymbolSearch.js
+// server/zerodha/symbolMaster.js
 //======================================================
 //
 // SQLite instrument search.

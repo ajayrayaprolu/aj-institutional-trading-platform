@@ -1,5 +1,5 @@
 //======================================================
-// server/zerodha/data/ZerodhaCandleDatabase.js
+// server/zerodha/ZerodhaCandleDatabase.js
 //======================================================
 
 import fs from "fs";

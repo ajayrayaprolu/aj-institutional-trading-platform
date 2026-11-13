@@ -8,12 +8,12 @@ import { resolveBrokerSessionScope } from "./scopedBrokerSessions.js";
 
 const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
 const TTL_MS = Math.max(60_000, Number(process.env.PORTFOLIO_SYNC_TTL_MS) || 30 * 60 * 1000);
-const RETRY_GAP_MS = 2 * 60 * 1000;
+const REFRESH_STATUS_TTL_MS = 5 * 60 * 1000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const inflight = new Map();    // key -> Promise (shared broker fetch)
-const lastAttempt = new Map(); // key -> ms of last sync attempt
 const liveCache = new Map();   // key -> { at, rows }
+const syncJobs = new Map();    // scoped background refresh status
 
 function fail(res, error, ctx) {
   const status = Number(error?.httpStatus) >= 400 && Number(error?.httpStatus) < 600 ? Number(error.httpStatus) : 500;
@@ -145,6 +145,24 @@ function limitDays(snapshot, daysRaw) {
   };
 }
 
+function jobStatus(key) {
+  const job = syncJobs.get(key);
+  if (!job) return null;
+  if (job.completedAt && Date.now() - Date.parse(job.completedAt) > REFRESH_STATUS_TTL_MS) {
+    syncJobs.delete(key);
+    return null;
+  }
+  return {
+    pending: job.status === "running",
+    status: job.status,
+    startedAt: job.startedAt,
+    completedAt: job.completedAt ?? null,
+    message: job.message ?? null,
+    resources: job.resources ?? [],
+    hasErrors: Boolean(job.hasErrors),
+  };
+}
+
 export function createLivePortfolioRouter() {
   const router = express.Router();
   router.use(express.json({ limit: "16kb" }));
@@ -166,40 +184,73 @@ export function createLivePortfolioRouter() {
       const snapshot = service.getStoredSnapshot(c.broker, { scope: c.scope, accountKey: c.accountKey });
       const { shown, range } = limitDays(snapshot, req.query.days);
       console.log(`[LIVE PORTFOLIO] snapshot ${tag(c)} ${counts(snapshot)} days=${range.days} ${Date.now() - t0}ms`);
-      return res.json({ success: true, ...shown, cache: cacheInfo(lastSuccess(snapshot)), range });
+      return res.json({ success: true, ...shown, refresh: jobStatus(keyOf(c)), cache: cacheInfo(lastSuccess(snapshot)), range });
     } catch (error) { return fail(res, error, "snapshot"); }
   });
 
-  // Broker refresh for THIS user. Honours the refresh window unless force is set.
+  // Start reconciliation in the background. Return the last-good snapshot
+  // immediately; GET /snapshot exposes the scoped job status while it runs.
   router.post("/sync", async (req, res) => {
     const t0 = Date.now();
-    console.log(`[LIVE PORTFOLIO] request POST /sync broker=${String(req.body?.broker ?? req.query?.broker ?? "unknown").toLowerCase()} force=${String(req.body?.force ?? req.query?.force ?? false)}`);
     try {
       const c = scopeFor(req, req.body?.broker ?? req.query.broker);
       const force = truthy(req.body?.force) || truthy(req.query.force);
       const key = keyOf(c);
       const service = await getExecutionService();
       const stored = service.getStoredSnapshot(c.broker, { scope: c.scope, accountKey: c.accountKey });
+      const current = jobStatus(key);
+
+      if (current?.pending) {
+        const view = limitDays(stored, req.body?.days ?? req.query.days);
+        return res.status(202).json({ success: true, ...view.shown, refresh: current, cache: cacheInfo(lastSuccess(stored)), range: view.range });
+      }
+
       const last = lastSuccess(stored);
-      const fresh = last > 0 && Date.now() - last < TTL_MS;
-      const recentTry = Date.now() - (lastAttempt.get(key) ?? 0) < RETRY_GAP_MS;
-      if (!force && (fresh || recentTry)) {
-        const reason = fresh ? "FRESH_WITHIN_TTL" : "RECENT_ATTEMPT";
-        console.log(`[LIVE PORTFOLIO] sync skipped ${tag(c)} reason=${reason} ${Date.now() - t0}ms`);
-        const skippedView = limitDays(stored, req.body?.days ?? req.query.days);
-        return res.json({ success: true, ...skippedView.shown, refresh: { skipped: true, reason, hasErrors: false, resources: [] }, cache: cacheInfo(last), range: skippedView.range });
+      const fresh = last > 0 && Date.now() - last < TTL_MS &&
+        !(stored.sync ?? []).some((row) => row.lastErrorCode);
+      if (!force && fresh) {
+        const view = limitDays(stored, req.body?.days ?? req.query.days);
+        return res.json({
+          success: true, ...view.shown,
+          refresh: { pending: false, status: "skipped", skipped: true, reason: "FRESH_WITHIN_TTL", hasErrors: false, resources: [] },
+          cache: cacheInfo(last), range: view.range,
+        });
       }
-      let p = inflight.get(`sync|${key}`);
-      if (!p) {
-        lastAttempt.set(key, Date.now());
-        p = service.syncSnapshot(c.broker, { force: true, scope: c.scope, accountKey: c.accountKey }).finally(() => inflight.delete(`sync|${key}`));
-        inflight.set(`sync|${key}`, p);
-      }
-      const snapshot = await p;
-      const parts = (snapshot?.refresh?.resources ?? []).map((r) => `${r.resource}:${r.status}${r.error?.code ? "!" + r.error.code : ""}`).join(" ");
-      console.log(`[LIVE PORTFOLIO] sync ${tag(c)} force=${force} ${counts(snapshot)} ${parts} ${Date.now() - t0}ms`);
-      const syncedView = limitDays(snapshot, req.body?.days ?? req.query.days);
-      return res.json({ success: true, ...syncedView.shown, cache: cacheInfo(lastSuccess(snapshot)), range: syncedView.range });
+
+      const job = { status: "running", startedAt: new Date().toISOString(), completedAt: null, resources: [], hasErrors: false };
+      syncJobs.set(key, job);
+
+      const task = service.syncSnapshot(c.broker, { force: true, scope: c.scope, accountKey: c.accountKey })
+        .then((snapshot) => {
+          job.status = "completed";
+          job.completedAt = new Date().toISOString();
+          job.resources = snapshot?.refresh?.resources ?? [];
+          job.hasErrors = Boolean(snapshot?.refresh?.hasErrors);
+          job.message = job.hasErrors
+            ? "Some broker resources failed. Previously stored records were preserved."
+            : "Broker reconciliation completed.";
+          liveCache.set(key, { at: Date.now(), rows: snapshot });
+          console.log(`[LIVE PORTFOLIO] background sync ${tag(c)} ${counts(snapshot)} ${Date.now() - t0}ms`);
+        })
+        .catch((error) => {
+          job.status = "failed";
+          job.completedAt = new Date().toISOString();
+          job.hasErrors = true;
+          job.message = String(error?.message ?? "Broker refresh failed.");
+          job.resources = [];
+          console.warn(`[LIVE PORTFOLIO] background sync failed ${tag(c)} code=${error?.code ?? "ERROR"} ${Date.now() - t0}ms`);
+        });
+      inflight.set(`sync|${key}`, task);
+      void task.finally(() => {
+        if (inflight.get(`sync|${key}`) === task) inflight.delete(`sync|${key}`);
+      });
+
+      const view = limitDays(stored, req.body?.days ?? req.query.days);
+      return res.status(202).json({
+        success: true, ...view.shown,
+        refresh: { pending: true, status: "running", startedAt: job.startedAt, hasErrors: false, resources: [] },
+        cache: cacheInfo(last), range: view.range,
+      });
     } catch (error) { return fail(res, error, "sync"); }
   });
 

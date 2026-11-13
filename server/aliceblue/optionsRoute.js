@@ -125,6 +125,8 @@ function toApiShape(contract) {
         nativeSymbol: `${contract.exchange}|${contract.token}`,
         brokerNativeId: String(contract.token),
         token: contract.token,
+        instrumentId: String(contract.token),
+        tokenIdentifier: String(contract.token),
         broker: "ALICEBLUE",
         exchange: contract.exchange,
         tradingSymbol: contract.tradingSymbol,

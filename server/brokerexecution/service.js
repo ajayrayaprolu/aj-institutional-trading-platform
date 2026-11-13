@@ -96,6 +96,7 @@ export class ExecutionService {
     this.clock = clock;
     this.lastSyncStarted = new Map();
     this.inFlightSync = new Map();
+    this.inFlightPaperRefresh = new Map();
   }
 
   _store() {
@@ -310,9 +311,10 @@ export class ExecutionService {
   async getAccountView(broker = "fyers", { scope, accountKey = "primary", liveGateEnabled = false, paperGateEnabled = false } = {}) {
     const name = this._checkBroker(broker);
     const live = this.getStoredSnapshot(name, { scope, accountKey });
-    // Paper marks are refreshed on read so unrealized P&L is not stale; a quote
-    // outage leaves the previous marks in place rather than zeroing them.
-    const paper = await this.getPaperSnapshot(name, { scope, accountKey });
+    // Account views must not wait for quote refresh. Return the independent
+    // Paper ledger immediately and let bounded quote marking continue separately.
+    this.queuePaperSnapshotRefresh(name, { scope, accountKey });
+    const paper = this.getStoredPaperSnapshot(name, { scope, accountKey });
     const paperData = paper.data;
     return {
       success: true,
@@ -376,6 +378,38 @@ export class ExecutionService {
     return { success: true, broker: name, symbol: clean, exchange, price, timestamp: quote?.timestamp ?? null, source: quote?.source ?? "BROKER_QUOTES_API", maxAgeMs: quote?.maxAgeMs ?? 15_000 };
   }
 
+  getStoredPaperSnapshot(broker = "fyers", { scope, accountKey = "primary" } = {}) {
+    const name = this._checkBroker(broker);
+    const scopedAccountKey = `paper:${resolveScopedAccountKey(scope, accountKey)}`;
+    return {
+      success: true,
+      broker: name,
+      mode: "PAPER_SIMULATION",
+      readOnly: true,
+      accountKey: String(accountKey ?? "primary"),
+      data: this._store().getPaperSnapshot(name, scopedAccountKey),
+      source: "PAPER_SIMULATION_LEDGER",
+      returnedAt: new Date(this.clock()).toISOString(),
+    };
+  }
+
+  queuePaperSnapshotRefresh(broker = "fyers", { scope, accountKey = "primary" } = {}) {
+    const name = this._checkBroker(broker);
+    const scopedAccountKey = resolveScopedAccountKey(scope, accountKey);
+    const key = `${name}:${scopedAccountKey}`;
+    if (this.inFlightPaperRefresh.has(key)) return false;
+    const task = this.getPaperSnapshot(name, { scope, accountKey })
+      .catch((error) => {
+        console.warn(`[PAPER SNAPSHOT] background refresh failed broker=${name} code=${error?.code ?? "PAPER_REFRESH_FAILED"}`);
+        return null;
+      })
+      .finally(() => {
+        if (this.inFlightPaperRefresh.get(key) === task) this.inFlightPaperRefresh.delete(key);
+      });
+    this.inFlightPaperRefresh.set(key, task);
+    return true;
+  }
+
   async getPaperSnapshot(broker = "fyers", { scope, accountKey = "primary" } = {}) {
     const name = this._checkBroker(broker);
     const scopedAccountKey = `paper:${resolveScopedAccountKey(scope, accountKey)}`;
@@ -383,13 +417,35 @@ export class ExecutionService {
     const before=store.getPaperSnapshot(name,scopedAccountKey);
     const openOrders=before.orders.filter((item)=>["OPEN","PARTIALLY_FILLED"].includes(String(item.status).toUpperCase()));
     const symbols=[...new Set([...openOrders.map((item)=>item.brokerSymbol || item.symbol),...before.positions.map((item)=>item.brokerSymbol || item.symbol)].filter(Boolean))];
-    let quotes=new Map();
-    if(symbols.length){
+    let quotes = new Map();
+    if (symbols.length) {
       try {
-        const adapter=this.adapterFactory(name,{...scope,accountKey:String(accountKey ?? "primary")});
-        if(typeof adapter?.getQuotes === "function") quotes=await adapter.getQuotes(symbols);
-        else if(typeof adapter?.getQuote === "function") {
-          for(const symbol of symbols.slice(0,50)){ try{quotes.set(String(symbol).toUpperCase(),await adapter.getQuote(symbol));}catch{} }
+        const adapter = this.adapterFactory(name, { ...scope, accountKey: String(accountKey ?? "primary") });
+        if (typeof adapter?.getQuotes === "function") {
+          const result = await readWithDeadline(
+            () => adapter.getQuotes(symbols.slice(0, 50)),
+            "paper bulk quotes",
+            positiveLimit("AJ_PAPER_BULK_QUOTE_TIMEOUT_MS", 5_000),
+          );
+          if (result instanceof Map) quotes = result;
+        } else if (typeof adapter?.getQuote === "function") {
+          // Bounded parallel reads replace the old serial loop (up to 50 * 7.5s).
+          const targets = symbols.slice(0, 50);
+          const concurrency = 10;
+          for (let offset = 0; offset < targets.length; offset += concurrency) {
+            const batch = targets.slice(offset, offset + concurrency);
+            const results = await Promise.allSettled(batch.map(async (symbol) => {
+              const quote = await readWithDeadline(
+                () => adapter.getQuote(symbol),
+                "paper quote",
+                positiveLimit("AJ_PAPER_SINGLE_QUOTE_TIMEOUT_MS", 2_500),
+              );
+              return [String(symbol).toUpperCase(), quote];
+            }));
+            for (const result of results) {
+              if (result.status === "fulfilled") quotes.set(result.value[0], result.value[1]);
+            }
+          }
         }
       } catch { /* quote/session failures keep orders open and marks unchanged */ }
     }

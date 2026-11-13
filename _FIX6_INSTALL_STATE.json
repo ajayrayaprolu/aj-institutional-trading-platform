@@ -1,0 +1,92 @@
+{
+  "release": "AJ_INSTITUTIONAL_FIX6.0",
+  "installedAt": "2026-11-13T15:30:28.4877752+05:30",
+  "projectRoot": "C:\\AI-Institutional",
+  "backupRoot": "C:\\AI-Institutional\\_FIX6_BACKUPS\\FIX6.0_20261113-153027",
+  "files": [
+    {
+      "path": "server/aliceblue/optionsRoute.js",
+      "action": "update",
+      "backupPath": "C:\\AI-Institutional\\_FIX6_BACKUPS\\FIX6.0_20261113-153027\\server\\aliceblue\\optionsRoute.js",
+      "originalSha256": "7CF7286FDBABA9058C36383401EB22BCA94B7228CB23D1B1DABD729E91AF18BF",
+      "installedSha256": "260DFF038F964B873750F7FC881AF50E642D1157E98D3BA195FD305539A2C08F"
+    },
+    {
+      "path": "server/brokerexecution/livePortfolioRoutes.js",
+      "action": "update",
+      "backupPath": "C:\\AI-Institutional\\_FIX6_BACKUPS\\FIX6.0_20261113-153027\\server\\brokerexecution\\livePortfolioRoutes.js",
+      "originalSha256": "1E1B31C253B534559ACF27247FCE978C6469EDA3F74AC2F97672650379A4D62C",
+      "installedSha256": "F37CCAFF88F3E6A7929BD747A8FAF8CA27565F5BDE62B2540A4E7DC9EFDA8D8E"
+    },
+    {
+      "path": "server/brokerexecution/routes.js",
+      "action": "update",
+      "backupPath": "C:\\AI-Institutional\\_FIX6_BACKUPS\\FIX6.0_20261113-153027\\server\\brokerexecution\\routes.js",
+      "originalSha256": "4F700FCE5E6D8ED49A52EF96688DE05A303931D203FFEC6B7936E06838A83B16",
+      "installedSha256": "016445F8BDF6F0122C0EF06A919049BCE5F4C8DDEB621803F39D48D522F056CB"
+    },
+    {
+      "path": "server/brokerexecution/service.js",
+      "action": "update",
+      "backupPath": "C:\\AI-Institutional\\_FIX6_BACKUPS\\FIX6.0_20261113-153027\\server\\brokerexecution\\service.js",
+      "originalSha256": "37C088C57F9D78CC74F32607A716DE5AC888F0651686BB278896423A8F64E83A",
+      "installedSha256": "BD2A9DE4DE1AC18835B61CEC4DA2763FF3C79A061B87A3737036733FD1DC7646"
+    },
+    {
+      "path": "server/fyers/equitySearchRoute.js",
+      "action": "update",
+      "backupPath": "C:\\AI-Institutional\\_FIX6_BACKUPS\\FIX6.0_20261113-153027\\server\\fyers\\equitySearchRoute.js",
+      "originalSha256": "BDBFA005D91413821D0E1190BD5FA6D76C33A6021711B4C0722C442FD2B1E08B",
+      "installedSha256": "0394E1D51FDFE84C3B2F59C31AE4DD5603873F6FA196D26C4206E253059D3D47"
+    },
+    {
+      "path": "server/fyers/optionsRoute.js",
+      "action": "update",
+      "backupPath": "C:\\AI-Institutional\\_FIX6_BACKUPS\\FIX6.0_20261113-153027\\server\\fyers\\optionsRoute.js",
+      "originalSha256": "B8BD9A0407336F6059BCCA2DF04F2A6B0C1131FE57274DCA2940015D19F7C1E2",
+      "installedSha256": "5A315BDE7016C5480792A1C7C352A8D74726C4DDFEA7A0D224781FB863F80871"
+    },
+    {
+      "path": "server/indstocks/optionsRoute.js",
+      "action": "update",
+      "backupPath": "C:\\AI-Institutional\\_FIX6_BACKUPS\\FIX6.0_20261113-153027\\server\\indstocks\\optionsRoute.js",
+      "originalSha256": "B3254378E125C1F1193FAFC5EFF0BEE93E1897111DFCB04AB873AE99194A5E02",
+      "installedSha256": "7BCA9BB01BF0091338C46E110067BC9BAE40B3438BC67992F36B4545E735E1C4"
+    },
+    {
+      "path": "server/utils/diag/po_user_check.mjs",
+      "action": "update",
+      "backupPath": "C:\\AI-Institutional\\_FIX6_BACKUPS\\FIX6.0_20261113-153027\\server\\utils\\diag\\po_user_check.mjs",
+      "originalSha256": "7D8676F4A8ADA94EA01390A10D514C61715B0DB37C247BB02EFB7A0D1BFE73EE",
+      "installedSha256": "F2D5D0CE8AEF23C5D926F455CECFE09EB42DC957C81F92FF24F0923C141D13F2"
+    },
+    {
+      "path": "src/components/SymbolSelector.tsx",
+      "action": "update",
+      "backupPath": "C:\\AI-Institutional\\_FIX6_BACKUPS\\FIX6.0_20261113-153027\\src\\components\\SymbolSelector.tsx",
+      "originalSha256": "E8F11313C25279877E39F212F09A2C52FA585E8BBD87AA2FE7E03D3FC258D6D6",
+      "installedSha256": "A30BBD742DB86274121067E9A658C275FF1D61F575446198EBA513344DFC9C95"
+    },
+    {
+      "path": "src/pages/AlgoHome.tsx",
+      "action": "update",
+      "backupPath": "C:\\AI-Institutional\\_FIX6_BACKUPS\\FIX6.0_20261113-153027\\src\\pages\\AlgoHome.tsx",
+      "originalSha256": "2E35B5F449CBBD7A08FB9DF982ED92BE73C3A876D25EEF46AD463483AB501686",
+      "installedSha256": "74DD91AAC031399C48682C5B59C8752C3908F1FE5C0E9960178D0BF0FA88BA39"
+    },
+    {
+      "path": "src/pages/PositionsOrdersPage.tsx",
+      "action": "update",
+      "backupPath": "C:\\AI-Institutional\\_FIX6_BACKUPS\\FIX6.0_20261113-153027\\src\\pages\\PositionsOrdersPage.tsx",
+      "originalSha256": "7D2347F1C1CFC9AD0095657880C47BCDC8D7E7B881015987B077A71C9A068D1E",
+      "installedSha256": "ABA332BA956353FFF1C3FAB10EE3E5A972D31C57832A4DDF9376F5727DE26DE3"
+    },
+    {
+      "path": "server/utils/tests/fix60-source-regression.test.js",
+      "action": "create",
+      "backupPath": null,
+      "originalSha256": null,
+      "installedSha256": "E18D0DCCB054F4D3E45F5ED5F1910D7939A1C07C845E66571F5165893DEACB8B"
+    }
+  ]
+}

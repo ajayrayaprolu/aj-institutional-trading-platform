@@ -37,7 +37,7 @@ import {
     getCandles as getCachedCandles,
     getCandleCacheStats,
     upsertCandles
-} from "./data/ZerodhaCandleDatabase.js";
+} from "./ZerodhaCandleDatabase.js";
 
 //======================================================
 // KITE API

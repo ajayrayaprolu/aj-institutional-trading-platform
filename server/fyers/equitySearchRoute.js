@@ -59,6 +59,9 @@ router.get("/search", (req, res) => {
 			symbol: item.symbol,
 			symbolTicker: item.symbolTicker,
 			displayName: item.companyName,
+			instrumentId: String(item.fyToken || item.scripCode || item.symbolTicker),
+			tokenIdentifier: String(item.fyToken || item.scripCode || item.symbolTicker),
+			fyToken: item.fyToken,
 			exchange: item.symbolTicker.split(":")[0] ?? "NSE",
 			type: item.kind === "INDEX" ? "INDEX" : "EQUITY",
 			feedSource: "FYERS"

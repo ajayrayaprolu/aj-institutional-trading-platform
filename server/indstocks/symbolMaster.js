@@ -11,7 +11,7 @@ import {
     getAllContracts,
     getIndstocksContractDatabaseStatus,
     indstocksContractDatabasePath
-} from "./data/IndstocksContractDatabase.js";
+} from "./IndstocksContractDatabase.js";
 import { scheduleDailyAt0830IST } from "../utils/dailyIstScheduler.js";
 
 const INDSTOCKS_BASE =

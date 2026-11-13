@@ -25,7 +25,7 @@ import {
     saveContracts,
     getContractCount,
     getDatabasePath
-} from "./data/AliceBlueContractDatabase.js";
+} from "./AliceBlueContractDatabase.js";
 import { scheduleDailyAt0830IST } from "../utils/dailyIstScheduler.js";
 
 //======================================================

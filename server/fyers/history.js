@@ -17,7 +17,7 @@ import {
     getAccessToken
 } from "./token.js";
 
-import * as candleDb from "./data/FyersCandleDatabase.js";
+import * as candleDb from "./FyersCandleDatabase.js";
 
 //======================================================
 // CONFIGURATION

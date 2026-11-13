@@ -1,4 +1,7 @@
+//===========================================================
+// server/zerodha/ZerodhaFeed.js
 // Production, account-scoped Zerodha Kite WebSocket adapter.
+//===========================================================
 import WebSocket from "ws";
 import { parseTicks } from "./kiteBinaryParser.js";
 import { getScopedApiKey, getScopedAccessToken, isScopedLoggedIn } from "./token.js";

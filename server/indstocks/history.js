@@ -15,7 +15,7 @@ import { getAccessToken, refreshToken } from "./token.js";
 import {
     getCandles,
     upsertCandles
-} from "./data/IndstocksCandleDatabase.js";
+} from "./IndstocksCandleDatabase.js";
 
 const INDSTOCKS_BASE =
     "https://api.indstocks.com";

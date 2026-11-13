@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * AJ v2 â€” Institutional Trading Terminal
+ * AJ v2  Institutional Trading Terminal
  * File: server/index.js  NPM Server INDEX Page
  * ============================================================================
  *
@@ -83,10 +83,10 @@ import feedManager from "./feeds/FeedManager.js";
 import { createZerodhaFeed } from "./zerodha/ZerodhaFeed.js";
 
 // ===========================================================================
-// ZERODHA â€” Instruments, history, authentication, and candle persistence
+// ZERODHA  Instruments, history, authentication, and candle persistence
 // ===========================================================================
 
-import { searchSymbols } from "./zerodha/SymbolSearch.js";
+import { searchSymbols } from "./zerodha/symbolMaster.js";
 
 import {
     initializeInstrumentDatabase
@@ -121,10 +121,10 @@ import {
 import {
     upsertCandles as upsertZerodhaCandles,
     zerodhaCandleDatabasePath
-} from "./zerodha/data/ZerodhaCandleDatabase.js";
+} from "./zerodha/ZerodhaCandleDatabase.js";
 
 // ===========================================================================
-// YAHOO â€” Symbol catalog and market-data feed
+// YAHOO Symbol catalog and market-data feed
 // ===========================================================================
 
 import {
@@ -136,7 +136,7 @@ import {
 } from "./yahoo/YahooFeedAdapter.js";
 
 // ===========================================================================
-// BINANCE â€” Market-data feed
+// BINANCE Market-data feed
 // ===========================================================================
 
 import {
@@ -144,7 +144,7 @@ import {
 } from "./binance/BinanceFeedAdapter.js";
 
 // ===========================================================================
-// DELTA EXCHANGE â€” Market-data feed
+// DELTA EXCHANGE Market-data feed
 // ===========================================================================
 
 import {
@@ -152,7 +152,7 @@ import {
 } from "./deltaexchange/DeltaExchangeFeedAdapter.js";
 
 // ===========================================================================
-// FYERS â€” Feed, authentication, history, symbols, and equity master
+// FYERS Feed, authentication, history, symbols, and equity master
 // ===========================================================================
 
 import {
@@ -194,7 +194,7 @@ import {
 } from "./fyers/equityMaster.js";
 
 // ===========================================================================
-// ALICE BLUE â€” Feed, authentication, options, symbols, and synchronization
+// ALICE BLUE Feed, authentication, options, symbols, and synchronization
 // ===========================================================================
 
 import {
@@ -230,7 +230,7 @@ import {
 } from "./aliceblue/token.js";
 
 // ===========================================================================
-// INDSTOCKS â€” Feed, symbol master, token status, and options
+// INDSTOCKS  Feed, symbol master, token status, and options
 // ===========================================================================
 
 import {
@@ -304,7 +304,7 @@ app.use(express.json());
 //import { registerAJSpotSniperLog } from "./utils/ajSpotSniperLog.js";
 //registerAJSpotSniperLog(app);
 
-// AJ_APP_AUTH_V1 â€” authenticate application users before exposing account resources.
+// AJ_APP_AUTH_V1  authenticate application users before exposing account resources.
 app.use("/api/auth", authRoutes);
 // AJ_DIAG_20261104 -- browser-side market diagnostics sink (authenticated, rate-limited, whitelisted)
 const mktDiagBuckets = new Map();
@@ -342,7 +342,7 @@ app.use("/api/live-portfolio",
   createLivePortfolioRouter());
 // AJ_LIVE_PORTFOLIO_V1 END
 
-// AJ_STRATEGY_ROUTES_V1 â€” authenticated strategy persistence.
+// AJ_STRATEGY_ROUTES_V1  authenticated strategy persistence.
 app.use(
     "/api/strategies",
     authRoutes.requireAuth,
@@ -413,9 +413,9 @@ app.use((req, res, next) => {
     authRoutes.requireBroker(requested)(req, res, next)
   );
 });
-// AJ_MARKET_ANALYSIS_ROUTE_MOUNT_V1 â€” application-authenticated AI analysis.
+// AJ_MARKET_ANALYSIS_ROUTE_MOUNT_V1  application-authenticated AI analysis.
 app.use("/api/market-analysis", authRoutes.requireAuth, authRoutes.requireFeature("algohome"), marketAnalysisRouter);
-// AJ_FEATURE_PERMISSION_MIDDLEWARE_V1 â€” broker setup is administrator-only.
+// AJ_FEATURE_PERMISSION_MIDDLEWARE_V1  broker setup is administrator-only.
 app.use("/api/config/brokers", authRoutes.requireAuth, authRoutes.requireFeature("broker-config"), brokerConfigRouter);
 // Execution router enforces read/trade feature permissions per endpoint and mode.
 // The outer mount authenticates the principal but must not require the positions
@@ -1270,7 +1270,7 @@ app.get("/api/aliceblue/history", async (req, res) => {
 });
 
 // ===========================================================================
-// INDSTOCKS â€” Token status and historical data
+// INDSTOCKS  Token status and historical data
 // ===========================================================================
 
 app.get("/api/indstocks/status", (req, res) => authRoutes.requireAuth(req, res, () => {
@@ -1483,8 +1483,10 @@ app.get("/api/indstocks/history", (req, res) => authRoutes.requireAuth(req, res,
         });
     }
 }));
-// ZERODHA â€” Instrument master API
-// ===========================================================================
+
+//===================================
+//ZERODHA  Instrument master API
+//===================================
 
 app.get("/api/zerodha/instruments", (req, res) => {
     try {
@@ -1504,7 +1506,7 @@ app.get("/api/zerodha/instruments", (req, res) => {
 });
 
 // ===========================================================================
-// ZERODHA â€” Canonical option expiry normalization
+// ZERODHA  Canonical option expiry normalization
 // Convert DDMMM to YYYY-MM-DD while retaining ISO dates unchanged.
 // ===========================================================================
 
@@ -2118,7 +2120,7 @@ app.get("/api/deltaexchange/:symbol", async (req, res) => {
 });
 
 // ===========================================================================
-// ZERODHA â€” Login
+// ZERODHA  Login
 // Redirect the user to the broker's authentication page.
 // ===========================================================================
 
@@ -2162,7 +2164,7 @@ app.get("/api/zerodha/login", (req, res) => {
 });
 
 // ===========================================================================
-// FYERS â€” Login
+// FYERS  Login
 // Start interactive authentication.
 // ===========================================================================
 
@@ -2196,7 +2198,7 @@ app.get("/api/fyers/login", (req, res) => authRoutes.requireAuth(req, res, () =>
 }));
 
 // ===========================================================================
-// FYERS â€” Authentication callback
+// FYERS  Authentication callback
 // Exchange the authorization code and notify the opener window.
 // ===========================================================================
 
@@ -2332,7 +2334,7 @@ app.get("/api/fyers/callback", async (req, res) => {
 });
 
 // ===========================================================================
-// FYERS â€” Session status and logout
+// FYERS  Session status and logout
 // ===========================================================================
 
 app.post("/api/fyers/refresh", (req,res) => authRoutes.requireAuth(req,res,async () => {
@@ -2401,7 +2403,7 @@ app.post("/api/fyers/logout", (req, res) => authRoutes.requireAuth(req, res, asy
 }));
 
 // ===========================================================================
-// ALICE BLUE â€” Login
+// ALICE BLUE  Login
 // Reuse an existing session where available; otherwise start broker login.
 // ===========================================================================
 
@@ -2466,7 +2468,7 @@ app.get("/api/aliceblue/login", (req, res) => {
 });
 
 // ===========================================================================
-// ALICE BLUE â€” Authentication callback
+// ALICE BLUE  Authentication callback
 // Validate callback parameters, exchange the redirect URL for a session,
 // and notify the frontend popup opener of the authentication result.
 // ===========================================================================
@@ -2646,7 +2648,7 @@ app.get("/api/aliceblue/callback", async (req, res) => {
 });
 
 // ===========================================================================
-// ALICE BLUE â€” Session status and logout
+// ALICE BLUE  Session status and logout
 // ===========================================================================
 
 app.get("/api/aliceblue/status", (req, res) => {

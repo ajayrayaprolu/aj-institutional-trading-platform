@@ -3,7 +3,16 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 
-const [, , ROOT, WHO_RAW = "", ONLY_RAW = "-", SYNC = "0", AS_JSON = "0", LIMIT_RAW = "25"] = process.argv;
+const argv = process.argv.slice(2);
+// Accept the documented short form `node po_user_check.mjs --list` from the
+// project root, as well as the explicit `node po_user_check.mjs <ROOT> --list`.
+const shortListMode = argv[0] === "--list";
+const ROOT = path.resolve(shortListMode ? process.cwd() : (argv[0] || process.cwd()));
+const WHO_RAW = shortListMode ? "--list" : (argv[1] ?? "");
+const ONLY_RAW = shortListMode ? "-" : (argv[2] ?? "-");
+const SYNC = shortListMode ? "0" : (argv[3] ?? "0");
+const AS_JSON = shortListMode ? "0" : (argv[4] ?? "0");
+const LIMIT_RAW = shortListMode ? "25" : (argv[5] ?? "25");
 const WHO = WHO_RAW.trim().toLowerCase();
 const ONLY = ONLY_RAW === "-" ? "" : ONLY_RAW.trim().toLowerCase();
 const DO_SYNC = SYNC === "1";

@@ -82,6 +82,9 @@ router.get("/search", (req, res) => {
             symbol: `${c.exchange}_${c.securityId}`,
             nativeSymbol: `${c.exchange}_${c.securityId}`,
             brokerNativeId: String(c.securityId),
+            instrumentId: String(c.securityId),
+            tokenIdentifier: String(c.securityId),
+            securityId: String(c.securityId),
             exchange: c.exchange,
             // Do not echo the request as if it were verified contract identity.
             underlying: extractUnderlying(c),

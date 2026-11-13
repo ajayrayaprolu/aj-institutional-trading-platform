@@ -86,6 +86,7 @@ type Instrument = {
 
   exchange?: string;
   feedSource?: string;
+  instrumentId?: string;
   tokenIdentifier?: string;
 
   instrumentType?: string;
@@ -380,6 +381,13 @@ const FEED_OPTION_SEARCH_ENDPOINTS: Record<Feed, string> = {
   zerodha: "/api/zerodha/options/search",
 };
 
+const FEED_OPTION_EXPIRY_ENDPOINTS: Record<Feed, string> = {
+  fyers: "/api/fyers/options/expiries",
+  indstocks: "/api/indstocks/options/expiries",
+  aliceblue: "/api/aliceblue/options/expiries",
+  zerodha: "/api/zerodha/options/expiries",
+};
+
 const fallbackInstruments: Instrument[] = [];
 
 
@@ -590,11 +598,14 @@ function normalizeInstrument(
     item.exchange_segment,
   );
 
+  const instrumentId = firstString(
+    item.instrumentId, item.instrument_id, item.securityId, item.security_id,
+    item.fyToken, item.fy_token, item.tokenIdentifier, item.token,
+    item.instrumentToken, item.instrument_token,
+  );
   const tokenIdentifier = firstString(
-    item.tokenIdentifier,
-    item.token,
-    item.instrumentToken,
-    item.instrument_token,
+    item.tokenIdentifier, item.token, item.instrumentToken, item.instrument_token,
+    item.securityId, item.security_id, item.fyToken, item.fy_token, instrumentId,
   );
 
   const indexEvidence = [
@@ -606,7 +617,7 @@ function normalizeInstrument(
   ].join(" ").toUpperCase();
 
   const identityForCanonicalization = [rawDisplayName, symbolTicker, item.symbol, tradingSymbol, underlying]
-    .filter(Boolean).join(" ");
+    .filter(Boolean);
   const knownIndex = canonicalIndexIdentity(identityForCanonicalization);
   const isIndex = /INDEX|INDICES|IDX/.test(indexEvidence) || Boolean(knownIndex);
 
@@ -756,6 +767,7 @@ function normalizeInstrument(
     optionType,
     exchange,
     feedSource: firstString(item.feedSource, item.feed_source) ?? feed,
+    instrumentId,
     tokenIdentifier,
   };
 }
@@ -801,7 +813,7 @@ function instrumentLabel(instrument: Instrument) {
     instrument.underlying,
     instrument.symbol,
     instrument.tradingSymbol,
-  ].filter(Boolean).join(" "));
+  ].filter(Boolean));
   if (canonicalIndex) return canonicalIndex.displayName;
   return (
     instrument.displayName ||
@@ -812,16 +824,40 @@ function instrumentLabel(instrument: Instrument) {
 }
 
 function canonicalIndexIdentity(value: unknown): { root: string; displayName: string } | null {
-  const compact = String(value ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (compact.includes("BSE40000006") || compact.includes("SENSEX") || compact.includes("BSE30")) {
-    return { root: "SENSEX", displayName: "SENSEX" };
-  }
-  if (compact.includes("BANKEX")) return { root: "BANKEX", displayName: "BANKEX" };
-  if (compact.includes("BANKNIFTY") || compact.includes("NIFTYBANK")) {
-    return { root: "BANKNIFTY", displayName: "BANK NIFTY" };
-  }
-  if (compact.includes("NIFTY50") || compact === "NIFTY") {
-    return { root: "NIFTY", displayName: "NIFTY 50" };
+  // Evaluate each broker-provided identity field independently and require an
+  // exact known alias. This avoids classifying "NIFTY PHARMA" as NIFTY 50.
+  const candidates = (Array.isArray(value) ? value : [value])
+    .map((item) => String(item ?? "").trim().toUpperCase())
+    .filter(Boolean);
+  const aliases = new Map<string, { root: string; displayName: string }>([
+    ["BSE40000006", { root: "SENSEX", displayName: "SENSEX" }],
+    ["SENSEX", { root: "SENSEX", displayName: "SENSEX" }],
+    ["SENSEX30", { root: "SENSEX", displayName: "SENSEX" }],
+    ["SENSEX INDEX", { root: "SENSEX", displayName: "SENSEX" }],
+    ["BSE30", { root: "SENSEX", displayName: "SENSEX" }],
+    ["BANKEX", { root: "BANKEX", displayName: "BANKEX" }],
+    ["BANKEXINDEX", { root: "BANKEX", displayName: "BANKEX" }],
+    ["BANKNIFTY", { root: "BANKNIFTY", displayName: "BANK NIFTY" }],
+    ["NIFTYBANK", { root: "BANKNIFTY", displayName: "BANK NIFTY" }],
+    ["BANKNIFTYINDEX", { root: "BANKNIFTY", displayName: "BANK NIFTY" }],
+    ["NIFTYBANKINDEX", { root: "BANKNIFTY", displayName: "BANK NIFTY" }],
+    ["BANK NIFTY", { root: "BANKNIFTY", displayName: "BANK NIFTY" }],
+    ["NIFTY BANK", { root: "BANKNIFTY", displayName: "BANK NIFTY" }],
+    ["NIFTY", { root: "NIFTY", displayName: "NIFTY 50" }],
+    ["NIFTY INDEX", { root: "NIFTY", displayName: "NIFTY 50" }],
+    ["NIFTY50", { root: "NIFTY", displayName: "NIFTY 50" }],
+    ["NIFTY50INDEX", { root: "NIFTY", displayName: "NIFTY 50" }],
+    ["NIFTY 50", { root: "NIFTY", displayName: "NIFTY 50" }],
+    ["NIFTY 50 INDEX", { root: "NIFTY", displayName: "NIFTY 50" }],
+  ]);
+  for (const candidate of candidates) {
+    const normalized = candidate.replace(/^(?:NSE|BSE|NFO|BFO)[:_]/, "")
+      .replace(/[-_]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const compact = normalized.replace(/\s+/g, "");
+    const found = aliases.get(normalized) ?? aliases.get(compact);
+    if (found) return found;
   }
   return null;
 }
@@ -2238,45 +2274,37 @@ export default function AlgoHome() {
               : sourceName.includes("NIFTY") ? "NIFTY"
                 : sourceName || "NIFTY";
     const controller = new AbortController();
-
     setBrokerNextExpiry(null);
-    const params = new URLSearchParams({ underlying, limit: "200" });
-    fetch(`${FEED_OPTION_SEARCH_ENDPOINTS[feed]}?${params.toString()}`, {
+    const params = new URLSearchParams({ underlying });
+    fetch(`${FEED_OPTION_EXPIRY_ENDPOINTS[feed]}?${params.toString()}`, {
       credentials: "include", cache: "no-store", headers: { Accept: "application/json" }, signal: controller.signal,
     }).then(async response => {
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.success === false) return;
-      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-      const expiries = extractSearchItems(payload)
-        .map(item => normalizeInstrument(item, feed))
-        .filter((item): item is Instrument => Boolean(item && /^(CE|PE)$/i.test(String(item.optionType ?? "")) && item.expiry))
-        .map(item => ({ timestamp: expiryTimestamp(item.expiry, feed), value: item.expiry }))
-        .filter(item => item.timestamp !== Number.MAX_SAFE_INTEGER && new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(item.timestamp)) >= today)
-        .sort((a, b) => a.timestamp - b.timestamp);
+      const expiries = (Array.isArray(payload?.expiries) ? payload.expiries : [])
+        .map((value: unknown) => ({ value, timestamp: expiryTimestamp(value, feed) }))
+        .filter((item: { value: unknown; timestamp: number }) => item.timestamp !== Number.MAX_SAFE_INTEGER)
+        .sort((a: { timestamp: number }, b: { timestamp: number }) => a.timestamp - b.timestamp);
       if (!controller.signal.aborted) setBrokerNextExpiry(formatExpiry(expiries[0]?.value, feed));
     }).catch(() => {
       if (!controller.signal.aborted) setBrokerNextExpiry(null);
     });
-
     return () => controller.abort();
   }, [feed, selectedInstrument?.underlying, selectedInstrument?.symbol, selectedInstrument?.tradingSymbol]);
 
   useEffect(() => {
     const controller = new AbortController();
     setNiftyNearestExpiry(null);
-    const params = new URLSearchParams({ underlying: "NIFTY", limit: "200" });
-    fetch(`${FEED_OPTION_SEARCH_ENDPOINTS[feed]}?${params.toString()}`, {
+    const params = new URLSearchParams({ underlying: "NIFTY" });
+    fetch(`${FEED_OPTION_EXPIRY_ENDPOINTS[feed]}?${params.toString()}`, {
       credentials: "include", cache: "no-store", headers: { Accept: "application/json" }, signal: controller.signal,
     }).then(async response => {
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.success === false) return;
-      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-      const expiries = extractSearchItems(payload)
-        .map(item => normalizeInstrument(item, feed))
-        .filter((item): item is Instrument => Boolean(item && /^(CE|PE)$/i.test(String(item.optionType ?? "")) && item.expiry))
-        .map(item => ({ timestamp: expiryTimestamp(item.expiry, feed), value: item.expiry }))
-        .filter(item => item.timestamp !== Number.MAX_SAFE_INTEGER && new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(item.timestamp)) >= today)
-        .sort((a, b) => a.timestamp - b.timestamp);
+      const expiries = (Array.isArray(payload?.expiries) ? payload.expiries : [])
+        .map((value: unknown) => ({ value, timestamp: expiryTimestamp(value, feed) }))
+        .filter((item: { value: unknown; timestamp: number }) => item.timestamp !== Number.MAX_SAFE_INTEGER)
+        .sort((a: { timestamp: number }, b: { timestamp: number }) => a.timestamp - b.timestamp);
       if (!controller.signal.aborted) setNiftyNearestExpiry(formatExpiry(expiries[0]?.value, feed));
     }).catch(() => {
       if (!controller.signal.aborted) setNiftyNearestExpiry(null);
@@ -2914,15 +2942,17 @@ export default function AlgoHome() {
         const unique = new Map<string, Instrument>();
 
         for (const item of instruments) {
-          const key = [
-            item.exchange ?? "",
-            item.symbol ?? "",
-            item.tradingSymbol ?? "",
-            item.expiry ?? "",
-            item.strike ?? "",
-            item.optionType ?? "",
-          ].join("|");
-
+          const exchangeKey = String(item.exchange ?? "").trim().toUpperCase();
+          const nativeId = String(item.instrumentId || item.tokenIdentifier || "").trim();
+          // Prefer authoritative broker identity; fallback preserves contract dimensions.
+          const key = nativeId
+            ? `${feed}|${exchangeKey}|ID:${nativeId}`
+            : [
+                feed, exchangeKey,
+                String(item.tradingSymbol ?? item.symbol ?? "").trim().toUpperCase(),
+                item.expiry ?? "", item.strike ?? "",
+                String(item.optionType ?? "").toUpperCase(),
+              ].join("|");
           if (!unique.has(key)) unique.set(key, item);
         }
 
@@ -3251,7 +3281,7 @@ results.sort((a, b) => {
     const selectedIsOption = Boolean(instrument?.optionType && /^(CE|PE)$/i.test(String(instrument.optionType)));
     const index = instrument ? canonicalIndexIdentity([
       instrument.underlying, instrument.displayName, instrument.symbol, instrument.tradingSymbol,
-    ].filter(Boolean).join(" ")) : null;
+    ].filter(Boolean)) : null;
     const rawRoot = instrument
       ? selectedIsOption
         ? instrument.underlying

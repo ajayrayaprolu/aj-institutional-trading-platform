@@ -173,50 +173,106 @@ export default function PositionsOrdersPage() {
     return () => { stopped = true; if (timer !== undefined) window.clearTimeout(timer); };
   }, [loadPaperSnapshot]);
 
-  // Refresh is deliberately separate: display persisted data immediately, then
-  // reconcile in the background and replace the snapshot only on a valid response.
+  // Refresh is asynchronous: the server returns the last-good snapshot immediately
+  // and performs broker reconciliation in the background. Polling never blocks
+  // the report tables and a slow broker cannot cause a 45-second page hang.
   const refreshBrokerSnapshot = useCallback(async () => {
     const requestId = ++snapshotRequestRef.current;
     const requestedBroker = broker;
-    const controller = new AbortController();
-    const timeoutMs = 45_000;
-    const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
     const startedAt = performance.now();
     setLoading(true);
     setError("");
-    setDiag(`POST /api/live-portfolio/sync started for ${broker.toUpperCase()}…`);
+    setDiag(`Starting background broker refresh for ${broker.toUpperCase()}…`);
+
+    const readSnapshot = async () => {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 5_000);
+      try {
+        const response = await fetch(
+          `/api/live-portfolio/snapshot?broker=${encodeURIComponent(requestedBroker)}&days=${encodeURIComponent(String(rangeDays))}`,
+          { credentials: "include", headers: { Accept: "application/json" }, cache: "no-store", signal: controller.signal },
+        );
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || payload?.success !== true || !payload?.data ||
+            !Array.isArray(payload.data.orders) || !Array.isArray(payload.data.trades) ||
+            !Array.isArray(payload.data.positions)) {
+          throw new Error(payload?.message || `Stored snapshot failed (${response.status}).`);
+        }
+        if (String(payload.broker ?? "").toLowerCase() !== requestedBroker) {
+          throw new Error(`Snapshot broker mismatch: expected ${requestedBroker.toUpperCase()}.`);
+        }
+        return payload as Snapshot;
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    };
+
     try {
-      const response = await fetch("/api/live-portfolio/sync", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ broker, days: rangeDays, force: true }),
-        signal: controller.signal,
-      });
-      const payload = await response.json().catch(() => null);
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 5_000);
+      let accepted: any;
+      try {
+        const response = await fetch("/api/live-portfolio/sync", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ broker: requestedBroker, days: rangeDays, force: true }),
+          signal: controller.signal,
+        });
+        accepted = await response.json().catch(() => null);
+        if (!response.ok || accepted?.success !== true || !accepted?.data ||
+            !Array.isArray(accepted.data.orders) || !Array.isArray(accepted.data.trades) ||
+            !Array.isArray(accepted.data.positions)) {
+          throw new Error(accepted?.message || `Broker refresh could not be started (${response.status}).`);
+        }
+      } finally {
+        window.clearTimeout(timeout);
+      }
+
       if (requestId !== snapshotRequestRef.current) return;
-      setDiag(`POST /api/live-portfolio/sync -> HTTP ${response.status} in ${Math.round(performance.now() - startedAt)} ms | success=${String(payload?.success)} | orders ${Array.isArray(payload?.data?.orders) ? payload.data.orders.length : "n/a"} | trades ${Array.isArray(payload?.data?.trades) ? payload.data.trades.length : "n/a"} | positions ${Array.isArray(payload?.data?.positions) ? payload.data.positions.length : "n/a"}`);
-      if (!response.ok || payload?.success !== true || !payload?.data ||
-          !Array.isArray(payload.data.orders) || !Array.isArray(payload.data.trades) ||
-          !Array.isArray(payload.data.positions)) {
-        throw new Error(payload?.message || `Broker refresh failed (${response.status}).`);
+      setSnapshot(accepted as Snapshot);
+      const deadline = Date.now() + 20_000;
+      let latest = accepted as Snapshot;
+      while (Date.now() < deadline) {
+        if (requestId !== snapshotRequestRef.current) return;
+        const status = latest.refresh as AnyRow | undefined;
+        if (status && status.pending === false) break;
+        await new Promise((resolve) => window.setTimeout(resolve, 1_000));
+        latest = await readSnapshot();
+        if (requestId !== snapshotRequestRef.current) return;
+        setSnapshot(latest);
       }
-      if (payload?.broker && String(payload.broker).toLowerCase() !== requestedBroker) {
-        throw new Error(`Broker refresh mismatch: requested ${requestedBroker.toUpperCase()}, received ${String(payload.broker).toUpperCase()}.`);
+
+      const refresh = latest.refresh as AnyRow | undefined;
+      const elapsed = Math.round(performance.now() - startedAt);
+      if (refresh?.pending) {
+        setError("Broker refresh is still running in the background. Stored broker and Paper reports remain available.");
+        setDiag(`Background refresh still running after ${elapsed} ms; the page remains responsive.`);
+      } else if (refresh?.status === "failed") {
+        setError(refresh.message || "Broker refresh failed. Previously stored reports are preserved.");
+        setDiag(`Background refresh failed after ${elapsed} ms.`);
+      } else if (refresh?.hasErrors) {
+        const failures = (refresh.resources ?? [])
+          .filter((row: AnyRow) => row.status === "error")
+          .map((row: AnyRow) => `${row.resource}: ${row.error?.message || row.error?.code || "failed"}`)
+          .join("; ");
+        setError(failures || refresh.message || "Some broker resources failed; last-good records remain visible.");
+        setDiag(`Background refresh completed with partial errors in ${elapsed} ms.`);
+      } else {
+        setError("");
+        setDiag(`Background refresh completed in ${elapsed} ms | orders ${latest.data.orders.length} | trades ${latest.data.trades.length} | positions ${latest.data.positions.length}`);
       }
-      setSnapshot(payload as Snapshot);
-      setError(payload.refresh?.hasErrors
-        ? "Some broker resources failed to refresh; the last successfully stored rows remain visible."
-        : "");
     } catch (e) {
       if (requestId !== snapshotRequestRef.current) return;
-      const message = controller.signal.aborted
-        ? `Broker refresh timed out after ${timeoutMs / 1000} seconds; the last stored report remains visible.`
-        : e instanceof Error ? e.message : "Broker refresh failed; the last stored report remains visible.";
-      setError(message);
-      setDiag(`POST /api/live-portfolio/sync FAILED after ${Math.round(performance.now() - startedAt)} ms: ${message}`);
+      const message = e instanceof Error ? e.message : "Broker refresh failed.";
+      setError(`${message} Previously stored reports are retained.`);
+      setDiag(`Refresh request failed after ${Math.round(performance.now() - startedAt)} ms: ${message}`);
+      // Re-read persisted data so the page always displays the last-good snapshot.
+      try {
+        const latest = await readSnapshot();
+        if (requestId === snapshotRequestRef.current) setSnapshot(latest);
+      } catch { /* keep the snapshot already rendered */ }
     } finally {
-      window.clearTimeout(timeout);
       if (requestId === snapshotRequestRef.current) setLoading(false);
     }
   }, [broker, rangeDays]);

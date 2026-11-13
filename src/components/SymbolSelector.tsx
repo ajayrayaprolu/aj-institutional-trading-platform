@@ -94,9 +94,30 @@ interface Props {
 
 type Category = "ALL" | "STOCK" | "OPTIONS" | "INDEX" | "COMMODITY";
 
+function dedupeBrokerSearchResults(items: SymbolSearchResult[]): SymbolSearchResult[] {
+    const unique = new Map<string, SymbolSearchResult>();
+    for (const item of items) {
+        const exchange = String(item.exchange ?? "").trim().toUpperCase();
+        const nativeId = String(item.instrumentId ?? item.tokenIdentifier ?? "").trim();
+        const key = nativeId
+            ? `${String(item.feedSource ?? "").toUpperCase()}|${exchange}|ID:${nativeId}`
+            : [
+                String(item.feedSource ?? "").toUpperCase(), exchange,
+                String(item.tradingSymbol ?? item.symbol ?? "").trim().toUpperCase(),
+                item.expiry ?? "", item.strike ?? "",
+                String(item.optionType ?? "").toUpperCase(),
+            ].join("|");
+        if (!unique.has(key)) unique.set(key, item);
+    }
+    return [...unique.values()];
+}
+
 function brokerInstrumentMetadata(item: Record<string, unknown>) {
-    const id = item.instrumentId ?? item.instrument_id ?? item.securityId ?? item.security_id ?? item.tokenIdentifier ?? item.token;
-    const token = item.tokenIdentifier ?? item.token ?? item.instrumentToken ?? item.instrument_token;
+    const id = item.instrumentId ?? item.instrument_id ?? item.securityId ?? item.security_id ??
+        item.fyToken ?? item.fy_token ?? item.tokenIdentifier ?? item.token ??
+        item.instrumentToken ?? item.instrument_token;
+    const token = item.tokenIdentifier ?? item.token ?? item.instrumentToken ?? item.instrument_token ??
+        item.securityId ?? item.security_id ?? item.fyToken ?? item.fy_token;
     const lotSize = Number(item.lotSize ?? item.lot_size);
     const tickSize = Number(item.tickSize ?? item.tick_size);
     return {
@@ -787,14 +808,14 @@ export default function SymbolSelector({
             // type:"INDEX" disappearing under the Stocks tab). Return
             // everything unfiltered for those.
             if (!fyers && !isAliceBlue && !isIndstocks && !isZerodha) {
-                return allResults;
+                return dedupeBrokerSearchResults(allResults);
             }
 
             const wantType = cat === "STOCK" ? "EQUITY" : "INDEX";
 
-            return allResults.filter(
+            return dedupeBrokerSearchResults(allResults.filter(
                 (r: SymbolSearchResult) => String(r.type ?? "").toUpperCase() === wantType
-            );
+            ));
         }
 
         //--------------------------------------------------
@@ -903,7 +924,7 @@ export default function SymbolSelector({
                 : [];
 
             // Prioritize by strike match and nearest expiry for strike searches
-            const prioritized = prioritizeStrikeResults(results, text);
+            const prioritized = prioritizeStrikeResults(dedupeBrokerSearchResults(results), text);
             return isIndstocks ? prioritizeMcxExpiryResults(prioritized, text) : prioritized;
         }
 
@@ -922,7 +943,7 @@ export default function SymbolSelector({
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
 
-        return Array.isArray(data.results) ? data.results : [];
+        return dedupeBrokerSearchResults(Array.isArray(data.results) ? data.results : []);
     }
 
     //==================================================
