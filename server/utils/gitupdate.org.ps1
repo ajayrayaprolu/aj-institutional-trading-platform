@@ -3,7 +3,7 @@
 # Repository: C:\AI-Institutional
 #
 # Usage:
-#   powershell -ExecutionPolicy Bypass -File C:\AI-Institutional\gitupdate.ps1
+#   powershell -ExecutionPolicy Bypass -File C:\AI-Institutional\server\utils\gitupdate.org.ps1
 #
 # Designed for:
 #   - Manual daily updates
@@ -69,7 +69,7 @@ try {
 
     $RemoteUrl = git remote get-url $Remote
 
-    if ($RemoteUrl -ne "https://github.com/ajayrayaprolu/ajindicator.git") {
+    if ($RemoteUrl -ne "https://github.com/ajayrayaprolu/aj-institutional-trading-platform.git") {
         throw "Unexpected Git remote: $RemoteUrl"
     }
 

@@ -24,6 +24,7 @@ import { useAJSpotMentorEntries } from "../indicators/AJSpotSniper/AJSpotMentorS
 import IndicatorSettingsPanel from "../components/IndicatorSettingsPanel";
 import type { ChartIndicators } from "../types/ChartConfig";
 import { puterChat } from "../services/puterAI";
+import { getClientMarketSession } from "../utils/marketSession";
 
 import {
   Activity,
@@ -142,6 +143,16 @@ function executionExchange(value: unknown, isOption: boolean, underlying?: unkno
   return allowed.has(raw) ? raw : "";
 }
 
+function executionGateExchange(instrument?: Instrument | null): string {
+  if (!instrument) return "NSE";
+  const root = `${instrument.underlying ?? ""} ${instrument.symbol ?? ""} ${instrument.displayName ?? ""}`.toUpperCase();
+  const option = Boolean(instrument.optionType);
+  if (option) return executionExchange(instrument.exchange, true, instrument.underlying ?? instrument.symbol) || "NFO";
+  if (/SENSEX|BANKEX/.test(root)) return "BFO";
+  if (/NIFTY|BANKNIFTY/.test(root)) return "NFO";
+  return executionExchange(instrument.exchange, false, instrument.underlying ?? instrument.symbol) || "NSE";
+}
+
 function expiryTimestamp(value: unknown, feed: Feed): number {
   const raw = String(value ?? "").trim().toUpperCase();
   if (!raw) return Number.MAX_SAFE_INTEGER;
@@ -223,22 +234,23 @@ function rankBrokerOptionContracts(
 type Position = {
   positionKey: string;
   symbol: string;
+  exchange: string;
   side: "BUY" | "SELL" | "—";
   qty: number;
   avg: number | null;
   ltp: number | null;
   pnl: number | null;
+  reportMode: "NORMAL" | "QT" | "PT" | "MIXED";
   strategy: string;
   status: string;
-  executionMode?: "paper" | "quick" | "normal";
 };
 
 type ExecutionOrderRecord = {
-  executionMode?: "paper" | "quick" | "normal";
-  clientRequestId?: string | null;
   orderId?: string | null;
   recordKey?: string | null;
   brokerOrderId: string | null;
+  clientRequestId?: string | null;
+  reportMode?: "NORMAL" | "QT" | "PT" | "MIXED";
   symbol: string;
   exchange: string;
   product: string;
@@ -251,14 +263,16 @@ type ExecutionOrderRecord = {
   status: string;
   statusMessage: string | null;
   orderTime: string | null;
+  createdAt?: string | null;
   orderType?: string;
   triggerPrice?: number | null;
 };
 
 type ExecutionTradeRecord = {
-  executionMode?: "paper" | "quick" | "normal";
   tradeKey: string;
-  clientRequestId?: string | null;
+  brokerOrderId?: string | null;
+  orderKey?: string | null;
+  reportMode?: "NORMAL" | "QT" | "PT" | "MIXED";
   symbol: string;
   exchange: string;
   side: string;
@@ -281,6 +295,8 @@ type ExecutionPositionRecord = {
   pnlSource: string;
   realizedPnl: number | null;
   isOpen: boolean;
+  unrealizedPnl?: number | null;
+  reportMode?: "NORMAL" | "QT" | "PT" | "MIXED";
 };
 
 type ExecutionPnlSummary = {
@@ -1628,169 +1644,98 @@ function BrokerLiveMarketCards({ broker }: { broker: Feed }) {
 // AJ_SHARED_BROKER_READONLY_WIDGETS_V1_END
 // AJ_BROKER_STATUS_CHECK_V1
 /* AJ_BROKER_EXECUTION_GATE_CONTROL_V3 */
-function BrokerExecutionGateControl({
+function TradeModePanel({
   broker,
+  exchange,
+  quickEnabled,
+  paperEnabled,
   theme,
   onPaperTradingChange,
-  onEnabledChange,
+  onQuickTradeChange,
 }: {
   broker: Feed;
+  exchange: string;
+  quickEnabled: boolean;
+  paperEnabled: boolean;
   theme: "light" | "dark";
   onPaperTradingChange: (enabled: boolean) => void;
-  onEnabledChange: (enabled: boolean) => void;
+  onQuickTradeChange: (enabled: boolean) => void;
 }) {
-  const [enabled, setEnabled] = useState(false);
-  const [paperEnabled, setPaperEnabled] = useState(false);
-  const [busyMode, setBusyMode] = useState<"quick" | "paper" | null>(null);
-  const [message, setMessage] = useState("Loading saved trade modes…");
-  const changeRevision = useRef(0);
+  const [marketSession, setMarketSession] = useState(() => getClientMarketSession(exchange));
+  const [message, setMessage] = useState(() => getClientMarketSession(exchange).message);
 
   const applyPair = useCallback((quick: boolean, paper: boolean) => {
-    // Defensive UI invariant: never render both modes as ON.
-    const safeQuick = quick === true && paper !== true;
-    const safePaper = paper === true && quick !== true;
-    setEnabled(safeQuick);
-    setPaperEnabled(safePaper);
-    onEnabledChange(safeQuick);
+    const safeQuick = quick && !paper;
+    const safePaper = paper && !quick;
+    onQuickTradeChange(safeQuick);
     onPaperTradingChange(safePaper);
-  }, [onEnabledChange, onPaperTradingChange]);
+  }, [onQuickTradeChange, onPaperTradingChange]);
 
-  const readModes = useCallback(async (signal?: AbortSignal) => {
-    const response = await fetch(`/api/execution/status?broker=${encodeURIComponent(broker)}&accountKey=primary`, {
-      credentials: "include", cache: "no-store", headers: { Accept: "application/json" }, signal,
-    });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok || payload?.success !== true) {
-      throw new Error(payload?.message || `Could not load ${broker.toUpperCase()} trade modes (HTTP ${response.status})`);
-    }
-    return {
-      quick: payload.quickEnabled === true || payload.liveOrderSubmissionEnabled === true,
-      paper: payload.paperEnabled === true || payload.paperTradingEnabled === true,
-    };
-  }, [broker]);
-
-  const describeModes = useCallback((quick: boolean, paper: boolean) => quick
-    ? "Quick Trade is ON · Paper Trade is OFF"
-    : paper
-      ? "Quick Trade is OFF · Paper Trade is ON"
-      : "Quick Trade and Paper Trade are OFF", []);
-
+  // Mode switches are local AJ UI state only. They are deliberately not loaded
+  // from or written to broker APIs, persistent gate storage or any broker.
+  // Reloading AlgoHome starts both switches OFF.
   useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    const revisionAtStart = changeRevision.current;
-    const timeout = window.setTimeout(() => controller.abort(), 8000);
-    // Do not force Paper Trade ON while the saved state is loading. The API is
-    // authoritative; a timeout must never silently re-enable a mode.
-    const load = async () => {
-      try {
-        const pair = await readModes(controller.signal);
-        if (!active || revisionAtStart !== changeRevision.current) return;
-        applyPair(pair.quick, pair.paper);
-        setMessage(describeModes(pair.quick, pair.paper));
-      } catch (error) {
-        if (!active) return;
-        setMessage(error instanceof DOMException && error.name === "AbortError"
-          ? `Could not load ${broker.toUpperCase()} saved trade modes; current OFF state retained.`
-          : `Could not sync ${broker.toUpperCase()} trade modes; current switch state retained.`);
-      }
+    const refreshSession = () => {
+      const status = getClientMarketSession(exchange);
+      setMarketSession(status);
+      setMessage(status.message);
+      if (!status.isOpen) applyPair(false, false);
     };
-    void load();
-    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
-  }, [broker, applyPair, describeModes, readModes]);
+    refreshSession();
+    const timer = window.setInterval(refreshSession, 30_000);
+    return () => window.clearInterval(timer);
+  }, [exchange, applyPair]);
 
-  const setMode = async (mode: "quick" | "paper") => {
-    if (busyMode) return;
-    const current = mode === "quick" ? enabled : paperEnabled;
-    const requested = !current;
-    const previous = { quick: enabled, paper: paperEnabled };
-    const next = mode === "quick"
-      ? { quick: requested, paper: requested ? false : paperEnabled }
-      : { quick: requested ? false : enabled, paper: requested };
-    const revision = ++changeRevision.current;
-    applyPair(next.quick, next.paper);
-    setMessage(describeModes(next.quick, next.paper));
-    setBusyMode(mode);
-    // Do not abort a state-changing PATCH: aborting the browser request does not
-    // prove the server cancelled the write and can leave the UI out of sync.
-    const timeout = window.setTimeout(() => {
-      if (revision === changeRevision.current) setMessage(`Still waiting for ${broker.toUpperCase()} to confirm the trade-mode change…`);
-    }, 10000);
-    try {
-      const response = await fetch("/api/execution/gate", {
-        method: "PATCH", credentials: "include", cache: "no-store",
-        headers: { Accept: "application/json", "Content-Type": "application/json" },
-        body: JSON.stringify({ broker, accountKey: "primary", mode, enabled: requested }),
-      });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || payload?.success !== true) throw new Error(payload?.message || `Could not update ${mode} mode`);
-      if (revision !== changeRevision.current) return;
-      applyPair(payload.quickEnabled === true, payload.paperEnabled === true);
-      setMessage(describeModes(payload.quickEnabled === true, payload.paperEnabled === true));
-    } catch (error) {
-      if (revision === changeRevision.current) {
-        if (error instanceof TypeError || (error instanceof DOMException && error.name === "AbortError")) {
-          // PATCH may have committed even when its response was lost. Read back
-          // the server state before deciding whether to roll back the UI.
-          const verifyController = new AbortController();
-          const verifyTimeout = window.setTimeout(() => verifyController.abort(), 8000);
-          try {
-            const confirmed = await readModes(verifyController.signal);
-            if (revision === changeRevision.current) {
-              applyPair(confirmed.quick, confirmed.paper);
-              const savedAsRequested = confirmed.quick === next.quick && confirmed.paper === next.paper;
-              setMessage(savedAsRequested
-                ? describeModes(confirmed.quick, confirmed.paper)
-                : `Server still reports ${describeModes(confirmed.quick, confirmed.paper)}; requested change was not confirmed.`);
-            }
-          } catch {
-            // Keep the user's requested state; do not auto-enable Paper Trade.
-            setMessage(`${broker.toUpperCase()} mode save response timed out. Selected state retained; verify the saved mode before placing orders.`);
-          } finally {
-            window.clearTimeout(verifyTimeout);
-          }
-        } else {
-          applyPair(previous.quick, previous.paper);
-          setMessage(`Could not update ${broker.toUpperCase()} trade mode: ${error instanceof Error ? error.message : "server unavailable"}`);
-        }
-      }
-    } finally {
-      window.clearTimeout(timeout);
-      setBusyMode(null);
+  const setMode = (mode: "quick" | "paper") => {
+    const status = getClientMarketSession(exchange);
+    setMarketSession(status);
+    if (!status.isOpen) {
+      applyPair(false, false);
+      setMessage(status.message);
+      return;
     }
+    const quick = mode === "quick" ? !quickEnabled : false;
+    const paper = mode === "paper" ? !paperEnabled : false;
+    applyPair(quick, paper);
+    setMessage(quick ? "Quick Trade ON · live orders require explicit confirmation." :
+      paper ? "Paper Trade ON · orders are simulated locally." : "Quick Trade and Paper Trade are OFF");
   };
 
   const renderToggle = (mode: "quick" | "paper", value: boolean) => {
-    const busy = busyMode === mode;
     const accent = mode === "quick" ? "#16a34a" : "#0891b2";
+    const disabled = !marketSession.isOpen;
     return (
       <button
-        type="button" role="switch" aria-checked={value}
+        type="button"
+        role="switch"
+        aria-checked={value}
         aria-label={`${broker.toUpperCase()} ${mode === "quick" ? "Quick Trade live execution" : "Paper Trade simulation"}`}
-        disabled={busyMode !== null}
-        onClick={() => void setMode(mode)}
-        title={message}
-        style={{ display: "inline-flex", alignItems: "center", gap: 7, width: 82, minWidth: 82, justifyContent: "center", padding: "4px 7px", border: "1px solid rgba(148,163,184,.25)", borderRadius: 8, background: value ? `${accent}22` : "rgba(100,116,139,.12)", color: value ? accent : theme === "light" ? "#102A56" : "#cbd5e1", fontSize: 9, lineHeight: "14px", fontWeight: 850, cursor: !busyMode ? "pointer" : "not-allowed", opacity: 1, whiteSpace: "nowrap" }}
+        disabled={disabled}
+        onClick={() => setMode(mode)}
+        title={disabled ? marketSession.message : message}
+        style={{ display: "inline-flex", alignItems: "center", gap: 7, width: 82, minWidth: 82, justifyContent: "center", padding: "4px 7px", border: "1px solid rgba(148,163,184,.25)", borderRadius: 8, background: value ? `${accent}22` : "rgba(100,116,139,.12)", color: value ? accent : theme === "light" ? "#102A56" : "#cbd5e1", fontSize: 9, lineHeight: "14px", fontWeight: 850, cursor: !disabled ? "pointer" : "not-allowed", opacity: disabled ? .55 : 1, whiteSpace: "nowrap" }}
       >
         <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", width: 26, height: 15, padding: 2, borderRadius: 999, background: value ? accent : "#64748b", boxSizing: "border-box" }}>
           <span style={{ display: "block", width: 11, height: 11, borderRadius: "50%", background: "#fff", transform: value ? "translateX(11px)" : "translateX(0)", transition: "transform 120ms ease" }} />
         </span>
-        {busy ? "..." : value ? "ON" : "OFF"}
+        {value ? "ON" : "OFF"}
       </button>
     );
   };
 
   return (
-    <div className="aj-trade-gates-panel" title={`${broker.toUpperCase()}: ${message}`} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "repeat(2, 34px)", alignContent: "center", gap: 4, width: 300, minWidth: 300, maxWidth: "100%", boxSizing: "border-box", padding: "9px 12px", border: "1px solid rgba(148,163,184,.22)", borderRadius: 11, background: theme === "light" ? "#EFF6FF" : "rgba(2,6,23,.38)" }}>
+    <div className="aj-trade-gates-panel" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "repeat(2, 34px)", alignContent: "center", gap: 4, width: 300, minWidth: 300, maxWidth: "100%", boxSizing: "border-box", padding: "9px 12px", border: "1px solid rgba(148,163,184,.22)", borderRadius: 11, background: theme === "light" ? "#EFF6FF" : "rgba(2,6,23,.38)" }}>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 82px", alignItems: "center", columnGap: 8, minWidth: 0, minHeight: 30 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 800, whiteSpace: "nowrap" }}><Plus size={14} /> Quick Trade</span>
-        {renderToggle("quick", enabled)}
+        {renderToggle("quick", quickEnabled)}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 82px", alignItems: "center", columnGap: 8, minWidth: 0, minHeight: 30 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 900, color: paperEnabled ? (theme === "light" ? "#102A56" : "#67e8f9") : (theme === "light" ? "#102A56" : "#cbd5e1"), whiteSpace: "nowrap" }}><Activity size={14} /> Paper Trade</span>
         {renderToggle("paper", paperEnabled)}
       </div>
-      <span role="status" aria-live="polite" style={{ gridColumn: "1 / -1", fontSize: 10, color: message.startsWith("Could not") ? "#f87171" : (theme === "light" ? "#475569" : "#94a3b8") }}>{message}</span>
+      <span role="status" aria-live="polite" style={{ gridColumn: "1 / -1", fontSize: 10, color: marketSession.isOpen ? (theme === "light" ? "#475569" : "#94a3b8") : "#f59e0b" }}>
+        {marketSession.message}
+      </span>
     </div>
   );
 }
@@ -2136,8 +2081,10 @@ export default function AlgoHome() {
 
   const [activityTab, setActivityTab] =
     useState<ActivityTab>("positions");
-  // Keep order history compact by default; 0 means all available dates.
+  // Shared date and mode filters for Orders, Trade Book and Order History.
+  // Positions are a current-state snapshot, so only the mode filter applies there.
   const [historyDays, setHistoryDays] = useState(7);
+  const [activityModeFilter, setActivityModeFilter] = useState("ALL");
 
   const [indicatorSnapshots, setIndicatorSnapshots] = useState<{ ajIndicator: unknown; ajSpotSniper: unknown; signalTimestamp: number | null; chartSymbol: string; chartSpotPrice: number | null; chartSpotTimestamp: number | null; isOptionChart: boolean }>({ ajIndicator: null, ajSpotSniper: null, signalTimestamp: null, chartSymbol: "", chartSpotPrice: null, chartSpotTimestamp: null, isOptionChart: false });
   const mentorEntries = useAJSpotMentorEntries();
@@ -2350,6 +2297,7 @@ export default function AlgoHome() {
   const [executionSnapshot, setExecutionSnapshot] = useState<ExecutionSnapshot | null>(null);
   const [paperExecutionSnapshot, setPaperExecutionSnapshot] = useState<ExecutionSnapshot | null>(null);
   const [paperSnapshotError, setPaperSnapshotError] = useState("");
+  const [paperSnapshotLoading, setPaperSnapshotLoading] = useState(true);
   const [positionActionBusy, setPositionActionBusy] = useState(false);
   const [positionActionMessage, setPositionActionMessage] = useState("");
   const [executionUiState, setExecutionUiState] = useState<ExecutionUiState>({
@@ -2360,95 +2308,121 @@ export default function AlgoHome() {
   });
   const [executionRefreshVersion, setExecutionRefreshVersion] = useState(0);
   const [paperTradingEnabled, setPaperTradingEnabled] = useState(false);
-  const [executionGateEnabled, setExecutionGateEnabled] = useState(false);
+  const [quickTradeEnabled, setExecutionGateEnabled] = useState(false);
   const brokerReadonlyAccount = useBrokerReadonlyAccount(feed);
-  const handleExecutionGateStateChange = useCallback((enabled: boolean) => {
+  const handleQuickTradeStateChange = useCallback((enabled: boolean) => {
     setExecutionGateEnabled(enabled);
   }, []);
   const priorExecutionFeed = useRef<Feed>(feed);
 
-  // Reports are independent of the Paper/Quick execution switches. Always show
-  // broker-confirmed records and append the separate paper ledger with PT labels.
-  const displayedExecutionSnapshot = executionSnapshot;
+  // Reports are independent of the execution switches. Broker records and the
+  // Paper Trade ledger are fetched and displayed side by side at all times.
   const executionPnl = executionSnapshot?.data?.pnl;
-  const modeOfBrokerRecord = (item: any): "quick" | "normal" => {
-    const marker = String(item?.executionMode ?? item?.mode ?? item?.clientRequestId ?? item?.tag ?? "").toLowerCase();
-    return marker === "quick" || marker.includes("chart-quick") || marker.includes("ajqt-") || marker.includes("aj53-")
-      ? "quick" : "normal";
-  };
-  const quickOrderContracts = new Set((executionSnapshot?.data?.orders ?? [])
-    .filter((item) => modeOfBrokerRecord(item) === "quick")
-    .map((item) => `${String(item.symbol || "").toUpperCase()}|${String(item.exchange || "").toUpperCase()}|${String(item.product || "").toUpperCase()}`));
-  const positions: Position[] = [
-    ...(executionSnapshot?.data?.positions ?? []).map((item) => ({
-      positionKey: item.positionKey,
-      symbol: item.symbol || "—",
-      side: item.netQuantity > 0 ? "BUY" as const : item.netQuantity < 0 ? "SELL" as const : "—" as const,
-      qty: Math.abs(item.netQuantity),
-      avg: item.averagePrice,
-      ltp: item.ltp,
-      pnl: item.brokerReportedPnl ?? item.estimatedOpenPnl ?? null,
-      strategy: "Broker",
-      status: item.netQuantity === 0 ? "FLAT" : "OPEN",
-      executionMode: (modeOfBrokerRecord(item) === "quick" || quickOrderContracts.has(`${String(item.symbol || "").toUpperCase()}|${String(item.exchange || "").toUpperCase()}|${String(item.product || "").toUpperCase()}`) ? "quick" : "normal") as "quick" | "normal",
-    })),
-    ...(paperExecutionSnapshot?.data?.positions ?? []).filter((item) => item.netQuantity !== 0 && item.isOpen !== false).map((item) => ({
-      positionKey: item.positionKey,
-      symbol: item.symbol || "—",
-      side: item.netQuantity > 0 ? "BUY" as const : item.netQuantity < 0 ? "SELL" as const : "—" as const,
-      qty: Math.abs(item.netQuantity),
-      avg: item.averagePrice,
-      ltp: item.ltp,
-      pnl: item.brokerReportedPnl ?? item.estimatedOpenPnl ?? null,
-      strategy: "Paper",
-      status: "OPEN",
-      executionMode: "paper" as const,
-    })),
-  ];
-  const livePositions = positions.filter((item) => item.status === "OPEN");
-  const unrealized = executionPnl?.brokerReportedPnlTotal ?? executionPnl?.estimatedOpenPnlTotal ?? null;
-  const realizedPnl = executionPnl?.brokerReportedRealizedPnlTotal ?? executionPnl?.estimatedGrossRealizedPnlFromAvailableTrades ?? null;
-  const executionTrades: ExecutionTradeRecord[] = [
-    ...(executionSnapshot?.data?.trades ?? []).map((item) => ({ ...item, executionMode: modeOfBrokerRecord(item) })),
-    ...(paperExecutionSnapshot?.data?.trades ?? []).map((item) => ({ ...item, executionMode: "paper" as const })),
-  ];
-  const allExecutionOrders: ExecutionOrderRecord[] = [
-    ...(executionSnapshot?.data?.orders ?? []).map((item) => ({ ...item, executionMode: modeOfBrokerRecord(item) })),
-    ...(paperExecutionSnapshot?.data?.orders ?? []).map((item) => ({ ...item, executionMode: "paper" as const })),
-  ].sort((a, b) => {
-    const ta = a.orderTime ? Date.parse(a.orderTime) : 0;
-    const tb = b.orderTime ? Date.parse(b.orderTime) : 0;
+  const brokerOrders = (executionSnapshot?.data?.orders ?? []).map((item) => ({
+    ...item,
+    reportMode: /^(AJQT-|CHART-QUICK-|AJ53-)/i.test(String(item.clientRequestId ?? "")) ? "QT" as const : "NORMAL" as const,
+  }));
+  const paperOrders = (paperExecutionSnapshot?.data?.orders ?? []).map((item) => ({
+    ...item, reportMode: "PT" as const,
+  }));
+  const allExecutionOrders = [...brokerOrders, ...paperOrders].sort((a, b) => {
+    const ta = Date.parse(String(a.orderTime ?? a.createdAt ?? ""));
+    const tb = Date.parse(String(b.orderTime ?? b.createdAt ?? ""));
     return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
   });
-  const terminalOrderStatuses = new Set(["FILLED", "CANCELLED", "REJECTED", "EXPIRED"]);
-  const openOrderRows = allExecutionOrders.filter((item) => !terminalOrderStatuses.has(String(item.status).toUpperCase()));
-  const historyCutoff = historyDays > 0 ? Date.now() - historyDays * 86_400_000 : 0;
-  const filteredHistoryOrders = allExecutionOrders.filter((item) => {
-    if (!historyDays) return true;
-    const timestamp = item.orderTime ? Date.parse(item.orderTime) : Number.NaN;
-    // Exclude undated records from a bounded range rather than silently treating
-    // unknown timestamps as recent. They remain visible under "All history".
-    return Number.isFinite(timestamp) && timestamp >= historyCutoff;
-  });
-  const historyGroups = new Map<string, ExecutionOrderRecord[]>();
-  for (const item of filteredHistoryOrders) {
-    const timestamp = item.orderTime ? Date.parse(item.orderTime) : Number.NaN;
-    const dateKey = Number.isFinite(timestamp)
-      ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(timestamp))
-      : "undated";
-    const group = historyGroups.get(dateKey) ?? [];
-    group.push(item);
-    historyGroups.set(dateKey, group);
+  const orderModeByBrokerId = new Map<string, "QT" | "NORMAL">();
+  for (const order of brokerOrders) {
+    if (order.brokerOrderId) orderModeByBrokerId.set(String(order.brokerOrderId), order.reportMode);
   }
-  const groupedHistory = [...historyGroups.entries()].sort(([a], [b]) => b.localeCompare(a));
+  const brokerTrades = (executionSnapshot?.data?.trades ?? []).map((trade) => ({
+    ...trade,
+    reportMode: orderModeByBrokerId.get(String(trade.brokerOrderId ?? "")) ?? "NORMAL" as const,
+  }));
+  const paperTrades = (paperExecutionSnapshot?.data?.trades ?? []).map((trade) => ({
+    ...trade, reportMode: "PT" as const,
+  }));
+  const executionTrades = [...brokerTrades, ...paperTrades].sort((a, b) => {
+    const ta = Date.parse(String(a.timestamp ?? ""));
+    const tb = Date.parse(String(b.timestamp ?? ""));
+    return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+  });
+  const brokerPositions = (executionSnapshot?.data?.positions ?? []).map((item) => {
+    const symbolKey = `${String(item.symbol ?? "").toUpperCase()}|${String(item.exchange ?? "").toUpperCase()}`;
+    const related = brokerOrders.filter((order) =>
+      `${String(order.symbol ?? "").toUpperCase()}|${String(order.exchange ?? "").toUpperCase()}` === symbolKey
+    );
+    const hasQuick = related.some((order) => order.reportMode === "QT");
+    const hasNormal = related.some((order) => order.reportMode === "NORMAL");
+    const reportMode = hasQuick && hasNormal ? "MIXED" as const : hasQuick ? "QT" as const : "NORMAL" as const;
+    return { ...item, reportMode };
+  });
+  const paperPositions = (paperExecutionSnapshot?.data?.positions ?? []).map((item) => ({
+    ...item, reportMode: "PT" as const,
+  }));
+  const positions: Position[] = [...brokerPositions, ...paperPositions]
+    .filter((item) => Number(item.netQuantity) !== 0 && item.isOpen !== false)
+    .map((item) => ({
+      positionKey: item.positionKey,
+      symbol: item.symbol || "—",
+      exchange: String(item.exchange || "NSE"),
+      side: item.netQuantity > 0 ? "BUY" : item.netQuantity < 0 ? "SELL" : "—",
+      qty: Math.abs(item.netQuantity),
+      avg: item.averagePrice,
+      ltp: item.ltp ?? (item as ExecutionPositionRecord & { lastPrice?: number }).lastPrice ?? null,
+      pnl: item.brokerReportedPnl ?? item.estimatedOpenPnl ?? item.unrealizedPnl ?? null,
+      reportMode: item.reportMode,
+      strategy: item.reportMode === "PT" ? "Paper Trade" : item.reportMode === "QT" ? "Quick Trade" : item.reportMode === "MIXED" ? "Mixed broker activity" : "Normal broker activity",
+      status: item.netQuantity === 0 ? "FLAT" : "OPEN",
+    }));
+
+  // Report and position actions are independent of the current entry-mode switches.
+  // The row's own reportMode determines whether an exit is simulated or broker-routed.
+  const openPositions = positions.filter((item) => item.status === "OPEN");
+  const livePositions = openPositions;
+  const unrealized = executionPnl?.brokerReportedPnlTotal ?? executionPnl?.estimatedOpenPnlTotal ?? null;
+  const realizedPnl = executionPnl?.brokerReportedRealizedPnlTotal ?? executionPnl?.estimatedGrossRealizedPnlFromAvailableTrades ?? null;
+
+  const terminalOrderStatuses = new Set(["FILLED", "CANCELLED", "REJECTED", "EXPIRED"]);
+  const modeMatches = (mode: string | undefined) => activityModeFilter === "ALL" || mode === activityModeFilter;
+  const timestampInRange = (value: unknown) => {
+    if (!historyDays) return true;
+    const timestamp = Date.parse(String(value ?? ""));
+    return Number.isFinite(timestamp) && timestamp >= Date.now() - historyDays * 86_400_000;
+  };
+  const filteredOrders = allExecutionOrders.filter((item) =>
+    modeMatches(item.reportMode) && timestampInRange(item.orderTime ?? item.createdAt)
+  );
+  const openOrderRows = filteredOrders.filter((item) => !terminalOrderStatuses.has(String(item.status).toUpperCase()));
+  const filteredHistoryOrders = filteredOrders;
+  const filteredTrades = executionTrades.filter((item) =>
+    modeMatches(item.reportMode) && timestampInRange(item.timestamp)
+  );
+  const filteredPositions = positions.filter((item) => modeMatches(item.reportMode));
+
+  const groupByIstDate = <T extends { orderTime?: string | null; createdAt?: string | null; timestamp?: string | null }>(items: T[], getTime: (item: T) => unknown) => {
+    const groups = new Map<string, T[]>();
+    for (const item of items) {
+      const timestamp = Date.parse(String(getTime(item) ?? ""));
+      const dateKey = Number.isFinite(timestamp)
+        ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(timestamp))
+        : "undated";
+      const group = groups.get(dateKey) ?? [];
+      group.push(item);
+      groups.set(dateKey, group);
+    }
+    return [...groups.entries()].sort(([a], [b]) => b.localeCompare(a));
+  };
+  const groupedOrders = groupByIstDate(openOrderRows, (item) => item.orderTime ?? item.createdAt);
+  const groupedHistory = groupByIstDate(filteredHistoryOrders, (item) => item.orderTime ?? item.createdAt);
+  const groupedTrades = groupByIstDate(filteredTrades, (item) => item.timestamp);
 
   const accountDataEmptyMessage = executionUiState.error
     ? executionErrorMessage(executionUiState.errorCode, executionUiState.error)
     : executionUiState.loading
-      ? "Loading broker account records…"
+      ? "Loading broker account data…"
       : paperSnapshotError
-        ? `Broker records are shown; paper ledger unavailable: ${paperSnapshotError}`
-        : "No broker or paper records were returned for this account.";
+        ? `Paper ledger unavailable: ${paperSnapshotError}`
+        : "No records were returned for this broker account or Paper Trade ledger.";
 
   // Read-only poll. Failed refreshes preserve the last successful snapshot and
   // are explicitly reported as stale/error; failed requests never look like empty positions.
@@ -2456,6 +2430,7 @@ export default function AlgoHome() {
     let cancelled = false;
     let timer: number | undefined;
     let controller: AbortController | null = null;
+    let requestTimeout: number | undefined;
 
     if (priorExecutionFeed.current !== feed) {
       setExecutionSnapshot(null);
@@ -2465,6 +2440,11 @@ export default function AlgoHome() {
     const pollSnapshot = async () => {
       const attemptedAt = new Date().toISOString();
       controller = new AbortController();
+      let timedOut = false;
+      requestTimeout = window.setTimeout(() => {
+        timedOut = true;
+        controller?.abort();
+      }, 8_000);
       setExecutionUiState((previous) => ({
         ...previous,
         loading: true,
@@ -2502,15 +2482,19 @@ export default function AlgoHome() {
           });
         }
       } catch (error) {
-        if (cancelled || (error instanceof DOMException && error.name === "AbortError")) return;
+        if (cancelled) return;
+        if (error instanceof DOMException && error.name === "AbortError" && !timedOut) return;
         const typed = error as Error & { code?: string };
         setExecutionUiState({
           loading: false,
-          error: typed.message || "Unable to load broker account data.",
-          errorCode: typed.code || "EXECUTION_API_ERROR",
+          error: timedOut
+            ? "Broker account snapshot timed out after 8 seconds. The last successful snapshot is retained."
+            : typed.message || "Unable to load broker account data.",
+          errorCode: timedOut ? "SNAPSHOT_TIMEOUT" : typed.code || "EXECUTION_API_ERROR",
           lastAttemptAt: attemptedAt,
         });
       } finally {
+        if (requestTimeout !== undefined) window.clearTimeout(requestTimeout);
         if (!cancelled) timer = window.setTimeout(pollSnapshot, 30000);
       }
     };
@@ -2519,6 +2503,7 @@ export default function AlgoHome() {
     return () => {
       cancelled = true;
       if (timer !== undefined) window.clearTimeout(timer);
+      if (requestTimeout !== undefined) window.clearTimeout(requestTimeout);
       controller?.abort();
     };
   }, [feed, executionRefreshVersion]);
@@ -2526,20 +2511,50 @@ export default function AlgoHome() {
   useEffect(() => {
     let stopped = false;
     let timer: number | undefined;
+    let activeController: AbortController | null = null;
+    setPaperExecutionSnapshot(null);
+    setPaperSnapshotError("");
+    setPaperSnapshotLoading(true);
+
     const refreshPaper = async () => {
+      const controller = new AbortController();
+      activeController = controller;
+      let timedOut = false;
+      const timeout = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, 8_000);
       try {
         const response = await fetch(`/api/execution/paper/snapshot?broker=${encodeURIComponent(feed)}&accountKey=primary`, {
           credentials: "include", cache: "no-store", headers: { Accept: "application/json" },
+          signal: controller.signal,
         });
         const payload = await response.json().catch(() => null);
-        if (!response.ok || payload?.success !== true || !payload?.data) throw new Error(payload?.message || "Paper simulation snapshot unavailable.");
-        if (!stopped) { setPaperExecutionSnapshot(payload as ExecutionSnapshot); setPaperSnapshotError(""); }
+        if (!response.ok || payload?.success !== true || !payload?.data) throw new Error(payload?.message || "Paper ledger snapshot unavailable.");
+        if (!stopped) {
+          setPaperExecutionSnapshot(payload as ExecutionSnapshot);
+          setPaperSnapshotError("");
+        }
       } catch (error) {
-        if (!stopped) { setPaperSnapshotError(error instanceof Error ? error.message : "Paper simulation snapshot unavailable."); }
-      } finally { if (!stopped) timer = window.setTimeout(refreshPaper, 30_000); }
+        if (!stopped && !(error instanceof DOMException && error.name === "AbortError" && !timedOut)) {
+          setPaperSnapshotError(timedOut
+            ? "Paper Trade ledger request timed out after 8 seconds."
+            : error instanceof Error ? error.message : "Paper ledger snapshot unavailable.");
+        }
+      } finally {
+        window.clearTimeout(timeout);
+        if (!stopped) {
+          setPaperSnapshotLoading(false);
+          timer = window.setTimeout(refreshPaper, 10_000);
+        }
+      }
     };
     void refreshPaper();
-    return () => { stopped = true; if (timer !== undefined) window.clearTimeout(timer); };
+    return () => {
+      stopped = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+      activeController?.abort();
+    };
   }, [feed, executionRefreshVersion]);
 
   useEffect(() => {
@@ -2569,12 +2584,19 @@ export default function AlgoHome() {
 
   const refreshBrokerData = async () => {
     const attemptedAt = new Date().toISOString();
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 10_000);
     setExecutionUiState((previous) => ({ ...previous, loading: true, error: "", errorCode: "", lastAttemptAt: attemptedAt }));
     try {
       const response = await fetch("/api/live-portfolio/sync", {
         method: "POST", credentials: "include", cache: "no-store",
         headers: { Accept: "application/json", "Content-Type": "application/json" },
         body: JSON.stringify({ broker: feed, force: true }),
+        signal: controller.signal,
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.success !== true || !payload?.data) throw new Error(payload?.message || "Broker reconciliation failed.");
@@ -2582,7 +2604,14 @@ export default function AlgoHome() {
       setExecutionUiState({ loading: false, error: payload.refresh?.hasErrors ? "One or more broker resources failed to refresh; displayed rows may be stale." : "", errorCode: payload.refresh?.hasErrors ? "PARTIAL_SYNC" : "", lastAttemptAt: attemptedAt });
     } catch (error) {
       const typed = error as Error & { code?: string };
-      setExecutionUiState({ loading: false, error: typed.message || "Broker reconciliation failed.", errorCode: typed.code || "EXECUTION_API_ERROR", lastAttemptAt: attemptedAt });
+      setExecutionUiState({
+        loading: false,
+        error: timedOut ? "Broker reconciliation timed out after 10 seconds. The last successful snapshot is retained." : typed.message || "Broker reconciliation failed.",
+        errorCode: timedOut ? "SYNC_TIMEOUT" : typed.code || "EXECUTION_API_ERROR",
+        lastAttemptAt: attemptedAt,
+      });
+    } finally {
+      window.clearTimeout(timeout);
     }
   };
 
@@ -2600,7 +2629,7 @@ export default function AlgoHome() {
     const row = proposalRows.find((item) => item.id === proposalId);
     if (!row) return;
     if (action === "approve" && !window.confirm("Approve this proposal for the selected broker account? This does not place an order.")) return;
-    const mode = paperTradingEnabled ? "paper" : executionGateEnabled ? "quick" : "";
+    const mode = paperTradingEnabled ? "paper" : quickTradeEnabled ? "quick" : "";
     if (action === "execute" && (!mode || !window.confirm(`Execute this approved proposal in ${mode === "quick" ? "Quick Trade (live)" : "Paper Trade (simulated)"}?`))) return;
     setProposalQueueBusy(true);
     setProposalQueueMessage("");
@@ -2637,7 +2666,7 @@ export default function AlgoHome() {
   };
 
   const runApprovedQueue = async () => {
-    const mode = paperTradingEnabled ? "paper" : executionGateEnabled ? "quick" : "";
+    const mode = paperTradingEnabled ? "paper" : quickTradeEnabled ? "quick" : "";
     if (!mode) { setProposalQueueMessage("Turn on Quick Trade or Paper Trade before executing approved proposals."); return; }
     if (!window.confirm(`Process approved proposals using ${mode === "quick" ? "Quick Trade (live)" : "Paper Trade (simulated)"}?`)) return;
     setProposalQueueBusy(true);
@@ -2658,9 +2687,9 @@ export default function AlgoHome() {
   };
 
   const exitPosition = async (position: Position) => {
-    const mode = position.executionMode === "paper" ? "paper" : "quick";
-    if (mode === "paper" && !paperTradingEnabled) { setPositionActionMessage("Turn on Paper Trade to exit this PT position."); return; }
-    if (mode === "quick" && !executionGateEnabled) { setPositionActionMessage("Turn on Quick Trade to exit this broker position."); return; }
+    const mode = position.reportMode === "PT" ? "paper" : "quick";
+    const session = getClientMarketSession(position.exchange);
+    if (!session.isOpen) { setPositionActionMessage(session.message); return; }
     if (!window.confirm(`Exit ${position.symbol} · ${position.qty} units from the ${mode === "quick" ? "selected live broker account" : "paper simulation"}?`)) return;
     setPositionActionBusy(true); setPositionActionMessage("");
     try {
@@ -2671,40 +2700,56 @@ export default function AlgoHome() {
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.success !== true) throw new Error(payload?.message || "Position exit was not submitted.");
-      setPositionActionMessage("Exit order acknowledged. The position remains open until broker reconciliation confirms it is flat.");
+      setPositionActionMessage("Exit order acknowledged. The position remains open until reconciliation confirms it is flat.");
       if (mode === "paper") setExecutionRefreshVersion((value) => value + 1); else await refreshBrokerData();
     } catch (error) { setPositionActionMessage(error instanceof Error ? error.message : "Position exit failed."); }
     finally { setPositionActionBusy(false); }
   };
 
   const exitAllPositions = async () => {
-    const mode = paperTradingEnabled ? "paper" : executionGateEnabled ? "quick" : "";
-    if (!mode) { setPositionActionMessage("Select the execution mode to use for Exit All."); return; }
-    if (!livePositions.length) { setPositionActionMessage("There are no open positions in the selected account snapshot."); return; }
-    const warning = mode === "quick" ? "This submits live market exit orders for all open positions in the selected broker account." : "This submits simulated exit orders for all open paper positions.";
-    if (!window.confirm(`${warning}\n\n${livePositions.length} positions will be processed individually. Continue?`)) return;
+    const brokerCount = openPositions.filter((position) => position.reportMode !== "PT").length;
+    const paperCount = openPositions.filter((position) => position.reportMode === "PT").length;
+    if (!openPositions.length) { setPositionActionMessage("There are no open positions in the selected broker and Paper Trade snapshots."); return; }
+    const warning = [
+      brokerCount ? `${brokerCount} broker position(s) will receive live market exit requests.` : "",
+      paperCount ? `${paperCount} Paper Trade position(s) will receive simulated exits.` : "",
+    ].filter(Boolean).join("\n");
+    if (!window.confirm(`${warning}\n\nContinue?`)) return;
     setPositionActionBusy(true); setPositionActionMessage("");
+    const outcomes: string[] = [];
     try {
-      const response = await fetch("/api/execution/positions/exit-all", {
-        method: "POST", credentials: "include", cache: "no-store",
-        headers: { Accept: "application/json", "Content-Type": "application/json" },
-        body: JSON.stringify({ broker: feed, accountKey: "primary", mode, confirmExitAll: true }),
-      });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || payload?.success !== true) throw new Error(payload?.message || "Exit All request failed.");
-      const results = Array.isArray(payload.results) ? payload.results : [];
-      setPositionActionMessage(payload.allPositionsClosed === true
-        ? `Reconciliation confirms all positions are flat (${results.length} exits processed).`
-        : `Exit requests processed: ${results.filter((item: { status?: string }) => item.status === "SUBMITTED").length} acknowledged; ${results.filter((item: { status?: string }) => item.status !== "SUBMITTED").length} failed or uncertain. Reconciliation still shows open or unknown positions.`);
-      if (mode === "paper") setExecutionRefreshVersion((value) => value + 1); else await refreshBrokerData();
-    } catch (error) { setPositionActionMessage(error instanceof Error ? error.message : "Exit All request failed."); }
-    finally { setPositionActionBusy(false); }
+      if (brokerCount > 0) {
+        try {
+          const response = await fetch("/api/execution/positions/exit-all", {
+            method: "POST", credentials: "include", cache: "no-store",
+            headers: { Accept: "application/json", "Content-Type": "application/json" },
+            body: JSON.stringify({ broker: feed, accountKey: "primary", mode: "quick", confirmExitAll: true }),
+          });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok || payload?.success !== true) throw new Error(payload?.message || "Broker Exit All failed.");
+          outcomes.push(`Broker exits processed: ${(payload.results || []).length}`);
+        } catch (error) { outcomes.push(`Broker exits: ${error instanceof Error ? error.message : "failed"}`); }
+      }
+      if (paperCount > 0) {
+        try {
+          const response = await fetch("/api/execution/positions/exit-all", {
+            method: "POST", credentials: "include", cache: "no-store",
+            headers: { Accept: "application/json", "Content-Type": "application/json" },
+            body: JSON.stringify({ broker: feed, accountKey: "primary", mode: "paper", confirmExitAll: true }),
+          });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok || payload?.success !== true) throw new Error(payload?.message || "Paper Exit All failed.");
+          outcomes.push(`Paper exits processed: ${(payload.results || []).length}`);
+          setExecutionRefreshVersion((value) => value + 1);
+        } catch (error) { outcomes.push(`Paper exits: ${error instanceof Error ? error.message : "failed"}`); }
+      }
+      if (brokerCount > 0) await refreshBrokerData();
+      setPositionActionMessage(outcomes.join(" · "));
+    } finally { setPositionActionBusy(false); }
   };
 
   const mutateOrder = async (order: ExecutionOrderRecord, operation: "cancel" | "modify") => {
-    const mode = order.executionMode === "paper" ? "paper" : "quick";
-    if (mode === "paper" && !paperTradingEnabled) { setPositionActionMessage("Turn on Paper Trade to manage this PT order."); return; }
-    if (mode === "quick" && !executionGateEnabled) { setPositionActionMessage("Turn on Quick Trade to manage this broker order."); return; }
+    const mode = order.reportMode === "PT" ? "paper" : "quick";
     const orderId = String(order.brokerOrderId || order.orderId || order.recordKey || "");
     if (!orderId) { setPositionActionMessage("This order has no provider order ID and cannot be changed safely."); return; }
     let changes: Record<string, number> = {};
@@ -2764,6 +2809,11 @@ export default function AlgoHome() {
     const controller = new AbortController();
     searchAbortRef.current?.abort();
     searchAbortRef.current = controller;
+    let timedOut = false;
+    const requestTimeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 12_000);
 
     const timer = window.setTimeout(async () => {
       try {
@@ -2773,7 +2823,18 @@ export default function AlgoHome() {
         let instruments: Instrument[] = [];
 
         // F&O-only search should use the broker derivative catalogue directly.
-        if (searchCategory !== "F&O") {
+        // Plain symbol/index searches use only the broker's symbol master.
+        // Search the option catalogue only for F&O mode or an explicit contract
+        // query (strike and/or CE/PE). A plain "SENSEX" or "NIFTY" must not
+        // wait for a second, potentially slow option-chain request.
+        const derivativeQuery = parseDerivativeSearchQuery(query);
+        const hasSpecificContract = Boolean(
+          derivativeQuery.strike || derivativeQuery.optionType
+        );
+        const shouldSearchOptions =
+          searchCategory === "F&O" || hasSpecificContract;
+
+        if (searchCategory !== "F&O" && !hasSpecificContract) {
           const symbolParams = new URLSearchParams({
             q: query,
             limit: "100",
@@ -2804,19 +2865,6 @@ export default function AlgoHome() {
             .map((item) => normalizeInstrument(item, feed))
             .filter((item): item is Instrument => item !== null);
         }
-
-        const derivativeQuery = parseDerivativeSearchQuery(query);
-        const hasSpecificContract = Boolean(
-          derivativeQuery.strike || derivativeQuery.optionType
-        );
-
-        const shouldSearchOptions =
-          searchCategory === "F&O" ||
-          hasSpecificContract ||
-          (
-            searchCategory === "ALL" &&
-            derivativeQuery.knownDerivativeUnderlying
-          );
 
         if (shouldSearchOptions && derivativeQuery.underlying) {
           const optionParams = new URLSearchParams({
@@ -3174,26 +3222,21 @@ results.sort((a, b) => {
 
         setSearchResults(results.slice(0, 80));
       } catch (error) {
-        if (
-          controller.signal.aborted ||
-          (error instanceof DOMException && error.name === "AbortError")
-        ) {
-          return;
-        }
-
+        if (controller.signal.aborted && !timedOut) return;
+        if (error instanceof DOMException && error.name === "AbortError" && !timedOut) return;
         setSearchResults([]);
-        setSearchError(
-          error instanceof Error
-            ? error.message
-            : "Unable to search broker instruments.",
-        );
+        setSearchError(timedOut
+          ? `Symbol search timed out for ${feed.toUpperCase()}. Check the broker connection and retry.`
+          : error instanceof Error ? error.message : "Unable to search broker instruments.");
       } finally {
-        if (!controller.signal.aborted) setSearching(false);
+        window.clearTimeout(requestTimeout);
+        if (!controller.signal.aborted || timedOut) setSearching(false);
       }
     }, 280);
 
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(requestTimeout);
       controller.abort();
     };
   }, [searchText, feed, selectedInstrument, searchCategory]);
@@ -8023,11 +8066,14 @@ results.sort((a, b) => {
                 <div className="aj-muted">
                 </div>
               </div>
-			  <BrokerExecutionGateControl
+			  <TradeModePanel
 				  broker={feed}
+                  exchange={executionGateExchange(selectedInstrument)}
+                  quickEnabled={quickTradeEnabled}
+                  paperEnabled={paperTradingEnabled}
 				  theme={algoHomeTheme}
 				  onPaperTradingChange={setPaperTradingEnabled}
-				  onEnabledChange={handleExecutionGateStateChange}
+				  onQuickTradeChange={handleQuickTradeStateChange}
 			  />
 				{!showEmbeddedTerminal && (
 				<button
@@ -8074,7 +8120,7 @@ results.sort((a, b) => {
                   key={feed}
                   lockedDatasource={FEED_DATASOURCES[feed]}
                   executionBroker={feed}
-                  executionMode={paperTradingEnabled ? "paper" : executionGateEnabled ? "quick" : null}
+                  executionMode={paperTradingEnabled ? "paper" : quickTradeEnabled ? "quick" : null}
                   executionAccountKey="primary"
                   themeOverride={algoHomeTheme}
                 />
@@ -8103,11 +8149,14 @@ results.sort((a, b) => {
               </div>
 
               <div className="aj-hero-account-actions">
-                <BrokerExecutionGateControl
+                <TradeModePanel
                   broker={feed}
+                  exchange={executionGateExchange(selectedInstrument)}
+                  quickEnabled={quickTradeEnabled}
+                  paperEnabled={paperTradingEnabled}
                   theme={algoHomeTheme}
                   onPaperTradingChange={setPaperTradingEnabled}
-                  onEnabledChange={handleExecutionGateStateChange}
+                  onQuickTradeChange={handleQuickTradeStateChange}
                 />
               </div>
             </div>
@@ -8464,7 +8513,7 @@ results.sort((a, b) => {
                       tickSize: Number.isFinite(Number(selectedInstrument.tickSize)) ? Number(selectedInstrument.tickSize) : undefined,
                       userConfig: tradeRiskConfig || undefined,
                       manualProposalSubmission: true,
-                      tradeMode: paperTradingEnabled ? "paper" : executionGateEnabled ? "quick" : null,
+                      tradeMode: paperTradingEnabled ? "paper" : quickTradeEnabled ? "quick" : null,
                       product: tradeSetupForm.product,
                       tradable: !String(selectedInstrument.instrumentType || selectedInstrument.type || "").toUpperCase().includes("INDEX"),
                     }}
@@ -8836,8 +8885,8 @@ results.sort((a, b) => {
                   {[
                   ["01", "Signal", lifecycleState, "#4ade80"],
                   ["02", "Option", selectedIsOption ? selectedLabel : previewStrike !== null ? "Mentor strike" : "Waiting", selectedIsOption || previewStrike !== null ? "#4ade80" : "#94a3b8"],
-                    ["03", "Order", paperTradingEnabled ? "Paper order" : executionGateEnabled ? "Quick Trade" : "Disabled", paperTradingEnabled ? "#67e8f9" : executionGateEnabled ? "#16a34a" : "#94a3b8"],
-                    ["04", "Filled", paperTradingEnabled ? "Simulated" : executionGateEnabled ? "Live mode" : "Disabled", paperTradingEnabled ? "#67e8f9" : executionGateEnabled ? "#16a34a" : "#94a3b8"],
+                    ["03", "Order", paperTradingEnabled ? "Paper order" : quickTradeEnabled ? "Quick Trade" : "Disabled", paperTradingEnabled ? "#67e8f9" : quickTradeEnabled ? "#16a34a" : "#94a3b8"],
+                    ["04", "Filled", paperTradingEnabled ? "Simulated" : quickTradeEnabled ? "Live mode" : "Disabled", paperTradingEnabled ? "#67e8f9" : quickTradeEnabled ? "#16a34a" : "#94a3b8"],
                   ].map(([step, label, value, color]) => (
                     <div className="aj-pipeline-step" key={String(step)}>
                       <span className="aj-pipeline-number">{step}</span>
@@ -9201,7 +9250,7 @@ results.sort((a, b) => {
                 <button
                   type="button"
                   className="aj-primary aj-light-theme-action"
-                  disabled={proposalQueueBusy || !proposalRows.some((item) => item.status === "APPROVED") || (!paperTradingEnabled && !executionGateEnabled)}
+                  disabled={proposalQueueBusy || !proposalRows.some((item) => item.status === "APPROVED") || (!paperTradingEnabled && !quickTradeEnabled)}
                   onClick={() => void runApprovedQueue()}
                   title="Process only explicitly approved proposals after confirmation."
                   style={{ width: "100%", minWidth: 0, height: 46, padding: "0 8px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, whiteSpace: "nowrap", fontSize: 12, lineHeight: 1, boxSizing: "border-box" }}
@@ -9434,7 +9483,7 @@ results.sort((a, b) => {
                         <button type="button" className="aj-secondary" disabled={proposalQueueBusy} onClick={() => void changeProposal(row.id, "reject")} style={{ minHeight: 30, padding: "0 9px", fontSize: 10 }}>Reject</button>
                         <button type="button" className="aj-secondary" disabled={proposalQueueBusy} onClick={() => void changeProposal(row.id, "cancel")} style={{ minHeight: 30, padding: "0 9px", fontSize: 10 }}>Cancel</button>
                       </>}
-                      {row.status === "APPROVED" && <button type="button" className="aj-primary" disabled={proposalQueueBusy || (!paperTradingEnabled && !executionGateEnabled) || proposalQueuePaused} onClick={() => void changeProposal(row.id, "execute")} style={{ minHeight: 30, padding: "0 9px", fontSize: 10 }}>Execute · {paperTradingEnabled ? "Paper" : "Quick"}</button>}
+                      {row.status === "APPROVED" && <button type="button" className="aj-primary" disabled={proposalQueueBusy || (!paperTradingEnabled && !quickTradeEnabled) || proposalQueuePaused} onClick={() => void changeProposal(row.id, "execute")} style={{ minHeight: 30, padding: "0 9px", fontSize: 10 }}>Execute · {paperTradingEnabled ? "Paper" : "Quick"}</button>}
                     </div>
                   </div>)}
                 </div>}
@@ -9491,7 +9540,9 @@ results.sort((a, b) => {
                 justifyContent: "flex-end",
                 gap: 8,
                 padding: "0 10px",
-                color: executionUiState.error
+                color: paperTradingEnabled
+                  ? (algoHomeTheme === "light" ? "#0e7490" : "#67e8f9")
+                  : executionUiState.error
                     ? (algoHomeTheme === "light" ? "#b45309" : "#fbbf24")
                     : (algoHomeTheme === "light" ? "#56647a" : "#94a3b8"),
                 fontSize: 10,
@@ -9503,13 +9554,13 @@ results.sort((a, b) => {
                 : executionUiState.error
                   ? `${executionErrorMessage(executionUiState.errorCode, executionUiState.error)}${executionSnapshot ? ` · Last good snapshot ${executionTimestamp(executionSnapshot.returnedAt)}` : ""}`
                   : executionSnapshot
-                    ? `Broker account · ${executionSnapshot.broker.toUpperCase()} · Updated ${executionTimestamp(executionSnapshot.returnedAt)} · PT ledger included separately`
+                    ? `Broker account · ${executionSnapshot.broker.toUpperCase()} · Updated ${executionTimestamp(executionSnapshot.returnedAt)} · Paper ledger included separately`
                     : "Broker account data unavailable"}
               <button
                 type="button"
-                onClick={() => { setExecutionRefreshVersion((value) => value + 1); void refreshBrokerData(); }}
+                onClick={() => { void refreshBrokerData(); setExecutionRefreshVersion((value) => value + 1); }}
                 disabled={executionUiState.loading}
-                title="Refresh broker orders, trades, positions and P&L; paper ledger is refreshed separately"
+                title="Refresh broker orders, trades, positions and P&L in either trading mode"
                 style={{
                   border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}`,
                   borderRadius: 7,
@@ -9533,151 +9584,119 @@ results.sort((a, b) => {
             {activityTab === "positions" && (
               <>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
-                <span role="status" aria-live="polite" style={{ color: positionActionMessage.toLowerCase().includes("failed") ? "#dc2626" : (algoHomeTheme === "light" ? "#475569" : "#cbd5e1"), fontSize: 11 }}>{positionActionMessage || (paperTradingEnabled ? paperSnapshotError : "Exit requests require confirmation and remain pending until reconciliation shows the position is flat.")}</span>
-                <button type="button" className="aj-secondary aj-exit-button" onClick={() => void exitAllPositions()} disabled={positionActionBusy || livePositions.length === 0 || (!paperTradingEnabled && !executionGateEnabled)} style={{ minHeight: 32, padding: "0 10px", fontSize: 10, fontWeight: 800 }}>
-                  {positionActionBusy ? "Processing…" : `Exit All · ${livePositions.length}`}
-                </button>
+                <span role="status" aria-live="polite" style={{ color: positionActionMessage.toLowerCase().includes("failed") ? "#dc2626" : (algoHomeTheme === "light" ? "#475569" : "#cbd5e1"), fontSize: 11 }}>
+                  {positionActionMessage || "Broker Live Positions and Paper Trade Positions are shown together. Use Mode filters"}
+                </span>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <select value={activityModeFilter} onChange={(event) => setActivityModeFilter(event.target.value)} aria-label="Filter positions by mode" style={{ fontSize: 10, padding: "5px 7px", borderRadius: 7, background: "transparent", color: "inherit", border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}` }}>
+                    <option value="ALL">All modes</option><option value="NORMAL">NORMAL</option><option value="QT">QT</option><option value="PT">PT</option><option value="MIXED">MIXED</option>
+                  </select>
+                  <button type="button" className="aj-secondary aj-exit-button" onClick={() => void exitAllPositions()} disabled={positionActionBusy || livePositions.length === 0} style={{ minHeight: 32, padding: "0 10px", fontSize: 10, fontWeight: 800 }}>
+                    {positionActionBusy ? "Processing…" : `Exit All · ${livePositions.length}`}
+                  </button>
+                </div>
               </div>
               <table className="aj-table">
-
-                <thead>
-                  <tr>
-                    <th>Symbol</th>
-                    <th>Mode</th>
-                    <th>Side</th>
-                    <th>Qty</th>
-                    <th>Avg Fill</th>
-                    <th>LTP</th>
-                    <th>Profit</th>
-                    <th>Strategy</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-
+                <thead><tr><th>Symbol</th><th>Mode</th><th>Side</th><th>Qty</th><th>Avg Fill</th><th>LTP</th><th>Profit</th><th>Strategy</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>
-                  {positions.length === 0 && (
-                    <tr>
-                      <td colSpan={10} style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
-                        {accountDataEmptyMessage}
-                      </td>
-                    </tr>
+                  {filteredPositions.length === 0 && (
+                    <tr><td colSpan={10} style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
+                      {executionUiState.loading && !executionSnapshot
+                        ? "Loading broker positions…"
+                        : paperSnapshotLoading && !paperExecutionSnapshot
+                          ? "Loading Paper Trade positions…"
+                          : paperSnapshotError && !executionSnapshot && !paperExecutionSnapshot
+                            ? `Account data unavailable: ${paperSnapshotError}`
+                            : accountDataEmptyMessage}
+                    </td></tr>
                   )}
-                  {positions.map(
-                    (item) => (
-                      <tr
-                        key={`${item.symbol}-${item.side}`}
-                      >
-                        <td style={{ color: "white", fontWeight: 800 }}>{item.symbol}</td>
-                        <td>{item.executionMode === "paper" ? "PT" : item.executionMode === "quick" ? "QT" : "NORMAL"}</td>
-
-                        <td className={item.side === "BUY" ? "aj-positive" : item.side === "SELL" ? "aj-negative" : ""}>
-                          {item.side}
-                        </td>
-
-                        <td>
-                          {item.qty}
-                        </td>
-
-                        <td>
-                          {executionPrice(item.avg)}
-                        </td>
-
-                        <td>
-                          {executionPrice(item.ltp)}
-                        </td>
-
-                        <td
-                          className={item.pnl === null ? "" : item.pnl >= 0 ? "aj-positive" : "aj-negative"}
-                          title={item.pnl === null ? "P&L unavailable for this position" : "Broker-reported P&L when provided, otherwise local estimate"}
-                        >
-                          {displayMoney(item.pnl)}
-                        </td>
-
-                        <td>
-                          {item.strategy}
-                        </td>
-
-                        <td>
-                          {item.status}
-                        </td>
-
-                        <td><button type="button" className="aj-secondary aj-exit-button" onClick={() => void exitPosition(item)} disabled={positionActionBusy || (item.executionMode === "paper" ? !paperTradingEnabled : !executionGateEnabled)} style={{ minHeight: 28, padding: "0 8px", fontSize: 10 }}>Exit</button></td>
-                      </tr>
-                    ),
-                  )}
+                  {filteredPositions.map((item) => {
+                    const canExit = getClientMarketSession(item.exchange).isOpen;
+                    return <tr key={`${item.reportMode}-${item.positionKey}`}>
+                      <td style={{ color: "white", fontWeight: 800 }}>{item.symbol}</td>
+                      <td><strong>{item.reportMode}</strong></td>
+                      <td className={item.side === "BUY" ? "aj-positive" : item.side === "SELL" ? "aj-negative" : ""}>{item.side}</td>
+                      <td>{item.qty}</td>
+                      <td>{executionPrice(item.avg)}</td>
+                      <td>{executionPrice(item.ltp)}</td>
+                      <td className={item.pnl === null ? "" : item.pnl >= 0 ? "aj-positive" : "aj-negative"} title={item.pnl === null ? "P&L unavailable for this position" : "Broker-reported P&L or Paper Trade simulation estimate"}>{displayMoney(item.pnl)}</td>
+                      <td>{item.strategy}</td>
+                      <td>{item.status}</td>
+                      <td><button type="button" className="aj-secondary aj-exit-button" onClick={() => void exitPosition(item)} disabled={positionActionBusy || !canExit} title={!canExit ? getClientMarketSession(item.exchange).message : `Exit ${item.reportMode} position`} style={{ minHeight: 28, padding: "0 8px", fontSize: 10 }}>Exit</button></td>
+                    </tr>;
+                  })}
                 </tbody>
-
               </table>
               </>
             )}
 
             {activityTab === "orders" && (
-              <>
-              {positionActionMessage && <p role="status" aria-live="polite" style={{ margin: "0 0 8px", fontSize: 11, color: algoHomeTheme === "light" ? "#475569" : "#cbd5e1" }}>{positionActionMessage}</p>}
-              <table className="aj-table">
-
-                <thead>
-                  <tr>
-                    <th>Time</th>
-                    <th>Symbol</th>
-                    <th>Mode</th>
-                    <th>Side</th>
-                    <th>Qty</th>
-                    <th>Price</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {openOrderRows.length === 0 && (
-                    <tr>
-                      <td colSpan={8} style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
-                        {accountDataEmptyMessage}
-                      </td>
-                    </tr>
-                  )}
-                  {openOrderRows.map(
-                    (item) => (
-                      <tr
-                        key={`${item.brokerOrderId || item.orderId || item.recordKey || item.symbol}-${item.orderTime || item.status}`}
-                      >
-                        <td>{executionTimestamp(item.orderTime)}</td>
-                        <td style={{ fontWeight: 800 }}>{item.symbol || "—"}</td>
-                        <td>{item.executionMode === "paper" ? "PT" : item.executionMode === "quick" ? "QT" : "NORMAL"}</td>
-                        <td className={String(item.side).toUpperCase() === "BUY" ? "aj-positive" : "aj-negative"}>{item.side || "—"}</td>
-                        <td>{item.quantity ?? "—"} · filled {item.filledQuantity ?? 0}</td>
-                        <td>{executionPrice(item.averageFillPrice ?? item.limitPrice)}</td>
-                        <td title={item.statusMessage || ""}>{item.statusMessage ? `${item.status || "UNKNOWN"} · ${item.statusMessage}` : item.status || "UNKNOWN"}</td>
-                        <td style={{ whiteSpace: "nowrap" }}>
-                          {!["FILLED", "CANCELLED", "REJECTED", "EXPIRED"].includes(String(item.status).toUpperCase()) && <>
-                            <button type="button" className="aj-secondary" disabled={positionActionBusy || (item.executionMode === "paper" ? !paperTradingEnabled : !executionGateEnabled)} onClick={() => void mutateOrder(item, "cancel")} style={{ minHeight: 27, padding: "0 7px", fontSize: 9 }}>Cancel</button>
-                            {String(item.orderType || "").toUpperCase() === "LIMIT" && <button type="button" className="aj-secondary" disabled={positionActionBusy || (item.executionMode === "paper" ? !paperTradingEnabled : !executionGateEnabled)} onClick={() => void mutateOrder(item, "modify")} style={{ minHeight: 27, padding: "0 7px", fontSize: 9, marginLeft: 4 }}>Modify</button>}
-                          </>}
-                        </td>
-                      </tr>
-                    ),
-                  )}
-                </tbody>
-
-              </table>
-              </>
+              <div className="aj-order-history">
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "8px 0 14px" }}>
+                  <strong style={{ fontSize: 12 }}>Show working orders</strong>
+                  {[{ value: 1, label: "Today" }, { value: 7, label: "Last 7 days" }, { value: 30, label: "Last 30 days" }, { value: 0, label: "All history" }].map((option) => (
+                    <button type="button" key={option.value} onClick={() => setHistoryDays(option.value)} aria-pressed={historyDays === option.value} className={`aj-tab ${historyDays === option.value ? "active" : ""}`}>{option.label}</button>
+                  ))}
+                  <select value={activityModeFilter} onChange={(event) => setActivityModeFilter(event.target.value)} aria-label="Filter orders by mode" style={{ fontSize: 10, padding: "5px 7px", borderRadius: 7, background: "transparent", color: "inherit", border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}` }}>
+                    <option value="ALL">All modes</option><option value="NORMAL">NORMAL</option><option value="QT">QT</option><option value="PT">PT</option>
+                  </select>
+                  <span style={{ marginLeft: "auto", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{openOrderRows.length} working orders · {feed.toUpperCase()}</span>
+                </div>
+                {groupedOrders.length === 0 ? (
+                  <div style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{accountDataEmptyMessage}</div>
+                ) : groupedOrders.map(([dateKey, items], index) => {
+                  const dateLabel = dateKey === "undated" ? "Date unavailable" : new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(`${dateKey}T00:00:00+05:30`));
+                  return <details key={dateKey} open={index === 0} style={{ border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ed" : "rgba(148,163,184,.18)"}`, borderRadius: 9, marginBottom: 8, overflow: "hidden" }}>
+                    <summary style={{ cursor: "pointer", padding: "11px 13px", fontWeight: 750, display: "flex", justifyContent: "space-between", gap: 12 }}><span>{dateLabel}</span><span style={{ color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{items.length} orders</span></summary>
+                    <div style={{ overflowX: "auto" }}>
+                      <table className="aj-table">
+                        <thead><tr><th>Time</th><th>Symbol</th><th>Mode</th><th>Side</th><th>Qty</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead>
+                        <tbody>{items.map((item, rowIndex) => {
+                          return <tr key={`${item.brokerOrderId || item.recordKey || item.symbol}-${item.orderTime || rowIndex}`}>
+                            <td>{executionTimestamp(item.orderTime)}</td><td style={{ fontWeight: 800 }}>{item.symbol || "—"}</td><td><strong>{item.reportMode}</strong></td>
+                            <td className={String(item.side).toUpperCase() === "BUY" ? "aj-positive" : "aj-negative"}>{item.side || "—"}</td>
+                            <td>{item.quantity ?? "—"} · filled {item.filledQuantity ?? 0}</td><td>{executionPrice(item.averageFillPrice ?? item.limitPrice)}</td>
+                            <td title={item.statusMessage || ""}>{item.statusMessage ? `${item.status || "UNKNOWN"} · ${item.statusMessage}` : item.status || "UNKNOWN"}</td>
+                            <td style={{ whiteSpace: "nowrap" }}>{!terminalOrderStatuses.has(String(item.status).toUpperCase()) && <>
+                              <button type="button" className="aj-secondary" disabled={positionActionBusy} onClick={() => void mutateOrder(item, "cancel")} style={{ minHeight: 27, padding: "0 7px", fontSize: 9 }}>Cancel</button>
+                              {String(item.orderType || "").toUpperCase() === "LIMIT" && <button type="button" className="aj-secondary" disabled={positionActionBusy} onClick={() => void mutateOrder(item, "modify")} style={{ minHeight: 27, padding: "0 7px", fontSize: 9, marginLeft: 4 }}>Modify</button>}
+                            </>}</td>
+                          </tr>;
+                        })}</tbody>
+                      </table>
+                    </div>
+                  </details>;
+                })}
+              </div>
             )}
 
             {activityTab === "trades" && (
-              <table className="aj-table">
-                <thead><tr><th>Time</th><th>Symbol</th><th>Mode</th><th>Side</th><th>Qty</th><th>Fill price</th></tr></thead>
-                <tbody>
-                  {executionTrades.length === 0 && <tr><td colSpan={5} style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{accountDataEmptyMessage}</td></tr>}
-                  {executionTrades.map((trade) => <tr key={trade.tradeKey}>
-                    <td>{executionTimestamp(trade.timestamp)}</td><td style={{ fontWeight: 800 }}>{trade.symbol || "—"}</td>
-                    <td>{trade.executionMode === "paper" ? "PT" : trade.executionMode === "quick" ? "QT" : "NORMAL"}</td>
-                    <td className={String(trade.side).toUpperCase() === "BUY" ? "aj-positive" : "aj-negative"}>{trade.side || "UNKNOWN"}</td>
-                    <td>{trade.quantity}</td><td>{executionPrice(trade.price)}</td>
-                  </tr>)}
-                </tbody>
-              </table>
+              <div className="aj-order-history">
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "8px 0 14px" }}>
+                  <strong style={{ fontSize: 12 }}>Show trade book</strong>
+                  {[{ value: 1, label: "Today" }, { value: 7, label: "Last 7 days" }, { value: 30, label: "Last 30 days" }, { value: 0, label: "All history" }].map((option) => (
+                    <button type="button" key={option.value} onClick={() => setHistoryDays(option.value)} aria-pressed={historyDays === option.value} className={`aj-tab ${historyDays === option.value ? "active" : ""}`}>{option.label}</button>
+                  ))}
+                  <select value={activityModeFilter} onChange={(event) => setActivityModeFilter(event.target.value)} aria-label="Filter trades by mode" style={{ fontSize: 10, padding: "5px 7px", borderRadius: 7, background: "transparent", color: "inherit", border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}` }}>
+                    <option value="ALL">All modes</option><option value="NORMAL">NORMAL</option><option value="QT">QT</option><option value="PT">PT</option>
+                  </select>
+                  <span style={{ marginLeft: "auto", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{filteredTrades.length} trades · {feed.toUpperCase()}</span>
+                </div>
+                {groupedTrades.length === 0 ? <div style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{accountDataEmptyMessage}</div> :
+                  groupedTrades.map(([dateKey, items], index) => {
+                    const dateLabel = dateKey === "undated" ? "Date unavailable" : new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(`${dateKey}T00:00:00+05:30`));
+                    return <details key={dateKey} open={index === 0} style={{ border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ed" : "rgba(148,163,184,.18)"}`, borderRadius: 9, marginBottom: 8, overflow: "hidden" }}>
+                      <summary style={{ cursor: "pointer", padding: "11px 13px", fontWeight: 750, display: "flex", justifyContent: "space-between", gap: 12 }}><span>{dateLabel}</span><span style={{ color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{items.length} trades</span></summary>
+                      <div style={{ overflowX: "auto" }}><table className="aj-table">
+                        <thead><tr><th>Time</th><th>Symbol</th><th>Mode</th><th>Side</th><th>Qty</th><th>Fill price</th></tr></thead>
+                        <tbody>{items.map((trade) => <tr key={`${trade.tradeKey}-${trade.timestamp}`}>
+                          <td>{executionTimestamp(trade.timestamp)}</td><td style={{ fontWeight: 800 }}>{trade.symbol || "—"}</td><td><strong>{trade.reportMode}</strong></td>
+                          <td className={String(trade.side).toUpperCase() === "BUY" ? "aj-positive" : "aj-negative"}>{trade.side || "UNKNOWN"}</td><td>{trade.quantity}</td><td>{executionPrice(trade.price)}</td>
+                        </tr>)}</tbody>
+                      </table></div>
+                    </details>;
+                  })}
+              </div>
             )}
 
             {activityTab === "history" && (
@@ -9695,15 +9714,18 @@ results.sort((a, b) => {
                       {option.label}
                     </button>
                   ))}
+                  <select value={activityModeFilter} onChange={(event) => setActivityModeFilter(event.target.value)} aria-label="Filter order history by mode" style={{ fontSize: 10, padding: "5px 7px", borderRadius: 7, background: "transparent", color: "inherit", border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}` }}>
+                    <option value="ALL">All modes</option><option value="NORMAL">NORMAL</option><option value="QT">QT</option><option value="PT">PT</option>
+                  </select>
                   <span style={{ marginLeft: "auto", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>
                     {filteredHistoryOrders.length} orders · {feed.toUpperCase()}
                   </span>
                 </div>
                 {groupedHistory.length === 0 ? (
                   <div style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
-                    {accountDataEmptyMessage === "No broker records were returned for this account."
-                      ? `No ${historyDays ? `orders in the selected ${historyDays === 1 ? "day" : `${historyDays}-day`} range` : "order history"} for ${feed.toUpperCase()}.`
-                      : accountDataEmptyMessage}
+                    {!executionSnapshot && !paperExecutionSnapshot
+                      ? `No broker or Paper Trade records are currently available for ${feed.toUpperCase()}.`
+                      : `No ${historyDays ? `orders in the selected ${historyDays === 1 ? "day" : `${historyDays}-day`} range` : "order history"} for ${feed.toUpperCase()} with the selected mode filter.`}
                   </div>
                 ) : groupedHistory.map(([dateKey, items], index) => {
                   const dateLabel = dateKey === "undated" ? "Date unavailable" : new Intl.DateTimeFormat("en-IN", {
@@ -9722,7 +9744,7 @@ results.sort((a, b) => {
                             <tr key={`${item.brokerOrderId ?? item.symbol}-${item.orderTime ?? rowIndex}`}>
                               <td>{executionTimestamp(item.orderTime)}</td>
                               <td style={{ fontWeight: 800 }}>{item.symbol || "—"}</td>
-                              <td>{item.executionMode === "paper" ? "PT" : item.executionMode === "quick" ? "QT" : "NORMAL"}</td>
+                              <td><strong>{item.reportMode}</strong></td>
                               <td className={String(item.side).toUpperCase() === "BUY" ? "aj-positive" : String(item.side).toUpperCase() === "SELL" ? "aj-negative" : ""}>{item.side || "—"}</td>
                               <td>{item.quantity ?? "—"}</td>
                               <td>{item.filledQuantity ?? "—"}</td>
@@ -9758,7 +9780,7 @@ results.sort((a, b) => {
                 </h2>
 
                 <div className="aj-card-subtitle">
-                  {"Broker-reported P&L · paper ledger is listed separately in account reports"}
+                  "Broker-reported P&L · Paper Trade records are identified separately in account reports"
                 </div>
               </div>
 
@@ -9817,7 +9839,7 @@ results.sort((a, b) => {
                 </span>
 
                 <strong>
-                  {displayedExecutionSnapshot ? livePositions.length : "—"}
+                  {executionSnapshot || paperExecutionSnapshot ? openPositions.length : "—"}
                 </strong>
               </div>
 
@@ -9827,7 +9849,7 @@ results.sort((a, b) => {
                 </span>
 
                 <strong>
-                  {displayedExecutionSnapshot ? executionTrades.length : "—"}
+                  {executionSnapshot || paperExecutionSnapshot ? executionTrades.length : "—"}
                 </strong>
               </div>
 

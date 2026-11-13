@@ -5,11 +5,8 @@
 import express from "express";
 import { getExecutionService } from "./service.js";
 import { resolveBrokerSessionScope } from "./scopedBrokerSessions.js";
-import { createExecutionGateStore } from "./executionGateStore.js";
 
 const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
-const GATE_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
-const executionGateStore = createExecutionGateStore();
 const TTL_MS = Math.max(60_000, Number(process.env.PORTFOLIO_SYNC_TTL_MS) || 30 * 60 * 1000);
 const RETRY_GAP_MS = 2 * 60 * 1000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -162,6 +159,7 @@ export function createLivePortfolioRouter() {
   // Stored, correctly scoped snapshot. Never waits on a broker.
   router.get("/snapshot", async (req, res) => {
     const t0 = Date.now();
+    console.log(`[LIVE PORTFOLIO] request GET /snapshot broker=${String(req.query?.broker ?? "unknown").toLowerCase()}`);
     try {
       const c = scopeFor(req, req.query.broker);
       const service = await getExecutionService();
@@ -175,6 +173,7 @@ export function createLivePortfolioRouter() {
   // Broker refresh for THIS user. Honours the refresh window unless force is set.
   router.post("/sync", async (req, res) => {
     const t0 = Date.now();
+    console.log(`[LIVE PORTFOLIO] request POST /sync broker=${String(req.body?.broker ?? req.query?.broker ?? "unknown").toLowerCase()} force=${String(req.body?.force ?? req.query?.force ?? false)}`);
     try {
       const c = scopeFor(req, req.body?.broker ?? req.query.broker);
       const force = truthy(req.body?.force) || truthy(req.query.force);
@@ -255,18 +254,6 @@ export function createLivePortfolioRouter() {
     } catch (error) { return fail(res, error, "positions-detail"); }
   });
 
-  // Read-only copy of the dry-run gate state (same table and answers as GET /api/execution/gate).
-  router.get("/gate", (req, res) => {
-    try {
-      const c = scopeFor(req, req.query.broker);
-      const mode = String(req.query.mode ?? "quick").trim().toLowerCase();
-      if (!GATE_BROKERS.has(c.broker)) return res.status(400).json({ success: false, code: "BROKER_NOT_SUPPORTED", message: "A supported broker name is required." });
-      if (!["quick", "paper"].includes(mode)) return res.status(400).json({ success: false, code: "INVALID_GATE_MODE", message: "mode must be quick or paper." });
-      const pair = executionGateStore.readPair(c.scope, c.broker, c.accountKey);
-      const enabled = mode === "quick" ? pair.quickEnabled : pair.paperEnabled;
-      return res.json({ success: true, broker: c.broker, accountKey: c.accountKey, mode, enabled, ...pair });
-    } catch (error) { return fail(res, error, "gate"); }
-  });
 
   return router;
 }

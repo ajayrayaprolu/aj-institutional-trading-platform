@@ -6,12 +6,12 @@ import crypto from "node:crypto";
 import { getExecutionService, ExecutionServiceError } from "./service.js";
 import { OrderValidationError, validateOrderIntent } from "./validation.js";
 import { createProposalQueueStore } from "./proposalQueueStore.js";
-import { createExecutionGateStore } from "./executionGateStore.js";
+import { getExchangeSessionStatus, assertExchangeSessionOpen } from "./marketSession.js";
 import { getTokenStatus as getFyersTokenStatus } from "../fyers/token.js";
 import { getTokenStatus as getIndstocksTokenStatus } from "../indstocks/token.js";
 import authRoutes from "../uiauth/authRoutes.js";
 
-const EXECUTION_GATE_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+const SUPPORTED_EXECUTION_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
 
 
 function resolveExecutionScope(req) {
@@ -55,7 +55,7 @@ function hasAuthenticatedPrincipal(req) {
 
 function requireExecutionApiEnabled(_req, _res, next) {
   // AJ auth and the trusted execution scope are resolved before this router.
-  // Every mutation is separately gated and authorized by its route handler.
+  // Every mutation is separately authorized and validated by its route handler.
   return next();
 }
 
@@ -86,17 +86,7 @@ function handleError(res, error) {
 export function createExecutionRouter({ service = null } = {}) {
   const router = express.Router();
   const resolveService = async () => service ?? await getExecutionService();
-  // Durable per tenant/user/account/broker/mode gates. Missing rows default OFF.
-  // The store enforces mutual exclusion transactionally.
-  const gateStore = createExecutionGateStore();
   const proposalStore = createProposalQueueStore();
-  const readGate = (scope, broker, mode) => gateStore.read(scope, broker, mode, scope.accountKey);
-  const writeGate = (scope, broker, mode, enabled) => gateStore.write(scope, broker, mode, enabled, scope.accountKey);
-  const readGatePair = (scope, broker) => gateStore.readPair(scope, broker, scope.accountKey);
-  const gateScope = (req) => ({
-    ...req.executionScope,
-    accountKey: String(req.query?.accountKey ?? req.body?.accountKey ?? "primary").trim(),
-  });
 
   router.use(requireExecutionApiEnabled, requireUserIdentity, scopeMiddleware);
 
@@ -104,7 +94,7 @@ export function createExecutionRouter({ service = null } = {}) {
   // selected broker and account key. Pause does not mutate accepted orders.
   function proposalContext(req) {
     const broker=String(req.query?.broker ?? req.body?.broker ?? '').trim().toLowerCase();
-    if(!EXECUTION_GATE_BROKERS.has(broker)) throw Object.assign(new Error('Select a supported broker.'),{code:'BROKER_NOT_SUPPORTED',httpStatus:400});
+    if(!SUPPORTED_EXECUTION_BROKERS.has(broker)) throw Object.assign(new Error('Select a supported broker.'),{code:'BROKER_NOT_SUPPORTED',httpStatus:400});
     const accountKey=String(req.query?.accountKey ?? req.body?.accountKey ?? 'primary').trim();
     return {broker,scope:{tenantId:req.executionScope.tenantId,userId:req.executionScope.userId,accountKey}};
   }
@@ -142,7 +132,7 @@ export function createExecutionRouter({ service = null } = {}) {
       if(!['AI_SKILLS','AJ_INDICATOR'].includes(p.source)) throw Object.assign(new Error('This proposal source cannot be approved.'),{code:'SIGNAL_NOT_VERIFIED',httpStatus:422});
       const proposal=p.proposal;
       const suggestedOrder = proposal.orders?.[0] ?? {};
-      const order=validateOrderIntent({...suggestedOrder,...req.body?.order,clientRequestId:`aj53-${p.id}`});
+      const order=validateOrderIntent({...suggestedOrder,...req.body?.order,clientRequestId:`${mode === "quick" ? "AJQT" : "AJPT"}-PROPOSAL-${p.id}`});
       if(order.side!=='BUY'||order.symbol.toUpperCase()!==String(proposal.symbol).toUpperCase()||order.exchange!==proposal.exchange)
         throw Object.assign(new Error('BUY-only order must match the generated symbol and exchange.'),{code:'PROPOSAL_ORDER_MISMATCH',httpStatus:422});
       if(order.orderType!=='LIMIT') throw Object.assign(new Error('Proposal execution requires an explicit LIMIT price.'),{code:'LIMIT_REQUIRED',httpStatus:422});
@@ -200,15 +190,15 @@ export function createExecutionRouter({ service = null } = {}) {
       const mode=String(req.body?.mode||'').toLowerCase();
       if(!['quick','paper'].includes(mode)) throw Object.assign(new Error('Select quick or paper mode.'),{code:'MODE_REQUIRED',httpStatus:400});
       if(proposalStore.paused(scope,broker)) throw Object.assign(new Error('Auto Trade is paused; queued proposals are preserved.'),{code:'AUTO_TRADE_PAUSED',httpStatus:423});
-      if(!readGate(gateScope(req),broker,mode)) throw Object.assign(new Error('Selected execution mode gate is OFF.'),{code:'EXECUTION_GATE_DISABLED',httpStatus:423});
       if(req.body?.confirmExecution!==true) throw Object.assign(new Error('Explicit execution confirmation required.'),{code:'EXECUTION_CONFIRMATION_REQUIRED',httpStatus:400});
       const p=proposalStore.get(scope,broker,req.params.id);
       if(!p||p.status!=='APPROVED'||!p.execution?.order) throw Object.assign(new Error('Only approved proposals can execute.'),{code:'PROPOSAL_NOT_APPROVED',httpStatus:409});
-      const order={...p.execution.order,clientRequestId:`aj53-${p.id}`,confirmLiveOrder:mode==='quick'};
+      const order={...p.execution.order,clientRequestId:`${mode === "quick" ? "AJQT" : "AJPT"}-PROPOSAL-${p.id}`,confirmLiveOrder:mode==='quick'};
       // Claim before I/O; never automatically retry an unknown live outcome.
       proposalStore.transition(scope,broker,p.id,'APPROVED','EXECUTING');
       try {
         const api=await resolveService();
+        assertExchangeSessionOpen(order?.exchange);
         const result=mode==='paper'
           ? await api.createPaperOrder({broker,order,scope,accountKey:scope.accountKey})
           : await api.submitLiveOrder({broker,order,scope,accountKey:scope.accountKey,idempotencyKey:order.clientRequestId,liveGateEnabled:true});
@@ -228,16 +218,16 @@ export function createExecutionRouter({ service = null } = {}) {
       if(!['quick','paper'].includes(mode)) throw Object.assign(new Error('Select quick or paper mode.'),{code:'MODE_REQUIRED',httpStatus:400});
       if(req.body?.confirmExecution!==true) throw Object.assign(new Error('Explicit confirmation is required to process the approved queue.'),{code:'EXECUTION_CONFIRMATION_REQUIRED',httpStatus:400});
       if(proposalStore.paused(scope,broker)) throw Object.assign(new Error('Auto Trade is paused; approved proposals remain queued.'),{code:'AUTO_TRADE_PAUSED',httpStatus:423});
-      if(!readGate(gateScope(req),broker,mode)) throw Object.assign(new Error('Selected execution mode gate is OFF.'),{code:'EXECUTION_GATE_DISABLED',httpStatus:423});
       const api=await resolveService();
       const approved=proposalStore.list(scope,broker).filter((p)=>p.status==='APPROVED');
       const results=[];
       for(const p of approved){
         if(proposalStore.paused(scope,broker)){results.push({proposalId:p.id,status:'HELD',code:'AUTO_TRADE_PAUSED'});continue;}
-        const order={...p.execution?.order,clientRequestId:`aj53-${p.id}`,confirmLiveOrder:mode==='quick'};
+        const order={...p.execution?.order,clientRequestId:`${mode === "quick" ? "AJQT" : "AJPT"}-PROPOSAL-${p.id}`,confirmLiveOrder:mode==='quick'};
         if(!order.symbol||!Number.isInteger(Number(order.quantity))){results.push({proposalId:p.id,status:'REJECTED',code:'APPROVED_ORDER_INVALID'});continue;}
         proposalStore.transition(scope,broker,p.id,'APPROVED','EXECUTING');
         try{
+          assertExchangeSessionOpen(order?.exchange);
           const result=mode==='paper'
             ? await api.createPaperOrder({broker,order,scope,accountKey:scope.accountKey})
             : await api.submitLiveOrder({broker,order,scope,accountKey:scope.accountKey,idempotencyKey:order.clientRequestId,liveGateEnabled:true});
@@ -252,46 +242,51 @@ export function createExecutionRouter({ service = null } = {}) {
     }catch(error){return handleError(res,error);}
   });
 
-  router.get("/gate", (req, res) => {
-    const broker = String(req.query.broker ?? "").trim().toLowerCase();
-    const mode = String(req.query.mode ?? "quick").trim().toLowerCase();
-    if (!EXECUTION_GATE_BROKERS.has(broker)) return res.status(400).json({ success: false, code: "BROKER_NOT_SUPPORTED", message: "A supported broker name is required." });
-    if (!["quick", "paper"].includes(mode)) return res.status(400).json({ success: false, code: "INVALID_GATE_MODE", message: "mode must be quick or paper." });
-    try { requireFeatureForMode(req, "trade"); }
-    catch (error) { return res.status(error.httpStatus).json({ success: false, code: error.code, message: error.message }); }
-    const scoped = gateScope(req);
-    const pair = readGatePair(scoped, broker);
-    return res.json({ success: true, broker, accountKey: scoped.accountKey, mode, enabled: mode === "quick" ? pair.quickEnabled : pair.paperEnabled, ...pair });
+  // Pure AJ market-calendar endpoint. It never reads/writes a broker mode or contacts a broker.
+  router.get("/market-session", (req, res) => {
+    try {
+      const exchange = String(req.query?.exchange || "NSE").toUpperCase();
+      return res.json({ success: true, marketSession: getExchangeSessionStatus(exchange), checkedAt: new Date().toISOString() });
+    } catch (error) { return handleError(res, error); }
   });
 
-  router.patch("/gate", (req, res) => {
-    const broker = String(req.body?.broker ?? "").trim().toLowerCase();
-    const enabled = req.body?.enabled;
-    const mode = String(req.body?.mode ?? "quick").trim().toLowerCase();
-    if (!EXECUTION_GATE_BROKERS.has(broker)) return res.status(400).json({ success: false, code: "BROKER_NOT_SUPPORTED", message: "A supported broker name is required." });
-    if (typeof enabled !== "boolean") return res.status(400).json({ success: false, code: "INVALID_GATE_VALUE", message: "The enabled property must be true or false." });
-    if (!["quick", "paper"].includes(mode)) return res.status(400).json({ success: false, code: "INVALID_GATE_MODE", message: "mode must be quick or paper." });
-    try {
-      requireFeatureForMode(req, "trade");
-    } catch (error) { return res.status(error.httpStatus).json({ success: false, code: error.code, message: error.message }); }
-    const scoped = gateScope(req);
-    const pair = writeGate(scoped, broker, mode, enabled);
-    return res.json({ success: true, broker, accountKey: scoped.accountKey, mode, enabled: mode === "quick" ? pair.quickEnabled : pair.paperEnabled, ...pair });
-  });
+  // Backward-compatible response for older clients. Trade modes are no longer
+  // persisted or loaded from SQLite; the client owns the temporary switch state.
   router.get("/status", (req, res) => {
-    const broker = String(req.query?.broker ?? "fyers").trim().toLowerCase();
-    return res.json({ success:true, feature:"execution", broker, supportedReadBrokers:["fyers","indstocks","aliceblue","zerodha"],
-      accountKey: gateScope(req).accountKey,
-      liveOrderSubmissionEnabled: readGate(gateScope(req), broker, "quick"),
-      paperTradingEnabled: readGate(gateScope(req), broker, "paper"),
-      liveCancelEnabled: EXECUTION_GATE_BROKERS.has(broker), liveModifyEnabled: EXECUTION_GATE_BROKERS.has(broker),
-      capabilities: broker === "indstocks" ? { liveSubmit:["MARKET","LIMIT"], cancel:true, modify:"LIMIT orders only", marketQuotes:"timestamp required for paper fills" } : { liveSubmit:["MARKET","LIMIT","SL","SL-M"], cancel:true, modify:true, marketQuotes:"timestamp required for paper fills" },
-      mode:"SCOPED_BROKER_RECONCILIATION_PAPER_SIMULATION_AND_GATED_LIVE" });
+    const exchange = String(req.query?.exchange || "NSE").toUpperCase();
+    return res.json({ success: true, quickEnabled: false, paperEnabled: false,
+      liveOrderSubmissionEnabled: false, paperTradingEnabled: false,
+      marketSession: getExchangeSessionStatus(exchange),
+      mode: "CLIENT_LOCAL_TRADE_MODE_NO_PERSISTENCE" });
   });
+  // Market calendar lookup is application-local and never contacts a broker.
+  router.get("/market-session", (req, res) => {
+    try {
+      const exchange = String(req.query?.exchange || "NSE").toUpperCase();
+      return res.json({ success: true, marketSession: getExchangeSessionStatus(exchange), checkedAt: new Date().toISOString() });
+    } catch (error) { return handleError(res, error); }
+  });
+
+  // Legacy compatibility only: modes are no longer loaded from or written to SQLite.
+  router.get("/status", (req, res) => {
+    const exchange = String(req.query?.exchange || "NSE").toUpperCase();
+    return res.json({ success: true, quickEnabled: false, paperEnabled: false,
+      liveOrderSubmissionEnabled: false, paperTradingEnabled: false,
+      marketSession: getExchangeSessionStatus(exchange),
+      mode: "CLIENT_LOCAL_TRADE_MODE_NO_PERSISTENCE" });
+  });
+  router.get("/gate", (_req, res) => res.status(410).json({
+    success: false, code: "TRADE_MODE_NOT_PERSISTED",
+    message: "Trade mode switches are local UI state and are not saved."
+  }));
+  router.patch("/gate", (_req, res) => res.status(410).json({
+    success: false, code: "TRADE_MODE_NOT_PERSISTED",
+    message: "Trade mode switches are local UI state and are not saved."
+  }));
 
   router.get("/session-health", async (req,res) => {
     const broker=String(req.query?.broker ?? "fyers").trim().toLowerCase();
-    if (!EXECUTION_GATE_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
+    if (!SUPPORTED_EXECUTION_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
     try {
       if (!req.executionScope.platformAdmin && !req.executionScope.features.includes("broker-config")) throw Object.assign(new Error("Broker integration management permission is required."),{code:"FEATURE_ACCESS_DENIED",httpStatus:403});
       const scope={userId:req.executionScope.userId,tenantId:req.executionScope.tenantId,accountKey:String(req.query?.accountKey ?? "primary")};
@@ -312,10 +307,10 @@ export function createExecutionRouter({ service = null } = {}) {
 
   router.post("/paper/orders", async (req, res) => {
     const broker=String(req.body?.broker ?? "fyers").trim().toLowerCase();
-    if (!EXECUTION_GATE_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
+    if (!SUPPORTED_EXECUTION_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
     try {
       requireFeatureForMode(req,"trade");
-      if (!readGate(gateScope(req),broker,"paper")) return res.status(423).json({success:false,code:"PAPER_GATE_DISABLED",message:"Paper trading is disabled for this tenant/user/account/broker."});
+      assertExchangeSessionOpen(req.body?.exchange);
       const result=await (await resolveService()).createPaperOrder({broker,order:req.body,scope:{userId:req.executionScope.userId,tenantId:req.executionScope.tenantId},accountKey:req.body?.accountKey ?? "primary"});
       return res.status(201).json(result);
     } catch(error) { return handleError(res,error); }
@@ -325,8 +320,7 @@ export function createExecutionRouter({ service = null } = {}) {
     const broker=String(req.body?.broker ?? req.query?.broker ?? "fyers").trim().toLowerCase();
     try {
       requireFeatureForMode(req,"trade");
-      if (!EXECUTION_GATE_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
-      if (!readGate(gateScope(req),broker,"paper")) return res.status(423).json({success:false,code:"PAPER_GATE_DISABLED",message:"Paper Trade is off for this user, account and broker."});
+      if (!SUPPORTED_EXECUTION_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
       const result=(await resolveService()).cancelPaperOrder({broker,orderId:req.params.orderId,scope:{userId:req.executionScope.userId,tenantId:req.executionScope.tenantId},accountKey:req.body?.accountKey ?? req.query?.accountKey ?? "primary"});
       return res.json({success:true,broker,mode:"paper",order:result});
     } catch(error) { return handleError(res,error); }
@@ -335,8 +329,7 @@ export function createExecutionRouter({ service = null } = {}) {
     const broker=String(req.body?.broker ?? req.query?.broker ?? "fyers").trim().toLowerCase();
     try {
       requireFeatureForMode(req,"trade");
-      if (!EXECUTION_GATE_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
-      if (!readGate(gateScope(req),broker,"paper")) return res.status(423).json({success:false,code:"PAPER_GATE_DISABLED",message:"Paper Trade is off for this user, account and broker."});
+      if (!SUPPORTED_EXECUTION_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
       const result=(await resolveService()).modifyPaperOrder({broker,orderId:req.params.orderId,changes:req.body,scope:{userId:req.executionScope.userId,tenantId:req.executionScope.tenantId},accountKey:req.body?.accountKey ?? req.query?.accountKey ?? "primary"});
       return res.json({success:true,broker,mode:"paper",order:result});
     } catch(error) { return handleError(res,error); }
@@ -411,13 +404,16 @@ export function createExecutionRouter({ service = null } = {}) {
   router.post("/orders", async (req, res) => {
     const broker = String(req.body?.broker ?? "fyers").trim().toLowerCase();
     const mode = String(req.body?.mode ?? (req.body?.dryRun === true ? "paper" : "quick")).trim().toLowerCase();
-    if (!EXECUTION_GATE_BROKERS.has(broker)) return res.status(400).json({ success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required." });
+    if (!SUPPORTED_EXECUTION_BROKERS.has(broker)) return res.status(400).json({ success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required." });
     if (!["quick","paper"].includes(mode)) return res.status(400).json({ success:false,code:"INVALID_EXECUTION_MODE",message:"mode must be quick or paper." });
     try {
       requireFeatureForMode(req,"trade");
-      if (!readGate(gateScope(req),broker,mode)) return res.status(423).json({success:false,code:"EXECUTION_GATE_DISABLED",message:`The ${mode} gate is disabled for this user, account and tenant.`});
       const scope={userId:req.executionScope.userId,tenantId:req.executionScope.tenantId};
       const accountKey=req.body?.accountKey ?? "primary";
+      assertExchangeSessionOpen(req.body?.exchange);
+      if (mode === "quick" && req.body?.confirmLiveOrder !== true) {
+        throw Object.assign(new Error("Explicit confirmation is required for a live Quick Trade order."), { code: "LIVE_CONFIRMATION_REQUIRED", httpStatus: 400 });
+      }
       if (mode === "paper") {
         const result=await (await resolveService()).createPaperOrder({broker,order:req.body,scope,accountKey});
         return res.status(201).json(result);
@@ -434,14 +430,13 @@ export function createExecutionRouter({ service = null } = {}) {
     const scope={userId:req.executionScope.userId,tenantId:req.executionScope.tenantId};
     try {
       requireFeatureForMode(req,"trade");
-      if (!EXECUTION_GATE_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
+      if (!SUPPORTED_EXECUTION_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
       if (!["quick","paper"].includes(mode)) return res.status(400).json({success:false,code:"INVALID_EXECUTION_MODE",message:"mode must be quick or paper."});
-      if (!readGate(gateScope(req),broker,mode)) return res.status(423).json({success:false,code:"EXECUTION_GATE_DISABLED",message:`${mode==="paper"?"Paper Trade":"Quick Trade"} is off for this user, account and broker.`});
       if (mode==="paper") {
         const order=(await resolveService()).cancelPaperOrder({broker,orderId:req.params.orderId,scope,accountKey});
         return res.json({success:true,broker,mode,order});
       }
-      const result=await (await resolveService()).mutateLiveOrder({broker,orderId:req.params.orderId,operation:"cancel",scope,accountKey,liveGateEnabled:readGate(gateScope(req),broker,"quick")});
+      const result=await (await resolveService()).mutateLiveOrder({broker,orderId:req.params.orderId,operation:"cancel",scope,accountKey,liveGateEnabled:true});
       return res.json({...result,mode});
     } catch(error) { return handleError(res,error); }
   });
@@ -453,19 +448,18 @@ export function createExecutionRouter({ service = null } = {}) {
     const scope={userId:req.executionScope.userId,tenantId:req.executionScope.tenantId};
     try {
       requireFeatureForMode(req,"trade");
-      if (!EXECUTION_GATE_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
+      if (!SUPPORTED_EXECUTION_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
       if (!["quick","paper"].includes(mode)) return res.status(400).json({success:false,code:"INVALID_EXECUTION_MODE",message:"mode must be quick or paper."});
-      if (!readGate(gateScope(req),broker,mode)) return res.status(423).json({success:false,code:"EXECUTION_GATE_DISABLED",message:`${mode==="paper"?"Paper Trade":"Quick Trade"} is off for this user, account and broker.`});
       if (mode==="paper") {
         const order=(await resolveService()).modifyPaperOrder({broker,orderId:req.params.orderId,changes:req.body,scope,accountKey});
         return res.json({success:true,broker,mode,order});
       }
-      const result=await (await resolveService()).mutateLiveOrder({broker,orderId:req.params.orderId,operation:"modify",changes:req.body,scope,accountKey,liveGateEnabled:readGate(gateScope(req),broker,"quick")});
+      const result=await (await resolveService()).mutateLiveOrder({broker,orderId:req.params.orderId,operation:"modify",changes:req.body,scope,accountKey,liveGateEnabled:true});
       return res.json({...result,mode});
     } catch(error) { return handleError(res,error); }
   });
 
-  function makeExitIntent(broker, position, scope) {
+  function makeExitIntent(broker, position, scope, mode = "quick") {
     const qty=Math.abs(Number(position?.netQuantity));
     const exchange=String(position?.exchange||"").toUpperCase();
     const product=String(position?.product||"").toUpperCase();
@@ -477,7 +471,7 @@ export function createExecutionRouter({ service = null } = {}) {
       throw Object.assign(new Error('The selected open position is missing broker-confirmed identity or quantity.'),{code:'POSITION_IDENTITY_INVALID',httpStatus:422});
     if(broker==='aliceblue'&&!/^\d+$/.test(instrumentId)) throw Object.assign(new Error('AliceBlue position data did not include the numeric contract token needed to exit this position.'),{code:'POSITION_INSTRUMENT_ID_MISSING',httpStatus:422});
     const key=crypto.createHash('sha256').update(`${scope.tenantId}|${scope.userId}|${scope.accountKey}|${broker}|${position.positionKey||symbol}|${position.netQuantity}`).digest('hex').slice(0,48);
-    return validateOrderIntent({symbol,brokerSymbol,instrumentId,exchange,product,side:Number(position.netQuantity)>0?'SELL':'BUY',orderType:'MARKET',quantity:qty,clientRequestId:`aj-exit-${key}`});
+    return validateOrderIntent({symbol,brokerSymbol,instrumentId,exchange,product,side:Number(position.netQuantity)>0?'SELL':'BUY',orderType:'MARKET',quantity:qty,clientRequestId:`${mode === "paper" ? "AJPT" : "AJQT"}-EXIT-${key}`});
   }
 
   async function readExitPositions(api, broker, scope, mode) {
@@ -491,8 +485,11 @@ export function createExecutionRouter({ service = null } = {}) {
   }
 
   async function submitPositionExit(api, broker, scope, mode, position) {
-    const order=makeExitIntent(broker,position,scope);
-    if(mode==='paper') return api.createPaperOrder({broker,order,scope,accountKey:scope.accountKey});
+    const order=makeExitIntent(broker,position,scope, mode);
+    assertExchangeSessionOpen(order.exchange);
+    if(mode==='paper') {
+      return api.createPaperOrder({broker,order,scope,accountKey:scope.accountKey});
+    }
     return api.submitLiveOrder({broker,order:{...order,confirmLiveOrder:true},scope,accountKey:scope.accountKey,idempotencyKey:order.clientRequestId,liveGateEnabled:true});
   }
 
@@ -500,7 +497,6 @@ export function createExecutionRouter({ service = null } = {}) {
     const mode=String(req.body?.mode??req.query?.mode??'quick').toLowerCase();
     if(!['quick','paper'].includes(mode)) throw Object.assign(new Error('Select quick or paper mode.'),{code:'INVALID_EXECUTION_MODE',httpStatus:400});
     if(proposalStore.paused(scope,broker)) throw Object.assign(new Error('Execution is paused. Position exit requests were held.'),{code:'AUTO_TRADE_PAUSED',httpStatus:423});
-    if(!readGate(gateScope(req),broker,mode)) throw Object.assign(new Error(`The ${mode} execution gate is OFF.`),{code:'EXECUTION_GATE_DISABLED',httpStatus:423});
     return mode;
   }
 

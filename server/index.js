@@ -334,6 +334,10 @@ app.use(
 );
 // AJ_LIVE_PORTFOLIO_V1 BEGIN -- per-user live portfolio route on the same middleware chain as /api/broker-readonly
 app.use("/api/live-portfolio",
+  (req, _res, next) => {
+    console.info(`[LIVE PORTFOLIO HTTP] incoming ${req.method} ${req.path} broker=${String(req.query?.broker ?? req.body?.broker ?? "unknown").toLowerCase()}`);
+    next();
+  },
   authRoutes.requireAuth,
   createLivePortfolioRouter());
 // AJ_LIVE_PORTFOLIO_V1 END
