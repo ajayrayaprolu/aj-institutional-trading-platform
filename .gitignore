@@ -1,21 +1,22 @@
-# Dependencies / builds
+# AJ Institutional - source-safe Git exclusions
+
+# Dependencies and generated builds
 node_modules/
 dist/
 .vite/
 coverage/
+build/
+.cache/
 
-# Environment / secrets
+# Environment files and credentials
 .env
 .env.*
 !.env.example
 !.env.*.example
-/apikyes.txt
-/apikey.txt
 **/apikyes.txt
 **/apikey.txt
 **/apikeys.txt
 **/api_keys.txt
-**/broker-config.json
 **/*api-key*.txt
 **/*apikey*.txt
 **/*secret*.txt
@@ -26,6 +27,8 @@ coverage/
 **/*secret*.json
 **/*secrets*.json
 **/*token*.json
+**/*session*.json
+**/broker-config.json
 **/token.json
 **/session.json
 **/sessions/
@@ -33,7 +36,7 @@ coverage/
 **/private/
 **/credentials/
 
-# Certificates / private keys
+# Private keys and certificates
 certs/
 **/certs/
 *.pem
@@ -43,15 +46,7 @@ certs/
 *.jks
 *.keystore
 
-# ALL runtime data directories.
-# Keep SQLite databases, WAL/SHM files, auth state, broker state,
-# execution state, strategy state, snapshots and generated market data local.
-# Move any source-controlled migration/fixture files OUT of data/ before use.
-**/data/
-**/Data/
-**/DATA/
-
-# Database files, including sidecars, even if stored outside data/
+# Database files and sidecars
 *.db
 *.db-*
 *.sqlite
@@ -65,27 +60,42 @@ certs/
 *.sqlite-shm
 *.sqlite-wal
 *.sqlite-journal
+*-wal
+*-shm
+*-journal
 
-# Generated market data / caches
+# Known runtime database/state folders
+server/UIauth/data/
+server/brokerexecution/data/
+server/strategystore/data/
+server/fyers/data/
 **/data/candle-cache/
 **/data/contract-master.json
+**/account-snapshots/
+
+# Runtime caches, temporary files and logs
 **/cache/
 **/caches/
 **/tmp/
 **/temp/
-**/sessions/
-**/account-snapshots/
+**/logs/
+**/git-logs/
+.git-logs/
+*.log
+*.trace
+*.transcript
+**/diagnostics/
+**/diagnostic/
+*diagnostic*.txt
+*execution-scope*.txt
+*.har
 
-# Backups / snapshots / rollback copies
+# Backups and editor swap files
 /backups/
 **/backups/
 **/backup/
-**/scripts/
-**/diag/
-**/script/
-**/audit/
+**/.backup/
 **/backup-*/
-**/snapshots/
 *.bak
 *.bak-*
 *.before_*.bak
@@ -99,7 +109,7 @@ certs/
 *.swp
 *.swo
 
-# Local archives / exports
+# Local archives and compressed exports
 *.zip
 *.7z
 *.rar
@@ -109,19 +119,7 @@ certs/
 *.dump
 *.sql.gz
 
-# Logs / diagnostics / transcripts
-*.log
-*.trace
-git-logs/
-.logs/
-**/logs/
-**/diagnostics/
-**/diagnostic/
-*.transcript
-*diagnostic*.txt
-*execution-scope*.txt
-
-# Existing temporary phase/build/test artifacts
+# Generated test/build artifacts
 phase4-ob-build/
 phase4-ob-build-esm/
 R1_*.test.ts
@@ -130,11 +128,10 @@ R3_*.test.ts
 R4_*.test.ts
 R5_*.test.ts
 
-# Local helper scripts and agent worktrees
-gitupdate.ps1
-.claude/worktrees/
+# Local-only folder
+customind/
 
-# Windows / OS / editor metadata
+# OS/editor metadata
 desktop.ini
 **/desktop.ini
 Thumbs.db
@@ -142,60 +139,5 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Existing local-only folders
-customind
-
-# AJ LOCAL-ONLY RUNTIME / SECRET EXCLUSIONS
-**/.backup/
-**/backup/
-**/backups/
-**/logs/
-**/git-logs/
-**/.logs/
-**/diagnostics/
-**/diagnostic/
-**/*.har
-**/*diagnostic*.txt
-**/*diagnostic*.log
-**/apikyes.txt
-**/apikey.txt
-**/apikeys.txt
-**/api_keys.txt
-**/broker-config.json
-**/.env
-**/.env.*
-**/*session*.json
-**/*token*.json
-**/*secret*.json
-**/*credential*.json
-**/*session*.txt
-**/*token*.txt
-**/*secret*.txt
-**/*credential*.txt
-**/*.sqlite
-**/*.sqlite-*
-**/*.sqlite3
-**/*.db
-**/*.db-*
-**/*.mdb
-**/*.realm
-**/*-wal
-**/*-shm
-**/*-journal
-**/*.pem
-**/*.key
-**/*.p12
-**/*.pfx
-**/*.jks
-**/*.keystore
-**/*.bak
-**/*.backup
-**/*.old
-**/*.orig
-**/*.swp
-**/*.swo
-server/UIauth/data/
-server/brokerexecution/data/
-server/strategystore/data/
-server/fyers/data/
-server/utils/gitupdate.ps1
+# Local agent worktrees
+.claude/worktrees/
