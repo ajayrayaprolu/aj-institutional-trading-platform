@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useTheme } from "../theme/ThemeContext";
-import { getClientMarketSession } from "../utils/marketSession";
+import { getClientMarketSession } from "../utils/MarketSession";
 
 type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha";
 type Tab = "positions" | "orders" | "history" | "trades" | "performance";
@@ -84,7 +84,6 @@ export default function PositionsOrdersPage() {
   const [limitPrice, setLimitPrice] = useState("");
   const [triggerPrice, setTriggerPrice] = useState("");
   const [creatingPaper, setCreatingPaper] = useState(false);
-  const [diag, setDiag] = useState("");
 
   const border = light ? "#d7e0ea" : "rgba(148,163,184,.18)";
   const muted = light ? "#64748b" : "#94a3b8";
@@ -92,59 +91,48 @@ export default function PositionsOrdersPage() {
   const button: CSSProperties = { border: `1px solid ${border}`, borderRadius: 8, padding: "9px 12px", background: light ? "#fff" : "rgba(15,23,42,.75)", color: "inherit", cursor: "pointer", fontWeight: 650, fontSize: 12 };
   const field: CSSProperties = { width: "100%", boxSizing: "border-box", padding: "9px 10px", border: `1px solid ${border}`, borderRadius: 8, background: light ? "#fff" : "#0b1220", color: "inherit", minWidth: 0 };
 
-  // Snapshot reads are always independent of broker reconciliation. Render the
-  // last persisted, correctly scoped snapshot first; a slow broker must not keep
-  // the account tables blank while POST /sync is running.
+  // Read one persisted, account-scoped snapshot endpoint. Do not issue a
+  // second fallback request that can double the wait and replace the first
+  // useful error with a second timeout.
   const loadSnapshot = useCallback(async () => {
     const requestId = ++snapshotRequestRef.current;
     const requestedBroker = broker;
     setLoading(true);
     setError("");
-    const startedAt = performance.now();
-    const endpoints = [
-      `/api/live-portfolio/snapshot?broker=${encodeURIComponent(broker)}`,
-      `/api/execution/snapshot?broker=${encodeURIComponent(broker)}&accountKey=primary`,
-    ];
-    let lastError = "Account snapshot unavailable.";
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12_000);
     try {
-      for (const endpoint of endpoints) {
-        const controller = new AbortController();
-        const timeoutMs = 7_000;
-        const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
-        try {
-          const response = await fetch(endpoint, {
-            credentials: "include",
-            headers: { Accept: "application/json" },
-            cache: "no-store",
-            signal: controller.signal,
-          });
-          const payload = await response.json().catch(() => null);
-          if (requestId !== snapshotRequestRef.current) return;
-          if (!response.ok || payload?.success !== true || !payload?.data ||
-              !Array.isArray(payload.data.orders) || !Array.isArray(payload.data.trades) ||
-              !Array.isArray(payload.data.positions)) {
-            throw new Error(payload?.message || `Account snapshot failed (${response.status}).`);
-          }
-          if (payload?.broker && String(payload.broker).toLowerCase() !== requestedBroker) {
-            throw new Error(`Broker snapshot mismatch: requested ${requestedBroker.toUpperCase()}, received ${String(payload.broker).toUpperCase()}.`);
-          }
-          setSnapshot(payload as Snapshot);
-          setDiag(`${endpoint} -> HTTP ${response.status} in ${Math.round(performance.now() - startedAt)} ms | orders ${payload.data.orders.length} | trades ${payload.data.trades.length} | positions ${payload.data.positions.length}`);
-          setError("");
-          return;
-        } catch (error) {
-          lastError = controller.signal.aborted
-            ? `${endpoint} did not respond within 7 seconds.`
-            : error instanceof Error ? error.message : "Account snapshot unavailable.";
-        } finally {
-          window.clearTimeout(timeout);
-        }
+      const response = await fetch(
+        `/api/live-portfolio/snapshot?broker=${encodeURIComponent(requestedBroker)}`,
+        {
+          credentials: "include",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+          signal: controller.signal,
+        },
+      );
+      const payload = await response.json().catch(() => null);
+      if (requestId !== snapshotRequestRef.current) return;
+      if (!response.ok || payload?.success !== true || !payload?.data ||
+          !Array.isArray(payload.data.orders) || !Array.isArray(payload.data.trades) ||
+          !Array.isArray(payload.data.positions)) {
+        throw new Error(payload?.message || "Saved broker report is temporarily unavailable.");
       }
-      if (requestId === snapshotRequestRef.current) {
-        setError(lastError);
-        setDiag(`Stored snapshot reads failed after ${Math.round(performance.now() - startedAt)} ms: ${lastError}`);
+      if (payload?.broker && String(payload.broker).toLowerCase() !== requestedBroker) {
+        throw new Error("The saved report belongs to a different broker account.");
       }
+      setSnapshot(payload as Snapshot);
+      setError("");
+    } catch (loadError) {
+      if (requestId !== snapshotRequestRef.current) return;
+      const timedOut = controller.signal.aborted;
+      setError(timedOut
+        ? "Saved broker report is taking longer than expected. Any previously loaded report remains visible."
+        : "Unable to load the saved broker report. Any previously loaded report remains visible.");
+      // Detailed request diagnostics are recorded by the backend route. The
+      // trading page intentionally shows a concise, user-facing message only.
     } finally {
+      window.clearTimeout(timeout);
       if (requestId === snapshotRequestRef.current) setLoading(false);
     }
   }, [broker]);
@@ -179,10 +167,8 @@ export default function PositionsOrdersPage() {
   const refreshBrokerSnapshot = useCallback(async () => {
     const requestId = ++snapshotRequestRef.current;
     const requestedBroker = broker;
-    const startedAt = performance.now();
     setLoading(true);
     setError("");
-    setDiag(`Starting background broker refresh for ${broker.toUpperCase()}…`);
 
     const readSnapshot = async () => {
       const controller = new AbortController();
@@ -209,7 +195,7 @@ export default function PositionsOrdersPage() {
 
     try {
       const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 5_000);
+      const timeout = window.setTimeout(() => controller.abort(), 12_000);
       let accepted: any;
       try {
         const response = await fetch("/api/live-portfolio/sync", {
@@ -244,29 +230,25 @@ export default function PositionsOrdersPage() {
       }
 
       const refresh = latest.refresh as AnyRow | undefined;
-      const elapsed = Math.round(performance.now() - startedAt);
       if (refresh?.pending) {
         setError("Broker refresh is still running in the background. Stored broker and Paper reports remain available.");
-        setDiag(`Background refresh still running after ${elapsed} ms; the page remains responsive.`);
       } else if (refresh?.status === "failed") {
         setError(refresh.message || "Broker refresh failed. Previously stored reports are preserved.");
-        setDiag(`Background refresh failed after ${elapsed} ms.`);
       } else if (refresh?.hasErrors) {
         const failures = (refresh.resources ?? [])
           .filter((row: AnyRow) => row.status === "error")
           .map((row: AnyRow) => `${row.resource}: ${row.error?.message || row.error?.code || "failed"}`)
           .join("; ");
         setError(failures || refresh.message || "Some broker resources failed; last-good records remain visible.");
-        setDiag(`Background refresh completed with partial errors in ${elapsed} ms.`);
       } else {
         setError("");
-        setDiag(`Background refresh completed in ${elapsed} ms | orders ${latest.data.orders.length} | trades ${latest.data.trades.length} | positions ${latest.data.positions.length}`);
       }
     } catch (e) {
       if (requestId !== snapshotRequestRef.current) return;
-      const message = e instanceof Error ? e.message : "Broker refresh failed.";
-      setError(`${message} Previously stored reports are retained.`);
-      setDiag(`Refresh request failed after ${Math.round(performance.now() - startedAt)} ms: ${message}`);
+      const message = e instanceof DOMException && e.name === "AbortError"
+        ? "The broker refresh request is taking longer than expected. Previously stored reports are retained."
+        : e instanceof Error ? e.message : "Broker refresh could not be started. Previously stored reports are retained.";
+      setError(message);
       // Re-read persisted data so the page always displays the last-good snapshot.
       try {
         const latest = await readSnapshot();
@@ -444,7 +426,6 @@ export default function PositionsOrdersPage() {
         </div>
       </div>
       {error && <p role="alert" style={{ color: "#f59e0b", marginBottom: 0 }}>{error}</p>}
-      <p style={{ color: muted, fontSize: 11, marginBottom: 0 }}>UI build PO-DIAG-1 | {diag || "no snapshot request has finished yet"}</p>
       {paperMessage && <p role="status" style={{ color: "#38bdf8", marginBottom: 0 }}>{paperMessage}</p>}
       <p style={{ color: muted, fontSize: 11, lineHeight: 1.6, marginBottom: 0 }}>Broker records and Paper Trade ledger records are always shown together. Reports do not depend on the Quick Trade or Paper Trade switches.</p>
     </section>

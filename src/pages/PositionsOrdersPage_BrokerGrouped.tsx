@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useTheme } from "../theme/ThemeContext";
-import { getClientMarketSession } from "../utils/marketSession";
+import { getClientMarketSession } from "../utils/MarketSession";
 
 type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha";
 type Tab = "positions" | "orders" | "history" | "trades" | "performance";

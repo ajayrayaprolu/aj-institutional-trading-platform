@@ -1,6 +1,6 @@
 param(
     [string]$ProjectRoot = 'C:\AI-Institutional',
-    [string]$Pattern = 'wal|compact|checkpoint|vacuum|sqlite|duckdb|maintenance|AI-Institutional'
+    [string]$Pattern = 'wal|compact|checkpoint|vacuum|sqlite|duckdb|maintenance|AI-Institutional|FIX'
 )
 
 $ErrorActionPreference = 'SilentlyContinue'

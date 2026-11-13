@@ -24,7 +24,7 @@ import { useAJSpotMentorEntries } from "../indicators/AJSpotSniper/AJSpotMentorS
 import IndicatorSettingsPanel from "../components/IndicatorSettingsPanel";
 import type { ChartIndicators } from "../types/ChartConfig";
 import { puterChat } from "../services/puterAI";
-import { getClientMarketSession } from "../utils/marketSession";
+import { getClientMarketSession } from "../utils/MarketSession";
 
 import {
   Activity,
@@ -757,6 +757,7 @@ function normalizeInstrument(
   return {
     ...item,
     symbol,
+    underlyingSymbol: firstString(item.underlyingSymbol, item.underlying_symbol, item.baseSymbol, item.base_symbol, item.symbol),
     tradingSymbol,
     displayName,
     type: normalizedType,
@@ -914,7 +915,9 @@ function parseDerivativeSearchQuery(query: string) {
     /CE\s*$/.test(upper) ? "CE" :
     undefined;
 
-  const strike = upper.match(/\d{3,6}(?:\.\d+)?/)?.[0];
+  const expiryTokenPattern = /\b\d{1,2}\s*(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(?:\s+\d{2,4}(?=\s|$)|\d{4}(?!\d)(?=\s|$))?/;
+  const strikeSource = upper.replace(expiryTokenPattern, " ");
+  const strike = strikeSource.match(/\d{3,6}(?:\.\d+)?/)?.[0];
 
   const root = upper
     .replace(/\d{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\d{0,4}/g, " ")
@@ -967,10 +970,26 @@ function parseDerivativeSearchQuery(query: string) {
   const knownDerivativeUnderlying =
     /^(NIFTY|NIFTY50|BANKNIFTY|NIFTYBANK|FINNIFTY|NIFTYFINSERVICE|NIFTYFINANCIALSERVICES|MIDCPNIFTY|NIFTYMIDSELECT|SENSEX|BANKEX)$/.test(compact);
 
+  // Accept compact (17NOV26), spaced (17 NOV 2026), and ISO-like typed expiries.
+  const expiryMatch = upper.match(/\b(\d{1,2})\s*(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(?:\s+(\d{2,4})(?=\s|$)|(\d{4})(?!\d)(?=\s|$))?/);
+  let expiry: string | undefined;
+  if (expiryMatch) {
+    const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+    const month = months.indexOf(expiryMatch[2]);
+    const yearText = expiryMatch[3] || expiryMatch[4];
+    let year = yearText ? Number(yearText) : new Date().getFullYear();
+    if (year < 100) year += 2000;
+    const day = Number(expiryMatch[1]);
+    if (month >= 0 && day >= 1 && day <= 31) {
+      expiry = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    }
+  }
+
   return {
     underlying,
     strike,
     optionType,
+    expiry,
     knownDerivativeUnderlying,
   };
 }
@@ -2815,17 +2834,6 @@ export default function AlgoHome() {
   useEffect(() => {
     const query = searchText.trim();
 
-    if (
-      selectedInstrument &&
-      query === instrumentLabel(selectedInstrument).trim()
-    ) {
-      searchAbortRef.current?.abort();
-      setSearchResults([]);
-      setSearchError("");
-      setSearching(false);
-      return;
-    }
-
     if (query.length < 2) {
       searchAbortRef.current?.abort();
       setSearchResults([]);
@@ -2850,48 +2858,62 @@ export default function AlgoHome() {
 
         let instruments: Instrument[] = [];
 
-        // F&O-only search should use the broker derivative catalogue directly.
-        // Plain symbol/index searches use only the broker's symbol master.
-        // Search the option catalogue only for F&O mode or an explicit contract
-        // query (strike and/or CE/PE). A plain "SENSEX" or "NIFTY" must not
-        // wait for a second, potentially slow option-chain request.
         const derivativeQuery = parseDerivativeSearchQuery(query);
-        const hasSpecificContract = Boolean(
-          derivativeQuery.strike || derivativeQuery.optionType
-        );
+        const hasSpecificContract = Boolean(derivativeQuery.strike || derivativeQuery.optionType || derivativeQuery.expiry);
+        const shouldSearchSymbols = searchCategory !== "F&O";
         const shouldSearchOptions =
-          searchCategory === "F&O" || hasSpecificContract;
+          searchCategory === "F&O" ||
+          (searchCategory === "ALL" && (hasSpecificContract || derivativeQuery.knownDerivativeUnderlying));
 
-        if (searchCategory !== "F&O" && !hasSpecificContract) {
-          const symbolParams = new URLSearchParams({
-            q: query,
-            limit: "100",
-          });
+        if (searchCategory === "F&O" && !derivativeQuery.underlying) {
+          throw new Error("Enter an underlying or option symbol to search F&O instruments.");
+        }
 
-          const symbolResponse = await fetch(
-            FEED_SEARCH_ENDPOINTS[feed] + "?" + symbolParams.toString(),
-            {
+        // Search the independent catalogues concurrently. A slow or unavailable
+        // options endpoint must not erase valid equity/index results, and vice versa.
+        const requests: Promise<{ kind: "symbols" | "options"; items: Instrument[] }>[] = [];
+
+        const fetchCatalogPayload = async (url: string, label: string) => {
+          const catalogController = new AbortController();
+          const abortFromSearch = () => catalogController.abort();
+          controller.signal.addEventListener("abort", abortFromSearch, { once: true });
+          const catalogTimeout = window.setTimeout(() => catalogController.abort(), 6_000);
+          try {
+            const response = await fetch(url, {
               method: "GET",
               credentials: "include",
               cache: "no-store",
               headers: { Accept: "application/json" },
-              signal: controller.signal,
-            },
-          );
-
-          const symbolPayload = await symbolResponse.json().catch(() => null);
-
-          if (!symbolResponse.ok || symbolPayload?.success === false) {
-            throw new Error(
-              symbolPayload?.error ||
-              symbolPayload?.message ||
-              "Symbol search failed (" + symbolResponse.status + ").",
-            );
+              signal: catalogController.signal,
+            });
+            const payload = await response.json().catch(() => null);
+            if (!response.ok || payload?.success === false) {
+              throw new Error(payload?.error || payload?.message || `${label} failed (${response.status}).`);
+            }
+            return payload;
+          } finally {
+            window.clearTimeout(catalogTimeout);
+            controller.signal.removeEventListener("abort", abortFromSearch);
           }
+        };
 
-          instruments = extractSearchItems(symbolPayload)
-            .map((item) => normalizeInstrument(item, feed))
-            .filter((item): item is Instrument => item !== null);
+        if (shouldSearchSymbols) {
+          const symbolParams = new URLSearchParams({
+            q: hasSpecificContract && derivativeQuery.underlying ? derivativeQuery.underlying : query,
+            limit: "100",
+          });
+          requests.push((async () => {
+            const payload = await fetchCatalogPayload(
+              FEED_SEARCH_ENDPOINTS[feed] + "?" + symbolParams.toString(),
+              "Symbol search",
+            );
+            return {
+              kind: "symbols" as const,
+              items: extractSearchItems(payload)
+                .map((item) => normalizeInstrument(item, feed))
+                .filter((item): item is Instrument => item !== null),
+            };
+          })());
         }
 
         if (shouldSearchOptions && derivativeQuery.underlying) {
@@ -2899,60 +2921,68 @@ export default function AlgoHome() {
             underlying: derivativeQuery.underlying,
             limit: "200",
           });
+          if (derivativeQuery.expiry) optionParams.set("expiry", derivativeQuery.expiry);
+          if (derivativeQuery.strike) optionParams.set("strike", derivativeQuery.strike);
+          if (derivativeQuery.optionType) optionParams.set("type", derivativeQuery.optionType);
 
-          // AJ_ALGOHOME_WIDE_OPTION_QUERY_V2: fetch the broader option list and rank locally.
-            // AJ_ZERODHA_NIFTY_STRIKE_HINT_V2
-            // Ranking hint only; the Zerodha backend still returns nearby strikes.
-            if (feed === "zerodha" && derivativeQuery.strike) {
-              optionParams.set("strike", derivativeQuery.strike);
-            }
+          requests.push((async () => {
+            const payload = await fetchCatalogPayload(
+              FEED_OPTION_SEARCH_ENDPOINTS[feed] + "?" + optionParams.toString(),
+              "F&O search",
+            );
+            return {
+              kind: "options" as const,
+              items: extractSearchItems(payload)
+                .map((item) => normalizeInstrument(item, feed))
+                .filter((item): item is Instrument => item !== null),
+            };
+          })());
+        }
 
-          const optionResponse = await fetch(
-            FEED_OPTION_SEARCH_ENDPOINTS[feed] + "?" + optionParams.toString(),
-            {
-              method: "GET",
-              credentials: "include",
-              cache: "no-store",
-              headers: { Accept: "application/json" },
-              signal: controller.signal,
-            },
-          );
-
-          const optionPayload = await optionResponse.json().catch(() => null);
-
-          if (!optionResponse.ok || optionPayload?.success === false) {
-            if (searchCategory === "F&O" || hasSpecificContract) {
-              throw new Error(
-                optionPayload?.error ||
-                optionPayload?.message ||
-                "F&O search failed (" + optionResponse.status + ").",
-              );
-            }
+        const settled = await Promise.allSettled(requests);
+        const failures: string[] = [];
+        for (const result of settled) {
+          if (result.status === "fulfilled") {
+            instruments.push(...result.value.items);
           } else {
-            const optionItems = extractSearchItems(optionPayload)
-              .map((item) => normalizeInstrument(item, feed))
-              .filter((item): item is Instrument => item !== null);
-
-            instruments = instruments.concat(optionItems);
+            failures.push(result.reason instanceof Error ? result.reason.message : "Catalogue search failed.");
           }
-        } else if (searchCategory === "F&O") {
-          throw new Error("Enter an underlying or option symbol to search F&O instruments.");
+        }
+
+        if (instruments.length === 0 && failures.length > 0) {
+          throw new Error(failures.join(" · "));
+        }
+        if (searchCategory === "F&O" && instruments.length === 0 && failures.length === 0) {
+          throw new Error("No matching option contracts were found.");
+        }
+
+        // Keep partial catalogue results usable; only surface a hard error when
+        // every requested catalogue failed. Details are written to browser console
+        // and server route logs, not injected into the trading UI.
+        if (failures.length > 0) {
+          console.warn("[AlgoHome search] Partial catalogue response", { feed, query, failures });
         }
 
         const unique = new Map<string, Instrument>();
 
+        const compactKey = (value: unknown) =>
+          String(value ?? "").toUpperCase().replace(/^(NSE|BSE|NFO|BFO)[:_]/, "").replace(/[^A-Z0-9]/g, "");
+        const canonicalIndexFor = (item: Instrument) =>
+          !item.optionType ? canonicalIndexIdentity([
+            item.displayName, item.underlying, item.underlyingSymbol, item.symbol, item.tradingSymbol,
+          ]) : null;
+
+        // Collapse duplicate provider rows by user-facing instrument identity,
+        // not by token. Preserve the selected provider token on the retained row.
         for (const item of instruments) {
           const exchangeKey = String(item.exchange ?? "").trim().toUpperCase();
-          const nativeId = String(item.instrumentId || item.tokenIdentifier || "").trim();
-          // Prefer authoritative broker identity; fallback preserves contract dimensions.
-          const key = nativeId
-            ? `${feed}|${exchangeKey}|ID:${nativeId}`
-            : [
-                feed, exchangeKey,
-                String(item.tradingSymbol ?? item.symbol ?? "").trim().toUpperCase(),
-                item.expiry ?? "", item.strike ?? "",
-                String(item.optionType ?? "").toUpperCase(),
-              ].join("|");
+          const category = instrumentSearchCategory(item);
+          const canonicalIndex = category === "INDICES" ? canonicalIndexFor(item) : null;
+          const key = item.optionType
+            ? `${feed}|${exchangeKey}|OPT|${compactKey(item.underlying)}|${compactKey(item.expiry)}|${Number(item.strike)}|${String(item.optionType).toUpperCase()}`
+            : canonicalIndex
+              ? `${feed}|${exchangeKey}|INDEX|${canonicalIndex.root}`
+              : `${feed}|${exchangeKey}|${category}|${compactKey(item.tradingSymbol || item.symbol || item.underlyingSymbol)}`;
           if (!unique.has(key)) unique.set(key, item);
         }
 
@@ -3014,6 +3044,31 @@ export default function AlgoHome() {
             : Number.MAX_SAFE_INTEGER;
         };
 
+        // Build the filtered result set before applying explicit-contract refinement.
+        // This must be declared before the exact-contract filter below (TS2448/TS2454).
+        let results = [...unique.values()].filter((item) =>
+          searchCategory === "ALL" ||
+          instrumentSearchCategory(item) === searchCategory
+        );
+
+        if (hasSpecificContract) {
+          const exactContracts = results.filter((item) => {
+            if (instrumentSearchCategory(item) !== "F&O") return false;
+            if (desiredStrike !== null && Number(item.strike) !== desiredStrike) return false;
+            if (desiredType && String(item.optionType ?? "").toUpperCase() !== desiredType) return false;
+            if (derivativeQuery.expiry) {
+              const wantedExpiry = Date.parse(`${derivativeQuery.expiry}T00:00:00Z`);
+              if (expiryTimestamp(item) !== wantedExpiry) return false;
+            }
+            return true;
+          });
+          // Keep equity/index matches in ALL mode, while narrowing option rows
+          // to the explicitly requested contract when the broker has it listed.
+          if (exactContracts.length > 0) {
+            results = results.filter((item) => instrumentSearchCategory(item) !== "F&O").concat(exactContracts);
+          }
+        }
+
         const strikeDistance = (item: Instrument) => {
           const value = Number(item.strike);
           if (!Number.isFinite(value)) return Number.MAX_SAFE_INTEGER;
@@ -3027,12 +3082,6 @@ export default function AlgoHome() {
           if (side === "CE" || side === "PE") return 1;
           return 2;
         };
-
-        let results = [...unique.values()].filter((item) =>
-          searchCategory === "ALL" ||
-          instrumentSearchCategory(item) === searchCategory
-        );
-
 
         // AJ_ALGOHOME_INDSTOCKS_EXPIRY_SORT_V1
         // IndStocks master dates may be displayed as MM/DD/YYYY.
@@ -3200,6 +3249,7 @@ results.sort((a, b) => {
           const categoryRank = (kind: string) => {
             if (contractSearch && kind === "F&O") return 0;
             if (kind === "INDICES") return 0;
+            if (derivativeQuery.knownDerivativeUnderlying && kind === "F&O") return 1;
             if (kind === "STOCKS") return 1;
             if (kind === "F&O") return 2;
             return 3;
@@ -3234,16 +3284,21 @@ results.sort((a, b) => {
           }
 
           const textRank = (item: Instrument) => {
-            const values = [
-              instrumentLabel(item),
-              item.symbol,
-              item.tradingSymbol,
-            ].filter(Boolean).map((value) => String(value).toUpperCase());
+            const clean = (value: unknown) =>
+              String(value ?? "").toUpperCase().replace(/^(NSE|BSE|NFO|BFO)[:_]/, "").replace(/[-_](EQ|BE|BZ|SM|ST)$/i, "").trim();
+            const root = clean(item.underlyingSymbol || item.underlying || item.symbol);
+            const ticker = clean(item.tradingSymbol || item.symbol);
+            const company = String(item.displayName ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+            const q = normalizedQuery.replace(/[^A-Z0-9]/g, "");
 
-            if (values.some((value) => value === normalizedQuery)) return 0;
-            if (values.some((value) => value.startsWith(normalizedQuery))) return 1;
-            if (values.some((value) => value.includes(normalizedQuery))) return 2;
-            return 3;
+            // Exact underlying/ticker wins over any company-name substring.
+            if (root.replace(/[^A-Z0-9]/g, "") === q || ticker.replace(/[^A-Z0-9]/g, "") === q) return 0;
+            if (root.replace(/[^A-Z0-9]/g, "").startsWith(q)) return 1;
+            if (ticker.replace(/[^A-Z0-9]/g, "").startsWith(q)) return 2;
+            if (company.replace(/[^A-Z0-9]/g, "").startsWith(q)) return 3;
+            if (company.split(" ").some((part) => part.startsWith(q))) return 4;
+            if (company.replace(/[^A-Z0-9]/g, "").includes(q)) return 5;
+            return 6;
           };
 
           return textRank(a) - textRank(b) ||

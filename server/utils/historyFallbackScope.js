@@ -1,7 +1,9 @@
+//===================================================================================================
 // server/utils/historyFallbackScope.js
 // Read-only candle-history fallback for users who do not have the fallback broker assigned.
 // Uses the user's own scoped session when it exists, otherwise a platform-admin scoped session.
 // Only Fyers and INDstocks are allowed here, and only the history fallback call sites use this module.
+//====================================================================================================
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";

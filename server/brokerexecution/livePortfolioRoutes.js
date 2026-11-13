@@ -177,21 +177,25 @@ export function createLivePortfolioRouter() {
   // Stored, correctly scoped snapshot. Never waits on a broker.
   router.get("/snapshot", async (req, res) => {
     const t0 = Date.now();
-    console.log(`[LIVE PORTFOLIO] request GET /snapshot broker=${String(req.query?.broker ?? "unknown").toLowerCase()}`);
+    console.log(`[LIVE PORTFOLIO HTTP] START GET /snapshot broker=${String(req.query?.broker ?? "unknown").toLowerCase()}`);
     try {
       const c = scopeFor(req, req.query.broker);
       const service = await getExecutionService();
       const snapshot = service.getStoredSnapshot(c.broker, { scope: c.scope, accountKey: c.accountKey });
       const { shown, range } = limitDays(snapshot, req.query.days);
-      console.log(`[LIVE PORTFOLIO] snapshot ${tag(c)} ${counts(snapshot)} days=${range.days} ${Date.now() - t0}ms`);
+      console.log(`[LIVE PORTFOLIO HTTP] FINISH GET /snapshot ${tag(c)} ${counts(snapshot)} status=200 durationMs=${Date.now() - t0}`);
       return res.json({ success: true, ...shown, refresh: jobStatus(keyOf(c)), cache: cacheInfo(lastSuccess(snapshot)), range });
-    } catch (error) { return fail(res, error, "snapshot"); }
+    } catch (error) {
+      console.warn(`[LIVE PORTFOLIO HTTP] FINISH GET /snapshot status=${error?.httpStatus ?? 500} durationMs=${Date.now() - t0} code=${error?.code ?? "ERROR"} message=${error?.message ?? error}`);
+      return fail(res, error, "snapshot");
+    }
   });
 
   // Start reconciliation in the background. Return the last-good snapshot
   // immediately; GET /snapshot exposes the scoped job status while it runs.
   router.post("/sync", async (req, res) => {
     const t0 = Date.now();
+    console.log(`[LIVE PORTFOLIO HTTP] START POST /sync broker=${String(req.body?.broker ?? req.query?.broker ?? "unknown").toLowerCase()}`);
     try {
       const c = scopeFor(req, req.body?.broker ?? req.query.broker);
       const force = truthy(req.body?.force) || truthy(req.query.force);
@@ -202,6 +206,7 @@ export function createLivePortfolioRouter() {
 
       if (current?.pending) {
         const view = limitDays(stored, req.body?.days ?? req.query.days);
+        console.log(`[LIVE PORTFOLIO HTTP] FINISH POST /sync ${tag(c)} status=202 state=already-running durationMs=${Date.now() - t0}`);
         return res.status(202).json({ success: true, ...view.shown, refresh: current, cache: cacheInfo(lastSuccess(stored)), range: view.range });
       }
 
@@ -210,6 +215,7 @@ export function createLivePortfolioRouter() {
         !(stored.sync ?? []).some((row) => row.lastErrorCode);
       if (!force && fresh) {
         const view = limitDays(stored, req.body?.days ?? req.query.days);
+        console.log(`[LIVE PORTFOLIO HTTP] FINISH POST /sync ${tag(c)} status=200 state=fresh durationMs=${Date.now() - t0}`);
         return res.json({
           success: true, ...view.shown,
           refresh: { pending: false, status: "skipped", skipped: true, reason: "FRESH_WITHIN_TTL", hasErrors: false, resources: [] },
@@ -246,12 +252,16 @@ export function createLivePortfolioRouter() {
       });
 
       const view = limitDays(stored, req.body?.days ?? req.query.days);
+      console.log(`[LIVE PORTFOLIO HTTP] FINISH POST /sync ${tag(c)} status=202 state=background-started durationMs=${Date.now() - t0}`);
       return res.status(202).json({
         success: true, ...view.shown,
         refresh: { pending: true, status: "running", startedAt: job.startedAt, hasErrors: false, resources: [] },
         cache: cacheInfo(last), range: view.range,
       });
-    } catch (error) { return fail(res, error, "sync"); }
+    } catch (error) {
+      console.warn(`[LIVE PORTFOLIO HTTP] FINISH POST /sync status=${error?.httpStatus ?? 500} durationMs=${Date.now() - t0} code=${error?.code ?? "ERROR"} message=${error?.message ?? error}`);
+      return fail(res, error, "sync");
+    }
   });
 
   // Equity holdings (delivery / BTST / T1). INDstocks only for now.

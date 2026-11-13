@@ -29,6 +29,9 @@ const router = express.Router();
 //======================================================
 
 router.get("/search", (req, res) => {
+    const startedAt = Date.now();
+    const requestedUnderlying = String(req.query.underlying ?? "").trim().toUpperCase();
+    console.log(`[FYERS SEARCH HTTP] START GET /options/search underlying=${requestedUnderlying}`);
 
     try {
 
@@ -42,6 +45,7 @@ router.get("/search", (req, res) => {
             limit
         });
 
+        console.log(`[FYERS SEARCH HTTP] FINISH GET /options/search underlying=${requestedUnderlying} count=${results.length} durationMs=${Date.now() - startedAt}`);
         res.json({
             success: true,
             count: results.length,
@@ -67,6 +71,7 @@ router.get("/search", (req, res) => {
         });
 
     } catch (error) {
+        console.warn(`[FYERS SEARCH HTTP] FINISH GET /options/search underlying=${requestedUnderlying} status=500 durationMs=${Date.now() - startedAt} message=${error?.message ?? error}`);
 
         res.status(500).json({
             success: false,

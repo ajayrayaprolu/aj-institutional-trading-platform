@@ -1,3 +1,6 @@
+//=============================
+// src/utils/MarketSession.ts
+//=============================
 import { MCX_HOLIDAYS, NSE_HOLIDAYS } from "../config/MarketHolidays";
 
 export type MarketSessionStatus = {
@@ -69,7 +72,7 @@ export function getClientMarketSession(exchangeValue: string, now = new Date()):
       const close = eveningClose === 1410 ? "23:30" : "23:55";
       return { exchange, isOpen: true, message: `MCX evening session open · 17:00–${close} IST`, session: "evening", opensAt: "17:00", closesAt: close };
     }
-    return closed(holiday === "FULL" ? "full-day MCX holiday." : holiday ? `${holiday.toLowerCase()} holiday session is closed now.` : "outside the morning and evening sessions.");
+    return closed(holiday === "FULL" ? "full-day MCX holiday." : holiday ? `${holiday.toLowerCase()} holiday session is closed now.` : "outside the sessions.");
   }
 
   if (nseHolidaySet.has(p.date)) return closed("exchange holiday listed in src/config/MarketHolidays.ts.");
@@ -78,5 +81,5 @@ export function getClientMarketSession(exchangeValue: string, now = new Date()):
     const closeLabel = close === 940 ? "15:40" : "15:30";
     return { exchange, isOpen: true, message: `${exchange} regular session open · 09:15–${closeLabel} IST`, session: "regular", opensAt: "09:15", closesAt: closeLabel };
   }
-  return closed(`outside the regular 09:15–${close === 940 ? "15:40" : "15:30"} IST session.`);
+  return closed(`outside the regular 09:15–${close === 940 ? "15:40" : "15:30"} IST`);
 }

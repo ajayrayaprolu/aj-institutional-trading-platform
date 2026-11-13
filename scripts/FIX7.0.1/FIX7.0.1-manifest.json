@@ -1,0 +1,17 @@
+{
+  "release": "AJ_INSTITUTIONAL_FIX7.0.1",
+  "files": [
+    {
+      "path": "src/pages/AlgoHome.tsx",
+      "action": "update",
+      "expectedSourceSha256": "79E8B8DC59F6B6283303571A222D811D4FBA56E56AD397779D444AB0A7F13DBB",
+      "patchedSha256": "F9159A4BD5947DDC5DF24256D3E36D2F01624B977787D080AD17AE020D3D29A0"
+    },
+    {
+      "path": "server/brokerexecution/brokerstatuscheck/fix701-algohome-build.test.js",
+      "action": "create",
+      "expectedSourceSha256": null,
+      "patchedSha256": "79B00C206E663F6405310BFB959392ACCB2A6B3251E0AB63B9A88574B54106BC"
+    }
+  ]
+}

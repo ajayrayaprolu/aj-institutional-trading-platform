@@ -1,3 +1,7 @@
+//======================================
+// server/utils/candleAggregations.ts
+//=====================================
+
 import type { Candle } from "../../src/types/Candle";
 
 /** Aggregate time-ordered provider candles into a larger interval. */

@@ -20,6 +20,7 @@
 
 import axios from "axios";
 import { INDEX_MAP } from "./symbolMaster.js";
+import { sortFyersEquityMatches } from "./equitySearchRanking.js";
 import * as contractDb from "./FyersContractDatabase.js";
 import { scheduleDailyAt0830IST } from "../utils/dailyIstScheduler.js";
 //======================================================
@@ -332,17 +333,7 @@ export function searchFyersEquities(query, limit = 20) {
 
     const combined = [...indexMatches, ...equityMatches];
 
-    return combined
-        .sort((a, b) => {
-
-            const aExact = a.symbol === text ? 0 : a.symbol.startsWith(text) ? 1 : 2;
-            const bExact = b.symbol === text ? 0 : b.symbol.startsWith(text) ? 1 : 2;
-
-            if (aExact !== bExact) return aExact - bExact;
-
-            return a.symbol.localeCompare(b.symbol);
-        })
-        .slice(0, max);
+    return sortFyersEquityMatches(combined, text).slice(0, max);
 }
 
 //======================================================

@@ -43,10 +43,12 @@ import { searchFyersEquities } from "./equityMaster.js";
 const router = express.Router();
 
 router.get("/search", (req, res) => {
+    const startedAt = Date.now();
+    const query = String(req.query.q ?? req.query.query ?? "").trim();
+    console.log(`[FYERS SEARCH HTTP] START GET /symbols/search q=${query.slice(0, 48)}`);
 
     try {
 
-        const query = String(req.query.q ?? req.query.query ?? "").trim();
         const limit = req.query.limit;
 
         if (!query) {
@@ -57,8 +59,10 @@ router.get("/search", (req, res) => {
 
 		const results = matches.map(item => ({
 			symbol: item.symbol,
+			underlyingSymbol: item.symbol,
 			symbolTicker: item.symbolTicker,
 			displayName: item.companyName,
+			companyName: item.companyName,
 			instrumentId: String(item.fyToken || item.scripCode || item.symbolTicker),
 			tokenIdentifier: String(item.fyToken || item.scripCode || item.symbolTicker),
 			fyToken: item.fyToken,
@@ -67,9 +71,11 @@ router.get("/search", (req, res) => {
 			feedSource: "FYERS"
 		}));
 
+        console.log(`[FYERS SEARCH HTTP] FINISH GET /symbols/search count=${results.length} durationMs=${Date.now() - startedAt}`);
         res.json({ success: true, query, count: results.length, results });
 
     } catch (error) {
+        console.warn(`[FYERS SEARCH HTTP] FINISH GET /symbols/search status=500 durationMs=${Date.now() - startedAt} message=${error?.message ?? error}`);
 
         res.status(500).json({
             success: false,
