@@ -1,0 +1,779 @@
+import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import Database from "better-sqlite3";
+import { mergeOrderState } from "./order-state.js";
+
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+const EXECUTION_DATA_DIR = path.join(MODULE_DIR, "data");
+const DEFAULT_DB_PATH = path.join(EXECUTION_DATA_DIR, "execution.sqlite");
+const LEGACY_DB_PATH = path.resolve(MODULE_DIR, "..", "data", "execution.sqlite");
+
+function migrateLegacyExecutionDatabase() {
+  fs.mkdirSync(EXECUTION_DATA_DIR, { recursive: true });
+  if (!fs.existsSync(LEGACY_DB_PATH)) return;
+
+  // Never overwrite an existing destination: both databases may contain live records.
+  if (fs.existsSync(DEFAULT_DB_PATH)) {
+    throw new Error(
+      `[EXECUTION_DB_MIGRATION_CONFLICT] Both legacy and target databases exist. ` +
+      `Preserving both. Reconcile ${LEGACY_DB_PATH} and ${DEFAULT_DB_PATH} before startup.`
+    );
+  }
+
+  const legacyDb = new Database(LEGACY_DB_PATH, { readonly: true, fileMustExist: true });
+  try {
+    // better-sqlite3 backup reads a consistent SQLite snapshot, including committed WAL data.
+    legacyDb.backup(DEFAULT_DB_PATH);
+  } finally {
+    legacyDb.close();
+  }
+
+  const verifyDb = new Database(DEFAULT_DB_PATH, { readonly: true, fileMustExist: true });
+  try {
+    const integrity = verifyDb.pragma("integrity_check", { simple: true });
+    if (integrity !== "ok") {
+      verifyDb.close();
+      fs.rmSync(DEFAULT_DB_PATH, { force: true });
+      throw new Error(`[EXECUTION_DB_MIGRATION_FAILED] Target integrity check failed: ${integrity}`);
+    }
+  } finally {
+    if (verifyDb.open) verifyDb.close();
+  }
+
+  const archiveDir = path.join(EXECUTION_DATA_DIR, "migration-backups");
+  fs.mkdirSync(archiveDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  for (const suffix of ["", "-wal", "-shm"]) {
+    const source = `${LEGACY_DB_PATH}${suffix}`;
+    if (!fs.existsSync(source)) continue;
+    const destination = path.join(archiveDir, `execution.sqlite.legacy-${stamp}${suffix}`);
+    fs.renameSync(source, destination);
+  }
+
+  // Remove the old root data directory only when it is empty.
+  const legacyDir = path.dirname(LEGACY_DB_PATH);
+  try { fs.rmdirSync(legacyDir); } catch { /* Other databases/data are intentionally preserved. */ }
+}
+
+const SCHEMA = `
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS execution_orders (
+  broker TEXT NOT NULL,
+  account_key TEXT NOT NULL,
+  record_key TEXT NOT NULL,
+  client_request_id TEXT,
+  broker_order_id TEXT,
+  symbol TEXT NOT NULL,
+  exchange TEXT NOT NULL DEFAULT '',
+  product TEXT NOT NULL DEFAULT '',
+  side TEXT NOT NULL DEFAULT '',
+  order_type TEXT NOT NULL DEFAULT '',
+  quantity INTEGER NOT NULL DEFAULT 0,
+  limit_price REAL,
+  trigger_price REAL,
+  filled_quantity INTEGER NOT NULL DEFAULT 0,
+  remaining_quantity INTEGER NOT NULL DEFAULT 0,
+  average_fill_price REAL,
+  status TEXT NOT NULL,
+  raw_status TEXT,
+  status_message TEXT,
+  order_time TEXT,
+  raw_json TEXT,
+  is_local INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (broker, account_key, record_key)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS execution_orders_broker_order_id_uq
+  ON execution_orders(broker, account_key, broker_order_id)
+  WHERE broker_order_id IS NOT NULL AND broker_order_id <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS execution_orders_client_request_id_uq
+  ON execution_orders(broker, account_key, client_request_id)
+  WHERE client_request_id IS NOT NULL AND client_request_id <> '';
+CREATE INDEX IF NOT EXISTS execution_orders_status_idx
+  ON execution_orders(broker, account_key, status, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS execution_trades (
+  broker TEXT NOT NULL,
+  account_key TEXT NOT NULL,
+  trade_key TEXT NOT NULL,
+  broker_trade_id TEXT,
+  broker_order_id TEXT,
+  symbol TEXT NOT NULL,
+  exchange TEXT NOT NULL DEFAULT '',
+  product TEXT NOT NULL DEFAULT '',
+  side TEXT NOT NULL DEFAULT '',
+  quantity INTEGER NOT NULL DEFAULT 0,
+  price REAL,
+  trade_value REAL,
+  trade_time TEXT,
+  raw_json TEXT,
+  fetched_at TEXT NOT NULL,
+  PRIMARY KEY (broker, account_key, trade_key)
+);
+CREATE INDEX IF NOT EXISTS execution_trades_time_idx
+  ON execution_trades(broker, account_key, trade_time DESC);
+
+CREATE TABLE IF NOT EXISTS execution_positions (
+  broker TEXT NOT NULL,
+  account_key TEXT NOT NULL,
+  position_key TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  exchange TEXT NOT NULL DEFAULT '',
+  product TEXT NOT NULL DEFAULT '',
+  net_quantity INTEGER NOT NULL DEFAULT 0,
+  average_price REAL,
+  ltp REAL,
+  broker_reported_pnl REAL,
+  estimated_open_pnl REAL,
+  pnl REAL,
+  pnl_source TEXT NOT NULL DEFAULT 'UNAVAILABLE',
+  realized_pnl REAL,
+  unrealized_pnl REAL,
+  is_open INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  as_of TEXT NOT NULL,
+  raw_json TEXT,
+  PRIMARY KEY (broker, account_key, position_key)
+);
+CREATE INDEX IF NOT EXISTS execution_positions_active_idx
+  ON execution_positions(broker, account_key, is_active, is_open);
+
+CREATE TABLE IF NOT EXISTS execution_sync_state (
+  broker TEXT NOT NULL,
+  account_key TEXT NOT NULL,
+  resource TEXT NOT NULL,
+  last_attempt_at TEXT NOT NULL,
+  last_success_at TEXT,
+  last_error_code TEXT,
+  last_error_message TEXT,
+  record_count INTEGER,
+  PRIMARY KEY (broker, account_key, resource)
+);
+
+CREATE TABLE IF NOT EXISTS paper_orders (
+  broker TEXT NOT NULL, account_key TEXT NOT NULL, record_key TEXT NOT NULL,
+  client_request_id TEXT NOT NULL, symbol TEXT NOT NULL, broker_symbol TEXT NOT NULL DEFAULT '', exchange TEXT NOT NULL,
+  product TEXT NOT NULL, side TEXT NOT NULL, order_type TEXT NOT NULL,
+  quantity INTEGER NOT NULL, limit_price REAL, trigger_price REAL,
+  filled_quantity INTEGER NOT NULL DEFAULT 0, remaining_quantity INTEGER NOT NULL,
+  average_fill_price REAL, status TEXT NOT NULL, status_message TEXT,
+  order_time TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  PRIMARY KEY (broker, account_key, record_key), UNIQUE (broker, account_key, client_request_id)
+);
+CREATE TABLE IF NOT EXISTS paper_trades (
+  broker TEXT NOT NULL, account_key TEXT NOT NULL, trade_key TEXT NOT NULL,
+  order_key TEXT NOT NULL, symbol TEXT NOT NULL, exchange TEXT NOT NULL, product TEXT NOT NULL,
+  side TEXT NOT NULL, quantity INTEGER NOT NULL, price REAL NOT NULL, trade_value REAL NOT NULL,
+  trade_time TEXT NOT NULL, PRIMARY KEY (broker, account_key, trade_key),
+  FOREIGN KEY (broker, account_key, order_key) REFERENCES paper_orders(broker, account_key, record_key)
+);
+CREATE TABLE IF NOT EXISTS paper_positions (
+  broker TEXT NOT NULL, account_key TEXT NOT NULL, position_key TEXT NOT NULL,
+  symbol TEXT NOT NULL, broker_symbol TEXT NOT NULL DEFAULT '', exchange TEXT NOT NULL, product TEXT NOT NULL,
+  net_quantity INTEGER NOT NULL DEFAULT 0, average_price REAL, realized_pnl REAL NOT NULL DEFAULT 0,
+  last_price REAL, unrealized_pnl REAL, updated_at TEXT NOT NULL,
+  PRIMARY KEY (broker, account_key, position_key)
+);
+CREATE TABLE IF NOT EXISTS paper_order_events (
+  event_id TEXT PRIMARY KEY, broker TEXT NOT NULL, account_key TEXT NOT NULL,
+  record_key TEXT NOT NULL, event_type TEXT NOT NULL, from_status TEXT, to_status TEXT,
+  event_at TEXT NOT NULL, details_json TEXT
+);
+CREATE INDEX IF NOT EXISTS paper_order_events_idx ON paper_order_events(broker, account_key, record_key, event_at DESC);
+
+CREATE TABLE IF NOT EXISTS execution_order_events (
+  event_id TEXT PRIMARY KEY,
+  broker TEXT NOT NULL,
+  account_key TEXT NOT NULL,
+  record_key TEXT NOT NULL,
+  broker_order_id TEXT,
+  event_type TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  source TEXT NOT NULL,
+  event_at TEXT NOT NULL,
+  details_json TEXT
+);
+CREATE INDEX IF NOT EXISTS execution_order_events_order_idx
+  ON execution_order_events(broker, account_key, record_key, event_at DESC);
+`;
+
+function jsonOrNull(value) {
+  try { return value === undefined ? null : JSON.stringify(value); }
+  catch { return null; }
+}
+
+function viewOrderRow(row) {
+  if (!row) return null;
+  return {
+    broker: row.broker,
+    accountKey: row.account_key,
+    recordKey: row.record_key,
+    clientRequestId: row.client_request_id,
+    brokerOrderId: row.broker_order_id,
+    symbol: row.symbol,
+    exchange: row.exchange,
+    product: row.product,
+    side: row.side,
+    orderType: row.order_type,
+    quantity: row.quantity,
+    limitPrice: row.limit_price,
+    triggerPrice: row.trigger_price,
+    filledQuantity: row.filled_quantity,
+    remainingQuantity: row.remaining_quantity,
+    averageFillPrice: row.average_fill_price,
+    status: row.status,
+    rawStatus: row.raw_status,
+    statusMessage: row.status_message,
+    orderTime: row.order_time,
+    isLocal: Boolean(row.is_local),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function getRecordKey(order) {
+  return order.brokerOrderId ? String(order.brokerOrderId) : `local:${order.clientRequestId ?? randomUUID()}`;
+}
+
+export class ExecutionStore {
+  constructor({ db = null, dbPath = DEFAULT_DB_PATH } = {}) {
+    if (db) {
+      this.db = db;
+      this.dbPath = dbPath;
+    } else {
+      // Production execution storage has one fixed location; env overrides are disabled.
+      if (dbPath === DEFAULT_DB_PATH) migrateLegacyExecutionDatabase();
+      if (dbPath !== ":memory:") fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
+      this.db = new Database(dbPath);
+      this.dbPath = dbPath;
+    }
+    this.db.pragma("journal_mode = WAL");
+    this.db.pragma("busy_timeout = 5000");
+    this.db.exec(SCHEMA);
+    const paperColumns=this.db.prepare(`PRAGMA table_info(paper_orders)`).all().map((row)=>row.name);
+    if (!paperColumns.includes("broker_symbol")) this.db.exec(`ALTER TABLE paper_orders ADD COLUMN broker_symbol TEXT NOT NULL DEFAULT ''`);
+    const positionColumns=this.db.prepare(`PRAGMA table_info(paper_positions)`).all().map((row)=>row.name);
+    if (!positionColumns.includes("broker_symbol")) this.db.exec(`ALTER TABLE paper_positions ADD COLUMN broker_symbol TEXT NOT NULL DEFAULT ''`);
+    this._prepareStatements();
+  }
+
+  _prepareStatements() {
+    this.readOrder = this.db.prepare(
+      "SELECT * FROM execution_orders WHERE broker = ? AND account_key = ? AND record_key = ?",
+    );
+    this.upsertOrder = this.db.prepare(`
+      INSERT INTO execution_orders (
+        broker, account_key, record_key, client_request_id, broker_order_id,
+        symbol, exchange, product, side, order_type, quantity, limit_price,
+        trigger_price, filled_quantity, remaining_quantity, average_fill_price,
+        status, raw_status, status_message, order_time, raw_json, is_local,
+        created_at, updated_at
+      ) VALUES (
+        @broker, @accountKey, @recordKey, @clientRequestId, @brokerOrderId,
+        @symbol, @exchange, @product, @side, @orderType, @quantity, @limitPrice,
+        @triggerPrice, @filledQuantity, @remainingQuantity, @averageFillPrice,
+        @status, @rawStatus, @statusMessage, @orderTime, @rawJson, @isLocal,
+        @createdAt, @updatedAt
+      ) ON CONFLICT(broker, account_key, record_key) DO UPDATE SET
+        client_request_id = excluded.client_request_id,
+        broker_order_id = excluded.broker_order_id,
+        symbol = excluded.symbol,
+        exchange = excluded.exchange,
+        product = excluded.product,
+        side = excluded.side,
+        order_type = excluded.order_type,
+        quantity = excluded.quantity,
+        limit_price = excluded.limit_price,
+        trigger_price = excluded.trigger_price,
+        filled_quantity = excluded.filled_quantity,
+        remaining_quantity = excluded.remaining_quantity,
+        average_fill_price = excluded.average_fill_price,
+        status = excluded.status,
+        raw_status = excluded.raw_status,
+        status_message = excluded.status_message,
+        order_time = COALESCE(execution_orders.order_time, excluded.order_time),
+        raw_json = excluded.raw_json,
+        is_local = excluded.is_local,
+        updated_at = excluded.updated_at
+    `);
+    this.insertEvent = this.db.prepare(`
+      INSERT INTO execution_order_events (
+        event_id, broker, account_key, record_key, broker_order_id,
+        event_type, from_status, to_status, source, event_at, details_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    this.upsertTrade = this.db.prepare(`
+      INSERT INTO execution_trades (
+        broker, account_key, trade_key, broker_trade_id, broker_order_id,
+        symbol, exchange, product, side, quantity, price, trade_value,
+        trade_time, raw_json, fetched_at
+      ) VALUES (
+        @broker, @accountKey, @tradeKey, @brokerTradeId, @brokerOrderId,
+        @symbol, @exchange, @product, @side, @quantity, @price, @tradeValue,
+        @timestamp, @rawJson, @fetchedAt
+      ) ON CONFLICT(broker, account_key, trade_key) DO UPDATE SET
+        broker_trade_id = excluded.broker_trade_id,
+        broker_order_id = excluded.broker_order_id,
+        symbol = excluded.symbol,
+        exchange = excluded.exchange,
+        product = excluded.product,
+        side = excluded.side,
+        quantity = excluded.quantity,
+        price = excluded.price,
+        trade_value = excluded.trade_value,
+        trade_time = excluded.trade_time,
+        raw_json = excluded.raw_json,
+        fetched_at = excluded.fetched_at
+    `);
+    this.upsertPosition = this.db.prepare(`
+      INSERT INTO execution_positions (
+        broker, account_key, position_key, symbol, exchange, product,
+        net_quantity, average_price, ltp, broker_reported_pnl, estimated_open_pnl,
+        pnl, pnl_source, realized_pnl, unrealized_pnl, is_open, is_active, as_of, raw_json
+      ) VALUES (
+        @broker, @accountKey, @positionKey, @symbol, @exchange, @product,
+        @netQuantity, @averagePrice, @ltp, @brokerReportedPnl, @estimatedOpenPnl,
+        @pnl, @pnlSource, @realizedPnl, @unrealizedPnl, @isOpen, 1, @asOf, @rawJson
+      ) ON CONFLICT(broker, account_key, position_key) DO UPDATE SET
+        symbol = excluded.symbol,
+        exchange = excluded.exchange,
+        product = excluded.product,
+        net_quantity = excluded.net_quantity,
+        average_price = excluded.average_price,
+        ltp = excluded.ltp,
+        broker_reported_pnl = excluded.broker_reported_pnl,
+        estimated_open_pnl = excluded.estimated_open_pnl,
+        pnl = excluded.pnl,
+        pnl_source = excluded.pnl_source,
+        realized_pnl = excluded.realized_pnl,
+        unrealized_pnl = excluded.unrealized_pnl,
+        is_open = excluded.is_open,
+        is_active = 1,
+        as_of = excluded.as_of,
+        raw_json = excluded.raw_json
+    `);
+    this.upsertSyncState = this.db.prepare(`
+      INSERT INTO execution_sync_state (
+        broker, account_key, resource, last_attempt_at, last_success_at,
+        last_error_code, last_error_message, record_count
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(broker, account_key, resource) DO UPDATE SET
+        last_attempt_at = excluded.last_attempt_at,
+        last_success_at = COALESCE(excluded.last_success_at, execution_sync_state.last_success_at),
+        last_error_code = excluded.last_error_code,
+        last_error_message = excluded.last_error_message,
+        record_count = COALESCE(excluded.record_count, execution_sync_state.record_count)
+    `);
+  }
+
+  upsertBrokerOrders(broker, accountKey, orders, fetchedAt = new Date().toISOString()) {
+    let changed = 0;
+    const transaction = this.db.transaction(() => {
+      for (const order of orders) {
+        if (!order.brokerOrderId) continue;
+        const existingByBrokerId = this.db.prepare(`SELECT * FROM execution_orders WHERE broker=? AND account_key=? AND broker_order_id=? LIMIT 1`).get(broker, accountKey, String(order.brokerOrderId));
+        const tag = String(order.raw?.orderTag ?? order.raw?.order_tag ?? order.raw?.remarks ?? "").trim();
+        const existingByTag = !existingByBrokerId && tag ? this.db.prepare(`SELECT * FROM execution_orders WHERE broker=? AND account_key=? AND substr(client_request_id,1,20)=? LIMIT 1`).get(broker,accountKey,tag) : null;
+        const recordKey = existingByBrokerId?.record_key ?? existingByTag?.record_key ?? String(order.brokerOrderId);
+        const priorRow = this.readOrder.get(broker, accountKey, recordKey);
+        const prior = priorRow ? {
+          broker: priorRow.broker,
+          accountKey: priorRow.account_key,
+          recordKey: priorRow.record_key,
+          clientRequestId: priorRow.client_request_id,
+          brokerOrderId: priorRow.broker_order_id,
+          symbol: priorRow.symbol,
+          exchange: priorRow.exchange,
+          product: priorRow.product,
+          side: priorRow.side,
+          orderType: priorRow.order_type,
+          quantity: priorRow.quantity,
+          limitPrice: priorRow.limit_price,
+          triggerPrice: priorRow.trigger_price,
+          filledQuantity: priorRow.filled_quantity,
+          remainingQuantity: priorRow.remaining_quantity,
+          averageFillPrice: priorRow.average_fill_price,
+          status: priorRow.status,
+          rawStatus: priorRow.raw_status,
+          statusMessage: priorRow.status_message,
+          orderTime: priorRow.order_time,
+          raw: priorRow.raw_json ? JSON.parse(priorRow.raw_json) : null,
+        } : null;
+        const merged = mergeOrderState(prior, order);
+        const createdAt = priorRow?.created_at ?? fetchedAt;
+        const params = {
+          broker,
+          accountKey,
+          recordKey,
+          clientRequestId: order.clientRequestId ?? priorRow?.client_request_id ?? null,
+          brokerOrderId: order.brokerOrderId,
+          symbol: merged.symbol || "",
+          exchange: merged.exchange || "",
+          product: merged.product || "",
+          side: merged.side || "",
+          orderType: merged.orderType || "",
+          quantity: Math.max(0, Math.trunc(Number(merged.quantity ?? 0))),
+          limitPrice: merged.limitPrice ?? null,
+          triggerPrice: merged.triggerPrice ?? null,
+          filledQuantity: Math.max(0, Math.trunc(Number(merged.filledQuantity ?? 0))),
+          remainingQuantity: Math.max(0, Math.trunc(Number(merged.remainingQuantity ?? 0))),
+          averageFillPrice: merged.averageFillPrice ?? null,
+          status: merged.status || "UNKNOWN",
+          rawStatus: merged.rawStatus ?? null,
+          statusMessage: merged.statusMessage ?? null,
+          orderTime: merged.orderTime ?? null,
+          rawJson: jsonOrNull(order.raw),
+          isLocal: 0,
+          createdAt,
+          updatedAt: fetchedAt,
+        };
+        this.upsertOrder.run(params);
+        if (!priorRow || String(priorRow.status) !== String(params.status)) {
+          this.insertEvent.run(
+            randomUUID(), broker, accountKey, recordKey, order.brokerOrderId,
+            priorRow ? "BROKER_STATUS_CHANGED" : "BROKER_ORDER_DISCOVERED",
+            priorRow?.status ?? null, params.status, "BROKER_RECONCILIATION", fetchedAt,
+            jsonOrNull({ quantity: params.quantity, filledQuantity: params.filledQuantity, rawStatus: params.rawStatus }),
+          );
+        }
+        changed += 1;
+      }
+    });
+    transaction();
+    return changed;
+  }
+
+  createDryRunOrder(broker, accountKey, orderRequest, now = new Date().toISOString()) {
+    const existing = this.db.prepare(`
+      SELECT * FROM execution_orders
+      WHERE broker = ? AND account_key = ? AND client_request_id = ?
+      LIMIT 1
+    `).get(broker, accountKey, orderRequest.clientRequestId);
+    if (existing) return { order: viewOrderRow(existing), idempotentReplay: true };
+
+    const recordKey = `local:${orderRequest.clientRequestId}`;
+    const row = {
+      broker,
+      accountKey,
+      recordKey,
+      clientRequestId: orderRequest.clientRequestId,
+      brokerOrderId: null,
+      symbol: orderRequest.symbol,
+      exchange: orderRequest.exchange,
+      product: orderRequest.product,
+      side: orderRequest.side,
+      orderType: orderRequest.orderType,
+      quantity: orderRequest.quantity,
+      limitPrice: orderRequest.limitPrice,
+      triggerPrice: orderRequest.triggerPrice,
+      filledQuantity: 0,
+      remainingQuantity: orderRequest.quantity,
+      averageFillPrice: null,
+      status: "DRY_RUN",
+      rawStatus: null,
+      statusMessage: "Simulation only. No broker request was sent.",
+      orderTime: now,
+      rawJson: jsonOrNull({ dryRun: true, source: "AJ_EXECUTION_SERVICE" }),
+      isLocal: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.upsertOrder.run(row);
+    this.insertEvent.run(randomUUID(), broker, accountKey, recordKey, null, "DRY_RUN_INTENT_CREATED", null, "DRY_RUN", "LOCAL_SIMULATION", now, jsonOrNull({ clientRequestId: row.clientRequestId }));
+    return { order: viewOrderRow(this.readOrder.get(broker, accountKey, recordKey)), idempotentReplay: false };
+  }
+
+  findOrderByClientRequestId(broker, accountKey, clientRequestId) {
+    const row = this.db.prepare(`SELECT * FROM execution_orders WHERE broker=? AND account_key=? AND client_request_id=? LIMIT 1`).get(broker, accountKey, clientRequestId);
+    return viewOrderRow(row);
+  }
+
+  createLiveOrderIntent(broker, accountKey, orderRequest, now = new Date().toISOString()) {
+    const transaction=this.db.transaction(()=>{
+      const existing=this.db.prepare(`SELECT * FROM execution_orders WHERE broker=? AND account_key=? AND client_request_id=? LIMIT 1`).get(broker,accountKey,orderRequest.clientRequestId);
+      if(existing) return {order:viewOrderRow(existing),idempotentReplay:true};
+      const recordKey=`local:${orderRequest.clientRequestId}`;
+      const row={broker,accountKey,recordKey,clientRequestId:orderRequest.clientRequestId,brokerOrderId:null,
+        symbol:orderRequest.symbol,exchange:orderRequest.exchange,product:orderRequest.product,side:orderRequest.side,
+        orderType:orderRequest.orderType,quantity:orderRequest.quantity,limitPrice:orderRequest.limitPrice,triggerPrice:orderRequest.triggerPrice,
+        filledQuantity:0,remainingQuantity:orderRequest.quantity,averageFillPrice:null,status:"SUBMITTING",rawStatus:null,
+        statusMessage:"Submission started; reconcile before retrying if the result is uncertain.",orderTime:now,
+        rawJson:jsonOrNull({mode:"live",source:"AJ_EXECUTION_SERVICE"}),isLocal:0,createdAt:now,updatedAt:now};
+      this.upsertOrder.run(row);
+      this.insertEvent.run(randomUUID(),broker,accountKey,recordKey,null,"LIVE_SUBMISSION_STARTED",null,"SUBMITTING","AJ_EXECUTION_SERVICE",now,jsonOrNull({clientRequestId:orderRequest.clientRequestId}));
+      return {order:viewOrderRow(this.readOrder.get(broker,accountKey,recordKey)),idempotentReplay:false};
+    });
+    return transaction();
+  }
+
+  recordLiveOrderAcknowledgement(broker, accountKey, recordKey, acknowledgement, now = new Date().toISOString()) {
+    const transaction=this.db.transaction(()=>{
+      const prior=this.readOrder.get(broker,accountKey,recordKey);
+      if(!prior) throw new Error("Live order intent disappeared before acknowledgement persistence.");
+      const brokerOrderId=String(acknowledgement?.brokerOrderId ?? acknowledgement?.orderId ?? acknowledgement?.id ?? "").trim();
+      if(!brokerOrderId) throw Object.assign(new Error("Broker response did not include an order ID; reconcile the order book."),{code:"BROKER_ACK_MISSING_ORDER_ID",httpStatus:502});
+      const status=String(acknowledgement?.status ?? "OPEN").toUpperCase();
+      this.db.prepare(`UPDATE execution_orders SET broker_order_id=?,status=?,raw_status=?,status_message=?,raw_json=?,updated_at=? WHERE broker=? AND account_key=? AND record_key=?`)
+        .run(brokerOrderId,status,acknowledgement?.rawStatus ?? status,acknowledgement?.message ?? "Broker acknowledged order; status will be reconciled.",jsonOrNull(acknowledgement?.raw ?? acknowledgement),now,broker,accountKey,recordKey);
+      this.insertEvent.run(randomUUID(),broker,accountKey,recordKey,brokerOrderId,"BROKER_ACKNOWLEDGED",prior.status,status,"BROKER_API",now,jsonOrNull({brokerOrderId}));
+      return viewOrderRow(this.readOrder.get(broker,accountKey,recordKey));
+    });
+    return transaction();
+  }
+
+  recordLiveSubmissionError(broker, accountKey, recordKey, error, now = new Date().toISOString()) {
+    const prior = this.readOrder.get(broker, accountKey, recordKey);
+    if (!prior) return;
+    const definiteReject=Number(error?.httpStatus)>=400 && Number(error?.httpStatus)<500;
+    const status=definiteReject?"REJECTED":"SUBMISSION_UNKNOWN";
+    const message=definiteReject?"Broker rejected the order request; reconcile broker order book before any new submission.":"Submission result uncertain; reconcile broker order book before retrying.";
+    const transaction=this.db.transaction(()=>{
+      this.db.prepare(`UPDATE execution_orders SET status=?, status_message=?, raw_json=?, updated_at=? WHERE broker=? AND account_key=? AND record_key=?`)
+        .run(status,message,jsonOrNull({code:error?.code,message}),now,broker,accountKey,recordKey);
+      this.insertEvent.run(randomUUID(),broker,accountKey,recordKey,prior.broker_order_id,definiteReject?"LIVE_SUBMISSION_REJECTED":"LIVE_SUBMISSION_UNCERTAIN",prior.status,status,"BROKER_API",now,jsonOrNull({code:error?.code}));
+    }); transaction();
+  }
+
+  getOwnedBrokerOrder(broker, accountKey, brokerOrderId) {
+    return viewOrderRow(this.db.prepare(`SELECT * FROM execution_orders WHERE broker=? AND account_key=? AND broker_order_id=? LIMIT 1`).get(broker, accountKey, brokerOrderId));
+  }
+  getOrderByRecordKey(broker, accountKey, recordKey) { return viewOrderRow(this.readOrder.get(broker, accountKey, recordKey)); }
+  recordOrderMutation(broker, accountKey, recordKey, operation, result, now = new Date().toISOString()) {
+    const transaction=this.db.transaction(()=>{
+      const prior=this.readOrder.get(broker,accountKey,recordKey);
+      if(!prior) return null;
+      const target=operation==="cancel"?"CANCEL_PENDING":"MODIFY_PENDING";
+      this.db.prepare(`UPDATE execution_orders SET status=?,status_message=?,raw_json=?,updated_at=? WHERE broker=? AND account_key=? AND record_key=?`)
+        .run(target,`Broker ${operation} acknowledged; reconcile final state.`,jsonOrNull(result),now,broker,accountKey,recordKey);
+      this.insertEvent.run(randomUUID(),broker,accountKey,recordKey,prior.broker_order_id,`BROKER_${operation.toUpperCase()}_ACKNOWLEDGED`,prior.status,target,"BROKER_API",now,jsonOrNull(result));
+      return this.getOrderByRecordKey(broker,accountKey,recordKey);
+    });
+    return transaction();
+  }
+
+  createPaperOrder(broker, accountKey, request, now = new Date().toISOString()) {
+    const transaction=this.db.transaction(()=>{
+      const prior=this.db.prepare(`SELECT * FROM paper_orders WHERE broker=? AND account_key=? AND client_request_id=?`).get(broker,accountKey,request.clientRequestId);
+      if(prior) return {order:this._paperOrderView(prior),idempotentReplay:true};
+      const recordKey=`paper:${randomUUID()}`;
+      this.db.prepare(`INSERT INTO paper_orders (broker,account_key,record_key,client_request_id,symbol,broker_symbol,exchange,product,side,order_type,quantity,limit_price,trigger_price,filled_quantity,remaining_quantity,average_fill_price,status,status_message,order_time,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?, ?,?,?,?)`).run(broker,accountKey,recordKey,request.clientRequestId,request.symbol,request.brokerSymbol ?? request.symbol,request.exchange,request.product,request.side,request.orderType,request.quantity,request.limitPrice,request.triggerPrice,request.quantity,null,"OPEN","Paper order accepted; awaiting a fresh server-side price.",now,now,now);
+      this.recordPaperEvent(broker,accountKey,recordKey,"PAPER_ORDER_ACCEPTED",{clientRequestId:request.clientRequestId},null,"OPEN",now);
+      return {order:this.getPaperOrder(broker,accountKey,recordKey),idempotentReplay:false};
+    });
+    return transaction();
+  }
+
+  _paperOrderView(row) { return row ? { broker:row.broker, accountKey:row.account_key, recordKey:row.record_key, clientRequestId:row.client_request_id, brokerOrderId:null, symbol:row.symbol, brokerSymbol:row.broker_symbol || row.symbol, exchange:row.exchange, product:row.product, side:row.side, orderType:row.order_type, quantity:row.quantity, limitPrice:row.limit_price, triggerPrice:row.trigger_price, filledQuantity:row.filled_quantity, remainingQuantity:row.remaining_quantity, averageFillPrice:row.average_fill_price, status:row.status, statusMessage:row.status_message, orderTime:row.order_time, isLocal:true, createdAt:row.created_at, updatedAt:row.updated_at } : null; }
+  getPaperOrder(broker, accountKey, recordKey) { return this._paperOrderView(this.db.prepare(`SELECT * FROM paper_orders WHERE broker=? AND account_key=? AND (record_key=? OR client_request_id=?)`).get(broker,accountKey,recordKey,recordKey)); }
+  recordPaperEvent(broker, accountKey, recordKey, eventType, details = {}, fromStatus = null, toStatus = null, now = new Date().toISOString()) {
+    this.db.prepare(`INSERT INTO paper_order_events (event_id,broker,account_key,record_key,event_type,from_status,to_status,event_at,details_json) VALUES (?,?,?,?,?,?,?,?,?)`)
+      .run(randomUUID(),broker,accountKey,recordKey,eventType,fromStatus,toStatus,now,jsonOrNull(details));
+  }
+  applyPaperFill(broker, accountKey, recordKey, quantity, price, quoteTime, now = new Date().toISOString()) {
+    const run = this.db.transaction(() => {
+      const row = this.db.prepare(`SELECT * FROM paper_orders WHERE broker=? AND account_key=? AND record_key=?`).get(broker,accountKey,recordKey);
+      if (!row || !["OPEN","PARTIALLY_FILLED"].includes(row.status)) return this._paperOrderView(row);
+      const qty = Math.min(row.remaining_quantity, Math.max(0, Math.trunc(Number(quantity))));
+      const px = Number(price);
+      if (!qty || !Number.isFinite(px) || px <= 0) return this._paperOrderView(row);
+      const previousFilled = row.filled_quantity;
+      const filled = previousFilled + qty;
+      const avg = ((Number(row.average_fill_price || 0) * previousFilled) + px * qty) / filled;
+      const remaining = row.quantity - filled;
+      const status = remaining === 0 ? "FILLED" : "PARTIALLY_FILLED";
+      this.db.prepare(`UPDATE paper_orders SET filled_quantity=?,remaining_quantity=?,average_fill_price=?,status=?,status_message=?,updated_at=? WHERE broker=? AND account_key=? AND record_key=?`)
+        .run(filled,remaining,avg,status,remaining ? "Partially filled by paper price engine." : "Filled by paper price engine.",now,broker,accountKey,recordKey);
+      const tradeKey = `paper-fill:${recordKey}:${filled}`;
+      this.db.prepare(`INSERT INTO paper_trades (broker,account_key,trade_key,order_key,symbol,exchange,product,side,quantity,price,trade_value,trade_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .run(broker,accountKey,tradeKey,recordKey,row.symbol,row.exchange,row.product,row.side,qty,px,qty*px,quoteTime || now);
+      const positionKey = [row.symbol,row.exchange,row.product].join("|");
+      const pos = this.db.prepare(`SELECT * FROM paper_positions WHERE broker=? AND account_key=? AND position_key=?`).get(broker,accountKey,positionKey);
+      const oldQty = Number(pos?.net_quantity || 0), signedFill = row.side === "BUY" ? qty : -qty, newQty = oldQty + signedFill;
+      let realized = Number(pos?.realized_pnl || 0), avgPrice = Number(pos?.average_price || 0);
+      if (oldQty === 0 || Math.sign(oldQty) === Math.sign(signedFill)) avgPrice = ((Math.abs(oldQty)*avgPrice)+(qty*px))/Math.abs(newQty);
+      else {
+        const closed = Math.min(Math.abs(oldQty), qty);
+        realized += (px - avgPrice) * closed * Math.sign(oldQty);
+        if (newQty === 0) avgPrice = 0;
+        else if (Math.sign(newQty) !== Math.sign(oldQty)) avgPrice = px;
+      }
+      const insertPos = this.db.prepare(`INSERT INTO paper_positions (broker,account_key,position_key,symbol,broker_symbol,exchange,product,net_quantity,average_price,realized_pnl,last_price,unrealized_pnl,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(broker,account_key,position_key) DO UPDATE SET broker_symbol=excluded.broker_symbol,net_quantity=excluded.net_quantity,average_price=excluded.average_price,realized_pnl=excluded.realized_pnl,last_price=excluded.last_price,unrealized_pnl=excluded.unrealized_pnl,updated_at=excluded.updated_at`);
+      insertPos.run(broker,accountKey,positionKey,row.symbol,row.broker_symbol || row.symbol,row.exchange,row.product,newQty,avgPrice,realized,px,(px-avgPrice)*newQty,now);
+      this.recordPaperEvent(broker,accountKey,recordKey,"PAPER_FILL",{quantity:qty,price:px,quoteTime},row.status,status,now);
+      return this.getPaperOrder(broker,accountKey,recordKey);
+    });
+    return run();
+  }
+  cancelPaperOrder(broker, accountKey, recordKey) {
+    const transaction=this.db.transaction(()=>{
+      const row=this.db.prepare(`SELECT * FROM paper_orders WHERE broker=? AND account_key=? AND (record_key=? OR client_request_id=?)`).get(broker,accountKey,recordKey,recordKey);
+      if(!row) throw Object.assign(new Error("Paper order not found in this account."),{code:"PAPER_ORDER_NOT_FOUND",httpStatus:404});
+      if(!["OPEN","PARTIALLY_FILLED"].includes(row.status)) throw Object.assign(new Error("Only open paper orders can be cancelled."),{code:"PAPER_ORDER_TERMINAL",httpStatus:409});
+      const now=new Date().toISOString();
+      this.db.prepare(`UPDATE paper_orders SET status='CANCELLED',status_message='Cancelled by user.',updated_at=? WHERE broker=? AND account_key=? AND record_key=?`).run(now,broker,accountKey,row.record_key);
+      this.recordPaperEvent(broker,accountKey,row.record_key,"PAPER_CANCELLED",{},row.status,"CANCELLED",now);
+      return this.getPaperOrder(broker,accountKey,row.record_key);
+    });
+    return transaction();
+  }
+
+  modifyPaperOrder(broker, accountKey, recordKey, changes = {}) {
+    const transaction=this.db.transaction(()=>{
+      const row=this.db.prepare(`SELECT * FROM paper_orders WHERE broker=? AND account_key=? AND (record_key=? OR client_request_id=?)`).get(broker,accountKey,recordKey,recordKey);
+      if(!row) throw Object.assign(new Error("Paper order not found in this account."),{code:"PAPER_ORDER_NOT_FOUND",httpStatus:404});
+      if(!["OPEN","PARTIALLY_FILLED"].includes(row.status)) throw Object.assign(new Error("Only open paper orders can be modified."),{code:"PAPER_ORDER_TERMINAL",httpStatus:409});
+      const quantity=changes.quantity===undefined?row.quantity:Number(changes.quantity);
+      const orderType=String(changes.orderType??row.order_type).toUpperCase();
+      const limitPrice=changes.limitPrice===undefined?row.limit_price:changes.limitPrice;
+      const triggerPrice=changes.triggerPrice===undefined?row.trigger_price:changes.triggerPrice;
+      if(!Number.isInteger(quantity)||quantity<row.filled_quantity||quantity<1) throw Object.assign(new Error("Modified quantity cannot be less than filled quantity."),{code:"INVALID_QUANTITY",httpStatus:400});
+      if(!["MARKET","LIMIT","SL","SL-M"].includes(orderType)) throw Object.assign(new Error("Unsupported paper order type."),{code:"INVALID_ORDER_TYPE",httpStatus:400});
+      if(orderType==="LIMIT"&&!(Number(limitPrice)>0)) throw Object.assign(new Error("A positive limit price is required."),{code:"INVALID_LIMIT_PRICE",httpStatus:400});
+      if(["SL","SL-M"].includes(orderType)&&!(Number(triggerPrice)>0)) throw Object.assign(new Error("A positive trigger price is required."),{code:"INVALID_TRIGGER_PRICE",httpStatus:400});
+      const remaining=quantity-row.filled_quantity;
+      const status=remaining===0?"FILLED":row.filled_quantity>0?"PARTIALLY_FILLED":"OPEN";
+      const now=new Date().toISOString();
+      this.db.prepare(`UPDATE paper_orders SET quantity=?,remaining_quantity=?,order_type=?,limit_price=?,trigger_price=?,status=?,status_message='Modified in Paper Trade.',updated_at=? WHERE broker=? AND account_key=? AND record_key=?`)
+        .run(quantity,remaining,orderType,limitPrice,triggerPrice,status,now,broker,accountKey,row.record_key);
+      this.recordPaperEvent(broker,accountKey,row.record_key,"PAPER_ORDER_MODIFIED",{quantity,orderType,limitPrice,triggerPrice},row.status,status,now);
+      return this.getPaperOrder(broker,accountKey,row.record_key);
+    });
+    return transaction();
+  }
+
+  markPaperPosition(broker, accountKey, positionKey, price, now = new Date().toISOString()) {
+    const row=this.db.prepare(`SELECT * FROM paper_positions WHERE broker=? AND account_key=? AND position_key=?`).get(broker,accountKey,positionKey);
+    if (!row || !Number.isFinite(Number(price)) || Number(price)<=0) return;
+    this.db.prepare(`UPDATE paper_positions SET last_price=?,unrealized_pnl=?,updated_at=? WHERE broker=? AND account_key=? AND position_key=?`)
+      .run(Number(price),(Number(price)-Number(row.average_price||0))*Number(row.net_quantity||0),now,broker,accountKey,positionKey);
+  }
+  getPaperSnapshot(broker, accountKey) {
+    const orders=this.db.prepare(`SELECT * FROM paper_orders WHERE broker=? AND account_key=? ORDER BY order_time DESC LIMIT 500`).all(broker,accountKey).map(r=>this._paperOrderView(r));
+    const trades=this.db.prepare(`SELECT trade_key AS tradeKey,order_key AS orderKey,symbol,exchange,product,side,quantity,price,trade_value AS tradeValue,trade_time AS timestamp FROM paper_trades WHERE broker=? AND account_key=? ORDER BY trade_time DESC LIMIT 1000`).all(broker,accountKey);
+    const allPositions=this.db.prepare(`SELECT position_key AS positionKey,symbol,broker_symbol AS brokerSymbol,exchange,product,net_quantity AS netQuantity,average_price AS averagePrice,realized_pnl AS realizedPnl,last_price AS lastPrice,unrealized_pnl AS unrealizedPnl,updated_at AS updatedAt FROM paper_positions WHERE broker=? AND account_key=? ORDER BY symbol`).all(broker,accountKey);
+    const positions=allPositions.filter(p=>Number(p.netQuantity)!==0);
+    const realizedPnl=allPositions.reduce((sum,p)=>sum+Number(p.realizedPnl||0),0); const unrealizedPnl=positions.reduce((sum,p)=>sum+Number(p.unrealizedPnl||0),0);
+    return {orders,trades,positions,pnl:{realizedPnl,unrealizedPnl,totalPnl:realizedPnl+unrealizedPnl,source:"PAPER_SIMULATION",fees:null}};
+  }
+
+  upsertBrokerTrades(broker, accountKey, trades, fetchedAt = new Date().toISOString()) {
+    const transaction = this.db.transaction(() => {
+      for (const trade of trades) {
+        if (!trade.tradeKey) continue;
+        this.upsertTrade.run({
+          ...trade,
+          broker,
+          accountKey,
+          rawJson: jsonOrNull(trade.raw),
+          fetchedAt,
+        });
+      }
+    });
+    transaction();
+    return trades.length;
+  }
+
+  replacePositionSnapshot(broker, accountKey, positions, fetchedAt = new Date().toISOString()) {
+    const transaction = this.db.transaction(() => {
+      this.db.prepare(`UPDATE execution_positions SET is_active = 0 WHERE broker = ? AND account_key = ?`).run(broker, accountKey);
+      for (const position of positions) {
+        if (!position.positionKey) continue;
+        this.upsertPosition.run({
+          ...position,
+          broker,
+          accountKey,
+          isOpen: position.isOpen ? 1 : 0,
+          asOf: position.asOf || fetchedAt,
+          rawJson: jsonOrNull(position.raw),
+        });
+      }
+    });
+    transaction();
+    return positions.length;
+  }
+
+  updateSyncState({ broker, accountKey, resource, attemptedAt = new Date().toISOString(), success = false, errorCode = null, errorMessage = null, recordCount = null }) {
+    this.upsertSyncState.run(
+      broker,
+      accountKey,
+      resource,
+      attemptedAt,
+      success ? attemptedAt : null,
+      success ? null : errorCode,
+      success ? null : errorMessage,
+      recordCount,
+    );
+  }
+
+  getSyncState(broker, accountKey) {
+    return this.db.prepare(`
+      SELECT resource, last_attempt_at AS lastAttemptAt, last_success_at AS lastSuccessAt,
+             last_error_code AS lastErrorCode, last_error_message AS lastErrorMessage,
+             record_count AS recordCount
+      FROM execution_sync_state WHERE broker = ? AND account_key = ? ORDER BY resource
+    `).all(broker, accountKey);
+  }
+
+  getOrders(broker, accountKey, limit = 500) {
+    return this.db.prepare(`
+      SELECT * FROM execution_orders WHERE broker = ? AND account_key = ?
+      ORDER BY COALESCE(order_time, updated_at) DESC LIMIT ?
+    `).all(broker, accountKey, limit).map(viewOrderRow);
+  }
+
+  getTrades(broker, accountKey, limit = 1000) {
+    return this.db.prepare(`
+      SELECT broker, account_key AS accountKey, trade_key AS tradeKey,
+             broker_trade_id AS brokerTradeId, broker_order_id AS brokerOrderId,
+             symbol, exchange, product, side, quantity, price, trade_value AS tradeValue,
+             trade_time AS timestamp, fetched_at AS fetchedAt
+      FROM execution_trades WHERE broker = ? AND account_key = ?
+      ORDER BY trade_time DESC LIMIT ?
+    `).all(broker, accountKey, limit);
+  }
+
+  getPositions(broker, accountKey, { includeFlat = false } = {}) {
+    const flatClause = includeFlat ? "" : " AND is_open = 1";
+    return this.db.prepare(`
+      SELECT broker, account_key AS accountKey, position_key AS positionKey,
+             symbol, exchange, product, net_quantity AS netQuantity,
+             average_price AS averagePrice, ltp, broker_reported_pnl AS brokerReportedPnl,
+             estimated_open_pnl AS estimatedOpenPnl, pnl, pnl_source AS pnlSource,
+             realized_pnl AS realizedPnl, unrealized_pnl AS unrealizedPnl,
+             is_open AS isOpen, is_active AS isActive, as_of AS asOf
+      FROM execution_positions WHERE broker = ? AND account_key = ? AND is_active = 1${flatClause}
+      ORDER BY symbol
+    `).all(broker, accountKey).map((row) => ({ ...row, isOpen: Boolean(row.isOpen), isActive: Boolean(row.isActive) }));
+  }
+
+  getOrderEvents(broker, accountKey, limit = 200) {
+    return this.db.prepare(`
+      SELECT event_id AS eventId, broker, account_key AS accountKey,
+             record_key AS recordKey, broker_order_id AS brokerOrderId,
+             event_type AS eventType, from_status AS fromStatus,
+             to_status AS toStatus, source, event_at AS eventAt
+      FROM execution_order_events WHERE broker = ? AND account_key = ?
+      ORDER BY event_at DESC LIMIT ?
+    `).all(broker, accountKey, limit);
+  }
+
+  close() {
+    this.db.close();
+  }
+}
+
+let singleton;
+export function getExecutionStore() {
+  if (!singleton) singleton = new ExecutionStore();
+  return singleton;
+}
+
+export function resetExecutionStoreForTests() {
+  if (singleton) singleton.close();
+  singleton = null;
+}

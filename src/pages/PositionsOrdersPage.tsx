@@ -1,0 +1,467 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useTheme } from "../theme/ThemeContext";
+
+type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha";
+type Tab = "positions" | "orders" | "history" | "trades" | "performance";
+type AnyRow = Record<string, any>;
+type Snapshot = {
+  success: boolean; broker: Broker; readOnly?: boolean; source?: string;
+  returnedAt?: string; data: { orders: AnyRow[]; trades: AnyRow[]; positions: AnyRow[]; pnl?: AnyRow };
+  sync?: AnyRow[]; refresh?: AnyRow; liveOrderSubmissionEnabled?: boolean;
+  range?: { days?: number; totalOrders?: number; totalTrades?: number; shownOrders?: number; shownTrades?: number };
+};
+const tabs: { id: Tab; label: string; description: string }[] = [
+  { id: "positions", label: "Positions", description: "Broker-reported open positions and P&L." },
+  { id: "orders", label: "Orders", description: "Broker working orders and PT intents, labelled by execution mode." },
+  { id: "history", label: "Order History", description: "Broker order history and PT intents, labelled by execution mode." },
+  { id: "trades", label: "Trades", description: "Broker-reported executions and fill prices." },
+  { id: "performance", label: "P&L & Performance", description: "Broker-reported values and explicitly labelled estimates." },
+];
+const money = (v: unknown) => {
+  const n = Number(v);
+  return v === null || v === undefined || v === "" || !Number.isFinite(n) ? "—" :
+    new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(n);
+};
+const dateTime = (v: unknown) => {
+  if (!v) return "—";
+  const d = new Date(String(v));
+  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString("en-IN");
+};
+const text = (v: unknown) => v === null || v === undefined || v === "" ? "—" : String(v);
+const normalizeOrderStatus = (s: unknown) => {
+  const value = String(s ?? "").trim().toUpperCase().replace(/[ -]+/g, "_");
+  if (["COMPLETE", "COMPLETED", "TRADED", "EXECUTED", "FULLY_FILLED"].includes(value)) return "FILLED";
+  if (["CANCELED", "CANCEL", "CANCEL_REQUESTED", "CANCEL_PENDING"].includes(value)) return "CANCELLED";
+  if (["REJECT", "FAILED", "ERROR"].includes(value)) return "REJECTED";
+  if (["TIMEOUT", "TIMED_OUT"].includes(value)) return "EXPIRED";
+  if (["PARTIAL", "PARTIALLY_TRADED", "PARTIALLY_FILLED"].includes(value)) return "PARTIALLY_FILLED";
+  return value;
+};
+const terminal = (s: unknown) => ["FILLED", "CANCELLED", "REJECTED", "EXPIRED"].includes(normalizeOrderStatus(s));
+const orderDateKey = (value: unknown) => {
+  if (!value) return "undated";
+  const d = new Date(String(value));
+  if (!Number.isFinite(d.getTime())) return "undated";
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+};
+const orderDateLabel = (key: string) => key === "undated" ? "Date unavailable" :
+  new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric" }).format(new Date(`${key}T00:00:00+05:30`));
+
+export default function PositionsOrdersPage() {
+  const { theme } = useTheme();
+  const light = theme === "light";
+  const [broker, setBroker] = useState<Broker>(() =>
+    new URLSearchParams(window.location.search).get("feed")?.toLowerCase() === "indstocks" ? "indstocks" :
+    new URLSearchParams(window.location.search).get("feed")?.toLowerCase() === "aliceblue" ? "aliceblue" :
+    new URLSearchParams(window.location.search).get("feed")?.toLowerCase() === "zerodha" ? "zerodha" :
+    "fyers"
+  );
+  const [tab, setTab] = useState<Tab>("history");
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [paperSnapshot, setPaperSnapshot] = useState<Snapshot | null>(null);
+  const snapshotRequestRef = useRef(0);
+  const [account, setAccount] = useState<AnyRow | null>(null);
+  const [accountError, setAccountError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [rangeDays, setRangeDays] = useState(7);
+  const [paperMode, setPaperMode] = useState(false);
+  const [gateEnabled, setGateEnabled] = useState(false);
+  const [gateBusy, setGateBusy] = useState(false);
+  const [paperMessage, setPaperMessage] = useState("");
+  const [symbol, setSymbol] = useState("NSE:RELIANCE");
+  const [exchange, setExchange] = useState("NSE");
+  const [product, setProduct] = useState("MIS");
+  const [side, setSide] = useState("BUY");
+  const [orderType, setOrderType] = useState("MARKET");
+  const [quantity, setQuantity] = useState("1");
+  const [limitPrice, setLimitPrice] = useState("");
+  const [triggerPrice, setTriggerPrice] = useState("");
+  const [creatingPaper, setCreatingPaper] = useState(false);
+  const [diag, setDiag] = useState("");
+
+  const border = light ? "#d7e0ea" : "rgba(148,163,184,.18)";
+  const muted = light ? "#64748b" : "#94a3b8";
+  const panel: CSSProperties = { border: `1px solid ${border}`, borderRadius: 14, padding: 18, background: light ? "#fff" : "rgba(15,23,42,.72)", minWidth: 0 };
+  const button: CSSProperties = { border: `1px solid ${border}`, borderRadius: 8, padding: "9px 12px", background: light ? "#fff" : "rgba(15,23,42,.75)", color: "inherit", cursor: "pointer", fontWeight: 650, fontSize: 12 };
+  const field: CSSProperties = { width: "100%", boxSizing: "border-box", padding: "9px 10px", border: `1px solid ${border}`, borderRadius: 8, background: light ? "#fff" : "#0b1220", color: "inherit", minWidth: 0 };
+
+  // Snapshot reads are always independent of broker reconciliation. Render the
+  // last persisted, correctly scoped snapshot first; a slow broker must not keep
+  // the account tables blank while POST /sync is running.
+  const loadSnapshot = useCallback(async () => {
+    const requestId = ++snapshotRequestRef.current;
+    const requestedBroker = broker;
+    const controller = new AbortController();
+    const timeoutMs = 30_000;
+    const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+    setLoading(true);
+    setError("");
+    const startedAt = performance.now();
+    try {
+      const response = await fetch(`/api/live-portfolio/snapshot?broker=${encodeURIComponent(broker)}&days=${rangeDays}`, {
+        credentials: "include",
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      const payload = await response.json().catch(() => null);
+      if (requestId !== snapshotRequestRef.current) return;
+      setDiag(`GET /api/live-portfolio/snapshot -> HTTP ${response.status} in ${Math.round(performance.now() - startedAt)} ms | success=${String(payload?.success)} | orders ${Array.isArray(payload?.data?.orders) ? payload.data.orders.length : "n/a"} | trades ${Array.isArray(payload?.data?.trades) ? payload.data.trades.length : "n/a"} | positions ${Array.isArray(payload?.data?.positions) ? payload.data.positions.length : "n/a"} | source ${payload?.source ?? "n/a"}`);
+      if (!response.ok || payload?.success !== true || !payload?.data ||
+          !Array.isArray(payload.data.orders) || !Array.isArray(payload.data.trades) ||
+          !Array.isArray(payload.data.positions)) {
+        throw new Error(payload?.message || `Account snapshot failed (${response.status}).`);
+      }
+      if (payload?.broker && String(payload.broker).toLowerCase() !== requestedBroker) {
+        throw new Error(`Broker snapshot mismatch: requested ${requestedBroker.toUpperCase()}, received ${String(payload.broker).toUpperCase()}.`);
+      }
+      setSnapshot(payload as Snapshot);
+    } catch (e) {
+      if (requestId !== snapshotRequestRef.current) return;
+      const message = controller.signal.aborted
+        ? `Saved broker snapshot did not respond within ${timeoutMs / 1000} seconds.`
+        : e instanceof Error ? e.message : "Unable to load account snapshot.";
+      setError(message);
+      setDiag(`GET /api/live-portfolio/snapshot FAILED after ${Math.round(performance.now() - startedAt)} ms: ${message}`);
+      // Keep the last successful snapshot visible; failed reads are never empty data.
+    } finally {
+      window.clearTimeout(timeout);
+      if (requestId === snapshotRequestRef.current) setLoading(false);
+    }
+  }, [broker, rangeDays]);
+
+  // Refresh is deliberately separate: display persisted data immediately, then
+  // reconcile in the background and replace the snapshot only on a valid response.
+  const refreshBrokerSnapshot = useCallback(async () => {
+    await loadSnapshot();
+    const requestId = snapshotRequestRef.current;
+    const requestedBroker = broker;
+    const controller = new AbortController();
+    const timeoutMs = 35_000;
+    const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch("/api/live-portfolio/sync", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ broker, days: rangeDays }),
+        signal: controller.signal,
+      });
+      const payload = await response.json().catch(() => null);
+      if (requestId !== snapshotRequestRef.current) return;
+      if (!response.ok || payload?.success !== true || !payload?.data ||
+          !Array.isArray(payload.data.orders) || !Array.isArray(payload.data.trades) ||
+          !Array.isArray(payload.data.positions)) {
+        throw new Error(payload?.message || `Broker refresh failed (${response.status}).`);
+      }
+      if (payload?.broker && String(payload.broker).toLowerCase() !== requestedBroker) {
+        throw new Error(`Broker refresh mismatch: requested ${requestedBroker.toUpperCase()}, received ${String(payload.broker).toUpperCase()}.`);
+      }
+      setSnapshot(payload as Snapshot);
+      setError(payload.refresh?.hasErrors
+        ? "Some broker resources failed to refresh; showing the last successfully stored rows."
+        : "");
+    } catch (e) {
+      if (requestId !== snapshotRequestRef.current) return;
+      const message = controller.signal.aborted
+        ? `Broker refresh exceeded ${timeoutMs / 1000} seconds; the last saved snapshot is retained.`
+        : e instanceof Error ? e.message : "Broker refresh failed; the last saved snapshot is retained.";
+      setError(message);
+      // Do not clear snapshot on refresh failure.
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }, [broker, rangeDays, loadSnapshot]);
+  const loadAccount = useCallback(async () => {
+    setAccountError("");
+    try {
+      const r = await fetch(`/api/broker-readonly/${encodeURIComponent(broker)}`, {
+        credentials: "include", headers: { Accept: "application/json" }, cache: "no-store",
+      });
+      const p = await r.json().catch(() => null);
+      if (!r.ok || p?.success !== true) throw new Error(p?.message || `Account funds request failed (${r.status}).`);
+      setAccount(p.account ?? null);
+    } catch (e) {
+      setAccount(null);
+      setAccountError(e instanceof Error ? e.message : "Account balance unavailable.");
+    }
+  }, [broker]);
+
+  const loadGate = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/live-portfolio/gate?broker=${encodeURIComponent(broker)}`, { credentials: "include", cache: "no-store" });
+      const p = await r.json();
+      if (r.ok && p?.success) setGateEnabled(p.enabled === true);
+      else setGateEnabled(false);
+    } catch { setGateEnabled(false); }
+  }, [broker]);
+
+  // The master header is the single broker selector. This page only follows ?feed=.
+  useEffect(() => {
+    const readMasterBroker = () => {
+      const value = new URLSearchParams(window.location.search).get("feed")?.toLowerCase();
+      if (value === "fyers" || value === "indstocks" || value === "aliceblue" || value === "zerodha") {
+        snapshotRequestRef.current += 1;
+        setSnapshot(null);
+        setAccount(null);
+        setBroker(value as Broker);
+      }
+    };
+    readMasterBroker();
+    window.addEventListener("popstate", readMasterBroker);
+    window.addEventListener("aj:broker-change", readMasterBroker as EventListener);
+    return () => {
+      window.removeEventListener("popstate", readMasterBroker);
+      window.removeEventListener("aj:broker-change", readMasterBroker as EventListener);
+    };
+  }, []);
+
+  useEffect(() => { void refreshBrokerSnapshot(); void loadAccount(); void loadGate(); }, [refreshBrokerSnapshot, loadAccount, loadGate]);
+
+  // PT records are read independently of the Paper Mode form/toggle. Broker
+  // snapshots remain visible at all times; the ledger is appended and labelled PT.
+  useEffect(() => {
+    let stopped = false;
+    let timer: number | undefined;
+    const refreshPaperLedger = async () => {
+      try {
+        const response = await fetch(`/api/execution/paper/snapshot?broker=${encodeURIComponent(broker)}&accountKey=primary`, {
+          credentials: "include", cache: "no-store", headers: { Accept: "application/json" },
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || payload?.success !== true || !payload?.data) {
+          throw new Error(payload?.message || "Paper ledger unavailable.");
+        }
+        if (!stopped) setPaperSnapshot(payload as Snapshot);
+      } catch {
+        // Keep the last successful PT ledger visible if a refresh fails.
+      } finally {
+        if (!stopped) timer = window.setTimeout(refreshPaperLedger, 30_000);
+      }
+    };
+    setPaperSnapshot(null);
+    void refreshPaperLedger();
+    return () => { stopped = true; if (timer !== undefined) window.clearTimeout(timer); };
+  }, [broker]);
+
+  const brokerOrders = snapshot?.data?.orders ?? [];
+  const brokerTrades = snapshot?.data?.trades ?? [];
+  const brokerPositions = snapshot?.data?.positions ?? [];
+  const modeOfBrokerRecord = (row: AnyRow) => {
+    const marker = String(row?.executionMode ?? row?.mode ?? row?.clientRequestId ?? row?.tag ?? "").toLowerCase();
+    return marker === "quick" || marker.includes("chart-quick") || marker.includes("ajqt-") || marker.includes("aj53-") ? "QT" : "NORMAL";
+  };
+  const quickOrderContracts = new Set(brokerOrders.filter((row) => modeOfBrokerRecord(row) === "QT")
+    .map((row) => `${String(row.symbol || "").toUpperCase()}|${String(row.exchange || "").toUpperCase()}|${String(row.product || "").toUpperCase()}`));
+  const orders: AnyRow[] = [
+    ...brokerOrders.map((row) => ({ ...row, reportMode: modeOfBrokerRecord(row) })),
+    ...(paperSnapshot?.data?.orders ?? []).map((row) => ({ ...row, reportMode: "PT" })),
+  ];
+  const trades: AnyRow[] = [
+    ...brokerTrades.map((row) => ({ ...row, reportMode: modeOfBrokerRecord(row) })),
+    ...(paperSnapshot?.data?.trades ?? []).map((row) => ({ ...row, reportMode: "PT" })),
+  ];
+  const positions: AnyRow[] = [
+    ...brokerPositions.map((row) => ({
+      ...row,
+      reportMode: modeOfBrokerRecord(row) === "QT" || quickOrderContracts.has(`${String(row.symbol || "").toUpperCase()}|${String(row.exchange || "").toUpperCase()}|${String(row.product || "").toUpperCase()}`) ? "QT" : "NORMAL",
+    })),
+    ...(paperSnapshot?.data?.positions ?? []).map((row) => ({ ...row, reportMode: "PT" })),
+  ];
+  const pnl = snapshot?.data?.pnl ?? {};
+  const rangeCutoff = rangeDays > 0 ? Date.now() - rangeDays * 86_400_000 : 0;
+  const visibleOrders = useMemo(() => orders.filter((o) => {
+    const matchesSearch = !search || [o.symbol, o.brokerOrderId, o.status, o.side, o.product, o.reportMode].some((v) => String(v ?? "").toLowerCase().includes(search.toLowerCase()));
+    const matchesStatus = statusFilter === "ALL" || normalizeOrderStatus(o.status) === statusFilter;
+    const timestamp = Date.parse(String(o.orderTime ?? o.createdAt ?? ""));
+    const matchesDate = rangeDays === 0 || (Number.isFinite(timestamp) && timestamp >= rangeCutoff);
+    return matchesSearch && matchesStatus && matchesDate;
+  }), [orders, search, statusFilter, rangeDays, rangeCutoff]);
+  const activeOrders = visibleOrders.filter((o) => !terminal(o.status));
+  const shownOrders = tab === "orders" ? activeOrders : visibleOrders;
+
+  async function toggleGate() {
+    if (!paperMode && !gateEnabled) {
+      setPaperMessage("Turn on Paper Mode before enabling the dry-run gate.");
+      return;
+    }
+    setGateBusy(true); setPaperMessage("");
+    try {
+      const next = !gateEnabled;
+      const r = await fetch("/api/execution/gate", {
+        method: "PATCH", credentials: "include",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ broker, enabled: next }),
+      });
+      const p = await r.json().catch(() => null);
+      if (!r.ok || p?.success !== true) throw new Error(p?.message || "Execution gate update failed.");
+      setGateEnabled(next);
+      setPaperMessage(next ? "Dry-run gate enabled. Broker order submission remains disabled." : "Dry-run gate disabled.");
+    } catch (e) { setPaperMessage(e instanceof Error ? e.message : "Gate update failed."); }
+    finally { setGateBusy(false); }
+  }
+
+  const createPaperOrder = useCallback(async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!paperMode || !gateEnabled) {
+      setPaperMessage("Enable Paper Mode and the dry-run gate first.");
+      return;
+    }
+    setCreatingPaper(true); setPaperMessage("");
+    try {
+      const requestId = typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID() : `paper-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+      const payload: AnyRow = {
+        broker, dryRun: true, symbol: symbol.trim(), exchange, product, side, orderType,
+        quantity: Number(quantity), clientRequestId: requestId,
+      };
+      if (orderType === "LIMIT") payload.limitPrice = Number(limitPrice);
+      if (orderType === "SL" || orderType === "SL-M") payload.triggerPrice = Number(triggerPrice);
+      const r = await fetch("/api/execution/orders", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const p = await r.json().catch(() => null);
+      if (!r.ok || p?.success !== true) throw new Error(p?.message || `Paper order failed (${r.status}).`);
+      setPaperMessage(`Paper intent recorded locally (${p.order?.status ?? "DRY_RUN"}). No broker order was sent.`);
+      setTab("history");
+      await loadSnapshot();
+    } catch (e) { setPaperMessage(e instanceof Error ? e.message : "Could not create paper intent."); }
+    finally { setCreatingPaper(false); }
+  }, [broker, paperMode, gateEnabled, symbol, exchange, product, side, orderType, quantity, limitPrice, triggerPrice, loadSnapshot]);
+
+  const columns: Record<Exclude<Tab, "performance">, string[]> = {
+    positions: ["Symbol", "Mode", "Exchange", "Product", "Net qty", "Average", "LTP", "Broker P&L", "P&L source"],
+    orders: ["Time", "Order ID", "Symbol", "Mode", "Side", "Type", "Qty", "Filled", "Avg fill", "Status"],
+    history: ["Time", "Order ID", "Symbol", "Mode", "Side", "Qty", "Filled", "Price", "Status"],
+    trades: ["Time", "Trade ID", "Symbol", "Mode", "Side", "Qty", "Fill price", "Value", "Exchange"],
+  };
+
+  function tableRows() {
+    if (tab === "positions") return positions.map((r) => [r.symbol, r.reportMode, r.exchange, r.product, r.netQuantity, money(r.averagePrice), money(r.ltp), money(r.brokerReportedPnl ?? r.pnl), r.pnlSource]);
+    if (tab === "orders") return shownOrders.map((r) => [dateTime(r.orderTime), r.brokerOrderId ?? r.clientRequestId ?? r.recordKey, r.symbol, r.reportMode, r.side, r.orderType, r.quantity, r.filledQuantity, money(r.averageFillPrice ?? r.limitPrice), normalizeOrderStatus(r.status) || "UNKNOWN"]);
+    if (tab === "history") return shownOrders.map((r) => [dateTime(r.orderTime), r.brokerOrderId ?? r.clientRequestId ?? r.recordKey, r.symbol, r.reportMode, r.side, r.quantity, r.filledQuantity, money(r.averageFillPrice ?? r.limitPrice), normalizeOrderStatus(r.status) || "UNKNOWN"]);
+    return trades.map((r) => [dateTime(r.timestamp ?? r.tradeTime), r.brokerTradeId ?? r.tradeKey, r.symbol, r.reportMode, r.side, r.quantity, money(r.price), money(r.tradeValue), r.exchange]);
+  }
+  const rows = tab === "performance" ? [] : tableRows();
+  const headerCols = tab === "performance" ? [] : columns[tab as Exclude<Tab, "performance">];
+  const groupedOrders = (() => {
+    const groups = new Map<string, AnyRow[]>();
+    for (const order of shownOrders) {
+      const key = orderDateKey(order.orderTime ?? order.createdAt);
+      const current = groups.get(key) ?? [];
+      current.push(order);
+      groups.set(key, current);
+    }
+    return [...groups.entries()].sort(([a], [b]) => b.localeCompare(a));
+  })();
+
+  return <main style={{ minHeight: "100vh", boxSizing: "border-box", padding: 24, color: light ? "#202938" : "#e5edf8", background: light ? "#f3f6fa" : "radial-gradient(circle at 12% 0%, rgba(37,99,235,.18), transparent 28%), #050816", fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' }}>
+    <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 20 }}>
+      <div><div style={{ color: "#60a5fa", fontSize: 11, fontWeight: 850, letterSpacing: ".14em" }}>AJ INSTITUTIONAL · ACCOUNT WORKSPACE</div><h1 style={{ margin: "8px 0", fontSize: 32 }}>Positions &amp; Orders</h1><p style={{ color: muted, margin: 0 }}>Broker account reconciliation with PT simulation records shown separately.</p></div>
+    </header>
+
+    <section style={{ ...panel, marginBottom: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
+        <div><strong>{broker.toUpperCase()} · Broker data status</strong><div style={{ color: muted, fontSize: 12, marginTop: 5 }}>{snapshot?.source ?? "Waiting for account snapshot"} · Last response: {dateTime(snapshot?.returnedAt)}</div></div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <button style={button} onClick={() => { void Promise.all([refreshBrokerSnapshot(), loadAccount(), loadGate()]); }} disabled={loading}> {loading ? "Refreshing…" : "Refresh broker data"} </button>
+          <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12 }}><input type="checkbox" checked={paperMode} onChange={(e) => { setPaperMode(e.target.checked); if (!e.target.checked && gateEnabled) setPaperMessage("Dry-run gate stays enabled on the server until you disable it."); }} /> Paper Mode</label>
+          <button style={{ ...button, borderColor: gateEnabled ? "#16a34a" : border }} onClick={() => void toggleGate()} disabled={gateBusy || (!paperMode && !gateEnabled)}>{gateBusy ? "Saving…" : `Dry-run gate: ${gateEnabled ? "ON" : "OFF"}`}</button>
+        </div>
+      </div>
+      {error && <p role="alert" style={{ color: "#f59e0b", marginBottom: 0 }}>{error}</p>}
+      <p style={{ color: muted, fontSize: 11, marginBottom: 0 }}>UI build PO-DIAG-1 | {diag || "no snapshot request has finished yet"}</p>
+      {paperMessage && <p role="status" style={{ color: "#38bdf8", marginBottom: 0 }}>{paperMessage}</p>}
+      <p style={{ color: muted, fontSize: 11, lineHeight: 1.6, marginBottom: 0 }}>Live broker order submission, modification and cancellation remain server-disabled. The dry-run gate records local intents only; it never sends an order to a broker. Broker data errors are shown rather than converted into empty account data.</p>
+    </section>
+
+    <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginBottom: 16 }}>
+      {[
+        ["Available Balance", money(account?.availableBalance ?? account?.available_balance ?? account?.availableCash ?? account?.cashAvailable), accountError || "Broker funds API"],
+        ["Open Positions", positions.filter((p) => p.netQuantity !== 0).length, "Broker snapshot"],
+        ["Active Orders", orders.filter((o) => !terminal(o.status)).length, "Broker orders + PT ledger"],
+        ["Executed Trades", trades.length, "Broker + PT trade records"],
+        ["Broker P&L", money(pnl.brokerReportedPnlTotal), "Only where reported"],
+      ].map(([label, value, note]) => <article key={String(label)} style={panel}><div style={{ color: muted, fontSize: 12 }}>{label}</div><div style={{ fontSize: 25, fontWeight: 850, margin: "10px 0 4px", color: "#60a5fa" }}>{value}</div><div style={{ color: muted, fontSize: 11 }}>{note}</div></article>)}
+    </section>
+
+    {paperMode && <form onSubmit={createPaperOrder} style={{ ...panel, marginBottom: 16 }}>
+      <h2 style={{ marginTop: 0, fontSize: 17 }}>Create a paper order intent</h2>
+      <p style={{ color: muted, fontSize: 12, lineHeight: 1.5 }}>This records a persistent dry-run order in AJ's execution database. It is not a simulated fill and no broker API order call is made.</p>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(135px,1fr))", gap: 10 }}>
+        <label style={{ fontSize: 11, color: muted }}>Symbol<input required value={symbol} onChange={(e) => setSymbol(e.target.value)} style={{ ...field, marginTop: 5 }} /></label>
+        <label style={{ fontSize: 11, color: muted }}>Exchange<select value={exchange} onChange={(e) => setExchange(e.target.value)} style={{ ...field, marginTop: 5 }}><option>NSE</option><option>NFO</option><option>BSE</option><option>BFO</option><option>MCX</option></select></label>
+        <label style={{ fontSize: 11, color: muted }}>Product<select value={product} onChange={(e) => setProduct(e.target.value)} style={{ ...field, marginTop: 5 }}><option>MIS</option><option>CNC</option><option>NRML</option></select></label>
+        <label style={{ fontSize: 11, color: muted }}>Side<select value={side} onChange={(e) => setSide(e.target.value)} style={{ ...field, marginTop: 5 }}><option>BUY</option><option>SELL</option></select></label>
+        <label style={{ fontSize: 11, color: muted }}>Order type<select value={orderType} onChange={(e) => setOrderType(e.target.value)} style={{ ...field, marginTop: 5 }}><option>MARKET</option><option>LIMIT</option><option>SL</option><option>SL-M</option></select></label>
+        <label style={{ fontSize: 11, color: muted }}>Quantity<input type="number" min="1" max="1000000" step="1" required value={quantity} onChange={(e) => setQuantity(e.target.value)} style={{ ...field, marginTop: 5 }} /></label>
+        {orderType === "LIMIT" && <label style={{ fontSize: 11, color: muted }}>Limit price<input type="number" min="0.01" step="0.05" required value={limitPrice} onChange={(e) => setLimitPrice(e.target.value)} style={{ ...field, marginTop: 5 }} /></label>}
+        {(orderType === "SL" || orderType === "SL-M") && <label style={{ fontSize: 11, color: muted }}>Trigger price<input type="number" min="0.01" step="0.05" required value={triggerPrice} onChange={(e) => setTriggerPrice(e.target.value)} style={{ ...field, marginTop: 5 }} /></label>}
+      </div>
+      <button type="submit" style={{ ...button, marginTop: 12, background: "#0e7490", borderColor: "#0891b2", color: "#fff" }} disabled={creatingPaper || !gateEnabled}>{creatingPaper ? "Recording…" : "Record paper order"}</button>
+      {!gateEnabled && <span style={{ color: muted, fontSize: 11, marginLeft: 10 }}>Enable the dry-run gate to record a paper intent.</span>}
+    </form>}
+
+    <section style={panel}>
+      <div role="tablist" aria-label="Order management views" style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 16 }}>
+        {tabs.map((item) => <button key={item.id} role="tab" aria-selected={tab === item.id} style={{ ...button, background: tab === item.id ? (light ? "#dbeafe" : "rgba(37,99,235,.18)") : button.background, borderColor: tab === item.id ? "#3b82f6" : border }} onClick={() => setTab(item.id)}>{item.label}</button>)}
+      </div>
+      <p style={{ color: muted, fontSize: 12 }}>{tabs.find((x) => x.id === tab)?.description}</p>
+      {tab !== "performance" && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search symbol, order ID, side…" aria-label="Search account records" style={{ ...field, maxWidth: 330 }} />
+        {(tab === "orders" || tab === "history") && <>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter order status" style={{ ...field, maxWidth: 190 }}><option value="ALL">All statuses</option>{["NEW", "OPEN", "TRIGGER_PENDING", "PARTIALLY_FILLED", "FILLED", "CANCELLED", "REJECTED", "EXPIRED", "DRY_RUN", "UNKNOWN"].map((s) => <option key={s}>{s}</option>)}</select>
+          <select value={String(rangeDays)} onChange={(e) => setRangeDays(Number(e.target.value))} aria-label="Order history date range" style={{ ...field, maxWidth: 180 }}>
+            <option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="0">All history</option>
+          </select>
+        </>}
+      </div>}
+      {tab === "performance" ? <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12 }}>
+        {[
+          ["Broker-reported open P&L", money(pnl.brokerReportedPnlTotal)],
+          ["Estimated open P&L", money(pnl.estimatedOpenPnlTotal)],
+          ["Broker-reported realized P&L", money(pnl.brokerReportedRealizedPnlTotal)],
+          ["Estimated gross realized P&L", money(pnl.estimatedGrossRealizedPnlFromAvailableTrades)],
+          ["Charges / taxes", money(pnl.chargesAndTaxes)],
+          ["Net P&L after charges", money(pnl.netPnlAfterCharges)],
+        ].map(([k,v]) => <div key={k} style={{ ...panel, padding: 14 }}><div style={{ color: muted, fontSize: 12 }}>{k}</div><strong style={{ display: "block", marginTop: 8, fontSize: 20 }}>{v}</strong></div>)}
+        <p style={{ gridColumn: "1 / -1", color: muted, fontSize: 11 }}>Estimated values are not broker-confirmed. Charges, taxes and realized P&amp;L may be unavailable or incomplete depending on broker payloads.</p>
+      </div> : (tab === "orders" || tab === "history") ? <div>
+        <div style={{ color: muted, fontSize: 11, marginBottom: 9 }}>
+          {snapshot?.range?.shownOrders ?? shownOrders.length} {tab === "orders" ? "working orders" : "orders"} shown for {broker.toUpperCase()} · {rangeDays ? `last ${rangeDays === 1 ? "day" : `${rangeDays} days`}` : "all available dates"}
+        </div>
+        {groupedOrders.length === 0 ? <div style={{ padding: 22, color: muted, textAlign: "center" }}>{loading ? "Loading account records…" : error || `No ${tab === "orders" ? "working orders" : "order history"} for ${broker.toUpperCase()} in this date range.`}</div> :
+          groupedOrders.map(([dateKey, items], index) => (
+            <details key={dateKey} open={index === 0} style={{ border: `1px solid ${border}`, borderRadius: 9, marginBottom: 8, overflow: "hidden" }}>
+              <summary style={{ cursor: "pointer", padding: "11px 13px", fontWeight: 750, display: "flex", justifyContent: "space-between", gap: 12 }}>
+                <span>{orderDateLabel(dateKey)}</span><span style={{ color: muted, fontSize: 11 }}>{items.length} orders</span>
+              </summary>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                  <thead><tr>{headerCols.map((h) => <th key={h} style={{ textAlign: "left", padding: "10px 8px", borderBottom: `1px solid ${border}`, color: muted, whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
+                  <tbody>{items.map((order, i) => {
+                    const row = tab === "orders"
+                      ? [dateTime(order.orderTime), order.brokerOrderId ?? order.clientRequestId ?? order.recordKey, order.symbol, order.side, order.orderType, order.quantity, order.filledQuantity, money(order.averageFillPrice ?? order.limitPrice), normalizeOrderStatus(order.status) || "UNKNOWN"]
+                      : [dateTime(order.orderTime), order.brokerOrderId ?? order.clientRequestId ?? order.recordKey, order.symbol, order.side, order.quantity, order.filledQuantity, money(order.averageFillPrice ?? order.limitPrice), normalizeOrderStatus(order.status) || "UNKNOWN"];
+                    return <tr key={`${order.brokerOrderId ?? order.recordKey ?? order.symbol}-${i}`}>{row.map((v, j) => <td key={j} style={{ padding: "10px 8px", borderBottom: `1px solid ${border}`, whiteSpace: "nowrap" }}>{text(v)}</td>)}</tr>;
+                  })}</tbody>
+                </table>
+              </div>
+            </details>
+          ))}
+      </div> : <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+          <thead><tr>{headerCols.map((h) => <th key={h} style={{ textAlign: "left", padding: "10px 8px", borderBottom: `1px solid ${border}`, color: muted, whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
+          <tbody>{rows.filter((r) => !search || r.some((v) => String(v ?? "").toLowerCase().includes(search.toLowerCase()))).map((row, i) => <tr key={`${tab}-${i}`}>{row.slice(0, headerCols.length).map((v, j) => <td key={j} style={{ padding: "10px 8px", borderBottom: `1px solid ${border}`, whiteSpace: "nowrap" }}>{text(v)}</td>)}</tr>)}
+          {rows.length === 0 && <tr><td colSpan={headerCols.length} style={{ padding: 22, color: muted, textAlign: "center" }}>{loading ? "Loading account records…" : error || "No records returned for this account and view."}</td></tr>}</tbody>
+        </table>
+      </div>}
+      <div style={{ marginTop: 12, color: muted, fontSize: 10 }}>Sync status: {(snapshot?.sync ?? []).map((s) => `${s.resource}: ${s.lastErrorCode ? `ERROR (${s.lastErrorCode})` : s.lastSuccessAt ? `OK · ${s.recordCount ?? "?"} rows` : "not synced"}`).join(" · ") || "No sync data"} </div>
+    </section>
+  </main>;
+}

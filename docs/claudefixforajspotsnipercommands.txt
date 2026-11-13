@@ -1,0 +1,133 @@
+npx tsx scripts\aj-fix5\tools\sniper-trace.ts --file aj-sniper-data.json --gate off --expect "09:39 248.2 188"
+powershell -ExecutionPolicy Bypass -File .\scripts\aj-fix5\apply-aj-fix5.ps1
+
+
+npx tsx scripts\aj-fix4\tools\sniper-trace.ts --file aj-sniper-data.json --gate off --expect "14:39 248.2 188"
+
+PS C:\AI-Institutional> powershell -ExecutionPolicy Bypass -File .\scripts\aj-fix5\apply-aj-fix5.ps1
+  AJSpotSniperTypes.ts  (updated)
+  AJSpotSniperLog.ts  (updated)
+  SniperEngine.ts  (updated)
+  AJSpotSniperSettingsPanel.tsx  (updated)
+  
+  
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\Ajay Rayaprolu\Downloads\AJ-Home-Charts-Master-Header-Fix\Apply-AJ-Home-Charts-Master-Header-Fix.ps1"
+  
+  PS C:\AI-Institutional> powershell -ExecutionPolicy Bypass -File .\scripts\aj-fix7\apply-aj-fix7.ps1
+   powershell -ExecutionPolicy Bypass -File .\scripts\aj-fix7\diag-now.ps1 -Expect "12:05 106 80.5"
+   
+   npx tsx scripts\aj-fix8\tools\sniper-trace.ts --file aj-sniper-data.json --chart 22550CE --expect "11:24 105.75 80.5"
+   powershell -ExecutionPolicy Bypass -File .\scripts\aj-fix8ce\diag-now.ps1 -Expect "09:15 260 80.5"
+   ===============================================
+   
+   Run these in order
+
+Install:
+powershell -ExecutionPolicy Bypass -File .\scripts\aj-fix9\apply-aj-fix9.ps1
+(unzip aj-fix9.zip into scripts\aj-fix9\ first; -DryRun previews and -Rollback undoes it. It replaces four files only if they match my last version, then runs tsc and a build).
+Your backend restarts itself (nodemon). If you start it another way, restart it.
+In the app press “Enable logging” and keep the NIFTY 22500 CE 3m chart open for 1–2 minutes. This saves the chart’s real candles to logs\aj-sniper-capture.json.
+Check the file exists: dir .\logs\aj-sniper-capture.json
+Run the calibration:
+npx tsx scripts\aj-fix9\tools\calibrate.ts --file logs\aj-sniper-capture.json --chart 22500CE --entry 386 --entry 313 --entry 266 --entry "10:24 189"
+
+PS C:\AI-Institutional> powershell -ExecutionPolicy Bypass -File .\scripts\aj-fix9b\apply-aj-fix9b.ps1
+  server module found: server\brokerexecution\ajSpotSniperLog.js
+  AJSpotSniperTypes.ts  (updated)
+  SniperEngine.ts  (updated)
+  AJSpotSniperLog.ts  (updated)
+  ajSpotSniperLog.js  HOLD - differs from the version I last delivered; NOT overwritten (send it to me, or -Force)
+  server\index.js import OK: ./brokerexecution/ajSpotSniperLog.js
+
+Nothing was changed.
+PS C:\AI-Institutional> powershell -ExecutionPolicy Bypass -File .\scripts\aj-fix9b\apply-aj-fix9b.ps1 -Force
+  server module found: server\brokerexecution\ajSpotSniperLog.js
+  AJSpotSniperTypes.ts  (updated)
+  SniperEngine.ts  (updated)
+  AJSpotSniperLog.ts  (updated)
+  ajSpotSniperLog.js  (updated)
+  server\index.js import OK: ./brokerexecution/ajSpotSniperLog.js
+Files written.
+
+TypeScript: 0 errors.
+server module syntax: OK.
+server\index.js syntax: OK.
+npm run build: OK
+
+NEXT (in this order):
+  1. the backend restarts by itself (nodemon). Make sure it started without an error.
+  2. in the app press the 'Enable logging' button and keep the NIFTY 22500 CE 3m chart open for 1-2 minutes
+  3. check:   dir .\logs\aj-sniper-capture.txt
+  4. run:     npx tsx scripts\aj-fix9b\tools\calibrate.ts --chart 22500CE --entry 386 --entry 313 --entry 266 --entry "10:24 189"
+PS C:\AI-Institutional> dir .\logs\aj-sniper-capture.txt
+
+    Directory: C:\AI-Institutional\logs
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a---          23-10-2026    12:20          55324 aj-sniper-capture.txt
+
+PS C:\AI-Institutional> dir .\logs\
+
+    Directory: C:\AI-Institutional\logs
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a---          23-10-2026    12:20          55324 aj-sniper-capture.txt
+-a---          23-10-2026    12:20          60792 aj-spot-sniper.log
+
+PS C:\AI-Institutional> npx tsx scripts\aj-fix9b\tools\calibrate.ts --chart 22500CE --entry 386 --entry 313 --entry 266 --entry "10:24 189"
+npm notice run ai-institutional@0.0.0 npx
+npm notice run tsx scripts\aj-fix9b\tools\calibrate.ts --chart 22500CE --entry 386 --entry 313 --entry 266 --entry 10:24 189
+PS C:\AI-Institutional> dir .\logs\
+
+========================================================================================================================
+      npx tsx scripts\aj-fix9b\tools\calibrate.ts --chart 22600CE --entry "10:48 187" --entry "11:06 188"
+	  npx tsx scripts\aj-fix9b\tools\calibrate.ts --chart 22800PE --entry "10:42 183" --entry "11:06 188"
+
+   Compress-Archive -Path .\logs\aj-spot-sniper.log, .\logs\aj-sniper-capture.txt -DestinationPath .\audit\session-26oct1106.zip -Force
+  ======================================================================================================================== 
+   
+       npx tsx scripts\aj-fix10\tools\calibrate.ts --chart 22550CE --entry "12:00 174"
+	  npx tsx scripts\aj-fix10\tools\calibrate.ts --chart 22650PE --entry "11:21 124"
+
+   Compress-Archive -Path .\logs\aj-spot-sniper.log, .\logs\aj-sniper-capture.txt -DestinationPath .\audit\session-26oct1106.zip -Force
+   ======================================================================================================================================
+    npx tsx scripts\aj-fix11\tools\calibrate.ts --chart 22650CE --entry "10:33 115"
+	npx tsx scripts\aj-fix11\tools\calibrate.ts --chart 22800PE --entry "09:51 112"
+
+   Compress-Archive -Path .\logs\aj-spot-sniper.log, .\logs\aj-sniper-capture.txt -DestinationPath .\audit\session-27oct1033.zip -Force
+
+
+
+===================================================================================
+
+S C:\AI-Institutional> npx tsx scripts\aj-tools\tools\aj-entry-check.ts
+npm notice run ai-institutional@0.0.0 npx
+npm notice run tsx scripts\aj-tools\tools\aj-entry-check.ts
+Type a strike + CE/PE (e.g. "23050CE"), blank line to quit.
+> 23150CE
+AJSpotSniper entry check - query "23150CE" - 2026-11-02T04:55:51.788Z
+================================================================================================
+NIFTY 03NOV 23150 CE  tf=3m  feed=indstocks  entryMode=sarma  captured=2026-11-02T04:55:50.361Z
+bars=641  last bar=11-02 10:24  lastClose=199.50
+================================================================================================
+  ENTRY    #41  11-02 09:27  @ 171.65   SL 151.65   T1 189.65 T2 206.65 T3 221.65   status=TRAIL_SL_HIT  reason=SWEEP+GREEN (SARMA)
+  ENTRY    #42  11-02 10:03  @ 192.35   SL 172.35   T1 210.35 T2 227.35 T3 242.35   status=RUNNING  reason=SWEEP+GREEN (SARMA)
+
+
+  saved: audit\entrycheck-23150CE-20261102045551.zip
+
+> 23150CE
+AJSpotSniper entry check - query "23150CE" - 2026-11-02T04:55:58.298Z
+================================================================================================
+NIFTY 03NOV 23150 CE  tf=3m  feed=indstocks  entryMode=sarma  captured=2026-11-02T04:55:50.361Z
+bars=641  last bar=11-02 10:24  lastClose=199.50
+================================================================================================
+  ENTRY    #41  11-02 09:27  @ 171.65   SL 151.65   T1 189.65 T2 206.65 T3 221.65   status=TRAIL_SL_HIT  reason=SWEEP+GREEN (SARMA)
+  ENTRY    #42  11-02 10:03  @ 192.35   SL 172.35   T1 210.35 T2 227.35 T3 242.35   status=RUNNING  reason=SWEEP+GREEN (SARMA)
+
+
+  saved: audit\entrycheck-23150CE-20261102045558.zip
+
+========================================================================================

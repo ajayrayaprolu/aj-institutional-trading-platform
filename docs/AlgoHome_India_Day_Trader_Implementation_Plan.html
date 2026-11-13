@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlgoHome — India Day Trader Skills Integration & AJ Spot Mentor Grid Plan</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#111c2e;--panel2:#16243a;--line:#263852;--text:#e7edf7;--muted:#9aabc2;--blue:#60a5fa;--green:#4ade80;--red:#fb7185;--amber:#fbbf24}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 Inter,Segoe UI,Arial,sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:36px 22px 64px}h1,h2,h3{line-height:1.25}h1{font-size:32px;margin:8px 0 12px}h2{font-size:23px;margin:34px 0 14px;border-bottom:1px solid var(--line);padding-bottom:9px}h3{font-size:17px;margin:20px 0 8px}.eyebrow{color:var(--blue);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.lead{font-size:17px;color:#c4d2e5;max-width:900px}.meta{color:var(--muted);font-size:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:14px 0}.callout{border-left:4px solid var(--amber);padding:12px 16px;background:#2b2415;border-radius:8px;color:#f5e7c3}.good{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}table{width:100%;border-collapse:collapse;margin:12px 0 18px;font-size:14px}th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:10px 11px}th{color:#b9cce5;background:var(--panel2)}code,pre{font-family:Consolas,ui-monospace,monospace}code{color:#bfdbfe;background:#17263c;padding:2px 5px;border-radius:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#08101d;border:1px solid var(--line);padding:14px;border-radius:9px;color:#d7e5f7;font-size:13px}.pill{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:3px 9px;color:var(--muted);font-size:12px;margin-right:6px}.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.step{background:var(--panel2);border:1px solid var(--line);padding:13px;border-radius:10px}.step b{display:block;color:var(--blue);margin-bottom:4px}.list li{margin:6px 0}.small{font-size:13px;color:var(--muted)}.footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+@media(max-width:720px){.wrap{padding:24px 14px}.flow{grid-template-columns:1fr}h1{font-size:26px}table{font-size:12px}th,td{padding:8px 6px}}
+</style>
+</head>
+<body><main class="wrap">
+<div class="eyebrow">Implementation reference · AlgoHome · 11 November 2026</div>
+<h1>India Day Trader Skills Integration & AJ Spot Mentor Grid</h1>
+<p class="lead">A controlled implementation plan for connecting the existing Generate Trade Setup API to the real Python skill package, supporting long-only equity and option-buying strategies, isolating every user/account workspace, and rearranging only the AJ Spot Mentor card into a 2-column × 4-row grid.</p>
+<p class="meta"><span class="pill">Workstream A · Backend</span><span class="pill">Workstream B · Frontend</span><span class="pill">No live order placement</span></p>
+
+<div class="callout"><b>Scope boundary:</b> Duplicate Trade Setup Generator card removal, Positions &amp; Orders date-wise grouping, the existing generator frontend handler, and the V3 Option Execution layout are completed and explicitly out of scope. Do not recreate or modify them.</div>
+
+<h2>1. Confirmed trading behaviour</h2>
+<div class="panel">
+<table><thead><tr><th>Market signal / selected instrument</th><th>Permitted proposal</th><th>Hard restriction</th></tr></thead><tbody>
+<tr><td>Bullish equity stock</td><td>Cash equity <b>BUY</b> proposal, subject to market data, entry, budget and risk validation.</td><td>No equity short selling.</td></tr>
+<tr><td>Bullish index (e.g. NIFTY / BANKNIFTY)</td><td>Resolve a valid listed CE contract and prepare a long-premium <b>CE BUY</b> proposal.</td><td>No index futures short and no option writing.</td></tr>
+<tr><td>Bearish index</td><td>Resolve a valid listed PE contract and prepare a long-premium <b>PE BUY</b> proposal.</td><td>PE buying only; never sell/write the PE.</td></tr>
+<tr><td>Bullish stock option</td><td>Listed stock-option CE <b>BUY</b>, if the contract, expiry, lot size and live option quote validate.</td><td>No option selling.</td></tr>
+<tr><td>Bearish stock</td><td>Use the stock's listed PE <b>BUY</b> only if its option contract and data are available and validated.</td><td>If no valid PE contract/quote exists, block; do not short the cash stock.</td></tr>
+<tr><td>Directly selected option</td><td>CE or PE long-premium BUY only, based on the verified strategy direction and contract type.</td><td>Never create a SELL-to-open or short-option proposal.</td></tr>
+<tr><td>Sideways / conflicting / stale data</td><td>WAITING or BLOCKED; explain why.</td><td>No forced trade and no invented LTP/sentiment.</td></tr>
+</tbody></table>
+<p><b>Critical compatibility note:</b> The supplied India Day Trader package was inspected as an equity-oriented, long-side workflow. Its existing equity sizing/risk modules must not be assumed to understand option premium, lot size, Greeks, expiry, liquidity, or PE buying. Equity and options therefore need separate strategy adapters and risk calculations.</p>
+</div>
+
+<h2>2. Workstream A — centralize and integrate Python skills</h2>
+<h3>2.1 One backend skill root</h3>
+<pre>C:\\AI-Institutional\\server\\brokerexecution\\skills\\
+  india-entry\\
+  india-exit\\
+  india-risk\\
+  india-budget\\
+  india-broker\\
+  india-timemachine\\
+  india-alerts\\
+  india-scanner\\
+  india-analyst\\
+  india-news\\
+  india-insiders\\
+  skillRunner.js
+  skillRegistry.js
+  skillOrchestrator.js
+  skillValidation.js
+  skillWorkspace.js
+  strategies\\
+    equityLongStrategy.js
+    optionLongStrategy.js</pre>
+<ul class="list">
+<li>Inventory every directory and <code>SKILL.md</code> under <code>.claude\\skills</code> and any existing backend skills directory.</li>
+<li>Compare same-purpose or differently named skill copies by content, tests and version markers. Do not merge conflicting versions blindly.</li>
+<li>Back up the destination before installing; preserve <code>.claude\\skills</code> unchanged.</li>
+<li>Make the backend skills directory the only runtime/documentation reference used by backend code.</li>
+<li>Verify copied file counts and SHA-256 hashes; record the selected source version for each skill.</li>
+</ul>
+
+<h3>2.2 Skill responsibilities and execution policy</h3>
+<table><thead><tr><th>Skill</th><th>Role</th><th>Execution policy</th></tr></thead><tbody>
+<tr><td><code>india-entry</code></td><td>Entry trigger / timing checks</td><td>Mandatory for supported equity workflow; use for options only after option-specific input adapter and contract tests prove compatibility.</td></tr>
+<tr><td><code>india-exit</code></td><td>Stop-loss, target and exit plan</td><td>Mandatory after entry; options require premium-aware exit rules.</td></tr>
+<tr><td><code>india-budget</code></td><td>Capital allocation and quantity</td><td>Equity-only unless its contract is explicitly extended and tested; do not apply equity quantity logic to option lots.</td></tr>
+<tr><td><code>india-risk</code></td><td>Risk checks / block decisions</td><td>Equity path only until option premium/lot-aware risk is implemented and tested.</td></tr>
+<tr><td><code>india-broker</code></td><td>Read-only broker ticket preparation</td><td>Prepare proposal only. Never submit an order from Generate Trade Setup.</td></tr>
+<tr><td><code>india-timemachine</code></td><td>Historical replay / validation</td><td>Optional when suitable history is available; absence does not fabricate a pass.</td></tr>
+<tr><td><code>india-alerts</code></td><td>Alert evaluation</td><td>Separate/optional workflow; do not run on every setup by default.</td></tr>
+<tr><td><code>india-scanner</code></td><td>Universe scanning</td><td>Separate scan workflow or explicit pre-filter.</td></tr>
+<tr><td><code>india-analyst</code></td><td>Company/result analysis</td><td>Optional for equity context; not an options risk substitute.</td></tr>
+<tr><td><code>india-news</code></td><td>News context</td><td>Optional; missing news is not positive sentiment.</td></tr>
+<tr><td><code>india-insiders</code></td><td>Insider / bulk / block deal context</td><td>Optional and source-dependent.</td></tr>
+</tbody></table>
+
+<h3>2.3 Runtime architecture</h3>
+<div class="flow">
+<div class="step"><b>1 · Authenticated API</b>Existing <code>POST /api/trader/generate-setup</code>. Resolve tenant, user, broker and account from trusted server session.</div>
+<div class="step"><b>2 · Validate request</b>Validate symbol, exchange, instrument type, expiry, direction, broker/account and actual market-data timestamps.</div>
+<div class="step"><b>3 · Select strategy</b>Route to equity-long or option-long (CE/PE) adapter. Reject unsupported or ambiguous combinations.</div>
+<div class="step"><b>4 · Isolated workspace</b>Create a server-generated request directory scoped to authenticated tenant/user/broker/account. No client file paths.</div>
+<div class="step"><b>5 · Run skills</b>Invoke allow-listed Python entry points with explicit input/output paths, bounded output and timeout.</div>
+<div class="step"><b>6 · Validate stages</b>Validate every JSON contract, status and numeric invariant. A failed mandatory stage blocks the proposal.</div>
+<div class="step"><b>7 · Persist proposal</b>Persist immutable proposal + stage results against authenticated scope. No shared plan.json.</div>
+<div class="step"><b>8 · Return proposal</b>Return pending-approval proposal to the existing UI handler. Broker action remains separate.</div>
+<div class="step"><b>9 · Audit</b>Record request ID, skill versions, input-data timestamps, outcomes and safe error codes; redact secrets.</div>
+</div>
+
+<h3>2.4 Strategy branches and risk controls</h3>
+<div class="panel">
+<p><b>Equity-long branch:</b> allow only cash-equity BUY. Use the verified equity skill contracts for entry, exit, sizing and risk. Quantity must respect available capital, configured risk limits, lot/market constraints and broker rules.</p>
+<p><b>Option-long branch:</b> build a separate option adapter. Resolve the exact underlying, exchange, expiry, CE/PE, strike, lot size and tradable broker instrument token. Require a current option premium quote and quote timestamp. Calculate quantity in lots; model maximum premium loss as premium × quantity plus applicable charges/slippage assumptions. Apply option-specific liquidity, spread, expiry and risk limits. PE is a BUY, not a short position.</p>
+<p><b>Direction mapping:</b> bullish index/option thesis → CE BUY; bearish index/option thesis → PE BUY. A bearish cash-equity thesis must not become a cash short; it may become a listed stock PE BUY only after the option branch validates the actual contract. Otherwise return BLOCKED.</p>
+<p><b>Do not infer confidence or prices:</b> missing LTP, option premium, sentiment, expiry, lot size, contract identity or required account/budget data blocks the affected strategy.</p>
+</div>
+
+<h3>2.5 Mandatory response contract</h3>
+<pre>{
+  "setupId": "server-generated-id",
+  "status": "PENDING_APPROVAL | WAITING | BLOCKED",
+  "scope": {
+    "tenantId": "server-resolved",
+    "userId": "server-resolved",
+    "broker": "selected-authenticated-broker",
+    "accountId": "server-resolved"
+  },
+  "instrument": {
+    "type": "EQUITY | INDEX | OPTION",
+    "exchange": "validated-exchange",
+    "symbol": "validated-symbol",
+    "underlying": "optional",
+    "optionType": "CE | PE | null",
+    "strike": "number | null",
+    "expiry": "ISO date | null",
+    "lotSize": "number | null"
+  },
+  "market": { "ltp": 0, "timestamp": "ISO-8601", "sentiment": "BULLISH | BEARISH | NEUTRAL" },
+  "entry": { "price": 0, "status": "TRIGGERED | WAITING | BLOCKED" },
+  "risk": { "stopLoss": 0, "maxLoss": 0, "verdict": "PASS | BLOCK" },
+  "budget": { "allocation": 0, "quantity": 0, "lots": 0, "status": "PROPOSED | BLOCKED" },
+  "exit": { "targets": [], "method": "validated-method" },
+  "reward": { "expectedReward": 0, "riskReward": 0 },
+  "brokerTicket": { "status": "PREPARED | BLOCKED", "side": "BUY" },
+  "skills": [{ "name": "india-entry", "status": "TRIGGERED", "durationMs": 0 }],
+  "warnings": [],
+  "approval": { "status": "PENDING", "orderSubmitted": false }
+}</pre>
+<p class="small">Illustrative shape only. Numeric values above are schema placeholders, not trade recommendations or default prices. Persist only validated values.</p>
+
+<h2>3. Workstream B — AJ Spot Mentor grid-only frontend change</h2>
+<div class="panel">
+<p><b>Target:</b> reorganize the inside of the existing AJ Spot Mentor card into exactly two columns and four rows. Keep the title at the top. Each cell contains its label and value.</p>
+<table><thead><tr><th>Grid row</th><th>Left cell · left aligned</th><th>Right cell · right aligned</th></tr></thead><tbody>
+<tr><td>1</td><td>Market Mood + value</td><td>Mentor Advice + value</td></tr>
+<tr><td>2</td><td>Best CE Strike + value</td><td>Best PE Strike + value</td></tr>
+<tr><td>3</td><td>Spot + value</td><td>Step + value</td></tr>
+<tr><td>4</td><td>Zone Timeframe + value</td><td>Expiry + value</td></tr>
+</tbody></table>
+<h3>Change boundary</h3>
+<ul class="list">
+<li>Change only the AJ Spot Mentor section JSX and add CSS under unique <code>.aj-spot-mentor-grid</code> selectors.</li>
+<li>Preserve the existing card title, outer position, parent layout, values and data sources.</li>
+<li>Preserve the current color semantics: mood blue, CE green, PE pink/red, supporting values in existing foreground tones.</li>
+<li>Keep long values wrapping inside their cell; no clipping or overlap.</li>
+<li>No decorative inner cell borders or background boxes.</li>
+<li><b>Do not modify</b> <code>.aj-execution-overview</code>, <code>.aj-option-summary</code>, <code>.aj-option-field</code>, the Option Execution 4×2 grid, chart, toolbar, candle selector or any other dashboard card.</li>
+</ul>
+</div>
+
+<h2>4. Security, isolation and persistence</h2>
+<ul class="list">
+<li>Mount the existing API with the application's actual auth and feature middleware after verifying the real <code>authRoutes</code> contract.</li>
+<li>Resolve tenant/user/broker/account from the authenticated server session; never trust client-supplied scope IDs.</li>
+<li>Generate workspace names server-side; normalize and constrain all filesystem paths under the configured workspace root.</li>
+<li>Use allow-listed Python scripts and argument arrays (never shell interpolation); validate JSON inputs/outputs and numeric bounds.</li>
+<li>Set subprocess timeout, output-size limit, concurrency limit and explicit exit-code/status handling.</li>
+<li>Persist proposals with scoped ownership and an immutable audit trail. A request from one account must not read another account's files or proposals.</li>
+<li>Do not log access tokens, API keys, cookies, full broker credentials or sensitive account data.</li>
+<li>Generate Trade Setup must never call a broker order-placement method. Approval is a separate explicit workflow.</li>
+</ul>
+
+<h2>5. Implementation sequence and acceptance gates</h2>
+<table><thead><tr><th>Phase</th><th>Implementation</th><th>Acceptance gate</th></tr></thead><tbody>
+<tr><td>1 · Inventory</td><td>Inspect source skills, backend skills, docs, Python files, tests, fixtures, duplicate folders and version markers.</td><td>Inventory report; conflicts identified; no source directory modified.</td></tr>
+<tr><td>2 · Install</td><td>Timestamped backup; copy authoritative skills to backend root; create manifest and hashes.</td><td>Every selected file verified; original <code>.claude\\skills</code> untouched; rollback works.</td></tr>
+<tr><td>3 · Contracts</td><td>Document each skill's CLI arguments, JSON schema, exit codes, status meanings and dependencies.</td><td>Contract tests for success, waiting, rejection, malformed output and process failure.</td></tr>
+<tr><td>4 · Runner</td><td>Implement registry, Python runner, workspace manager, validators and structured logs.</td><td>Timeout, output cap, path traversal, invalid JSON and cross-scope tests pass.</td></tr>
+<tr><td>5 · Strategies</td><td>Implement equity-long adapter and independent option-long adapter for CE/PE buying.</td><td>Equity and options tests are separate; no equity sizing reused for options.</td></tr>
+<tr><td>6 · API integration</td><td>Wire existing endpoint and authentication; persist proposal using existing storage conventions.</td><td>Existing route and UI handler remain the only generator entry points; all mandatory stages gate success.</td></tr>
+<tr><td>7 · Frontend contract</td><td>Display actual per-stage status and proposal warnings in the existing result surface.</td><td>No “available skill” list presented as proof of execution.</td></tr>
+<tr><td>8 · Mentor grid</td><td>Apply only the isolated AJ Spot Mentor 2×4 internal grid.</td><td>Grid matches requested order; Option Execution layout unchanged.</td></tr>
+<tr><td>9 · Regression</td><td>Run Python tests, Node checks, frontend build, integration and isolation tests.</td><td>Build passes; screenshots/layout check; no live order placement.</td></tr>
+<tr><td>10 · Package</td><td>Provide PowerShell installer, backup, rollback, README, manifest and test report.</td><td>Install and rollback tested on a clean copy of the project.</td></tr>
+</tbody></table>
+
+<h2>6. Verification commands</h2>
+<pre>cd C:\\AI-Institutional
+
+# Frontend build
+npm run build
+
+# Node syntax checks (after these modules exist)
+node --check server/brokerexecution/generateTradeSetupRoute.js
+node --check server/brokerexecution/skillRunner.js
+node --check server/brokerexecution/skillOrchestrator.js
+
+# Python package tests (run from installed package root)
+$env:PYTHONDONTWRITEBYTECODE = "1"
+python -m unittest discover -s server/brokerexecution/skills -p "test*.py" -v</pre>
+<p class="small">The precise Python test command may need to target the package's actual test directory after the final skill inventory. Do not assume every module shares a common test discovery root.</p>
+
+<h2>7. Required integration tests</h2>
+<ul class="list">
+<li>Valid bullish cash-equity BUY proposal; invalid equity SELL/short request is rejected.</li>
+<li>Valid bullish index CE BUY and bearish index PE BUY using actual contract/quote data.</li>
+<li>Bearish stock maps to stock PE BUY only when the exact listed contract resolves; otherwise BLOCKED.</li>
+<li>Direct CE/PE input is long-only; no sell-to-open ticket can be created.</li>
+<li>Missing/stale spot LTP, option premium, expiry, lot size, exchange, broker mapping or sentiment blocks.</li>
+<li>Entry WAITING/EXPIRED/NO-DATA does not progress to approval-ready status.</li>
+<li>Risk BLOCK, budget failure, exit failure, malformed JSON, Python non-zero exit, timeout and oversized output each block the setup.</li>
+<li>Concurrent users/accounts cannot read or overwrite each other's workspaces, proposal rows or broker sessions.</li>
+<li>Broker ticket preparation creates a proposal only; verify that no order placement endpoint is invoked.</li>
+<li>AJ Spot Mentor shows exactly four paired rows; Option Execution remains 4 columns × 2 rows with identical existing sizing, spacing and values.</li>
+</ul>
+
+<h2>8. Installation and rollback policy</h2>
+<div class="panel">
+<ol class="list">
+<li>Installer validates project root, source files, expected code anchors and destination paths before making changes.</li>
+<li>Create timestamped backups of every file/directory that will be modified.</li>
+<li>Install skills in a dedicated backend phase; apply frontend grid patch in a separate phase.</li>
+<li>If any operation or verification fails, restore every changed target from the same timestamped backup and stop.</li>
+<li>Print exact modified paths, backup paths, verification results and rollback command.</li>
+</ol>
+<p><b>Do not run a blind text replacement installer.</b> If source anchors do not match the inspected version, stop and request a fresh source review rather than partially patching the project.</p>
+</div>
+
+<h2>9. Current status — what this handoff contains</h2>
+<table><thead><tr><th>Item</th><th>Status</th></tr></thead><tbody>
+<tr><td>Instrument scope and direction rules</td><td class="good">Confirmed in this plan</td></tr>
+<tr><td>Skill package test report</td><td>Prior inspection reported 365/365 package tests passed in a clean extracted copy; Windows app integration was not tested.</td></tr>
+<tr><td>Node orchestration / route integration / scoped persistence</td><td class="warn">Plan only — not yet implemented or verified</td></tr>
+<tr><td>Complete migration of all <code>.claude\\skills</code></td><td class="warn">Pending inspection of the complete local source directory</td></tr>
+<tr><td>AJ Spot Mentor JSX/CSS patch</td><td class="good">Included as a separate updated TSX file</td></tr>
+<tr><td>Full project build / V3 visual regression</td><td class="warn">Must be run in the user's project environment</td></tr>
+</tbody></table>
+
+<div class="callout"><b>Production gate:</b> Do not enable options trade proposals until the option contract resolver, live option quote validation, lot sizing, premium-loss risk model, exit logic and broker ticket mapping have passed their own tests. A green result from the equity Python skills is not proof that an options proposal is safe.</div>
+
+<div class="footer">Prepared as an implementation reference from the supplied project context and inspected AlgoHome source. This document is a plan and acceptance checklist; it does not claim that backend orchestration, authentication changes, database persistence or broker integration have already been installed.</div>
+</main></body></html>

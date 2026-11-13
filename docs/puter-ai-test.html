@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AJ Institutional · Puter AI Test</title>
+  <style>
+    :root { color-scheme: dark; font-family: Segoe UI, Arial, sans-serif; background: #080d19; color: #e5edf8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; }
+    main { width: min(900px, 100%); margin: 0 auto; }
+    header, section { border: 1px solid #243149; border-radius: 16px; background: #0d1526; padding: 20px; margin-bottom: 16px; }
+    h1 { font-size: clamp(23px, 4vw, 32px); margin: 0 0 8px; }
+    p { line-height: 1.6; color: #a9bad3; }
+    label { display: block; font-weight: 700; margin: 14px 0 7px; }
+    select, textarea, button { width: 100%; color: #e5edf8; background: #111d32; border: 1px solid #344765; border-radius: 10px; padding: 11px 12px; font: inherit; }
+    textarea { min-height: 125px; resize: vertical; }
+    button { margin-top: 14px; background: #1d4ed8; border-color: #3b82f6; font-weight: 800; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+    #status { padding: 11px 13px; background: #111d32; border-radius: 9px; border: 1px solid #344765; color: #93c5fd; white-space: pre-wrap; }
+    #output { white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; border-radius: 10px; min-height: 90px; background: #070c16; border: 1px solid #243149; }
+    .warning { border-left: 4px solid #f59e0b; padding-left: 12px; }
+    .small { font-size: 13px; }
+    a { color: #93c5fd; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>AJ Institutional · Puter AI Connectivity Test</h1>
+    <p>This page tests Puter.js in your browser. It does not generate an OpenAI API key or change AJ Institutional's Market Analysis backend.</p>
+    <div id="status" role="status" aria-live="polite">Loading Puter.js library…</div>
+  </header>
+  <section>
+    <label for="model">Model</label>
+    <select id="model">
+      <option value="gpt-6-luna" selected>GPT-6 Luna (recommended first test)</option>
+      <option value="gpt-6-sol">GPT-6 Sol</option>
+      <option value="gpt-6-astra">GPT-6 Astra</option>
+    </select>
+    <label for="prompt">Test prompt</label>
+    <textarea id="prompt">Reply with exactly this text and nothing else: PUTER_TEST_OK</textarea>
+    <button id="testBtn" type="button" disabled>Test selected model</button>
+  </section>
+  <section>
+    <h2>Response</h2>
+    <div id="output">No test has run yet.</div>
+    <p class="small">A successful response confirms this browser can reach the selected model through Puter. It does not verify OpenAI API billing or your existing backend's OPENAI_API_KEY.</p>
+  </section>
+  <section>
+    <h2>Before using this with market analysis</h2>
+    <p class="warning">Puter.js authenticates through a Puter account when required. No local OpenAI key is created. Requests and prompts are sent to Puter's service. Do not paste broker credentials, account balances, tokens, or other private trading data into this test.</p>
+    <p class="small">Official tutorial: <a href="https://developer.puter.com/tutorials/free-unlimited-openai-api/" target="_blank" rel="noopener noreferrer">Free, Unlimited OpenAI API with Puter.js</a> · <a href="https://docs.puter.com/security/" target="_blank" rel="noopener noreferrer">Puter security and authentication</a></p>
+  </section>
+</main>
+<script src="https://js.puter.com/v2/"></script>
+<script>
+(() => {
+  const status = document.getElementById('status');
+  const output = document.getElementById('output');
+  const button = document.getElementById('testBtn');
+  const model = document.getElementById('model');
+  const prompt = document.getElementById('prompt');
+
+  function setStatus(message) { status.textContent = message; }
+  function responseText(value) {
+    if (typeof value === 'string') return value;
+    if (value && typeof value === 'object') {
+      const content = value.message?.content ?? value.content ?? value.text;
+      if (typeof content === 'string') return content;
+      try { return JSON.stringify(value, null, 2); }
+      catch { return String(value); }
+    }
+    return String(value ?? 'The service returned an empty response.');
+  }
+
+  if (!window.puter || !window.puter.ai || typeof window.puter.ai.chat !== 'function') {
+    setStatus('Puter.js did not load. Check internet access or whether the CDN is blocked, then reload this page.');
+    output.textContent = 'Library unavailable. No AI request was sent.';
+    return;
+  }
+
+  setStatus('Puter.js loaded. Select a model and run a small test. Puter may ask you to sign in.');
+  button.disabled = false;
+
+  button.addEventListener('click', async () => {
+    const promptText = prompt.value.trim();
+    if (!promptText) {
+      setStatus('Enter a test prompt first.');
+      return;
+    }
+
+    button.disabled = true;
+    output.textContent = '';
+    setStatus('Requesting ' + model.value + ' through Puter.js…');
+    try {
+      const response = await window.puter.ai.chat(promptText, { model: model.value });
+      const text = responseText(response);
+      output.textContent = text;
+      setStatus('Request returned a response for ' + model.value + '. Review the output below.');
+    } catch (error) {
+      const message = error && typeof error.message === 'string' ? error.message : String(error);
+      output.textContent = message;
+      setStatus('Puter request failed. This is a Puter/browser-side result, not an OpenAI API-key test.');
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1174 @@
+//===============================
+// server\uiauth\authRoutes.js
+//================================
+import express from "express";
+import dotenv from "dotenv";
+dotenv.config();
+import { migrateTenantSchema, writeTenantAudit } from "./tenantModelMigration.js";
+import Database from "better-sqlite3";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const router = express.Router();
+const here = path.dirname(fileURLToPath(import.meta.url));
+const dataDir = path.resolve(here, "data");
+fs.mkdirSync(dataDir, { recursive: true });
+
+const db = new Database(path.join(dataDir, "aj-auth.sqlite"));
+db.pragma("journal_mode = WAL");
+db.pragma("foreign_keys = ON");
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS aj_users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    password_salt TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    disabled INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS aj_sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES aj_users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_aj_sessions_expiry
+    ON aj_sessions(expires_at);
+`);
+
+// AJ_BROWSER_FIRST_REGISTRATION_V1
+const userColumns = db.prepare("PRAGMA table_info(aj_users)").all();
+if (!userColumns.some((column) => column.name === "role")) {
+  db.exec("ALTER TABLE aj_users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
+}
+// AJ_PLATFORM_ROLE_BOOTSTRAP_V1: no implicit administrator promotion.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS aj_user_access (
+    user_id TEXT PRIMARY KEY REFERENCES aj_users(id) ON DELETE CASCADE,
+    brokers_json TEXT NOT NULL DEFAULT '[]',
+    features_json TEXT NOT NULL DEFAULT '[]',
+    updated_at INTEGER NOT NULL
+  );
+`);
+
+function getUserAccess(user) {
+  if (!user) return { brokers: [], features: [] };
+  if (isPlatformAdmin(user.id)) {
+    return {
+      brokers: [...VALID_BROKERS],
+      features: [...VALID_FEATURES]
+    };
+  }
+
+  // Tenant users receive only the access policy for their server-resolved active membership.
+  const membership = activeTenantMembership(user.id);
+  if (!membership) return { brokers: [], features: [] };
+  const row = db.prepare(
+    "SELECT brokers_json, features_json FROM aj_tenant_access WHERE tenant_id = ? AND user_id = ?"
+  ).get(membership.tenant_id, user.id);
+  if (!row) return { brokers: [], features: [] };
+  try {
+    return {
+      brokers: JSON.parse(row.brokers_json),
+      features: JSON.parse(row.features_json)
+    };
+  } catch {
+    return { brokers: [], features: [] };
+  }
+}
+
+function requireAdmin(req, res, next) {
+  const user = currentUser(req);
+  if (!user) return jsonError(res, 401, "Sign in required.");
+  if (!isPlatformAdmin(user.id)) return jsonError(res, 403, "Administrator access required.");
+  req.ajUser = user;
+  next();
+}
+
+// AJ_TENANT_MEMBERSHIP_ENFORCEMENT_V1
+function activeTenantMembership(userId) {
+  return db.prepare(`
+    SELECT m.id AS membership_id, m.tenant_id, m.role, m.status,
+           t.name AS tenant_name, t.status AS tenant_status
+    FROM aj_tenant_memberships m
+    JOIN aj_tenants t ON t.id = m.tenant_id
+    WHERE m.user_id = ?
+      AND m.status = 'active'
+      AND t.status = 'active'
+    ORDER BY m.created_at ASC
+    LIMIT 1
+  `).get(userId) || null;
+}
+
+function tenantAdmin(req) {
+  if (!req.ajUser || isPlatformAdmin(req.ajUser.id)) return null;
+  const membership = activeTenantMembership(req.ajUser.id);
+  return membership && membership.role === "tenant_admin" ? membership : null;
+}
+
+function requireTenantOrPlatformAdmin(req, res, next) {
+  const user = currentUser(req);
+  if (!user) return jsonError(res, 401, "Sign in required.");
+  req.ajUser = user;
+
+  if (isPlatformAdmin(user.id)) return next();
+  if (isAIOpsUser(user.id)) { req.ajOps = true; return next(); }
+
+  const membership = activeTenantMembership(user.id);
+  if (!membership || membership.role !== "tenant_admin") {
+    return jsonError(res, 403, "Tenant administrator access required.");
+  }
+  req.ajTenant = membership;
+  next();
+}
+
+function assertTargetInTenant(userId, tenantId) {
+  return Boolean(db.prepare(`
+    SELECT 1 FROM aj_tenant_memberships
+    WHERE user_id = ? AND tenant_id = ?
+      AND status = 'active' AND role = 'tenant_user'
+  `).get(userId, tenantId));
+}
+
+function saveMembership(userId, tenantId, membershipRole, actorId, brokers, features) {
+  const now = Date.now();
+  const membershipId = crypto.randomUUID();
+
+  db.prepare(`
+    INSERT INTO aj_tenant_memberships
+      (id, tenant_id, user_id, role, status, created_at, updated_at, created_by)
+    VALUES (?, ?, ?, ?, 'active', ?, ?, ?)
+    ON CONFLICT(tenant_id, user_id) DO UPDATE SET
+      role = excluded.role,
+      status = 'active',
+      updated_at = excluded.updated_at,
+      created_by = excluded.created_by
+  `).run(membershipId, tenantId, userId, membershipRole, now, now, actorId);
+
+  db.prepare(`
+    INSERT INTO aj_tenant_access
+      (tenant_id, user_id, brokers_json, features_json, updated_at, updated_by)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(tenant_id, user_id) DO UPDATE SET
+      brokers_json = excluded.brokers_json,
+      features_json = excluded.features_json,
+      updated_at = excluded.updated_at,
+      updated_by = excluded.updated_by
+  `).run(tenantId, userId, JSON.stringify(brokers), JSON.stringify(features), now, actorId);
+
+  writeTenantAudit(db, {
+    actorUserId: actorId,
+    tenantId,
+    action: "membership.create",
+    targetType: "user",
+    targetId: userId,
+    metadata: { changedFields: ["role", "status", "brokers", "features"] }
+  });
+}
+const VALID_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+const VALID_FEATURES = new Set([
+  "algohome", "terminal", "strategies", "positions", "monitor", "broker-config", "messaging-config"
+]);
+
+function normalizeAccessList(input, allowed) {
+  if (!Array.isArray(input)) return null;
+  const values = [...new Set(input.map(v => String(v).toLowerCase()))];
+  return values.every(v => allowed.has(v)) ? values : null;
+}
+const SESSION_COOKIE = "aj_session";
+const SESSION_MS = 8 * 60 * 60 * 1000;
+const production = process.env.NODE_ENV === "production";
+const attempts = new Map();
+
+function jsonError(res, status, message) {
+  return res.status(status).json({ success: false, message });
+}
+
+function normalizeEmail(value) {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+function hashToken(value) {
+  return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+function passwordHash(password, salt) {
+  return crypto.scryptSync(password, salt, 64).toString("hex");
+}
+
+function validPassword(password) {
+  return typeof password === "string" &&
+    password.length >= 12 &&
+    password.length <= 1024;
+}
+
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
+function setSessionCookie(res, token) {
+  res.cookie(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "strict",
+    path: "/",
+    maxAge: SESSION_MS
+  });
+}
+
+function clearSessionCookie(res) {
+  res.clearCookie(SESSION_COOKIE, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "strict",
+    path: "/"
+  });
+}
+
+function getCookie(req, name) {
+  const raw = String(req.headers.cookie ?? "");
+  for (const part of raw.split(";")) {
+    const separator = part.indexOf("=");
+    if (separator < 0) continue;
+    if (part.slice(0, separator).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(separator + 1).trim());
+      } catch {
+        return "";
+      }
+    }
+  }
+  return "";
+}
+
+function currentUser(req) {
+  const token = getCookie(req, SESSION_COOKIE);
+  if (!token || token.length > 256) return null;
+
+  const now = Date.now();
+  db.prepare("DELETE FROM aj_sessions WHERE expires_at <= ?").run(now);
+
+  const row = db.prepare(`
+    SELECT u.id, u.email, u.role
+    FROM aj_sessions s
+    JOIN aj_users u ON u.id = s.user_id
+    WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled = 0
+  `).get(hashToken(token), now);
+
+  return row || null;
+}
+
+function requireSameOrigin(req, res, next) {
+  // AJ_AUTH_PUBLIC_ORIGIN_ALLOWLIST_V1
+  // Permit the public AJ site when the backend sees an internal proxy Host.
+  // Never accept arbitrary origins: the hostname and scheme must be allowed.
+  const origin = req.get("origin");
+
+  if (!origin) return next();
+
+  try {
+    const parsed = new URL(origin);
+    const hostname = parsed.hostname.toLowerCase();
+    const protocol = parsed.protocol;
+
+    const allowedPublicOrigin =
+      hostname === "ajtrade.in" ||
+      hostname === "www.ajtrade.in";
+
+    const allowedLocalOrigin =
+      (hostname === "localhost" || hostname === "127.0.0.1") &&
+      (protocol === "http:" || protocol === "https:");
+
+    const requestHost = String(req.get("host") || "").toLowerCase();
+    const sameRequestHost =
+      parsed.host.toLowerCase() === requestHost &&
+      (protocol === "http:" || protocol === "https:");
+
+    const allowedPublicScheme =
+      allowedPublicOrigin && protocol === "https:";
+
+    if (!(sameRequestHost || allowedPublicScheme || allowedLocalOrigin)) {
+      return jsonError(res, 403, "Request origin rejected.");
+    }
+  } catch {
+    return jsonError(res, 403, "Request origin rejected.");
+  }
+
+  return next();
+}
+
+router.use((req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+
+router.get("/status", (_req, res) => {
+  const count = db.prepare("SELECT COUNT(*) AS count FROM aj_users").get().count;
+  res.set("Cache-Control", "no-store");
+  res.json({ success: true, registrationRequired: count === 0, bootstrapRequired: count === 0 });
+});
+
+function createSessionForUser(user, res) {
+  const now = Date.now();
+  const token = crypto.randomBytes(32).toString("base64url");
+  db.prepare(`
+    INSERT INTO aj_sessions (token_hash, user_id, expires_at, created_at)
+    VALUES (?, ?, ?, ?)
+  `).run(hashToken(token), user.id, now + SESSION_MS, now);
+  setSessionCookie(res, token);
+  return { id: user.id, email: user.email, role: user.role };
+}
+
+function validateRegistration(email, password, confirmPassword) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return "Enter a valid email address.";
+  }
+  if (!validPassword(password)) {
+    return "Use a password of at least 12 characters.";
+  }
+  if (password !== confirmPassword) {
+    return "Passwords do not match.";
+  }
+  return null;
+}
+
+// Public registration is permitted only for the first account.
+// The SQLite transaction serializes concurrent attempts.
+router.post("/register-first", requireSameOrigin, (req, res) => {
+  const email = normalizeEmail(req.body?.email);
+  const password = req.body?.password;
+  const confirmPassword = req.body?.confirmPassword;
+  const validationError = validateRegistration(email, password, confirmPassword);
+
+  if (validationError) return jsonError(res, 400, validationError);
+
+  try {
+    const user = db.transaction(() => {
+      const count = db.prepare("SELECT COUNT(*) AS count FROM aj_users").get().count;
+      if (count !== 0) {
+        const error = new Error("Initial registration is already complete.");
+        error.code = "REGISTRATION_CLOSED";
+        throw error;
+      }
+
+      const salt = crypto.randomBytes(32).toString("hex");
+      const id = crypto.randomUUID();
+      const now = Date.now();
+      db.prepare(`
+        INSERT INTO aj_users (id, email, password_salt, password_hash, created_at, role)
+        VALUES (?, ?, ?, ?, ?, 'admin')
+      `).run(id, email, salt, passwordHash(password, salt), now);
+
+      return { id, email, role: "admin" };
+    })();
+
+    const publicUser = createSessionForUser(user, res);
+    return res.status(201).json({ success: true, authenticated: true, user: publicUser });
+  } catch (error) {
+    if (error?.code === "REGISTRATION_CLOSED") {
+      return jsonError(res, 409, "An administrator already exists. Please sign in.");
+    }
+    if (String(error?.message ?? "").includes("UNIQUE constraint failed")) {
+      return jsonError(res, 409, "An account with this email already exists.");
+    }
+    console.error("[AJ AUTH REGISTER FIRST]", error?.message);
+    return jsonError(res, 500, "Unable to create the initial administrator.");
+  }
+});
+router.post("/login", requireSameOrigin, (req, res) => {
+  const email = normalizeEmail(req.body?.email);
+  const password = req.body?.password;
+  const ip = String(req.ip ?? "unknown");
+  const key = `${ip}:${email}`;
+  const now = Date.now();
+  const previous = attempts.get(key);
+
+  if (previous && previous.count >= 8 && now - previous.startedAt < 15 * 60 * 1000) {
+    return jsonError(res, 429, "Too many sign-in attempts. Wait 15 minutes and try again.");
+  }
+
+  const user = db.prepare(`
+    SELECT id, email, password_salt, password_hash, disabled
+    FROM aj_users WHERE email = ?
+  `).get(email);
+
+  let valid = false;
+  if (user && !user.disabled && typeof password === "string" && password.length <= 1024) {
+    const calculated = passwordHash(password, user.password_salt);
+    valid = safeEqual(calculated, user.password_hash);
+  } else {
+    // Reduce timing differences for unknown users.
+    passwordHash(typeof password === "string" ? password.slice(0, 1024) : "", "aj-auth-timing-salt");
+  }
+
+  if (!valid) {
+    const current = attempts.get(key);
+    if (!current || now - current.startedAt >= 15 * 60 * 1000) {
+      attempts.set(key, { startedAt: now, count: 1 });
+    } else {
+      current.count += 1;
+    }
+    return jsonError(res, 401, "Invalid email or password.");
+  }
+
+  attempts.delete(key);
+  const oldToken = getCookie(req, SESSION_COOKIE);
+  if (oldToken) {
+    db.prepare("DELETE FROM aj_sessions WHERE token_hash = ?").run(hashToken(oldToken));
+  }
+
+  const token = crypto.randomBytes(32).toString("base64url");
+  db.prepare(`
+    INSERT INTO aj_sessions (token_hash, user_id, expires_at, created_at)
+    VALUES (?, ?, ?, ?)
+  `).run(hashToken(token), user.id, now + SESSION_MS, now);
+
+  setSessionCookie(res, token);
+  res.json({
+    success: true,
+    user: { id: user.id, email: user.email }
+  });
+});
+
+router.post("/register-admin", requireSameOrigin, (req, res) => {
+  const creator = currentUser(req);
+  if (!creator || !isPrimaryAdmin(creator.id)) {
+    return jsonError(res, 403, "Only the Primary Administrator can create a Secondary Administrator.");
+  }
+
+  const email = normalizeEmail(req.body?.email);
+  const password = req.body?.password;
+  const confirmPassword = req.body?.confirmPassword;
+  const validationError = validateRegistration(email, password, confirmPassword);
+  if (validationError) return jsonError(res, 400, validationError);
+
+  const salt = crypto.randomBytes(32).toString("hex");
+  const id = crypto.randomUUID();
+  try {
+    db.prepare(`
+      INSERT INTO aj_users (id, email, password_salt, password_hash, created_at, role)
+      VALUES (?, ?, ?, ?, ?, 'admin')
+    `).run(id, email, salt, passwordHash(password, salt), Date.now());
+    db.prepare("INSERT INTO aj_platform_roles (user_id, role, protected_primary, updated_at, updated_by) VALUES (?, 'secondary_admin', 0, ?, ?)").run(id, Date.now(), creator.id);
+    writeTenantAudit(db, { actorUserId: creator.id, tenantId: null, action: "platform_role.update", targetType: "user", targetId: id, metadata: { changedFields: ["platform_role"] } });
+
+    return res.status(201).json({
+      success: true,
+      user: { id, email, role: "admin", platform_role: "secondary_admin" }
+    });
+  } catch (error) {
+    if (String(error?.message ?? "").includes("UNIQUE constraint failed")) {
+      return jsonError(res, 409, "An account with this email already exists.");
+    }
+    console.error("[AJ AUTH REGISTER ADMIN]", error?.message);
+    return jsonError(res, 500, "Unable to create administrator.");
+  }
+});
+
+// AJ_TENANT_SCHEMA_INIT_V1
+migrateTenantSchema(db);
+
+// AJ_PLATFORM_ROLE_ENFORCEMENT_V1
+function platformRole(userId) {
+  return db.prepare("SELECT role, protected_primary FROM aj_platform_roles WHERE user_id = ?").get(userId) || null;
+}
+function isPlatformAdmin(userId) { const r = platformRole(userId)?.role; return r === "primary_admin" || r === "secondary_admin"; }
+function isAIOpsUser(userId) { return platformRole(userId)?.role === "aiops_user"; }
+function isPrimaryAdmin(userId) {
+  const role = platformRole(userId);
+  return Boolean(role && role.role === "primary_admin" && role.protected_primary === 1);
+}
+function requirePrimaryAdmin(req, res, next) {
+  const user = currentUser(req);
+  if (!user) return jsonError(res, 401, "Sign in required.");
+  if (!isPrimaryAdmin(user.id)) return jsonError(res, 403, "Primary Administrator access required.");
+  req.ajUser = user;
+  next();
+}
+const configuredPrimaryAdminId = String(process.env.AJ_PRIMARY_ADMIN_USER_ID || "").trim();
+if (!configuredPrimaryAdminId) throw new Error("AJ_PRIMARY_ADMIN_USER_ID must be configured before auth routes start.");
+const configuredPrimaryAdminEmail = String(process.env.AJ_PRIMARY_ADMIN_EMAIL || "").trim().toLowerCase();
+if (configuredPrimaryAdminId !== "a83c5158-6fe7-4198-a40e-fde8ecbc2151" || configuredPrimaryAdminEmail !== "superadmin@ajtrade.in") {
+  throw new Error("AJ primary identity configuration must match the reviewed Primary Admin ID and email.");
+}
+const configuredPrimaryAdmin = db.prepare("SELECT id, email FROM aj_users WHERE id = ?").get(configuredPrimaryAdminId);
+if (!configuredPrimaryAdmin || String(configuredPrimaryAdmin.email || "").trim().toLowerCase() !== configuredPrimaryAdminEmail) {
+  throw new Error("AJ_PRIMARY_ADMIN_USER_ID and AJ_PRIMARY_ADMIN_EMAIL do not match the same existing account.");
+}
+db.transaction(() => {
+  const otherPrimary = db.prepare("SELECT user_id FROM aj_platform_roles WHERE role = 'primary_admin' AND user_id <> ?").get(configuredPrimaryAdminId);
+  if (otherPrimary) throw new Error("A different Primary Admin is already configured; refusing to replace it.");
+  db.prepare(`
+    INSERT INTO aj_platform_roles (user_id, role, protected_primary, updated_at, updated_by)
+    VALUES (?, 'primary_admin', 1, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET role='primary_admin', protected_primary=1, updated_at=excluded.updated_at, updated_by=excluded.updated_by
+  `).run(configuredPrimaryAdminId, Date.now(), configuredPrimaryAdminId);
+  db.prepare("UPDATE aj_users SET role='admin' WHERE id=?").run(configuredPrimaryAdminId);
+  db.prepare(`
+    INSERT INTO aj_platform_roles (user_id, role, protected_primary, updated_at, updated_by)
+    SELECT id, 'secondary_admin', 0, ?, ? FROM aj_users WHERE role='admin' AND id <> ?
+    ON CONFLICT(user_id) DO NOTHING
+  `).run(Date.now(), configuredPrimaryAdminId, configuredPrimaryAdminId);
+})();
+
+// AJ_TENANT_CREATE_LIST_API_V1
+router.get("/admin-access/tenants", (req, res, next) => { const u = currentUser(req); if (u && (isPlatformAdmin(u.id) || isAIOpsUser(u.id))) { req.ajUser = u; return next(); } return requireAdmin(req, res, next); }, (_req, res) => {
+  try {
+    const tenants = db.prepare(`
+      SELECT id, name, status, created_at, updated_at
+      FROM aj_tenants
+      WHERE status = 'active'
+      ORDER BY name COLLATE NOCASE ASC
+    `).all();
+
+    return res.json({ success: true, tenants });
+  } catch (error) {
+    console.error("[AJ TENANTS LIST]", error?.message);
+    return jsonError(res, 500, "Unable to load tenants.");
+  }
+});
+
+router.post("/admin-access/tenants", requireSameOrigin, requireAdmin, (req, res) => {
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+
+  if (!name) return jsonError(res, 400, "Tenant name is required.");
+  if (name.length > 100) {
+    return jsonError(res, 400, "Tenant name must be 100 characters or fewer.");
+  }
+  if (/[\u0000-\u001F\u007F]/.test(name)) {
+    return jsonError(res, 400, "Tenant name contains invalid control characters.");
+  }
+
+  const now = Date.now();
+  const id = crypto.randomUUID();
+
+  try {
+    db.transaction(() => {
+      const duplicate = db.prepare(`
+        SELECT id FROM aj_tenants
+        WHERE name = ? COLLATE NOCASE AND status = 'active'
+        LIMIT 1
+      `).get(name);
+
+      if (duplicate) {
+        const error = new Error("A tenant with this name already exists.");
+        error.code = "TENANT_NAME_EXISTS";
+        throw error;
+      }
+
+      db.prepare(`
+        INSERT INTO aj_tenants
+          (id, name, status, created_at, updated_at, created_by, metadata_json)
+        VALUES (?, ?, 'active', ?, ?, ?, '{}')
+      `).run(id, name, now, now, req.ajUser.id);
+
+      writeTenantAudit(db, {
+        actorUserId: req.ajUser.id,
+        tenantId: id,
+        action: "tenant.create",
+        targetType: "tenant",
+        targetId: id,
+        metadata: { changedFields: ["name", "status"] }
+      });
+    })();
+
+    return res.status(201).json({
+      success: true,
+      tenant: {
+        id,
+        name,
+        status: "active",
+        created_at: now,
+        updated_at: now
+      }
+    });
+  } catch (error) {
+    const message = String(error?.message ?? "");
+    if (error?.code === "TENANT_NAME_EXISTS" ||
+        message.includes("UNIQUE constraint failed")) {
+      return jsonError(res, 409, "A tenant with this name already exists.");
+    }
+    console.error("[AJ TENANT CREATE]", message);
+    return jsonError(res, 500, "Unable to create tenant.");
+  }
+});
+/* AJ_ADMIN_ACCESS_API_V1 */
+router.get("/admin-access/users", requireTenantOrPlatformAdmin, (req, res) => {
+  const platformAdmin = isPlatformAdmin(req.ajUser.id);
+  const aiOps = isAIOpsUser(req.ajUser.id);
+  const membership = (platformAdmin || aiOps) ? null : req.ajTenant;
+
+  const rows = (platformAdmin || aiOps)
+    ? db.prepare(`
+        SELECT u.id, u.email, u.role, u.disabled, u.created_at,
+               pr.role AS platform_role,
+               m.tenant_id, t.name AS tenant_name, m.role AS membership_role
+        FROM aj_users u
+        LEFT JOIN aj_platform_roles pr ON pr.user_id = u.id
+        LEFT JOIN aj_tenant_memberships m
+          ON m.user_id = u.id AND m.status = 'active'
+        LEFT JOIN aj_tenants t ON t.id = m.tenant_id
+        ORDER BY u.created_at ASC
+      `).all()
+    : db.prepare(`
+        SELECT u.id, u.email, u.role, u.disabled, u.created_at,
+               pr.role AS platform_role,
+               m.tenant_id, t.name AS tenant_name, m.role AS membership_role
+        FROM aj_users u
+        LEFT JOIN aj_platform_roles pr ON pr.user_id = u.id
+        JOIN aj_tenant_memberships m ON m.user_id = u.id
+        JOIN aj_tenants t ON t.id = m.tenant_id
+        WHERE m.tenant_id = ?
+          AND m.status = 'active'
+          AND m.role IN ('tenant_user', 'tenant_admin')
+          AND m.user_id <> ?
+        ORDER BY u.created_at ASC
+      `).all(membership.tenant_id, req.ajUser.id);
+
+  const users = rows.map(user => {
+    const accessRow = user.tenant_id
+      ? db.prepare(`
+          SELECT brokers_json, features_json
+          FROM aj_tenant_access WHERE tenant_id = ? AND user_id = ?
+        `).get(user.tenant_id, user.id)
+      : null;
+
+    const access = accessRow
+      ? {
+          brokers: JSON.parse(accessRow.brokers_json),
+          features: JSON.parse(accessRow.features_json)
+        }
+      : getUserAccess(user);
+
+    return { ...user, access };
+  });
+
+  return res.json({
+    success: true,
+    users,
+    tenant: membership
+      ? { id: membership.tenant_id, name: membership.tenant_name }
+      : null
+  });
+});
+
+router.post("/admin-access/users", requireSameOrigin, requireTenantOrPlatformAdmin, (req, res) => {
+  const platformAdmin = isPlatformAdmin(req.ajUser.id);
+  const aiOpsActor = isAIOpsUser(req.ajUser.id);
+  const requestedRole = String(req.body?.role ?? "user");
+  if (!["admin", "user", "aiops_user"].includes(requestedRole)) {
+    return jsonError(res, 400, "Unsupported account role.");
+  }
+  const role = requestedRole;
+
+  if (role === "admin" && !isPrimaryAdmin(req.ajUser.id)) {
+    return jsonError(res, 403, "Only the Primary Administrator can create Secondary Administrators.");
+  }
+  if (role === "aiops_user" && !platformAdmin) {
+    return jsonError(res, 403, "Only a platform administrator can create an AIOpsUser.");
+  }
+
+  const tenantId = (platformAdmin || aiOpsActor)
+    ? String(req.body?.tenantId || "").trim()
+    : req.ajTenant.tenant_id;
+
+  if (role !== "admin" && !tenantId) {
+    return jsonError(res, 400, "Select a tenant for this account.");
+  }
+
+  if (role !== "admin") {
+    const tenant = db.prepare(
+      "SELECT id FROM aj_tenants WHERE id = ? AND status = 'active'"
+    ).get(tenantId);
+    if (!tenant) return jsonError(res, 400, "Select a valid active tenant.");
+  }
+
+  const email = normalizeEmail(req.body?.email);
+  const password = req.body?.password;
+  const confirmPassword = req.body?.confirmPassword;
+  const validationError = validateRegistration(email, password, confirmPassword);
+  if (validationError) return jsonError(res, 400, validationError);
+
+  const brokers = normalizeAccessList(req.body?.brokers, VALID_BROKERS);
+  const features = normalizeAccessList(req.body?.features, VALID_FEATURES);
+  if (!brokers || !features) return jsonError(res, 400, "Invalid broker or feature permissions.");
+  if (role !== "admin" && brokers.length === 0) {
+    return jsonError(res, 400, "Select at least one broker.");
+  }
+
+  const id = crypto.randomUUID();
+  const salt = crypto.randomBytes(32).toString("hex");
+  const now = Date.now();
+
+  try {
+    db.transaction(() => {
+      db.prepare(`
+        INSERT INTO aj_users (id, email, password_salt, password_hash, created_at, role)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(id, email, salt, passwordHash(password, salt), now, role);
+
+      if (role === "admin") {
+        db.prepare(`
+          INSERT INTO aj_user_access (user_id, brokers_json, features_json, updated_at)
+          VALUES (?, ?, ?, ?)
+        `).run(id, JSON.stringify([...VALID_BROKERS]), JSON.stringify([...VALID_FEATURES]), now);
+        db.prepare("INSERT INTO aj_platform_roles (user_id, role, protected_primary, updated_at, updated_by) VALUES (?, 'secondary_admin', 0, ?, ?)").run(id, now, req.ajUser.id);
+        writeTenantAudit(db, { actorUserId: req.ajUser.id, tenantId: null, action: "platform_role.update", targetType: "user", targetId: id, metadata: { changedFields: ["platform_role"] } });
+      } else {
+        saveMembership(id, tenantId, platformAdmin && role === "user" ? "tenant_admin" : "tenant_user", req.ajUser.id, brokers, features);
+        if (role === "aiops_user") {
+          db.prepare("INSERT INTO aj_platform_roles (user_id, role, protected_primary, updated_at, updated_by) VALUES (?, 'aiops_user', 0, ?, ?)").run(id, now, req.ajUser.id);
+          writeTenantAudit(db, { actorUserId: req.ajUser.id, tenantId, action: "platform_role.update", targetType: "user", targetId: id, metadata: { changedFields: ["platform_role", "tenant_id"] } });
+        }
+      }
+    })();
+
+    return res.status(201).json({
+      success: true,
+      user: { id, email, role: role === "admin" ? "admin" : "user", platform_role: role === "aiops_user" ? "aiops_user" : (role === "admin" ? "secondary_admin" : null), tenantId: role === "admin" ? null : tenantId }
+    });
+  } catch (error) {
+    if (String(error?.message ?? "").includes("UNIQUE constraint failed")) {
+      return jsonError(res, 409, "An account with this email already exists.");
+    }
+    console.error("[AJ TENANT ACCOUNT CREATE]", error?.message);
+    return jsonError(res, 500, "Unable to create account.");
+  }
+});
+
+router.put("/admin-access/users/:id", requireSameOrigin, requireTenantOrPlatformAdmin, (req, res) => {
+  const target = db.prepare("SELECT id, email, role FROM aj_users WHERE id = ?").get(req.params.id);
+  if (!target) return jsonError(res, 404, "User not found.");
+  const targetPlatformRole = platformRole(target.id);
+  if (targetPlatformRole?.role === "primary_admin") {
+    if (!isPrimaryAdmin(req.ajUser.id) || target.id !== req.ajUser.id) {
+      return jsonError(res, 403, "Only the signed-in Primary Administrator may change their tenant-group assignment.");
+    }
+
+    const tenantId = String(req.body?.tenantId ?? "").trim();
+    if (tenantId) {
+      const tenant = db.prepare(
+        "SELECT id FROM aj_tenants WHERE id = ? AND status = 'active'"
+      ).get(tenantId);
+      if (!tenant) return jsonError(res, 400, "Select a valid active tenant.");
+    }
+
+    try {
+      db.transaction(() => {
+        // Revoke any previous group assignment first. An empty tenantId clears it.
+        db.prepare(`
+          UPDATE aj_tenant_memberships
+          SET status = 'revoked', updated_at = ?
+          WHERE user_id = ? AND status = 'active'
+        `).run(Date.now(), target.id);
+
+        if (tenantId) {
+          saveMembership(
+            target.id,
+            tenantId,
+            "tenant_admin",
+            req.ajUser.id,
+            [...VALID_BROKERS],
+            [...VALID_FEATURES]
+          );
+        } else {
+          writeTenantAudit(db, {
+            actorUserId: req.ajUser.id,
+            tenantId: null,
+            action: "membership.update",
+            targetType: "user",
+            targetId: target.id,
+            metadata: { changedFields: ["tenant_id"], reason: "Primary Admin tenant group cleared" }
+          });
+        }
+      })();
+
+      return res.json({ success: true, user: { id: target.id, email: target.email, tenantId: tenantId || null } });
+    } catch (error) {
+      console.error("[AJ PRIMARY ADMIN TENANT ASSIGNMENT]", error?.message);
+      return jsonError(res, 500, "Unable to update Primary Admin tenant group.");
+    }
+  }
+
+  if (targetPlatformRole?.role === "aiops_user") {
+    if (!isPlatformAdmin(req.ajUser.id)) return jsonError(res, 403, "Only platform administrators may edit AIOpsUser profiles.");
+    const email = normalizeEmail(req.body?.email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return jsonError(res, 400, "Enter a valid email address.");
+    try { db.prepare("UPDATE aj_users SET email = ? WHERE id = ?").run(email, target.id); return res.json({ success: true, user: { id: target.id, email, platform_role: "aiops_user" } }); }
+    catch (error) { if (String(error?.message ?? "").includes("UNIQUE constraint failed")) return jsonError(res, 409, "An account with this email already exists."); return jsonError(res, 500, "Unable to update AIOpsUser profile."); }
+  }
+  if (targetPlatformRole) {
+    if (!isPrimaryAdmin(req.ajUser.id) || targetPlatformRole.role !== "secondary_admin") {
+      return jsonError(res, 403, "Only the Primary Administrator may edit Secondary Administrator profiles.");
+    }
+    const email = normalizeEmail(req.body?.email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return jsonError(res, 400, "Enter a valid email address.");
+    try {
+      db.transaction(() => {
+        db.prepare("UPDATE aj_users SET email = ? WHERE id = ?").run(email, target.id);
+        writeTenantAudit(db, { actorUserId: req.ajUser.id, tenantId: null, action: "platform_role.update", targetType: "user", targetId: target.id, metadata: { changedFields: ["email"] } });
+      })();
+      return res.json({ success: true, user: { id: target.id, email, role: "admin", platform_role: "secondary_admin" } });
+    } catch (error) {
+      if (String(error?.message ?? "").includes("UNIQUE constraint failed")) return jsonError(res, 409, "An account with this email already exists.");
+      return jsonError(res, 500, "Unable to update Secondary Administrator profile.");
+    }
+  }
+
+  const platformAdmin = isPlatformAdmin(req.ajUser.id);
+  const aiOps = isAIOpsUser(req.ajUser.id);
+  const actorTenant = !platformAdmin && !aiOps ? req.ajTenant : null;
+
+  // Resolve the target's current membership before validating requested changes.
+  const currentMembership = actorTenant
+    ? db.prepare(`
+        SELECT tenant_id, role FROM aj_tenant_memberships
+        WHERE user_id = ? AND tenant_id = ? AND status = 'active'
+        LIMIT 1
+      `).get(target.id, actorTenant.tenant_id)
+    : db.prepare(`
+        SELECT tenant_id, role FROM aj_tenant_memberships
+        WHERE user_id = ? AND status = 'active'
+        ORDER BY created_at ASC LIMIT 1
+      `).get(target.id);
+
+  if (targetPlatformRole) {
+    return jsonError(res, 403, "Platform accounts cannot be edited through tenant access settings.");
+  }
+  if (target.role !== "user") {
+    return jsonError(res, 403, "Only tenant accounts can be edited here.");
+  }
+  if (!platformAdmin && !aiOps && !currentMembership) {
+    return jsonError(res, 403, "You can only edit accounts in your assigned tenant.");
+  }
+  if (!platformAdmin && !aiOps && currentMembership.role === "tenant_admin" &&
+      req.body?.membershipRole !== "tenant_user") {
+    return jsonError(res, 403, "Tenant Admins may only demote an existing Tenant Admin to Tenant User.");
+  }
+  if (aiOps && (!currentMembership || currentMembership.role !== "tenant_user")) {
+    return jsonError(res, 403, "AIOpsUsers can edit only normal Tenant Users, not Tenant Admins or platform accounts.");
+  }
+  if (target.id === req.ajUser.id) {
+    return jsonError(res, 403, "You cannot change your own tenant role or permissions.");
+  }
+
+  const tenantId = (platformAdmin || aiOps)
+    ? String(req.body?.tenantId || currentMembership?.tenant_id || "").trim()
+    : actorTenant.tenant_id;
+
+  if (!tenantId) return jsonError(res, 400, "Select a tenant.");
+  const tenant = db.prepare(
+    "SELECT id FROM aj_tenants WHERE id = ? AND status = 'active'"
+  ).get(tenantId);
+  if (!tenant) return jsonError(res, 400, "Select a valid active tenant.");
+
+  // Role is a tenant-membership role, separate from the platform account role.
+  // If omitted by an older client, preserve the existing role when staying in
+  // the same tenant rather than silently demoting a Tenant Admin.
+  const requestedMembershipRole = req.body?.membershipRole;
+  let membershipRole = currentMembership?.tenant_id === tenantId
+    ? currentMembership.role
+    : "tenant_user";
+
+  if (requestedMembershipRole !== undefined) {
+    if (!["tenant_admin", "tenant_user"].includes(String(requestedMembershipRole))) {
+      return jsonError(res, 400, "Unsupported tenant role.");
+    }
+    if (aiOps && requestedMembershipRole !== "tenant_user") {
+      return jsonError(res, 403, "AIOpsUsers cannot promote users to Tenant Admin.");
+    }
+    membershipRole = String(requestedMembershipRole);
+  }
+
+  const brokers = normalizeAccessList(req.body?.brokers, VALID_BROKERS);
+  const features = normalizeAccessList(req.body?.features, VALID_FEATURES);
+  if (!brokers || !features) return jsonError(res, 400, "Invalid broker or feature permissions.");
+  if (brokers.length === 0) return jsonError(res, 400, "Select at least one broker.");
+
+  try {
+    db.transaction(() => {
+      if (platformAdmin || aiOps) {
+        db.prepare(`
+          UPDATE aj_tenant_memberships
+          SET status = 'revoked', updated_at = ?
+          WHERE user_id = ? AND status = 'active' AND tenant_id <> ?
+        `).run(Date.now(), target.id, tenantId);
+      }
+
+      saveMembership(
+        target.id, tenantId, membershipRole, req.ajUser.id, brokers, features
+      );
+      writeTenantAudit(db, {
+        actorUserId: req.ajUser.id,
+        tenantId,
+        action: "membership.update",
+        targetType: "user",
+        targetId: target.id,
+        metadata: {
+          changedFields: [
+            "brokers",
+            "features",
+            ...(requestedMembershipRole !== undefined ? ["role"] : [])
+          ],
+          membershipRole
+        }
+      });
+    })();
+
+    return res.json({ success: true, user: { id: target.id, tenantId, membershipRole } });
+  } catch (error) {
+    console.error("[AJ TENANT ACCOUNT UPDATE]", error?.message);
+    return jsonError(res, 500, "Unable to update tenant access.");
+  }
+});
+
+router.patch("/admin-access/users/:id/disabled", requireSameOrigin, requireTenantOrPlatformAdmin, (req, res) => {
+  const disabled = req.body?.disabled;
+  if (typeof disabled !== "boolean") return jsonError(res, 400, "disabled must be true or false.");
+  const target = db.prepare("SELECT id, role FROM aj_users WHERE id = ?").get(req.params.id);
+  if (!target) return jsonError(res, 404, "User not found.");
+  const targetPlatformRole = platformRole(target.id);
+  if (targetPlatformRole) {
+    if (isPrimaryAdmin(target.id)) return jsonError(res, 403, "The Primary Administrator cannot be disabled.");
+    if (targetPlatformRole.role === "aiops_user") {
+      if (!isPlatformAdmin(req.ajUser.id)) return jsonError(res, 403, "Only platform administrators may disable AIOpsUsers.");
+    } else if (!isPrimaryAdmin(req.ajUser.id) || targetPlatformRole.role !== "secondary_admin") return jsonError(res, 403, "Only the Primary Administrator may disable Secondary Administrators.");
+    db.transaction(() => {
+      db.prepare("UPDATE aj_users SET disabled = ? WHERE id = ?").run(disabled ? 1 : 0, target.id);
+      if (disabled) db.prepare("DELETE FROM aj_sessions WHERE user_id = ?").run(target.id);
+      writeTenantAudit(db, { actorUserId: req.ajUser.id, tenantId: null, action: "platform_role.update", targetType: "user", targetId: target.id, metadata: { changedFields: [disabled ? "disabled" : "enabled"] } });
+    })();
+    return res.json({ success: true });
+  }
+  if (isAIOpsUser(req.ajUser.id)) {
+    if (target.role !== "user" || targetPlatformRole || !db.prepare("SELECT 1 FROM aj_tenant_memberships WHERE user_id = ? AND status = 'active' AND role = 'tenant_user' LIMIT 1").get(target.id)) return jsonError(res, 403, "AIOpsUsers can change only normal Tenant Users, not Tenant Admins or platform accounts.");
+  } else if (!isPlatformAdmin(req.ajUser.id) &&
+      (target.role !== "user" || !assertTargetInTenant(target.id, req.ajTenant.tenant_id))) {
+    return jsonError(res, 403, "You can only change users in your assigned tenant.");
+  }
+  if (target.id === req.ajUser.id) return jsonError(res, 400, "You cannot disable your own account.");
+  db.transaction(() => {
+    db.prepare("UPDATE aj_users SET disabled = ? WHERE id = ?").run(disabled ? 1 : 0, target.id);
+    if (disabled) db.prepare("DELETE FROM aj_sessions WHERE user_id = ?").run(target.id);
+    writeTenantAudit(db, { actorUserId: req.ajUser.id, tenantId: null, action: "access.update", targetType: "user", targetId: target.id, metadata: { changedFields: [disabled ? "disabled" : "enabled"] } });
+  })();
+  res.json({ success: true });
+});
+
+// AJ_USER_DELETE_API_V2
+router.delete("/admin-access/users/:id", requireSameOrigin, requireTenantOrPlatformAdmin, (req, res) => {
+  const target = db.prepare(
+    "SELECT id, role FROM aj_users WHERE id = ?"
+  ).get(req.params.id);
+
+  if (!target) return jsonError(res, 404, "User not found.");
+  if (target.id === req.ajUser.id) return jsonError(res, 400, "You cannot delete your own account.");
+  const targetPlatformRole = platformRole(target.id);
+  if (targetPlatformRole) {
+    if (isPrimaryAdmin(target.id)) return jsonError(res, 403, "The Primary Administrator cannot be deleted.");
+    if (targetPlatformRole.role === "aiops_user") {
+      if (!isPlatformAdmin(req.ajUser.id)) return jsonError(res, 403, "Only platform administrators may delete AIOpsUsers.");
+    } else if (!isPrimaryAdmin(req.ajUser.id) || targetPlatformRole.role !== "secondary_admin") return jsonError(res, 403, "Only the Primary Administrator may delete Secondary Administrators.");
+  } else if (isAIOpsUser(req.ajUser.id)) {
+    if (target.role !== "user" || !db.prepare("SELECT 1 FROM aj_tenant_memberships WHERE user_id = ? AND status = 'active' AND role = 'tenant_user' LIMIT 1").get(target.id)) return jsonError(res, 403, "AIOpsUsers can delete only normal Tenant Users, not Tenant Admins or platform accounts.");
+  } else if (!isPlatformAdmin(req.ajUser.id) &&
+      (target.role !== "user" || !assertTargetInTenant(target.id, req.ajTenant.tenant_id))) {
+    return jsonError(res, 403, "You can only delete users in your assigned tenant.");
+  }
+  if (target.role !== "user" && !targetPlatformRole) return jsonError(res, 403, "Administrator accounts cannot be deleted here.");
+
+  const removeAccount = db.transaction(() => {
+    db.prepare("DELETE FROM aj_sessions WHERE user_id = ?").run(target.id);
+    db.prepare("DELETE FROM aj_user_access WHERE user_id = ?").run(target.id);
+    db.prepare("DELETE FROM aj_tenant_access WHERE user_id = ?").run(target.id);
+    db.prepare("DELETE FROM aj_tenant_memberships WHERE user_id = ?").run(target.id);
+    writeTenantAudit(db, { actorUserId: req.ajUser.id, tenantId: null, action: targetPlatformRole ? "platform_role.update" : "access.update", targetType: "user", targetId: target.id, metadata: { changedFields: ["account_deleted"] } });
+    db.prepare("DELETE FROM aj_platform_roles WHERE user_id = ?").run(target.id);
+    db.prepare("DELETE FROM aj_users WHERE id = ?").run(target.id);
+  });
+
+  removeAccount();
+  res.json({ success: true });
+});
+router.get("/me", (req, res) => {
+  const user = currentUser(req);
+  if (!user) return res.status(200).json({ authenticated: false });
+  // Return the assigned active tenant membership for platform admins too, so the
+  // profile popup can display their assigned tenant group. Platform-admin
+  // authorization remains governed by isPlatformAdmin/getUserAccess below.
+  const membership = activeTenantMembership(user.id);
+  res.json({
+    authenticated: true,
+    user: {
+      ...user,
+      platformRole: platformRole(user.id)?.role || null,
+      isPrimaryAdmin: isPrimaryAdmin(user.id),
+      access: getUserAccess(user),
+      tenantMembership: membership ? {
+        tenantId: membership.tenant_id,
+        tenantName: membership.tenant_name,
+        role: membership.role
+      } : null
+    }
+  });
+});
+
+router.post("/logout", requireSameOrigin, (req, res) => {
+  const token = getCookie(req, SESSION_COOKIE);
+  if (token) {
+    db.prepare("DELETE FROM aj_sessions WHERE token_hash = ?").run(hashToken(token));
+  }
+  clearSessionCookie(res);
+  res.json({ success: true });
+});
+
+// Deliberately do not pretend a reset email was sent. A delivery provider must
+// be configured before a production password-reset flow can be enabled.
+router.post("/password-reset/request", requireSameOrigin, (_req, res) => {
+  return jsonError(
+    res,
+    503,
+    "Password-reset delivery is not configured yet. Contact the application administrator."
+  );
+});
+
+/* AJ_ACCESS_MIDDLEWARE_V1 */
+router.requireAdmin = function requireAdminAccess(req, res, next) {
+  const user = currentUser(req);
+  if (!user) return jsonError(res, 401, "Sign in required.");
+  if (!isPlatformAdmin(user.id)) return jsonError(res, 403, "Administrator access required.");
+  req.ajUser = user;
+  next();
+};
+
+router.requireFeature = function requireFeature(feature) {
+  return function featureAccess(req, res, next) {
+    const user = currentUser(req);
+    if (!user) return jsonError(res, 401, "Sign in required.");
+    req.ajUser = user;
+    if (isPlatformAdmin(user.id)) return next();
+    const access = getUserAccess(user);
+    if (!Array.isArray(access.features) || !access.features.includes(feature)) {
+      return jsonError(res, 403, "This feature is not assigned to your account.");
+    }
+    next();
+  };
+};
+
+router.requireBroker = function requireBroker(broker) {
+  const normalized = String(broker || "").toLowerCase();
+  const valid = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+  return function brokerAccess(req, res, next) {
+    const user = currentUser(req);
+    if (!user) return jsonError(res, 401, "Sign in required.");
+    req.ajUser = user;
+    if (!valid.has(normalized)) return jsonError(res, 400, "Unknown broker.");
+    if (isPlatformAdmin(user.id)) return next();
+    const access = getUserAccess(user);
+    if (!Array.isArray(access.brokers) || !access.brokers.includes(normalized)) {
+      return jsonError(res, 403, "This broker is not assigned to your account.");
+    }
+    next();
+  };
+};
+
+router.requireBrokerFromPath = function requireBrokerFromPath(req, res, next) {
+  const segments = String(req.path || "").split("/").filter(Boolean);
+  const broker = String(segments[0] || "").toLowerCase();
+  const valid = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+  if (!valid.has(broker)) return jsonError(res, 404, "Unknown broker resource.");
+  return router.requireBroker(broker)(req, res, next);
+};
+// AJ_MARKET_WS_SESSION_AUTH_V1
+// Reuse the exact aj_session cookie + SQLite session validation used by HTTP routes.
+router.authenticateWebSocket = function authenticateWebSocket(req) {
+  const origin = String(req.headers?.origin || "");
+  if (origin) {
+    try {
+      const parsed = new URL(origin);
+      const hostname = parsed.hostname.toLowerCase();
+      const protocol = parsed.protocol;
+      const allowedPublic = (hostname === "ajtrade.in" || hostname === "www.ajtrade.in") && protocol === "https:";
+      const allowedLocal = (hostname === "localhost" || hostname === "127.0.0.1") && (protocol === "http:" || protocol === "https:");
+      const sameHost = parsed.host.toLowerCase() === String(req.headers?.host || "").toLowerCase() && (protocol === "http:" || protocol === "https:");
+      if (!(allowedPublic || allowedLocal || sameHost)) return null;
+    } catch { return null; }
+  }
+  return currentUser(req);
+};
+
+router.canAccessBroker = function canAccessBroker(user, broker) {
+  const normalized = String(broker || "").trim().toLowerCase();
+  if (!user || !new Set(["fyers", "aliceblue", "indstocks", "zerodha"]).has(normalized)) return false;
+  if (isPlatformAdmin(user.id)) return true;
+  const access = getUserAccess(user);
+  return Array.isArray(access.brokers) && access.brokers.includes(normalized);
+};
+
+// Shared execution-scope resolver. Execution routes use this process-wide auth
+// database connection so scoped requests do not open a second read-only SQLite
+// connection against the live WAL database.
+router.resolveExecutionScope = function resolveExecutionScope({ userId, requestedTenant = "", broker = "" } = {}) {
+  const id = String(userId ?? "").trim();
+  if (!id) throw Object.assign(new Error("Sign in required."), { code: "AUTHENTICATION_REQUIRED", httpStatus: 401 });
+  const role = platformRole(id)?.role ?? "";
+  const platformAdmin = ["primary_admin", "secondary_admin"].includes(String(role).toLowerCase());
+  const selectedTenant = String(requestedTenant ?? "").trim();
+  let tenantId = "platform";
+  let membershipRole = "platform_admin";
+  let brokers = [...VALID_BROKERS];
+  let features = [...VALID_FEATURES];
+
+  if (platformAdmin) {
+    if (selectedTenant) {
+      const tenant = db.prepare("SELECT id FROM aj_tenants WHERE id = ? AND status = 'active'").get(selectedTenant);
+      if (!tenant) throw Object.assign(new Error("Selected tenant is not active or does not exist."), { code: "TENANT_NOT_FOUND", httpStatus: 404 });
+      tenantId = String(tenant.id);
+    }
+  } else {
+    const membership = selectedTenant
+      ? db.prepare(`
+          SELECT m.tenant_id, m.role
+          FROM aj_tenant_memberships m
+          JOIN aj_tenants t ON t.id = m.tenant_id
+          WHERE m.user_id = ? AND m.tenant_id = ? AND m.status = 'active' AND t.status = 'active'
+          LIMIT 1
+        `).get(id, selectedTenant)
+      : activeTenantMembership(id);
+    if (!membership) throw Object.assign(new Error("An active tenant membership is required."), { code: "TENANT_MEMBERSHIP_REQUIRED", httpStatus: 403 });
+    tenantId = String(membership.tenant_id);
+    membershipRole = String(membership.role);
+    const access = db.prepare("SELECT brokers_json, features_json FROM aj_tenant_access WHERE tenant_id = ? AND user_id = ?").get(tenantId, id);
+    if (!access) throw Object.assign(new Error("Execution access has not been assigned to this user."), { code: "EXECUTION_ACCESS_NOT_ASSIGNED", httpStatus: 403 });
+    try {
+      brokers = JSON.parse(access.brokers_json);
+      features = JSON.parse(access.features_json);
+    } catch {
+      throw Object.assign(new Error("User execution access policy is invalid."), { code: "INVALID_EXECUTION_ACCESS_POLICY", httpStatus: 403 });
+    }
+    if (!Array.isArray(brokers) || !Array.isArray(features)) throw Object.assign(new Error("User execution access policy is invalid."), { code: "INVALID_EXECUTION_ACCESS_POLICY", httpStatus: 403 });
+  }
+
+  const normalizedBroker = String(broker ?? "").trim().toLowerCase();
+  if (normalizedBroker && !brokers.includes(normalizedBroker)) {
+    throw Object.assign(new Error("This broker is not assigned to your account."), { code: "BROKER_ACCESS_DENIED", httpStatus: 403 });
+  }
+  return { userId: id, tenantId, membershipRole, platformAdmin, brokers, features };
+};
+
+router.requireAuth = function requireAuth(req, res, next) {
+  const user = currentUser(req);
+  if (!user) return jsonError(res, 401, "Sign in required.");
+  req.ajUser = user;
+  next();
+};
+
+export default router;
+
+
+

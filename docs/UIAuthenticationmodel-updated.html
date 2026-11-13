@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AJ Institutional — Tenant Authentication &amp; Authorization</title>
+<style>
+:root{color-scheme:dark;--bg:#080d1c;--panel:#111b2d;--border:#334155;--text:#edf4ff;--muted:#a7bad5;--accent:#6485ff;--warning:#f7c66a;--ok:#70d6a3}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 system-ui,Segoe UI,sans-serif}
+main{max-width:1160px;margin:auto;padding:28px 20px 60px}header,section{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:22px;margin-bottom:18px}
+h1{font-size:clamp(28px,4vw,40px);margin:0 0 8px}h2{margin-top:0;font-size:23px}h3{margin:0 0 5px}p,li{color:var(--muted)}strong{color:var(--text)}
+.tag{display:inline-block;padding:3px 9px;border:1px solid var(--border);border-radius:999px;color:#c8d8ff;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.card{border:1px solid var(--border);border-radius:10px;padding:15px}.primary{border-color:#5977e8;background:#18284b}
+.note{border-left:3px solid var(--warning);padding:10px 14px;background:#272316}.good{border-left:3px solid var(--ok);padding:10px 14px;background:#10251f}
+.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--border);vertical-align:top}th{color:var(--text)}
+code,pre{color:#c6d5ff;overflow-wrap:anywhere}pre{white-space:pre-wrap;background:#0a1020;padding:14px;border-radius:8px}footer{color:var(--muted);padding:10px 2px}
+</style>
+</head>
+<body><main>
+<header>
+<span class="tag">IMPLEMENTATION SPECIFICATION · NOT RUNTIME ENFORCEMENT</span>
+<h1>AJ Institutional</h1><h2>Tenant-Based Authentication &amp; Authorization Model</h2>
+<p>Role hierarchy, tenant boundaries, broker and feature policy, protected account lifecycle, audit requirements and staged migration guidance.</p>
+<p><strong>Protected Primary Admin:</strong> Ajay. The exact account must be identified by a verified stable user ID/email before migration; do not guess based only on oldest account.</p>
+</header>
+
+<section><h2>1. Roles and boundaries</h2><div class="grid">
+<article class="card primary"><h3>Primary Admin</h3><p>Platform owner with access across all tenants, brokers and features.</p><ul><li>May create, edit, suspend and (once retention rules are approved) delete tenants.</li><li>May manage platform roles and tenant membership.</li><li>Must never be deleted, disabled or demoted by ordinary APIs or UI actions.</li></ul></article>
+<article class="card"><h3>Secondary Admin</h3><p>Platform-wide administration.</p><ul><li>Full platform and tenant-management access.</li><li>Cannot delete, disable or demote the Primary Admin.</li></ul></article>
+<article class="card"><h3>Tenant Admin</h3><p>Full application functionality inside explicitly assigned tenant(s).</p><ul><li>May manage users and scoped permissions within own tenant.</li><li>Cannot read, modify or administer other tenants.</li><li>Cannot delete tenants or delete other Tenant Admins.</li></ul></article>
+<article class="card"><h3>Tenant User</h3><p>Least-privilege access.</p><ul><li>Only assigned brokers and features.</li><li>No tenant administration or permission assignment.</li><li>Cannot elevate role by profile edits, request parameters or UI manipulation.</li></ul></article>
+</div></section>
+
+<section><h2>2. Permission matrix</h2><div class="table-wrap"><table><thead><tr><th>Action</th><th>Primary Admin</th><th>Secondary Admin</th><th>Tenant Admin</th><th>Tenant User</th></tr></thead><tbody>
+<tr><td>Access all tenants</td><td>Yes</td><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><td>Create / edit tenant</td><td>Yes</td><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><td>Delete tenant</td><td>Subject to retention policy</td><td>Subject to retention policy</td><td>No</td><td>No</td></tr>
+<tr><td>Create / edit normal users</td><td>All tenants</td><td>All tenants</td><td>Own tenant</td><td>No</td></tr>
+<tr><td>Manage tenant admins</td><td>Yes</td><td>Yes</td><td>Own tenant policy only; no deletion</td><td>No</td></tr>
+<tr><td>Assign brokers / features</td><td>All tenants</td><td>All tenants</td><td>Own tenant only</td><td>No</td></tr>
+<tr><td>Read / edit broker credentials</td><td>Platform policy</td><td>Platform policy</td><td>Only tenant-scoped config, if supported</td><td>No</td></tr>
+<tr><td>Delete / disable / demote Primary Admin</td><td>No ordinary API</td><td>No</td><td>No</td><td>No</td></tr>
+</tbody></table></div><p class="note">A Tenant Admin's “full application access” is still tenant-scoped. It never includes another tenant's credentials, positions, orders, settings or records.</p></section>
+
+<section><h2>3. Tenant structure</h2><pre>AJ Institutional
+├── Primary Admin: Ajay (protected stable user ID)
+├── Secondary Admins
+├── Tenant: Apple Corp
+│   ├── Tenant Admins / Tenant Users
+│   ├── Broker policy
+│   └── Feature policy
+├── Tenant: Amazon
+│   ├── Tenant Admins / Tenant Users
+│   ├── Broker policy
+│   └── Feature policy
+└── Tenant: Alphabet
+    ├── Tenant Admins / Tenant Users
+    ├── Broker policy
+    └── Feature policy</pre>
+<p>Every user-to-tenant relationship must be explicit. The active tenant must be derived from validated server-side membership, never trusted solely from a browser URL, query string or body field.</p></section>
+
+<section><h2>4. Brokers and application features</h2><p><strong>Broker IDs:</strong> <code>fyers</code>, <code>indstocks</code>, <code>aliceblue</code>, <code>zerodha</code>.</p><p><strong>Feature IDs:</strong> <code>algohome</code>, <code>terminal</code>, <code>strategies</code>, <code>positions</code>, <code>monitor</code>, <code>broker-config</code>.</p>
+<ul><li>Tenant User access must be checked on every relevant backend endpoint, not just in React navigation.</li><li>Broker-specific APIs must enforce the broker from the URL and/or request context. Unknown broker identity must fail closed where broker context is required.</li><li>Shared broker credentials currently stored in JSON files must not be exposed to Tenant Admins or Tenant Users. Per-tenant configuration requires a deliberate storage and secret-isolation design.</li><li>Preserve all existing live-order safety gates. Tenant work must not enable order submission or alter dry-run safeguards.</li></ul></section>
+
+<section><h2>5. Data model requirements</h2><ul>
+<li><strong>Users:</strong> stable ID, normalized email, password hash, status, timestamps and platform role.</li>
+<li><strong>Tenants:</strong> stable ID, name, active/suspended status, timestamps and lifecycle metadata.</li>
+<li><strong>Memberships:</strong> user ID, tenant ID, tenant-scoped role, status and timestamps; enforce unique membership.</li>
+<li><strong>Access policy:</strong> tenant/user-scoped broker and feature assignments; validate IDs against allowlists.</li>
+<li><strong>Sessions:</strong> server-validated session tokens; disabled users and revoked/expired sessions rejected.</li>
+<li><strong>Audit events:</strong> actor, action, target, tenant scope, timestamp and safe metadata; never log passwords, tokens or broker secrets.</li>
+</ul><p>Use parameterized SQL, transactions for migrations and lifecycle operations, foreign keys, and deny-by-default behavior. Tenant deletion should initially be suspension/archive until order, credential, audit-retention and dependent-data policy is decided.</p></section>
+
+
+<section id="implementation-status"><h2>6. Implementation status — reviewed 19 October 2026</h2>
+<p><strong>Assessment:</strong> The current implementation has the foundations of tenant-aware access and the recent tenant assignment workflow is working, but the complete four-role permission matrix is <strong>not yet proven end-to-end</strong>. A successful frontend build confirms compilation, not authorization coverage.</p>
+<div class="table-wrap"><table><thead><tr><th>Capability</th><th>Status</th><th>Evidence / limitation</th></tr></thead><tbody>
+<tr><td>Tenant records, memberships and tenant access policy tables</td><td>Implemented foundation</td><td><code>aj_tenants</code>, <code>aj_tenant_memberships</code>, <code>aj_tenant_access</code> and related tenant tables exist.</td></tr>
+<tr><td>Platform admin tenant creation/list</td><td>Working in current UI</td><td>Admin can create tenants and view the existing tenant list.</td></tr>
+<tr><td>Platform admin creates Tenant Admin with explicit tenant</td><td>Guard added; verify live behavior</td><td>Tenant selector starts blank; frontend blocks missing selection and backend rejects missing/invalid tenant IDs. Confirm against deployed build with a negative test.</td></tr>
+<tr><td>Tenant Admin creates normal Tenant User in own tenant</td><td>Implemented in reviewed flow</td><td>Backend resolves the Tenant Admin's active tenant membership; browser-supplied tenant ID must not control the assignment.</td></tr>
+<tr><td>Tenant User sees assigned brokers/features</td><td>Working in current UI; full API coverage unverified</td><td>Broker selection and access display are filtered. Every broker/data API still requires direct-route authorization tests.</td></tr>
+<tr><td>Tenant Admin manages only own tenant's normal users</td><td>Partially implemented</td><td>User list and common user operations include tenant scoping, but all lifecycle endpoints and alternate route mounts require a complete negative-test audit.</td></tr>
+<tr><td>Distinct protected Primary Admin and Secondary Admin authority</td><td>Gap</td><td>Legacy platform role remains <code>admin</code>/<code>user</code>; Primary/Secondary labels have previously been display-derived from email. Display labels are not secure role authority.</td></tr>
+<tr><td>Prevent deleting/disabling/demoting Primary Admin</td><td>Not verified as complete</td><td>Must be enforced by backend invariants on every relevant endpoint, using a verified stable user ID—not email-based UI labels.</td></tr>
+<tr><td>Tenant Admin cannot manage/delete other Tenant Admins or tenants</td><td>Not fully verified</td><td>Test every PUT/PATCH/DELETE route, not only the visible form.</td></tr>
+<tr><td>Tenant-isolated broker credentials/configuration</td><td>Gap / separate design required</td><td>Broker configuration has been identified as shared JSON-backed state. Tenant UI restrictions alone do not isolate credentials.</td></tr>
+<tr><td>Audit trail for tenant/user/permission changes</td><td>Schema foundation exists; coverage unverified</td><td>Verify that every sensitive change writes an audit event with actor, target, tenant and timestamp, without secrets.</td></tr>
+<tr><td>Tenant-aware authorization on every API and session</td><td>Partially verified</td><td>Do not infer complete coverage from the UI or a successful build; test all mounted broker and application routes, disabled users and revoked sessions.</td></tr>
+</tbody></table></div>
+<p class="note"><strong>Important:</strong> “Working” here reflects the latest user-reported behavior and source details available for this review. Items marked “not verified” must not be represented as complete until tested against the current deployed source.</p>
+</section>
+<section id="permission-matrix"><h2>7. Target permission matrix</h2><div class="table-wrap"><table><thead><tr><th>Action</th><th>Primary Admin</th><th>Secondary Admin</th><th>Tenant Admin</th><th>Tenant User</th></tr></thead><tbody>
+<tr><td>Access all tenants</td><td>Yes</td><td>Yes</td><td>No — own tenant only</td><td>No — assigned tenant only</td></tr>
+<tr><td>Create/edit tenants</td><td>Yes</td><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><td>Delete/suspend tenants</td><td>Subject to retention policy; protected operation</td><td>Subject to retention policy; protected operation</td><td>No</td><td>No</td></tr>
+<tr><td>Manage Tenant Admin accounts</td><td>Platform-wide</td><td>Platform-wide, except protected Primary Admin</td><td>No cross-tenant administration; no deleting other Tenant Admins</td><td>No</td></tr>
+<tr><td>Create/edit/disable/delete normal users</td><td>All tenants</td><td>All tenants</td><td>Own tenant only</td><td>No</td></tr>
+<tr><td>Assign brokers/features</td><td>All tenants</td><td>All tenants</td><td>Own tenant only</td><td>No; assigned access only</td></tr>
+<tr><td>Use brokers/features</td><td>All supported</td><td>All supported</td><td>All allowed within own tenant policy</td><td>Assigned brokers/features only</td></tr>
+<tr><td>Edit own profile</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes, within allowed fields</td></tr>
+<tr><td>Delete own account</td><td>No through ordinary account-management flows</td><td>No through ordinary account-management flows</td><td>No through ordinary account-management flows</td><td>No through ordinary account-management flows</td></tr>
+<tr><td>Delete/disable/demote Primary Admin</td><td>No through ordinary APIs</td><td>No</td><td>No</td><td>No</td></tr>
+</tbody></table></div>
+<p class="note">This is the target policy matrix, not a claim that every cell is already enforced. The status section above identifies known gaps and items needing route-level verification.</p>
+</section>
+<section id="remaining-gaps"><h2>8. Priority gaps and release checks</h2><ol>
+<li>Replace email-based Primary/Secondary Admin display logic as an authority source with explicit server-side platform-role records and a verified protected Primary Admin user ID.</li>
+<li>Remove or neutralize any startup logic that promotes the oldest user to admin; never infer the Primary Admin from account creation order.</li>
+<li>Audit every user/tenant lifecycle endpoint and broker/data route for server-side tenant scoping, including direct API calls and alternate route mounts.</li>
+<li>Verify that Primary Admin cannot be deleted, disabled or demoted and that Secondary Admin cannot alter protected Primary Admin status.</li>
+<li>Verify Tenant Admin cannot access, edit, disable or delete users in another tenant, or manage other Tenant Admins.</li>
+<li>Confirm broker credentials/configuration are not exposed across tenants; shared JSON configuration needs a deliberate isolation design before claiming tenant-isolated credentials.</li>
+<li>Test audit events for tenant creation and user, membership, permission and lifecycle changes.</li>
+<li>Run negative tests for blank tenant selection, invalid/inactive tenant IDs, cross-tenant IDs, unassigned brokers/features, disabled users and revoked sessions.</li>
+<li>Preserve existing sign-in/sign-out, broker selection, market-data behavior and live-order safety gates.</li>
+</ol><p class="good"><strong>Release gate:</strong> Do not claim the entire matrix is complete until the backend negative tests pass. This HTML is documentation only and does not enforce runtime security.</p></section>
+
+<footer>AJ Institutional · Tenant model and implementation status · Reviewed 2026-10-19.</footer>
+</main></body></html>

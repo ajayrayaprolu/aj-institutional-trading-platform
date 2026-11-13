@@ -1,0 +1,146 @@
+Set-Location C:\AI-Institutional
+
+# Load the key saved in your Windows user environment into this process.
+$key = [Environment]::GetEnvironmentVariable(
+    "AJ_CONFIG_ENCRYPTION_KEY",
+    "User"
+)
+
+if ([string]::IsNullOrWhiteSpace($key)) {
+    throw "The saved encryption key is missing. Do not generate a new key."
+}
+
+if ($key -notmatch '^[0-9A-Fa-f]{64}$') {
+    throw "The saved key has an unexpected format. Do not change it yet."
+}
+
+$env:AJ_CONFIG_ENCRYPTION_KEY = $key
+Remove-Variable key
+
+Write-Host "Encryption key loaded into this terminal."
+
+# Start the backend from this same terminal.
+npm run server
+
+=================================
+added at windows env 
+
+[Environment]::SetEnvironmentVariable(
+    "AJ_CONFIG_ENCRYPTION_KEY",
+    $key,
+    "User"
+)
+
+$env:AJ_CONFIG_ENCRYPTION_KEY = $key
+
+PS C:\AI-Institutional> $key = [Environment]::GetEnvironmentVariable(
+>>     "AJ_CONFIG_ENCRYPTION_KEY",
+>>     "User"
+>> )
+PS C:\AI-Institutional>
+PS C:\AI-Institutional> if ($key -match '^[0-9A-Fa-f]{64}$') {
+>>     Write-Host "Saved Windows user key: PRESENT"
+>> } else {
+>>     Write-Warning "Saved Windows user key: missing or unexpected format"
+>> }
+Saved Windows user key: PRESENT
+PS C:\AI-Institutional>
+PS C:\AI-Institutional> Remove-Variable key
+PS C:\AI-Institutional>
+
+====================================================================
+$key = [Environment]::GetEnvironmentVariable("AJ_CONFIG_ENCRYPTION_KEY", "User")
+if ($key -match '^[0-9A-Fa-f]{64}$') {
+    Write-Host "Encryption key is saved."
+} else {
+    Write-Warning "Encryption key is missing or has an unexpected format."
+}
+Remove-Variable key
+============================================================================
+Set-Location C:\AI-Institutional
+$key = [Environment]::GetEnvironmentVariable("AJ_CONFIG_ENCRYPTION_KEY", "User")
+if ($key -notmatch '^[0-9A-Fa-f]{64}$') { throw "Saved encryption key missing or invalid. Do not generate a replacement." }
+$env:AJ_CONFIG_ENCRYPTION_KEY = $key
+Remove-Variable key
+npm run server
+==================================================================
+
+Set-Location C:\AI-Institutional
+
+@'
+const Database = require("better-sqlite3");
+const db = new Database("server/uiauth/data/aj-auth.sqlite", { readonly: true });
+
+try {
+  console.log("Platform roles:");
+  console.table(db.prepare(`
+    SELECT user_id, role
+    FROM aj_platform_roles
+    ORDER BY role, user_id
+  `).all());
+
+  console.log("Tenant membership and broker permissions:");
+  console.table(db.prepare(`
+    SELECT
+      m.user_id,
+      m.tenant_id,
+      m.role AS membership_role,
+      m.status AS membership_status,
+      t.status AS tenant_status,
+      a.brokers_json
+    FROM aj_tenant_memberships m
+    LEFT JOIN aj_tenants t ON t.id = m.tenant_id
+    LEFT JOIN aj_tenant_access a
+      ON a.tenant_id = m.tenant_id
+     AND a.user_id = m.user_id
+    ORDER BY m.tenant_id, m.user_id
+  `).all());
+} finally {
+  db.close();
+}
+'@ | node
+====================================================
+
+PS C:\AI-Institutional> try {
+>>     $response = Invoke-WebRequest `
+>>         -Uri "https://localhost:3001/" `
+>>         -SkipCertificateCheck `
+>>         -TimeoutSec 10
+>>     "HTTP status: $([int]$response.StatusCode)"
+>> } catch {
+>>     "Root endpoint response: $($_.Exception.Message)"
+>> }
+HTTP status: 200
+PS C:\AI-Institutional>
+
+==============================================
+
+Set-ExecutionPolicy -Scope Process Bypass -Force
+Set-Location C:\AI-Institutional
+C:\AI-Institutional\Apply-OpenAlgoTestRoute.ps1
+
+Set-Location C:\AI-Institutional
+
+Set-Location C:\AI-Institutional
+.\Apply-OpenAlgoTestRoute.ps1
+
+
+Set-ExecutionPolicy -Scope Process Bypass -Force
+Set-Location C:\AI-Institutional
+$ErrorActionPreference = "Stop"
+
+& .\scripts\AJ-Institutional-Session-Audit.ps1 -ProjectRoot "C:\AI-Institutional"
+
+======================================================================================
+Set-Location C:\AI-Institutional
+
+powershell -ExecutionPolicy Bypass -File "C:\AI-Institutional\scripts\AJ-Zerodha-Backend-Log-Only-Fix\Apply-Zerodha-Backend-Log-Fix.ps1"
+
+
+=====================================================================================
+[Expiry dropdown menu] [strick search] [IO ICON] [Volumes ICON] [Greeks ICON]
+======================================================================================
+[CALL]  [STRIKE]  [PUT]  [IO] [Volumes] [Greeks]
+==============================================
+and highlight index current runnng price 
+and IO , volumes, greeks will be displayed if some one click on those above buttons to show only below we will show ohterwise default table will be CALL     STRIKE  PUT 

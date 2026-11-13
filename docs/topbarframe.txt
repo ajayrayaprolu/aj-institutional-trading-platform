@@ -1,0 +1,200 @@
+$ErrorActionPreference = "Stop"
+
+$Root = "C:\AI-Institutional"
+$File = Join-Path $Root "src\pages\AlgoHome.tsx"
+
+if (-not (Test-Path -LiteralPath $File)) {
+    throw "AlgoHome.tsx not found. No changes made."
+}
+
+$Original = [System.IO.File]::ReadAllText($File)
+
+function Replace-ExactlyOnce {
+    param(
+        [string]$Text,
+        [string]$Old,
+        [string]$New,
+        [string]$Description
+    )
+
+    $Count = ([regex]::Matches(
+        $Text,
+        [regex]::Escape($Old)
+    )).Count
+
+    if ($Count -ne 1) {
+        throw "$Description`: expected exactly 1 match, found $Count. No changes made."
+    }
+
+    return $Text.Replace($Old, $New)
+}
+
+# 1. Increase the selected-instrument chart height by another 50px.
+$Updated = Replace-ExactlyOnce `
+    -Text $Original `
+    -Old 'height: "100%", minHeight: 590, flex: "1 1 auto", display: "flex", flexDirection: "column", width: "100%",' `
+    -New 'height: "100%", minHeight: 640, flex: "1 1 auto", display: "flex", flexDirection: "column", width: "100%",' `
+    -Description "Selected chart container height"
+
+# 2. Increase the empty-chart placeholder by another 50px.
+$Updated = Replace-ExactlyOnce `
+    -Text $Updated `
+    -Old 'height: 610, display: "flex",' `
+    -New 'height: 660, display: "flex",' `
+    -Description "Empty chart placeholder height"
+
+# Create a timestamped backup before writing.
+$Stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$BackupDir = Join-Path $Root "backups\algohome-chart-height-plus50-$Stamp"
+
+New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
+
+$Backup = Join-Path $BackupDir "AlgoHome.tsx"
+[System.IO.File]::Copy($File, $Backup, $false)
+
+Write-Host "Backup created: $Backup" -ForegroundColor Cyan
+
+try {
+    $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($File, $Updated, $Utf8NoBom)
+
+    Write-Host "`nChanges applied:" -ForegroundColor Green
+    Write-Host " - Selected chart minHeight: 590px -> 640px"
+    Write-Host " - Empty chart placeholder: 610px -> 660px"
+    Write-Host " - Sidebar width unchanged at 226px"
+
+    Push-Location $Root
+
+    try {
+        npm run build
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Production build failed with exit code $LASTEXITCODE."
+        }
+    }
+    finally {
+        Pop-Location
+    }
+
+    Write-Host "`nSUCCESS: Production build passed." -ForegroundColor Green
+    Write-Host "Backup retained at: $Backup"
+}
+catch {
+    Write-Host "`nPATCH/BUILD ERROR: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Restoring original AlgoHome.tsx..." -ForegroundColor Yellow
+
+    [System.IO.File]::Copy($Backup, $File, $true)
+
+    Write-Host "Original file restored. Backup: $Backup" -ForegroundColor Yellow
+    throw
+}
+
+
+powershell -ExecutionPolicy Bypass -File .\scripts\Install-BacktestLab.ps1 `
+  -ProjectRoot "C:\AI-Institutional" `
+  -ZipPath "C:\AI-Institutional\src\scripts\ajtrade_backtestlab_wiring.zip"
+  
+  home page -
+  ==============================================================================================================================================================  
+  [Logo]            [Small ICON]     [Small ICON]     [Small ICON]        [Small ICON]    Alert           theme icon profile icon exit/signout icon
+                    Fyers             Indstock icon   Aliceblue icon     zerodha kite   same bell icon    no change  no change    no change
+  example :AJ       can you use real                                                    no change
+                    Fyers 
+  example :AJ       
+  AJ Institutional
+  Algo Trading Control
+  Center
+==============================================================================================================================================================
+ Live charts and Signals page
+  ==============================================================================================================================================================  
+  [Logo]            [Small ICON]     [Small ICON]     [Small ICON]        [Small ICON]   [Small Home Icon] Alert       theme icon  profile icon exit/signout icon
+                    Fyers             Indstock icon   Aliceblue icon     zerodha kite     ⌂  AlgoHome        no change    no change  no change    no change
+  example :AJ       can you use real                                                                        
+                    Fyers 
+  example :AJ       
+  AJ Institutional
+  Algo Trading Control
+  Center
+==============================================================================================================================================================
+ ◇⌘Strategies & Builder ▤⇄Positions & Orders ◉Algo Monitor ⇆Brokers ☆Watch List ⌁Indicators
+ 
+Strategies & Builder  page 
+  ==============================================================================================================================================================  
+  [Logo]            [Small ICON]     [Small ICON]     [Small ICON]        [Small ICON]   [Small Home Icon]   Alert       theme icon  profile icon exit/signout icon
+                    Fyers             Indstock icon   Aliceblue icon     zerodha kite     ⌂  AlgoHome        no change    no change  no change    no change
+  example :AJ       can you use real                                                                        
+                    Fyers 
+  example :AJ       
+  AJ Institutional
+  Algo Trading Control
+  Center
+==============================================================================================================================================================
+ ▦↗Live Charts & Signals  ▤⇄Positions & Orders ◉Algo Monitor ⇆Brokers ☆Watch List ⌁Indicators
+ 
+ Positions & Orders page 
+  ==============================================================================================================================================================  
+  [Logo]            [Small ICON]     [Small ICON]     [Small ICON]        [Small ICON]   [Small Home Icon]   Alert       theme icon  profile icon exit/signout icon
+                    Fyers             Indstock icon   Aliceblue icon     zerodha kite     ⌂  AlgoHome        no change    no change  no change    no change
+  example :AJ       can you use real                                                                        
+                    Fyers 
+  example :AJ       
+  AJ Institutional
+  Algo Trading Control
+  Center
+==============================================================================================================================================================
+ ▦↗Live Charts & Signals  ◇⌘Strategies & Builder  ◉Algo Monitor ⇆Brokers ☆Watch List ⌁Indicators
+ 
+  Algo Monitor page 
+  ==============================================================================================================================================================  
+  [Logo]            [Small ICON]     [Small ICON]     [Small ICON]        [Small ICON]   [Small Home Icon]   Alert       theme icon  profile icon exit/signout icon
+                    Fyers             Indstock icon   Aliceblue icon     zerodha kite     ⌂  AlgoHome        no change    no change  no change    no change
+  example :AJ       can you use real                                                                        
+                    Fyers 
+  example :AJ       
+  AJ Institutional
+  Algo Trading Control
+  Center
+==============================================================================================================================================================
+ ▦↗Live Charts & Signals  ◇⌘Strategies & Builder ▤⇄Positions & Orders ⇆Brokers ☆Watch List ⌁Indicators
+ 
+   Brokers page 
+  ==============================================================================================================================================================  
+  [Logo]            [Small ICON]     [Small ICON]     [Small ICON]        [Small ICON]   [Small Home Icon]   Alert       theme icon  profile icon exit/signout icon
+                    Fyers             Indstock icon   Aliceblue icon     zerodha kite     ⌂  AlgoHome        no change    no change  no change    no change
+  example :AJ       can you use real                                                                        
+                    Fyers 
+  example :AJ       
+  AJ Institutional
+  Algo Trading Control
+  Center
+==============================================================================================================================================================
+ ▦↗Live Charts & Signals  ◇⌘Strategies & Builder ▤⇄Positions & Orders ◉Algo Monitor ☆Watch List ⌁Indicators
+ 
+  Watch List page 
+  ==============================================================================================================================================================  
+  [Logo]            [Small ICON]     [Small ICON]     [Small ICON]        [Small ICON]   [Small Home Icon]   Alert       theme icon  profile icon exit/signout icon
+                    Fyers             Indstock icon   Aliceblue icon     zerodha kite     ⌂  AlgoHome        no change    no change  no change    no change
+  example :AJ       can you use real                                                                        
+                    Fyers 
+  example :AJ       
+  AJ Institutional
+  Algo Trading Control
+  Center
+==============================================================================================================================================================
+ ▦↗Live Charts & Signals  ◇⌘Strategies & Builder ▤⇄Positions & Orders ◉Algo Monitor ⌁Indicators
+ 
+  Indicators page 
+  ==============================================================================================================================================================  
+  [Logo]            [Small ICON]     [Small ICON]     [Small ICON]        [Small ICON]   [Small Home Icon]   Alert       theme icon  profile icon exit/signout icon
+                    Fyers             Indstock icon   Aliceblue icon     zerodha kite     ⌂  AlgoHome        no change    no change  no change    no change
+  example :AJ       can you use real                                                                        
+                    Fyers 
+  example :AJ       
+  AJ Institutional
+  Algo Trading Control
+  Center
+==============================================================================================================================================================
+ ▦↗Live Charts & Signals  ◇⌘Strategies & Builder ▤⇄Positions & Orders ◉Algo Monitor ☆Watch List 
+ 
+ 
+ claude_desktop_config.json unexecpted white space

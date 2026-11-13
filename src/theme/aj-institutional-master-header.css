@@ -1,0 +1,152 @@
+.aj-master-frame{--aj-h-border:#1d304b;--aj-h-text:#f2f7ff;--aj-h-muted:#91a8c7;color:var(--aj-h-text);background:linear-gradient(105deg,#050b17,#071326 58%,#071020);border-bottom:1px solid var(--aj-h-border);position:relative;z-index:30;width:100%;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}.aj-master-frame,.aj-master-frame *{box-sizing:border-box}.aj-master-topline{min-height:94px;display:grid;grid-template-columns:minmax(245px,1.1fr) minmax(390px,1.5fr) auto;align-items:center;gap:20px;padding:12px 22px;border-bottom:1px solid rgba(61,86,122,.34)}.aj-master-brand{display:flex;align-items:center;gap:13px;min-width:0;border:0;padding:0;color:inherit;background:transparent;text-align:left;cursor:pointer}.aj-master-logo{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;color:#fff;font-weight:900;font-size:19px;letter-spacing:-.8px;border:1px solid rgba(113,165,255,.4);border-radius:14px;background:linear-gradient(140deg,#0878ff,#3657f5 60%,#6b43f4);box-shadow:0 7px 24px rgba(16,91,245,.2)}.aj-master-brand-copy{display:flex;flex-direction:column;gap:4px;min-width:0}.aj-master-brand-copy strong{font-size:17px;line-height:1.1;font-weight:800;letter-spacing:-.35px;white-space:nowrap}.aj-master-brand-copy small{color:var(--aj-h-muted);font-size:11px;line-height:1.25;white-space:nowrap}.aj-master-brokers{display:flex;align-items:stretch;justify-content:center;gap:9px;min-width:0}.aj-master-broker{position:relative;min-width:104px;min-height:58px;display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 11px;color:var(--aj-h-text);background:rgba(8,24,45,.88);border:1px solid var(--aj-h-border);border-radius:14px;text-align:left}.aj-master-broker:disabled{opacity:1;cursor:default}.aj-master-broker:not(:disabled){cursor:pointer}.aj-master-broker.is-selected{border-color:#286ee8;background:linear-gradient(145deg,rgba(20,61,128,.55),rgba(8,24,45,.92));box-shadow:inset 0 0 0 1px rgba(39,111,242,.12)}.aj-master-broker-mark{flex:0 0 auto;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;font-size:10px;font-weight:900;letter-spacing:-.4px;background:#112b4a;color:#fff}.aj-mark-fyers{color:#fff;background:#1775f8;font-size:17px;font-style:italic}.aj-mark-indstocks{color:#31d59a;background:#102c2b;font-size:9px}.aj-mark-aliceblue{color:#8fc4ff;background:#152a48}.aj-mark-zerodha{color:#ff9e49;background:#33251b;font-size:9px}.aj-master-broker-copy{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}.aj-master-broker-copy strong{font-size:11px;line-height:1;font-weight:800;white-space:nowrap}.aj-master-broker-copy small{display:inline-flex;align-items:center;gap:5px;font-size:10px;line-height:1;color:var(--aj-h-muted);white-space:nowrap}.aj-master-broker-copy i{width:6px;height:6px;display:inline-block;border-radius:50%}.aj-master-broker-copy i.is-connected{background:#17d99a;box-shadow:0 0 8px rgba(23,217,154,.28)}.aj-master-broker-copy i.is-disconnected{background:#8290a4}.aj-master-broker-chevron{color:var(--aj-h-muted);margin-left:1px}.aj-master-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}.aj-master-icon{position:relative;width:43px;height:43px;display:grid;place-items:center;flex:0 0 auto;color:#c5d4ea;background:rgba(10,22,41,.85);border:1px solid var(--aj-h-border);border-radius:12px;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}.aj-master-icon:hover,.aj-master-home:hover{border-color:#397ce9;background:rgba(19,51,93,.9)}.aj-master-icon:active,.aj-master-home:active,.aj-master-nav-item:active{transform:translateY(1px)}.aj-master-notification-dot{position:absolute;top:8px;right:9px;width:6px;height:6px;border-radius:50%;background:#ff5d73;box-shadow:0 0 0 2px #050b17}.aj-master-avatar{color:#c5d4ea;background:rgba(10,22,41,.85);border-color:var(--aj-h-border)}.aj-master-home{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:43px;padding:0 14px;margin-right:7px;white-space:nowrap;color:var(--aj-h-text);background:rgba(10,22,41,.85);border:1px solid var(--aj-h-border);border-radius:12px;font-size:12px;font-weight:750;cursor:pointer}.aj-master-nav{display:flex;align-items:stretch;justify-content:center;gap:4px;min-height:51px;padding:5px 18px 7px;overflow-x:auto;scrollbar-width:thin}.aj-master-nav-item{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:0 15px;white-space:nowrap;color:#a9bdd9;background:transparent;border:1px solid transparent;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;transition:color .15s,background .15s,border-color .15s}.aj-master-nav-item:hover{color:#fff;background:rgba(24,48,82,.58)}.aj-master-nav-item.is-active{color:#fff;background:linear-gradient(180deg,rgba(24,105,245,.35),rgba(20,73,157,.26));border-color:rgba(47,118,245,.62);box-shadow:inset 0 0 0 1px rgba(62,136,255,.07)}.aj-master-nav-item.is-active:after{content:"";position:absolute;bottom:-8px;left:14px;right:14px;height:2px;background:#3283ff;border-radius:2px;box-shadow:0 0 10px rgba(50,131,255,.5)}.aj-master-frame--light{--aj-h-border:#d9e3f1;--aj-h-text:#12223b;--aj-h-muted:#60738e;background:linear-gradient(105deg,#fff,#f3f7ff)}.aj-master-frame--light .aj-master-broker,.aj-master-frame--light .aj-master-icon,.aj-master-frame--light .aj-master-home{background:#fff}.aj-master-frame--light .aj-master-nav-item.is-active{color:#1455b8;background:#e9f1ff}@media(max-width:1180px){.aj-master-topline{grid-template-columns:minmax(210px,1fr) minmax(300px,1.3fr);gap:12px}.aj-master-brokers{grid-column:1/-1;grid-row:2;justify-content:flex-start}.aj-master-actions{grid-column:2;grid-row:1}.aj-master-broker{min-width:120px}}@media(max-width:760px){.aj-master-topline{grid-template-columns:1fr;padding:12px}.aj-master-actions{grid-column:1;grid-row:auto;justify-content:flex-start;flex-wrap:wrap}.aj-master-brokers{grid-column:1;grid-row:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.aj-master-broker{min-width:0;justify-content:flex-start}.aj-master-nav{justify-content:flex-start;padding-inline:8px}.aj-master-nav-item{padding-inline:12px}}
+
+/* AJ_MASTER_HEADER_FIXED_FRAME_V2: keep shared header visible as workspace content scrolls */
+.aj-workspace-shell > .aj-master-frame{position:sticky;top:0;z-index:10050;flex-shrink:0}
+.aj-workspace-shell{min-height:100vh}
+
+/* AJ_MASTER_HEADER_COMPACT_HEIGHT_V1 */
+.aj-master-topline {
+  min-height: 72px;
+  padding: 8px 16px;
+  gap: 12px;
+}
+
+.aj-master-logo {
+  width: 40px;
+  height: 40px;
+  flex-basis: 40px;
+  border-radius: 12px;
+  font-size: 17px;
+}
+
+.aj-master-brand {
+  gap: 10px;
+}
+
+.aj-master-brand-copy {
+  gap: 3px;
+}
+
+.aj-master-brand-copy strong {
+  font-size: 16px;
+}
+
+.aj-master-brokers {
+  gap: 7px;
+  align-items: center;
+}
+
+.aj-master-broker {
+  min-height: 46px;
+  padding: 6px 9px;
+  gap: 8px;
+}
+
+.aj-master-broker-mark {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+}
+
+.aj-master-actions {
+  gap: 7px;
+  align-items: center;
+}
+
+.aj-master-home,
+.aj-master-icon {
+  min-height: 42px;
+}
+
+@media (max-width: 760px) {
+  .aj-master-topline {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .aj-master-broker {
+    min-height: 46px;
+  }
+}
+/* AJ_MASTER_NAV_COMPACT_V2 */
+.aj-master-nav {
+  min-height: 42px;
+  padding: 3px 12px 4px;
+  gap: 3px;
+  align-items: center;
+}
+
+.aj-master-nav-item {
+  min-height: 32px;
+  padding: 0 12px;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.aj-master-nav-item.is-active:after {
+  bottom: -5px;
+}
+
+@media (max-width: 760px) {
+  .aj-master-nav {
+    min-height: 40px;
+    padding: 2px 8px 4px;
+  }
+
+  .aj-master-nav-item {
+    min-height: 32px;
+    padding-inline: 10px;
+  }
+}
+
+/* AJ_LIGHT_NAVY_ICON_TEXT_V1 */
+.aj-master-frame--light .aj-master-icon {
+  color: #102A56;
+}
+.aj-master-frame--light .aj-master-icon svg {
+  stroke-width: 2.6;
+}
+/* AJ_LIGHT_PROFILE_BUTTON_V1 */
+.aj-master-frame--light .aj-master-icon.aj-master-avatar {
+  color: #102A56;
+  background: #fff;
+  border-color: #d9e3f1;
+  box-shadow: none;
+}
+.aj-master-frame--light .aj-master-icon.aj-master-avatar:hover {
+  background: #f3f7ff;
+  border-color: #c3d5ed;
+}
+.aj-master-frame--light .aj-master-nav-item:not(.is-active) {
+  color: #102A56;
+  font-weight: 800;
+}
+.aj-master-frame--light .aj-master-nav-item:not(.is-active) svg {
+  stroke-width: 2.4;
+}
+
+/* AJ_MASTER_BRAND_HOVER_BACKGROUND_FIX_V1
+   Keep the logo button the same navy as the header in every interaction state.
+   This overrides generic/global button hover styling without changing header sizing. */
+.aj-master-frame .aj-master-brand,
+.aj-master-frame .aj-master-brand:hover,
+.aj-master-frame .aj-master-brand:focus,
+.aj-master-frame .aj-master-brand:focus-visible,
+.aj-master-frame .aj-master-brand:active {
+  background: #040426 !important;
+  background-color: #040426 !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* AJ_GLOBAL_HEADER_PATCH_V1: stable brand surface across pointer and keyboard states. */
+.aj-master-frame .aj-master-brand,
+.aj-master-frame .aj-master-brand:hover,
+.aj-master-frame .aj-master-brand:focus,
+.aj-master-frame .aj-master-brand:focus-visible,
+.aj-master-frame .aj-master-brand:active {
+  background: #040426 !important;
+  background-color: #040426 !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}

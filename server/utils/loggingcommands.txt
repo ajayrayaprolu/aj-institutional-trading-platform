@@ -1,0 +1,686 @@
+PS C:\AI-Institutional> powershell -ExecutionPolicy Bypass -File .\scripts\aj-log\apply-aj-log.ps1
+useAJSpotSniper.ts : update
+server\index.js    : patch
+Files written.
+TypeScript: 0 errors.
+server\index.js: syntax OK.
+
+Next:
+  1. restart the backend:   npm run server
+  2. in the app press 'Enable logging' (the existing button), keep the CE/PE charts open
+  3. read the log:          Get-Content .\logs\aj-spot-sniper.log -Wait -Tail 60
+  4. candles for the trace: npx tsx scripts\aj-log\tools\export-candles.ts
+PS C:\AI-Institutional> npm run build
+npm notice run ai-institutional@0.0.0 build
+npm notice run tsc -b && vite build
+vite v8.3.4 building client environment for production...
+✓ 2086 modules transformed.
+computing gzip size...
+dist/index.html                     0.71 kB │ gzip:   0.40 kB
+dist/assets/index-BAiCZJwc.css      6.68 kB │ gzip:   1.90 kB
+dist/assets/index-B0vu4PKH.js   1,041.79 kB │ gzip: 289.71 kB
+
+✓ built in 1.67s
+PS C:\AI-Institutional> npx tsx scripts\aj-log\tools\export-candles.ts
+npm notice run ai-institutional@0.0.0 npx
+npm notice run tsx scripts\aj-log\tools\export-candles.ts
+Reading candle store (7 days)
+[FYERS CANDLE DB] SQLite initialized: retentionDays: 31
+  OK   BSE:SENSEX-INDEX           resolution 5: 300 bars
+  OK   BSE:SENSEX26O2273400CE     resolution 3: 516 bars
+  OK   BSE:SENSEX26O2273300PE     resolution 3: 516 bars
+
+Written C:\AI-Institutional\aj-sniper-data.json (147 KB)
+Next: npx tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect "14:52 248" --expect "14:42 271"
+PS C:\AI-Institutional> npx tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect "14:52 248" --expect "14:42 271"
+npm notice run ai-institutional@0.0.0 npx
+npm notice run tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect 14:52 248 --expect 14:42 271
+Loaded 2 chart(s): BSE:SENSEX26O2273400CE | BSE:SENSEX26O2273300PE
+
+====================================================================================================
+BSE:SENSEX26O2273400CE   (CE, index SENSEX, 3m, feed fyers)
+====================================================================================================
+
+[1] DATA
+  bars 516   first 10-15 09:15   last 10-21 15:39   last close 347.25   median close 922.60
+  duplicate times 0   out-of-order 0   intraday gaps >1h 0
+  suspicious bars (price >3x median, range >8x median, or low<=0): 2
+     #261 10-19 09:24  O 1280.15 H 1280.15 L 986.65 C 1020.00
+     #387 10-21 09:15  O 851.80 H 1152.35 L 851.80 C 1145.35
+  spot candles: 300 bars, last 10-21 15:25
+
+[2] SETTINGS the chart is really using
+  spotGate true  spotTF 5m  waitForTargetSL true  maxTrades/day 100  cooldown 5  sweepLookback 12  swingLen 3
+  session 9:15-23:40  SL cap 60  minTarget 10  T2x 2  T3x 2.8  volFilter false  vwapFilter false
+  gate now: BLOCK (spot BEARISH)   mood: BEARISH MOMENTUM
+
+[3] TRADES
+
+  A) exactly as the app runs (your settings): 4 trade(s)
+   #1 10-15 14:18 ENTRY    @1069.95  SL 1009.95 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-15 14:24 @1009.95  [SWEEP+BULL_OB, spot BULLISH]
+   #2 10-15 14:42 ENTRY    @965.00  SL 905.00 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-15 14:54 @905.00  [SWEEP+BULL_OB, spot BULLISH]
+   #3 10-15 15:21 ENTRY    @907.45  SL 878.45 (-29.00)  T1 +29.00 T2 +58.00 T3 +81.20  TRAIL_SL_HIT exit 10-16 09:27 @965.45  [SWEEP+BULL_OB, spot BULLISH]
+   #4 10-16 09:51 RE-ENTRY @1016.15  SL 956.15 (-60.00)  T1 +-79.70 T2 +-50.70 T3 +-27.50  TRAIL_SL_HIT exit 10-16 10:42 @1368.72  [RE-ENTRY (PULLBACK TO ENTRY), spot BULLISH]
+   dashboard would show -> state CLOSED  entry 907.45  SL 878.45  TP1 936.45  (last close 347.25)
+
+  B) same, spot gate OFF: 16 trade(s)
+   #1 10-15 14:18 ENTRY    @1069.95  SL 1009.95 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-15 14:24 @1009.95  [SWEEP+BULL_OB, spot BULLISH]
+   #2 10-15 14:42 ENTRY    @965.00  SL 905.00 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-15 14:54 @905.00  [SWEEP+BULL_OB, spot BULLISH]
+   #3 10-15 15:21 ENTRY    @907.45  SL 878.45 (-29.00)  T1 +29.00 T2 +58.00 T3 +81.20  TRAIL_SL_HIT exit 10-16 09:27 @965.45  [SWEEP+BULL_OB, spot BULLISH]
+   #4 10-16 09:51 RE-ENTRY @1016.15  SL 956.15 (-60.00)  T1 +-79.70 T2 +-50.70 T3 +-27.50  TRAIL_SL_HIT exit 10-16 10:42 @1368.72  [RE-ENTRY (PULLBACK TO ENTRY), spot BULLISH]
+   #5 10-16 13:42 ENTRY    @1400.85  SL 1340.85 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-16 14:21 @1340.85  [SWEEP+BULL_FVG, spot SIDEWAYS]
+   #6 10-19 09:30 ENTRY    @1120.15  SL 1060.15 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  TRAIL_SL_HIT exit 10-19 09:51 @1255.27  [SWEEP+BULL_OB, spot SIDEWAYS]
+   #7 10-19 10:09 RE-ENTRY @1154.60  SL 1094.60 (-60.00)  T1 +25.55 T2 +85.55 T3 +133.55  SL_HIT exit 10-19 10:15 @1094.60  [RE-ENTRY (PULLBACK TO ENTRY), spot SIDEWAYS]
+   #8 10-19 10:51 RE-ENTRY @1076.30  SL 1016.30 (-60.00)  T1 +103.85 T2 +163.85 T3 +211.85  TRAIL_SL_HIT exit 10-19 11:30 @1057.44  [RE-ENTRY (PULLBACK TO ENTRY), spot SIDEWAYS]
+   #9 10-19 12:24 ENTRY    @782.85  SL 726.03 (-56.82)  T1 +56.82 T2 +113.64 T3 +159.09  SL_HIT exit 10-19 12:54 @726.03  [SWEEP+BULL_OB, spot SIDEWAYS]
+   #10 10-19 13:00 ENTRY    @754.05  SL 725.41 (-28.64)  T1 +28.64 T2 +57.29 T3 +80.21  TRAIL_SL_HIT exit 10-19 13:06 @782.69  [SWEEP+RECLAIM, spot SIDEWAYS]
+   #11 10-19 13:36 RE-ENTRY @660.60  SL 615.13 (-45.47)  T1 +122.09 T2 +150.74 T3 +173.66  SL_HIT exit 10-19 13:45 @615.13  [RE-ENTRY (PULLBACK TO ENTRY), spot BEARISH]
+   #12 10-19 14:00 RE-ENTRY @681.70  SL 621.70 (-60.00)  T1 +100.99 T2 +129.64 T3 +152.56  TRAIL_SL_HIT exit 10-19 14:15 @622.30  [RE-ENTRY (PULLBACK TO ENTRY), spot BEARISH]
+   #13 10-19 14:27 ENTRY    @609.00  SL 578.45 (-30.55)  T1 +30.55 T2 +61.09 T3 +85.53  TRAIL_SL_HIT exit 10-19 14:45 @639.55  [SWEEP+BULL_FVG, spot BEARISH]
+   #14 10-19 15:15 RE-ENTRY @639.70  SL 579.70 (-60.00)  T1 +-0.15 T2 +30.39 T3 +54.83  TRAIL_SL_HIT exit 10-21 09:45 @1198.08  [RE-ENTRY (PULLBACK TO ENTRY), spot SIDEWAYS]
+   #15 10-21 13:15 ENTRY    @345.60  SL 306.70 (-38.90)  T1 +38.90 T2 +77.79 T3 +108.91  SL_HIT exit 10-21 13:36 @306.70  [SWEEP+RECLAIM, spot BEARISH]
+   #16 10-21 14:51 ENTRY    @251.80  SL 202.62 (-49.18)  T1 +49.18 T2 +98.37 T3 +137.71  TRAIL_SL_HIT exit 10-21 15:15 @300.98  [SWEEP+BULL_OB, spot BEARISH]
+   dashboard would show -> state CLOSED  entry 251.80  SL 202.62  TP1 300.98  (last close 347.25)
+
+[4] WHICH RULE STOPS AN ENTRY - latest day, 129 bars (first failing rule per bar)
+  A) as the app runs
+       79   61%  SPOT GATE: spot BEARISH (needs BULLISH)
+       50   39%  SPOT GATE: spot SIDEWAYS (needs BULLISH)
+  B) spot gate OFF
+       84   65%  NO LIQUIDITY SWEEP in last 12 bars
+       23   18%  A TRADE IS ALREADY OPEN (waitForTargetSL)
+       19   15%  NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+        2    2%  ENTRY TAKEN
+        1    1%  NO DEMAND ZONE TAP (and sweep is older than 1 bar)
+
+[5] SARMA took a trade at ~14:52 IST, entry 248.  Bars within +-8 bars of that time (latest day):
+   #492 10-21 14:30  O 221.35 H 249.50 L 206.60 C 242.75
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #493 10-21 14:33  O 244.25 H 264.85 L 231.40 C 236.60
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #494 10-21 14:36  O 233.85 H 256.50 L 224.00 C 227.30
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #495 10-21 14:39  O 228.15 H 271.40 L 217.85 C 248.20  <== close ~ SARMA entry
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #496 10-21 14:42  O 248.85 H 249.65 L 223.45 C 228.10
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #497 10-21 14:45  O 232.00 H 232.95 L 204.30 C 220.05
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #498 10-21 14:48  O 220.65 H 231.00 L 214.60 C 222.70
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #499 10-21 14:51  O 224.35 H 263.80 L 222.65 C 251.80
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: ENTRY TAKEN
+   #500 10-21 14:54  O 250.90 H 262.05 L 238.25 C 256.80
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #501 10-21 14:57  O 257.00 H 258.50 L 237.75 C 252.10
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #502 10-21 15:00  O 252.70 H 268.40 L 234.05 C 265.65
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #503 10-21 15:03  O 265.75 H 336.60 L 265.75 C 327.30
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #504 10-21 15:06  O 331.20 H 332.80 L 297.30 C 307.10
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #505 10-21 15:09  O 310.40 H 344.30 L 282.45 C 343.90
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #506 10-21 15:12  O 344.25 H 351.30 L 325.05 C 327.85
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #507 10-21 15:15  O 329.75 H 341.95 L 289.00 C 304.25
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+
+[5] SARMA took a trade at ~14:42 IST, entry 271.  Bars within +-8 bars of that time (latest day):
+   #488 10-21 14:18  O 231.90 H 242.45 L 213.05 C 219.80
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #489 10-21 14:21  O 219.70 H 221.95 L 200.30 C 211.35
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #490 10-21 14:24  O 212.80 H 218.10 L 199.05 C 206.25
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #491 10-21 14:27  O 206.65 H 230.40 L 206.30 C 220.55
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #492 10-21 14:30  O 221.35 H 249.50 L 206.60 C 242.75
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #493 10-21 14:33  O 244.25 H 264.85 L 231.40 C 236.60
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #494 10-21 14:36  O 233.85 H 256.50 L 224.00 C 227.30
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #495 10-21 14:39  O 228.15 H 271.40 L 217.85 C 248.20
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #496 10-21 14:42  O 248.85 H 249.65 L 223.45 C 228.10
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #497 10-21 14:45  O 232.00 H 232.95 L 204.30 C 220.05
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #498 10-21 14:48  O 220.65 H 231.00 L 214.60 C 222.70
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #499 10-21 14:51  O 224.35 H 263.80 L 222.65 C 251.80
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: ENTRY TAKEN
+   #500 10-21 14:54  O 250.90 H 262.05 L 238.25 C 256.80
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #501 10-21 14:57  O 257.00 H 258.50 L 237.75 C 252.10
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #502 10-21 15:00  O 252.70 H 268.40 L 234.05 C 265.65
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #503 10-21 15:03  O 265.75 H 336.60 L 265.75 C 327.30
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #504 10-21 15:06  O 331.20 H 332.80 L 297.30 C 307.10
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+
+====================================================================================================
+BSE:SENSEX26O2273300PE   (PE, index SENSEX, 3m, feed fyers)
+====================================================================================================
+
+[1] DATA
+  bars 516   first 10-15 09:15   last 10-21 15:39   last close 195.75   median close 178.05
+  duplicate times 0   out-of-order 0   intraday gaps >1h 0
+  suspicious bars (price >3x median, range >8x median, or low<=0): 12
+     #0 10-15 09:15  O 749.00 H 749.00 L 605.50 C 627.15
+     #1 10-15 09:18  O 627.25 H 681.15 L 611.40 C 681.15
+     #2 10-15 09:21  O 677.25 H 714.70 L 645.55 C 649.00
+     #3 10-15 09:24  O 647.35 H 653.65 L 589.70 C 595.35
+     #4 10-15 09:27  O 595.55 H 601.75 L 571.90 C 571.90
+     #5 10-15 09:30  O 565.50 H 590.95 L 562.00 C 564.85
+     #6 10-15 09:33  O 567.80 H 573.95 L 541.15 C 561.10
+     #7 10-15 09:36  O 561.10 H 563.50 L 530.00 C 544.95
+  spot candles: 300 bars, last 10-21 15:25
+
+[2] SETTINGS the chart is really using
+  spotGate true  spotTF 5m  waitForTargetSL true  maxTrades/day 100  cooldown 5  sweepLookback 12  swingLen 3
+  session 9:15-23:40  SL cap 60  minTarget 10  T2x 2  T3x 2.8  volFilter false  vwapFilter false
+  gate now: PASS (BEARISH)   mood: BEARISH MOMENTUM
+
+[3] TRADES
+
+  A) exactly as the app runs (your settings): 1 trade(s)
+   #1 10-16 09:33 ENTRY    @278.70  SL 218.70 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-16 09:51 @218.70  [SWEEP+BULL_OB, spot BEARISH]
+   dashboard would show -> state CLOSED  entry 278.70  SL 218.70  TP1 338.70  (last close 195.75)
+
+  B) same, spot gate OFF: 13 trade(s)
+   #1 10-15 11:45 ENTRY    @345.35  SL 333.23 (-12.12)  T1 +12.12 T2 +24.24 T3 +33.94  SL_HIT exit 10-15 11:48 @333.23  [SWEEP+RECLAIM, spot BULLISH]
+   #2 10-15 12:03 ENTRY    @356.45  SL 338.76 (-17.69)  T1 +17.69 T2 +35.37 T3 +49.52  SL_HIT exit 10-15 12:09 @338.76  [SWEEP+BULL_FVG, spot BULLISH]
+   #3 10-16 09:33 ENTRY    @278.70  SL 218.70 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-16 09:51 @218.70  [SWEEP+BULL_OB, spot BEARISH]
+   #4 10-16 10:36 ENTRY    @134.70  SL 119.16 (-15.54)  T1 +15.54 T2 +31.08 T3 +43.51  TRAIL_SL_HIT exit 10-16 11:00 @134.70  [SWEEP+RECLAIM, spot BULLISH]
+   #5 10-16 11:06 ENTRY    @162.50  SL 119.23 (-43.27)  T1 +43.27 T2 +86.55 T3 +121.17  SL_HIT exit 10-16 12:36 @119.23  [SWEEP+BULL_FVG, spot BULLISH]
+   #6 10-16 12:54 ENTRY    @130.60  SL 117.21 (-13.39)  T1 +13.39 T2 +26.77 T3 +37.48  TRAIL_SL_HIT exit 10-16 13:03 @130.60  [SWEEP+BULL_OB, spot SIDEWAYS]
+   #7 10-16 13:24 RE-ENTRY @119.50  SL 111.36 (-8.14)  T1 +24.49 T2 +37.87 T3 +48.58  SL_HIT exit 10-16 13:33 @111.36  [RE-ENTRY (PULLBACK TO ENTRY), spot SIDEWAYS]
+   #8 10-16 13:36 ENTRY    @116.35  SL 110.04 (-6.31)  T1 +10.00 T2 +20.00 T3 +28.00  TRAIL_SL_HIT exit 10-16 13:54 @116.35  [SWEEP+RECLAIM, spot SIDEWAYS]
+   #9 10-16 13:57 ENTRY    @123.10  SL 110.07 (-13.03)  T1 +13.03 T2 +26.06 T3 +36.48  TRAIL_SL_HIT exit 10-16 14:15 @123.10  [SWEEP+BULL_OB, spot SIDEWAYS]
+   #10 10-16 14:54 RE-ENTRY @120.15  SL 105.77 (-14.38)  T1 +15.98 T2 +29.01 T3 +39.43  TRAIL_SL_HIT exit 10-19 09:15 @111.98  [RE-ENTRY (PULLBACK TO ENTRY), spot SIDEWAYS]
+   #11 10-19 09:24 RE-ENTRY @127.75  SL 67.75 (-60.00)  T1 +8.38 T2 +21.41 T3 +31.83  TRAIL_SL_HIT exit 10-19 09:30 @149.16  [RE-ENTRY (PULLBACK TO ENTRY), spot SIDEWAYS]
+   #12 10-19 09:54 ENTRY    @101.10  SL 71.83 (-29.27)  T1 +29.27 T2 +58.55 T3 +81.97  SL_HIT exit 10-19 10:30 @71.83  [SWEEP+BULL_OB, spot SIDEWAYS]
+   #13 10-19 15:00 ENTRY    @188.60  SL 162.66 (-25.94)  T1 +25.94 T2 +51.88 T3 +72.63  SL_HIT exit 10-19 15:15 @162.66  [SWEEP+BULL_OB, spot SIDEWAYS]
+   dashboard would show -> state CLOSED  entry 188.60  SL 162.66  TP1 214.54  (last close 195.75)
+
+[4] WHICH RULE STOPS AN ENTRY - latest day, 129 bars (first failing rule per bar)
+  A) as the app runs
+       79   61%  NO LIQUIDITY SWEEP in last 12 bars
+       50   39%  SPOT GATE: spot SIDEWAYS (needs BEARISH)
+  B) spot gate OFF
+      120   93%  NO LIQUIDITY SWEEP in last 12 bars
+        9    7%  NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+
+[5] SARMA took a trade at ~14:52 IST, entry 248.  Bars within +-8 bars of that time (latest day):
+   #492 10-21 14:30  O 307.65 H 323.95 L 282.35 C 288.05
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #493 10-21 14:33  O 285.75 H 293.75 L 267.05 C 290.15
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #494 10-21 14:36  O 290.55 H 303.80 L 272.00 C 300.15
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #495 10-21 14:39  O 299.85 H 309.00 L 260.85 C 280.45
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #496 10-21 14:42  O 281.30 H 304.95 L 280.45 C 299.05
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #497 10-21 14:45  O 294.85 H 329.75 L 294.85 C 309.00
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #498 10-21 14:48  O 308.85 H 319.35 L 296.95 C 310.65
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #499 10-21 14:51  O 308.50 H 311.45 L 268.00 C 281.15
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #500 10-21 14:54  O 281.05 H 290.15 L 272.80 C 274.75
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #501 10-21 14:57  O 275.20 H 285.65 L 266.30 C 271.50
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #502 10-21 15:00  O 271.10 H 285.65 L 255.80 C 259.40
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #503 10-21 15:03  O 259.85 H 259.85 L 219.45 C 223.85
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #504 10-21 15:06  O 224.55 H 243.35 L 222.70 C 232.75
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #505 10-21 15:09  O 229.90 H 247.95 L 197.45 C 197.50
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #506 10-21 15:12  O 195.10 H 207.95 L 193.00 C 201.45
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #507 10-21 15:15  O 199.80 H 226.80 L 193.95 C 217.85
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+
+[5] SARMA took a trade at ~14:42 IST, entry 271.  Bars within +-8 bars of that time (latest day):
+   #488 10-21 14:18  O 302.40 H 318.00 L 291.85 C 308.00
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #489 10-21 14:21  O 309.05 H 331.45 L 308.10 C 317.95
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #490 10-21 14:24  O 313.20 H 331.20 L 311.30 C 323.25
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #491 10-21 14:27  O 323.75 H 323.75 L 294.80 C 308.60
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #492 10-21 14:30  O 307.65 H 323.95 L 282.35 C 288.05
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #493 10-21 14:33  O 285.75 H 293.75 L 267.05 C 290.15
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #494 10-21 14:36  O 290.55 H 303.80 L 272.00 C 300.15
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #495 10-21 14:39  O 299.85 H 309.00 L 260.85 C 280.45
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #496 10-21 14:42  O 281.30 H 304.95 L 280.45 C 299.05
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #497 10-21 14:45  O 294.85 H 329.75 L 294.85 C 309.00
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #498 10-21 14:48  O 308.85 H 319.35 L 296.95 C 310.65
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #499 10-21 14:51  O 308.50 H 311.45 L 268.00 C 281.15
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #500 10-21 14:54  O 281.05 H 290.15 L 272.80 C 274.75
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #501 10-21 14:57  O 275.20 H 285.65 L 266.30 C 271.50  <== close ~ SARMA entry
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #502 10-21 15:00  O 271.10 H 285.65 L 255.80 C 259.40
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #503 10-21 15:03  O 259.85 H 259.85 L 219.45 C 223.85
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #504 10-21 15:06  O 224.55 H 243.35 L 222.70 C 232.75
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+
+PS C:\AI-Institutional>  npx tsx scripts\aj-log\tools\export-candles.ts
+npm notice run ai-institutional@0.0.0 npx
+npm notice run tsx scripts\aj-log\tools\export-candles.ts
+Reading candle store (7 days)
+[FYERS CANDLE DB] SQLite initialized: retentionDays: 31
+  OK   BSE:SENSEX-INDEX           resolution 5: 300 bars
+  OK   BSE:SENSEX26O2273400CE     resolution 3: 516 bars
+  OK   BSE:SENSEX26O2273300PE     resolution 3: 516 bars
+
+Written C:\AI-Institutional\aj-sniper-data.json (147 KB)
+Next: npx tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect "14:52 248" --expect "14:42 271"
+PS C:\AI-Institutional> npx tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect "14:52 248" --expect "14:42 271"
+npm notice run ai-institutional@0.0.0 npx
+npm notice run tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect 14:52 248 --expect 14:42 271
+Loaded 2 chart(s): BSE:SENSEX26O2273400CE | BSE:SENSEX26O2273300PE
+
+====================================================================================================
+BSE:SENSEX26O2273400CE   (CE, index SENSEX, 3m, feed fyers)
+====================================================================================================
+
+[1] DATA
+  bars 516   first 10-15 09:15   last 10-21 15:39   last close 347.25   median close 922.60
+  duplicate times 0   out-of-order 0   intraday gaps >1h 0
+  suspicious bars (price >3x median, range >8x median, or low<=0): 2
+     #261 10-19 09:24  O 1280.15 H 1280.15 L 986.65 C 1020.00
+     #387 10-21 09:15  O 851.80 H 1152.35 L 851.80 C 1145.35
+  spot candles: 300 bars, last 10-21 15:25
+
+[2] SETTINGS the chart is really using
+  spotGate true  spotTF 5m  waitForTargetSL true  maxTrades/day 100  cooldown 5  sweepLookback 12  swingLen 3
+  session 9:15-23:40  SL cap 60  minTarget 10  T2x 2  T3x 2.8  volFilter false  vwapFilter false
+  gate now: BLOCK (spot BEARISH)   mood: BEARISH MOMENTUM
+
+[3] TRADES
+
+  A) exactly as the app runs (your settings): 4 trade(s)
+   #1 10-15 14:18 ENTRY    @1069.95  SL 1009.95 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-15 14:24 @1009.95  [SWEEP+BULL_OB, spot BULLISH]
+   #2 10-15 14:42 ENTRY    @965.00  SL 905.00 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-15 14:54 @905.00  [SWEEP+BULL_OB, spot BULLISH]
+   #3 10-15 15:21 ENTRY    @907.45  SL 878.45 (-29.00)  T1 +29.00 T2 +58.00 T3 +81.20  TRAIL_SL_HIT exit 10-16 09:27 @965.45  [SWEEP+BULL_OB, spot BULLISH]
+   #4 10-16 09:51 RE-ENTRY @1016.15  SL 956.15 (-60.00)  T1 +-79.70 T2 +-50.70 T3 +-27.50  TRAIL_SL_HIT exit 10-16 10:42 @1368.72  [RE-ENTRY (PULLBACK TO ENTRY), spot BULLISH]
+   dashboard would show -> state CLOSED  entry 907.45  SL 878.45  TP1 936.45  (last close 347.25)
+
+  B) same, spot gate OFF: 16 trade(s)
+   #1 10-15 14:18 ENTRY    @1069.95  SL 1009.95 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-15 14:24 @1009.95  [SWEEP+BULL_OB, spot BULLISH]
+   #2 10-15 14:42 ENTRY    @965.00  SL 905.00 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-15 14:54 @905.00  [SWEEP+BULL_OB, spot BULLISH]
+   #3 10-15 15:21 ENTRY    @907.45  SL 878.45 (-29.00)  T1 +29.00 T2 +58.00 T3 +81.20  TRAIL_SL_HIT exit 10-16 09:27 @965.45  [SWEEP+BULL_OB, spot BULLISH]
+   #4 10-16 09:51 RE-ENTRY @1016.15  SL 956.15 (-60.00)  T1 +-79.70 T2 +-50.70 T3 +-27.50  TRAIL_SL_HIT exit 10-16 10:42 @1368.72  [RE-ENTRY (PULLBACK TO ENTRY), spot BULLISH]
+   #5 10-16 13:42 ENTRY    @1400.85  SL 1340.85 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-16 14:21 @1340.85  [SWEEP+BULL_FVG, spot SIDEWAYS]
+   #6 10-19 09:30 ENTRY    @1120.15  SL 1060.15 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  TRAIL_SL_HIT exit 10-19 09:51 @1255.27  [SWEEP+BULL_OB, spot SIDEWAYS]
+   #7 10-19 10:09 RE-ENTRY @1154.60  SL 1094.60 (-60.00)  T1 +25.55 T2 +85.55 T3 +133.55  SL_HIT exit 10-19 10:15 @1094.60  [RE-ENTRY (PULLBACK TO ENTRY), spot SIDEWAYS]
+   #8 10-19 10:51 RE-ENTRY @1076.30  SL 1016.30 (-60.00)  T1 +103.85 T2 +163.85 T3 +211.85  TRAIL_SL_HIT exit 10-19 11:30 @1057.44  [RE-ENTRY (PULLBACK TO ENTRY), spot SIDEWAYS]
+   #9 10-19 12:24 ENTRY    @782.85  SL 726.03 (-56.82)  T1 +56.82 T2 +113.64 T3 +159.09  SL_HIT exit 10-19 12:54 @726.03  [SWEEP+BULL_OB, spot SIDEWAYS]
+   #10 10-19 13:00 ENTRY    @754.05  SL 725.41 (-28.64)  T1 +28.64 T2 +57.29 T3 +80.21  TRAIL_SL_HIT exit 10-19 13:06 @782.69  [SWEEP+RECLAIM, spot SIDEWAYS]
+   #11 10-19 13:36 RE-ENTRY @660.60  SL 615.13 (-45.47)  T1 +122.09 T2 +150.74 T3 +173.66  SL_HIT exit 10-19 13:45 @615.13  [RE-ENTRY (PULLBACK TO ENTRY), spot BEARISH]
+   #12 10-19 14:00 RE-ENTRY @681.70  SL 621.70 (-60.00)  T1 +100.99 T2 +129.64 T3 +152.56  TRAIL_SL_HIT exit 10-19 14:15 @622.30  [RE-ENTRY (PULLBACK TO ENTRY), spot BEARISH]
+   #13 10-19 14:27 ENTRY    @609.00  SL 578.45 (-30.55)  T1 +30.55 T2 +61.09 T3 +85.53  TRAIL_SL_HIT exit 10-19 14:45 @639.55  [SWEEP+BULL_FVG, spot BEARISH]
+   #14 10-19 15:15 RE-ENTRY @639.70  SL 579.70 (-60.00)  T1 +-0.15 T2 +30.39 T3 +54.83  TRAIL_SL_HIT exit 10-21 09:45 @1198.08  [RE-ENTRY (PULLBACK TO ENTRY), spot SIDEWAYS]
+   #15 10-21 13:15 ENTRY    @345.60  SL 306.70 (-38.90)  T1 +38.90 T2 +77.79 T3 +108.91  SL_HIT exit 10-21 13:36 @306.70  [SWEEP+RECLAIM, spot BEARISH]
+   #16 10-21 14:51 ENTRY    @251.80  SL 202.62 (-49.18)  T1 +49.18 T2 +98.37 T3 +137.71  TRAIL_SL_HIT exit 10-21 15:15 @300.98  [SWEEP+BULL_OB, spot BEARISH]
+   dashboard would show -> state CLOSED  entry 251.80  SL 202.62  TP1 300.98  (last close 347.25)
+
+[4] WHICH RULE STOPS AN ENTRY - latest day, 129 bars (first failing rule per bar)
+  A) as the app runs
+       79   61%  SPOT GATE: spot BEARISH (needs BULLISH)
+       50   39%  SPOT GATE: spot SIDEWAYS (needs BULLISH)
+  B) spot gate OFF
+       84   65%  NO LIQUIDITY SWEEP in last 12 bars
+       23   18%  A TRADE IS ALREADY OPEN (waitForTargetSL)
+       19   15%  NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+        2    2%  ENTRY TAKEN
+        1    1%  NO DEMAND ZONE TAP (and sweep is older than 1 bar)
+
+[5] SARMA took a trade at ~14:52 IST, entry 248.  Bars within +-8 bars of that time (latest day):
+   #492 10-21 14:30  O 221.35 H 249.50 L 206.60 C 242.75
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #493 10-21 14:33  O 244.25 H 264.85 L 231.40 C 236.60
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #494 10-21 14:36  O 233.85 H 256.50 L 224.00 C 227.30
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #495 10-21 14:39  O 228.15 H 271.40 L 217.85 C 248.20  <== close ~ SARMA entry
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #496 10-21 14:42  O 248.85 H 249.65 L 223.45 C 228.10
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #497 10-21 14:45  O 232.00 H 232.95 L 204.30 C 220.05
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #498 10-21 14:48  O 220.65 H 231.00 L 214.60 C 222.70
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #499 10-21 14:51  O 224.35 H 263.80 L 222.65 C 251.80
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: ENTRY TAKEN
+   #500 10-21 14:54  O 250.90 H 262.05 L 238.25 C 256.80
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #501 10-21 14:57  O 257.00 H 258.50 L 237.75 C 252.10
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #502 10-21 15:00  O 252.70 H 268.40 L 234.05 C 265.65
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #503 10-21 15:03  O 265.75 H 336.60 L 265.75 C 327.30
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #504 10-21 15:06  O 331.20 H 332.80 L 297.30 C 307.10
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #505 10-21 15:09  O 310.40 H 344.30 L 282.45 C 343.90
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #506 10-21 15:12  O 344.25 H 351.30 L 325.05 C 327.85
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #507 10-21 15:15  O 329.75 H 341.95 L 289.00 C 304.25
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+
+[5] SARMA took a trade at ~14:42 IST, entry 271.  Bars within +-8 bars of that time (latest day):
+   #488 10-21 14:18  O 231.90 H 242.45 L 213.05 C 219.80
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #489 10-21 14:21  O 219.70 H 221.95 L 200.30 C 211.35
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #490 10-21 14:24  O 212.80 H 218.10 L 199.05 C 206.25
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #491 10-21 14:27  O 206.65 H 230.40 L 206.30 C 220.55
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #492 10-21 14:30  O 221.35 H 249.50 L 206.60 C 242.75
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #493 10-21 14:33  O 244.25 H 264.85 L 231.40 C 236.60
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #494 10-21 14:36  O 233.85 H 256.50 L 224.00 C 227.30
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #495 10-21 14:39  O 228.15 H 271.40 L 217.85 C 248.20
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #496 10-21 14:42  O 248.85 H 249.65 L 223.45 C 228.10
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #497 10-21 14:45  O 232.00 H 232.95 L 204.30 C 220.05
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #498 10-21 14:48  O 220.65 H 231.00 L 214.60 C 222.70
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+   #499 10-21 14:51  O 224.35 H 263.80 L 222.65 C 251.80
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: ENTRY TAKEN
+   #500 10-21 14:54  O 250.90 H 262.05 L 238.25 C 256.80
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #501 10-21 14:57  O 257.00 H 258.50 L 237.75 C 252.10
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #502 10-21 15:00  O 252.70 H 268.40 L 234.05 C 265.65
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #503 10-21 15:03  O 265.75 H 336.60 L 265.75 C 327.30
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+   #504 10-21 15:06  O 331.20 H 332.80 L 297.30 C 307.10
+        as app: SPOT GATE: spot BEARISH (needs BULLISH)
+        gate off: A TRADE IS ALREADY OPEN (waitForTargetSL)
+
+====================================================================================================
+BSE:SENSEX26O2273300PE   (PE, index SENSEX, 3m, feed fyers)
+====================================================================================================
+
+[1] DATA
+  bars 516   first 10-15 09:15   last 10-21 15:39   last close 195.75   median close 178.05
+  duplicate times 0   out-of-order 0   intraday gaps >1h 0
+  suspicious bars (price >3x median, range >8x median, or low<=0): 12
+     #0 10-15 09:15  O 749.00 H 749.00 L 605.50 C 627.15
+     #1 10-15 09:18  O 627.25 H 681.15 L 611.40 C 681.15
+     #2 10-15 09:21  O 677.25 H 714.70 L 645.55 C 649.00
+     #3 10-15 09:24  O 647.35 H 653.65 L 589.70 C 595.35
+     #4 10-15 09:27  O 595.55 H 601.75 L 571.90 C 571.90
+     #5 10-15 09:30  O 565.50 H 590.95 L 562.00 C 564.85
+     #6 10-15 09:33  O 567.80 H 573.95 L 541.15 C 561.10
+     #7 10-15 09:36  O 561.10 H 563.50 L 530.00 C 544.95
+  spot candles: 300 bars, last 10-21 15:25
+
+[2] SETTINGS the chart is really using
+  spotGate true  spotTF 5m  waitForTargetSL true  maxTrades/day 100  cooldown 5  sweepLookback 12  swingLen 3
+  session 9:15-23:40  SL cap 60  minTarget 10  T2x 2  T3x 2.8  volFilter false  vwapFilter false
+  gate now: PASS (BEARISH)   mood: BEARISH MOMENTUM
+
+[3] TRADES
+
+  A) exactly as the app runs (your settings): 1 trade(s)
+   #1 10-16 09:33 ENTRY    @278.70  SL 218.70 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-16 09:51 @218.70  [SWEEP+BULL_OB, spot BEARISH]
+   dashboard would show -> state CLOSED  entry 278.70  SL 218.70  TP1 338.70  (last close 195.75)
+
+  B) same, spot gate OFF: 13 trade(s)
+   #1 10-15 11:45 ENTRY    @345.35  SL 333.23 (-12.12)  T1 +12.12 T2 +24.24 T3 +33.94  SL_HIT exit 10-15 11:48 @333.23  [SWEEP+RECLAIM, spot BULLISH]
+   #2 10-15 12:03 ENTRY    @356.45  SL 338.76 (-17.69)  T1 +17.69 T2 +35.37 T3 +49.52  SL_HIT exit 10-15 12:09 @338.76  [SWEEP+BULL_FVG, spot BULLISH]
+   #3 10-16 09:33 ENTRY    @278.70  SL 218.70 (-60.00)  T1 +60.00 T2 +120.00 T3 +168.00  SL_HIT exit 10-16 09:51 @218.70  [SWEEP+BULL_OB, spot BEARISH]
+   #4 10-16 10:36 ENTRY    @134.70  SL 119.16 (-15.54)  T1 +15.54 T2 +31.08 T3 +43.51  TRAIL_SL_HIT exit 10-16 11:00 @134.70  [SWEEP+RECLAIM, spot BULLISH]
+   #5 10-16 11:06 ENTRY    @162.50  SL 119.23 (-43.27)  T1 +43.27 T2 +86.55 T3 +121.17  SL_HIT exit 10-16 12:36 @119.23  [SWEEP+BULL_FVG, spot BULLISH]
+   #6 10-16 12:54 ENTRY    @130.60  SL 117.21 (-13.39)  T1 +13.39 T2 +26.77 T3 +37.48  TRAIL_SL_HIT exit 10-16 13:03 @130.60  [SWEEP+BULL_OB, spot SIDEWAYS]
+   #7 10-16 13:24 RE-ENTRY @119.50  SL 111.36 (-8.14)  T1 +24.49 T2 +37.87 T3 +48.58  SL_HIT exit 10-16 13:33 @111.36  [RE-ENTRY (PULLBACK TO ENTRY), spot SIDEWAYS]
+   #8 10-16 13:36 ENTRY    @116.35  SL 110.04 (-6.31)  T1 +10.00 T2 +20.00 T3 +28.00  TRAIL_SL_HIT exit 10-16 13:54 @116.35  [SWEEP+RECLAIM, spot SIDEWAYS]
+   #9 10-16 13:57 ENTRY    @123.10  SL 110.07 (-13.03)  T1 +13.03 T2 +26.06 T3 +36.48  TRAIL_SL_HIT exit 10-16 14:15 @123.10  [SWEEP+BULL_OB, spot SIDEWAYS]
+   #10 10-16 14:54 RE-ENTRY @120.15  SL 105.77 (-14.38)  T1 +15.98 T2 +29.01 T3 +39.43  TRAIL_SL_HIT exit 10-19 09:15 @111.98  [RE-ENTRY (PULLBACK TO ENTRY), spot SIDEWAYS]
+   #11 10-19 09:24 RE-ENTRY @127.75  SL 67.75 (-60.00)  T1 +8.38 T2 +21.41 T3 +31.83  TRAIL_SL_HIT exit 10-19 09:30 @149.16  [RE-ENTRY (PULLBACK TO ENTRY), spot SIDEWAYS]
+   #12 10-19 09:54 ENTRY    @101.10  SL 71.83 (-29.27)  T1 +29.27 T2 +58.55 T3 +81.97  SL_HIT exit 10-19 10:30 @71.83  [SWEEP+BULL_OB, spot SIDEWAYS]
+   #13 10-19 15:00 ENTRY    @188.60  SL 162.66 (-25.94)  T1 +25.94 T2 +51.88 T3 +72.63  SL_HIT exit 10-19 15:15 @162.66  [SWEEP+BULL_OB, spot SIDEWAYS]
+   dashboard would show -> state CLOSED  entry 188.60  SL 162.66  TP1 214.54  (last close 195.75)
+
+[4] WHICH RULE STOPS AN ENTRY - latest day, 129 bars (first failing rule per bar)
+  A) as the app runs
+       79   61%  NO LIQUIDITY SWEEP in last 12 bars
+       50   39%  SPOT GATE: spot SIDEWAYS (needs BEARISH)
+  B) spot gate OFF
+      120   93%  NO LIQUIDITY SWEEP in last 12 bars
+        9    7%  NO BULLISH CONFIRM candle (green, close > prev high, body >= 50% of range)
+
+[5] SARMA took a trade at ~14:52 IST, entry 248.  Bars within +-8 bars of that time (latest day):
+   #492 10-21 14:30  O 307.65 H 323.95 L 282.35 C 288.05
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #493 10-21 14:33  O 285.75 H 293.75 L 267.05 C 290.15
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #494 10-21 14:36  O 290.55 H 303.80 L 272.00 C 300.15
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #495 10-21 14:39  O 299.85 H 309.00 L 260.85 C 280.45
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #496 10-21 14:42  O 281.30 H 304.95 L 280.45 C 299.05
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #497 10-21 14:45  O 294.85 H 329.75 L 294.85 C 309.00
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #498 10-21 14:48  O 308.85 H 319.35 L 296.95 C 310.65
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #499 10-21 14:51  O 308.50 H 311.45 L 268.00 C 281.15
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #500 10-21 14:54  O 281.05 H 290.15 L 272.80 C 274.75
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #501 10-21 14:57  O 275.20 H 285.65 L 266.30 C 271.50
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #502 10-21 15:00  O 271.10 H 285.65 L 255.80 C 259.40
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #503 10-21 15:03  O 259.85 H 259.85 L 219.45 C 223.85
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #504 10-21 15:06  O 224.55 H 243.35 L 222.70 C 232.75
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #505 10-21 15:09  O 229.90 H 247.95 L 197.45 C 197.50
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #506 10-21 15:12  O 195.10 H 207.95 L 193.00 C 201.45
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #507 10-21 15:15  O 199.80 H 226.80 L 193.95 C 217.85
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+
+[5] SARMA took a trade at ~14:42 IST, entry 271.  Bars within +-8 bars of that time (latest day):
+   #488 10-21 14:18  O 302.40 H 318.00 L 291.85 C 308.00
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #489 10-21 14:21  O 309.05 H 331.45 L 308.10 C 317.95
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #490 10-21 14:24  O 313.20 H 331.20 L 311.30 C 323.25
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #491 10-21 14:27  O 323.75 H 323.75 L 294.80 C 308.60
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #492 10-21 14:30  O 307.65 H 323.95 L 282.35 C 288.05
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #493 10-21 14:33  O 285.75 H 293.75 L 267.05 C 290.15
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #494 10-21 14:36  O 290.55 H 303.80 L 272.00 C 300.15
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #495 10-21 14:39  O 299.85 H 309.00 L 260.85 C 280.45
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #496 10-21 14:42  O 281.30 H 304.95 L 280.45 C 299.05
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #497 10-21 14:45  O 294.85 H 329.75 L 294.85 C 309.00
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #498 10-21 14:48  O 308.85 H 319.35 L 296.95 C 310.65
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #499 10-21 14:51  O 308.50 H 311.45 L 268.00 C 281.15
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #500 10-21 14:54  O 281.05 H 290.15 L 272.80 C 274.75
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #501 10-21 14:57  O 275.20 H 285.65 L 266.30 C 271.50  <== close ~ SARMA entry
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #502 10-21 15:00  O 271.10 H 285.65 L 255.80 C 259.40
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #503 10-21 15:03  O 259.85 H 259.85 L 219.45 C 223.85
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+   #504 10-21 15:06  O 224.55 H 243.35 L 222.70 C 232.75
+        as app: NO LIQUIDITY SWEEP in last 12 bars
+        gate off: NO LIQUIDITY SWEEP in last 12 bars
+
+PS C:\AI-Institutional>

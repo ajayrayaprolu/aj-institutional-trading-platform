@@ -1,0 +1,323 @@
+# AJ-Institutional — Complete Broker Execution Implementation
+
+You are taking over an existing software project, **AJ-Institutional**, located at `C:\AI-Institutional`. Act as a senior full-stack engineer, broker API integration specialist, and security-focused execution-systems architect.
+
+## Operating instructions — mandatory
+
+1. **Implement first; ask me to test only after delivering the completed implementation patch.** Do not substitute explanations, plans, checklists, or repeated testing requests for actual coding work.
+2. Use the **latest available project source files** as the source of truth. Search the files available in this conversation and the ChatGPT Library for relevant, recent source files before asking me to upload anything again. Never silently revert to an older generated patch.
+3. Inspect the existing architecture and make changes in the actual execution path, not merely in UI labels, feature flags, or mock implementations.
+4. Make the smallest coherent set of changes that correctly implements the requirements. A patch must include **only files that genuinely need to be added or replaced**. Do not bundle unchanged files.
+5. Do not claim that something works because it compiles or because unit tests pass. Distinguish syntax validation, unit tests, integration tests, and verified end-to-end broker behavior.
+6. Do not repeatedly explain what remains unimplemented. Work through the implementation systematically and deliver the strongest complete, verifiable patch possible in the current session.
+7. Do not invent broker endpoints, authentication flows, response schemas, or trading capabilities. Verify broker-specific APIs against authoritative documentation and the existing project implementation before enabling live operations.
+8. Never hardcode secrets, expose credentials or tokens in logs, or use another tenant's or user's credentials as a fallback.
+9. Do not ask me to repeat project requirements already documented here. Ask a question only if a genuinely essential decision cannot be resolved from the source code, configuration, or authoritative documentation.
+10. Be direct, technically precise, and accountable. Report actual changes, evidence, limitations, and deliverable paths—not promises.
+
+## Project context
+
+- Project root: `C:\AI-Institutional`
+- Backend: Node.js/Express, SQLite, broker integration and execution services.
+- Frontend: React/TypeScript, including `AlgoHome.tsx`, `PositionsOrdersPage.tsx`, and `BrokersIntegrations.tsx`.
+- Brokers: FYERS and INDstocks.
+- Authentication and tenancy: platform administrators, tenant administrators, tenant users, authenticated user identity, and tenant membership.
+- Relevant backend files include:
+  - `server/index.js`
+  - `server/brokerexecution/service.js`
+  - `server/brokerexecution/routes.js`
+  - `server/brokerexecution/store.js`
+  - `server/brokerexecution/brokers/FyersExecutionAdapter.js`
+  - `server/brokerexecution/brokers/IndstocksExecutionAdapter.js`
+  - `server/brokerexecution/brokerConfigRoutes.js`
+  - `server/fyers/login.js`
+  - `server/fyers/token.js`
+  - `server/indstocks/token.js`
+- Relevant frontend files include:
+  - `src/pages/AlgoHome.tsx`
+  - `src/pages/PositionsOrdersPage.tsx`
+  - `src/pages/BrokersIntegrations.tsx`
+  - Any related execution, authentication, permissions, settings, and dashboard modules.
+
+These paths are starting points, not an exhaustive file list. Inspect the current source before editing. Actual filenames and existing project structure take precedence over this list.
+
+## Required implementation
+
+### 1. Tenant- and user-specific broker sessions
+
+Implement a secure, consistent authentication and token-storage model for FYERS and INDstocks.
+
+- Bind every broker session to the authenticated `tenantId`, `userId`, broker, and relevant broker account.
+- Ensure login initiation, OAuth state, callback processing, token storage, token refresh, logout, and adapter authentication all use the same authenticated scope.
+- Prevent OAuth state reuse, cross-tenant callback substitution, and cross-user session access.
+- Store tokens securely using the project's existing security conventions; never expose access tokens to frontend clients.
+- Make adapters resolve credentials and usable sessions through the authenticated execution scope rather than global token-provider functions.
+- Fail closed when tenant credentials or sessions are missing, expired, invalid, or unauthorized.
+- **Never fall back from a missing tenant session to a platform administrator's global session, another tenant's session, or another user's session.**
+- Preserve platform-admin and tenant-admin permissions without bypassing tenant isolation.
+- Add tests proving that one tenant/user cannot read or execute using another tenant/user's session.
+
+### 2. Real Orders, Positions, Trades, and Executions dashboard
+
+Connect the existing frontend to authenticated backend execution routes.
+
+- Fetch and refresh orders, trade fills, positions, execution history, and P&L for the selected broker and authenticated scope.
+- Use the correct broker-specific adapter and session.
+- Display loading, empty, stale, and error states accurately.
+- Preserve useful broker error codes and messages without exposing secrets.
+- Normalize broker responses consistently while retaining original identifiers and important execution details.
+- Calculate P&L only from supported data. Do not invent fees, net P&L, fills, or execution status.
+- Verify that `AlgoHome` and `PositionsOrdersPage` use the correct endpoint, broker, execution mode, and gate state.
+- Ensure platform administrators and tenant administrators see only data they are authorized to access.
+- Persist and restore relevant filters and execution settings where appropriate.
+
+### 3. Complete, persisted paper-trading lifecycle
+
+Paper trading must be a genuine independent simulation system, not a `DRY_RUN` order record.
+
+Implement and persist:
+
+- Paper order intent and validation.
+- Simulated order acceptance and lifecycle status.
+- Deterministic, testable simulated fills with appropriate partial-fill support where applicable.
+- Simulated trades and execution history.
+- Positions derived from simulated fills.
+- Average entry price, realized P&L, unrealized P&L, and position quantity.
+- Order rejection, cancellation, and other supported lifecycle transitions.
+- Restart-safe persistence and consistent order/trade/position relationships.
+- Clear separation between paper records and actual broker orders, trades, positions, and P&L.
+
+Paper orders must never call live broker order endpoints. Market data may be used for simulation only through an explicitly defined and validated price source. Missing or stale prices must not produce fabricated fills.
+
+Paper trading must default to OFF, be explicitly enabled by an authorized user, and remain independent of the Quick Trade live-execution gate.
+
+### 4. Quick Trade live-execution activation
+
+Remove permanent code-level prohibitions only after the complete server-side safety controls and real broker handlers are implemented and tested.
+
+- Live trading defaults to OFF after installation and restart unless an authorized, deliberately persisted setting explicitly enables it.
+- Provide a clear UI control and a corresponding authenticated server endpoint for enabling or disabling live Quick Trade.
+- Enforce authorization and the live-execution gate on the server for every order operation. A frontend toggle alone is never sufficient.
+- Validate the tenant's authenticated broker session, account, instrument, side, quantity, product type, order type, price, trigger price, exchange, and other broker-required fields.
+- Enforce configurable risk limits, permissions, order-size limits, and any required confirmation safeguards before submission.
+- Use tenant-specific credentials resolved from the authenticated execution scope.
+- Implement actual broker submission only where the broker API has been verified.
+- Record the request, idempotency key, broker acknowledgement, broker order ID, subsequent status, and audit events.
+- Handle timeouts and uncertain submission results without blindly resubmitting an order that may already have reached the broker.
+- Reject malformed or unauthorized requests even if a client manually calls the API.
+- Disabling the gate must prevent new live orders while preserving accurate reconciliation and safe management of existing broker orders.
+
+Do not leave a permanent `LIVE_ORDER_SUBMISSION_ENABLED = false` restriction that makes the feature impossible to activate. Equally, do not simply remove that constant and expose live trading without the safeguards above.
+
+### 5. Broker-specific order lifecycle and reconciliation
+
+Implement verified broker-specific handlers for:
+
+- Order placement.
+- Order status and order-book reconciliation.
+- Partial and complete fills.
+- Rejections and cancellations.
+- Order modification.
+- Order cancellation.
+- Idempotency and duplicate-submission protection.
+- Retry classification and uncertain network outcomes.
+- Consistent state transitions that cannot incorrectly move a completed order back to an earlier state.
+- Persistent order events and auditable broker acknowledgements.
+
+Use official, current FYERS and INDstocks API documentation to verify each operation, supported fields, authentication requirements, and response semantics.
+
+Do not pretend both brokers have identical capabilities. If an operation is not supported or cannot be verified for a broker, explicitly keep that operation unavailable for that broker rather than inventing an endpoint or falsely reporting success.
+
+### 6. Integration verification and session health
+
+Improve the Integrations & Settings interface and backend status reporting so they distinguish:
+
+- Credentials not configured.
+- Credentials saved but not verified.
+- Login required.
+- OAuth or authentication in progress.
+- Authenticated session available.
+- Session expired or invalid.
+- Session unavailable for the current tenant/user.
+- Broker API reachable or unreachable.
+- Authentication successful but a specific API operation failed.
+
+Verification must run using the **current authenticated tenant/user's own configuration and session**. Do not report “Connected” merely because credentials exist in a configuration file.
+
+Do not expose secrets in status responses. Make it clear which broker account is connected where that information is available and safe to display.
+
+## Security and architecture requirements
+
+- Derive execution scope from trusted server-side authentication and membership checks, never from untrusted client-supplied tenant or user IDs alone.
+- Enforce tenant isolation in every route, storage query, session lookup, and broker-adapter operation.
+- Keep paper and live execution records logically separated, with explicit execution-mode identifiers and appropriate persistence constraints.
+- Persist execution gates and their audit events; ensure restart behavior is secure and predictable.
+- Use transactions or equivalent consistency controls for order, fill, trade, and position updates.
+- Avoid breaking existing authentication, permissions, integrations, navigation, or broker read-only features.
+- Preserve existing working functionality and apply surgical changes.
+- Do not introduce fake production data, mock broker success, or UI-only implementations presented as real integrations.
+
+## Required workflow
+
+1. Search the available latest project files and inspect the current execution routes, service, persistence layer, adapters, broker session providers, authentication middleware, tenant permissions, integration settings, and frontend pages.
+2. Trace the end-to-end paths for broker login, token resolution, snapshot refresh, paper orders, Quick Trade submission, cancellation, modification, and reconciliation.
+3. Identify concrete defects and implement the full coherent solution across frontend, backend, and persistence.
+4. Add or update automated tests for tenant isolation, paper lifecycle, live-gate authorization, idempotency, order-state transitions, risk validation, and broker adapter behavior.
+5. Run available syntax checks, relevant tests, frontend TypeScript/build checks, and regression tests. Fix failures introduced by the patch.
+6. Review the final diff to ensure only necessary files are included and no unrelated functionality was removed.
+7. Package the result as a ZIP patch containing only the changed and newly added files, preserving their correct relative paths under the project root. Include a concise README with application instructions, configuration changes, migrations, safety defaults, test commands, and any broker capability limitations.
+8. Verify the ZIP contents and test the patch against the available source snapshot before delivering it.
+9. Provide the download link to the ZIP, the exact file list, a summary of implemented behavior, test results, installation instructions, and any remaining limitations that are genuinely blocked by unavailable credentials, external broker access, or undocumented broker capabilities.
+
+## Definition of done
+
+Do not call this implementation complete until:
+
+- Tenant-specific sessions are used end-to-end, with cross-tenant and cross-user isolation tests.
+- Broker read snapshots and refresh are correctly wired to the authenticated user interface.
+- Paper orders can progress through simulated fills, trades, positions, and P&L with persistent state and no live broker order calls.
+- Quick Trade is OFF by default but can be explicitly enabled through authorized UI/server controls and reaches verified real broker handlers when enabled.
+- Supported broker order modifications, cancellations, partial fills, rejections, and reconciliation work correctly.
+- Integration status reflects actual tenant-specific session usability.
+- Relevant tests and builds pass, and the patch includes only necessary files.
+
+If external broker credentials or live access prevent a genuine end-to-end test, complete all implementation and offline verification possible, clearly identify the exact blocked verification, and do not misrepresent it as proven.
+
+**Start by inspecting and implementing the actual code. and provide the patch for above 1 to 6 pending issues 
+
+
+cd C:\AJMultiAlgo\fyersopenalgo
+
+powershell -NoProfile -ExecutionPolicy Bypass `
+  -File "C:\AI-Institutional\scripts\Export-FyersOpenAlgo-ExecutionAudit.ps1" `
+  -SourceRoot "C:\AJMultiAlgo\fyersopenalgo" `
+  -OutputDirectory "C:\AI-Institutional\audit\fyersopenalgo-execution"
+  
+  
+  Set-Location C:\AI-Institutional\scripts\openalgo-ts-port
+
+powershell -NoProfile -ExecutionPolicy Bypass `
+  -File "C:\AI-Institutional\scripts\openalgo-ts-port\Install-OpenAlgo-TypeScript-Port.ps1"
+  
+  
+Set-ExecutionPolicy -Scope Process Bypass
+
+.\IndicatorSourceExtractor.ps1 `
+  -SourceRoot "C:\AJMultiAlgo\fyersopenalgo" `
+  -OutputRoot "C:\AI-Institutional\openalgo-107-source-extraction"
+
+
+Set-ExecutionPolicy -Scope Process Bypass
+
+.\Apply-StrategyBuilder-Persistence-Fix.ps1 `
+  -ProjectRoot "C:\AI-Institutional" `
+  -PatchRoot "C:\AI-Institutional\scripts\strategybuildersave"
+  
+  
+  C:\AI-Institutional\scripts\AJTrade Strategy Store
+  
+  Set-ExecutionPolicy -Scope Process Bypass
+
+.\Apply-StrategyStore-SQLite-Fix.ps1 `
+  -ProjectRoot "C:\AI-Institutional" `
+  -PatchRoot "C:\AI-Institutional\scripts\AJTrade Strategy Store"
+  
+Set-ExecutionPolicy -Scope Process Bypass
+
+C:\AI-Institutional\scripts\strategy-ai-identity-fix-v3_1\Apply-StrategyStore-AI-Identity-Fix.ps1 `
+  -ProjectRoot "C:\AI-Institutional" `
+  -PatchRoot "C:\AI-Institutional\scripts\strategy-ai-identity-fix-v3_1"
+  
+  
+  
+Set-ExecutionPolicy -Scope Process Bypass
+
+C:\AI-Institutional\scripts\SQLite-Settings-Migration-Patch-Staged\INSTALL.ps1 `
+  -ProjectRoot "C:\AI-Institutional" `
+  -PatchRoot "C:\AI-Institutional\scripts\SQLite-Settings-Migration-Patch-Staged"
+
+================================================================================
+
+What your latest screenshot and startup logs tell us
+Positions & Orders is still not confirmed working.
+
+The ₹941.75 balance is being displayed, but the positions, orders, and trades snapshot has not loaded. A balance response alone does not establish that the execution snapshot endpoint is working.
+
+
+
+INDSTOCKS authorization is currently failing.
+
+Your latest backend startup reports INDSTOCKS API REJECTED (HTTP 401). That indicates an authentication/authorization problem with the provider request being checked. It does not, by itself, explain whether the separate snapshot request is hanging.
+
+
+
+The configuration-storage concern is valid.
+
+broker-config.json and integration-config.json are present under a tenant-specific directory. The directory name appears to be a tenant identifier or derived identifier, but we need to inspect the code to establish exactly how it is created and who can read or modify those files.
+
+
+
+2. Should broker credentials and settings be in SQLite?
+For your application, I would recommend SQLite as the canonical persistence layer for tenant-specific broker configurations, integration settings, and related metadata, rather than maintaining independent JSON files as a second source of truth.
+
+A suitable design would be:
+- SQLite: tenant/user ownership, broker configuration records, integration settings, configuration status, timestamps, and encrypted credential fields.
+- Encryption: API secrets, access tokens, and other sensitive credentials encrypted at rest using a key stored outside the database, such as a protected environment secret or OS-managed secret store. Moving secrets into SQLite without encryption would not solve the security issue.
+- Authorization: every read, update, refresh, and delete operation must enforce the authenticated user's permissions and tenant boundary on the backend. A tenant admin should not automatically gain access to another tenant's credentials.
+- Frontend: show only the configuration fields and masked credential values the signed-in user is authorized to see. Never expose secret values in logs or API responses unnecessarily.
+- Migration: import and validate existing JSON records, verify that each record maps to the correct tenant, and only retire the old files after confirming the database records are complete and usable.
+SQLite's -wal and -shm files are normal when Write-Ahead Logging is in use; they are not equivalent to the tenant JSON configuration files. Do not manually delete the database, WAL, or SHM files.
+3. Why are those JSON files being created?
+The directory listing proves the files exist, but it does not establish which source code creates them, whether SQLite already contains duplicate records, or whether those files are the active source of truth. I don't want to guess and risk breaking existing broker logins.
+
+Please provide the diagnostic source ZIP you used for the previous Positions & Orders fix, or a fresh ZIP containing the following files and any directly imported modules responsible for configuration storage:
+- server/uiauth/ — especially the code that creates the tenants directories and manages broker/integration configuration.
+- The routes and services used by Integrations & Settings.
+- The SQLite initialization/schema and migration code for aj-auth.sqlite.
+- server/index.js and the relevant configuration-store modules.
+Do not include .env, broker-config.json, integration-config.json, database files, API keys, tokens, or other live credentials. Source code is sufficient to trace the storage behavior.
+
+I would then trace the actual write/read paths and prepare a focused patch that:
+1. Identifies every code path that writes these JSON files.
+2. Establishes a single authoritative SQLite persistence path with tenant isolation.
+3. Migrates existing configuration safely without losing or cross-assigning broker credentials.
+4. Updates the settings API to read and write the database.
+5. Adds appropriate access controls and credential protection.
+6. Preserves a backup and verifies syntax, build, and migration behavior before you apply it.
+I would not delete the existing JSON files as part of the initial patch.
+4. Positions & Orders: next diagnostic step
+The latest log shows INDSTOCKS returning HTTP 401, so first complete or repair the provider authorization through the application's supported login/authorization flow. Do not paste any access tokens here.
+
+After that, return to Positions & Orders and refresh the snapshot. If it still hangs, please send the backend log lines generated immediately after that refresh, with credentials redacted. We need to determine whether the request reaches /api/execution/snapshot, whether the broker read times out, or whether the frontend never receives or handles the response.
+
+The previous patch passed the frontend build, but your screenshot confirms that the page still has not demonstrated a successful snapshot load.
+================================
+Set-Location C:\AI-Institutional
+
+Write-Host "`n=== INDSTOCKS 403 handling and request locations ===" -ForegroundColor Cyan
+
+$files = @(
+    ".\server\indstocks\token.js",
+    ".\server\indstocks\optionsRoute.js",
+    ".\server\indstocks\INDstocksFeed.js",
+    ".\server\indstocks\history.js",
+    ".\server\brokerexecution\readonlyBrokerRoutes.js",
+    ".\server\brokerexecution\brokerConfigRoutes.js",
+    ".\server\uiauth\sqliteUserSettings.js",
+    ".\start-server.js"
+)
+
+foreach ($file in $files) {
+    if (Test-Path $file -PathType Leaf) {
+        Write-Host "`n--- $file ---" -ForegroundColor Yellow
+        Select-String -Path $file `
+            -Pattern '403|option.?chain|axios|fetch\(|request\(|getAccessToken|getIndstocksAccessToken|getTokenStatus|response\.data|response\.status|requireAuth|broker.?access|scope' `
+            -Context 2,3 |
+            ForEach-Object { $_.ToString() }
+    } else {
+        Write-Host "Not found: $file"
+    }
+}
+
+====================================================
+can you create one strategy which gives buy and sell signals on chart and i need a strategy logic and pine script as well

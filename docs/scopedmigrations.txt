@@ -1,0 +1,68 @@
+the actual broker fix has NOT been applied. Your output confirms that only backups were created and the existing code was checked.
+Check	Result
+Backups created	Passed
+Backend JavaScript syntax checks	Passed
+TypeScript and frontend production build	Passed
+Encrypted SQLite broker-session migration	Not applied
+AliceBlue and Zerodha blocking guards removed and replaced safely	Not applied
+Per-user broker authentication and quote routing fixed	Not applied
+’ll target the actual source changes in C:\AI-Institutional, with backup-first PowerShell patching and automatic validation.
+
+The implementation must cover all five areas together:
+- Encrypted SQLite storage for AliceBlue and Zerodha sessions, scoped to the correct tenant and user.
+- Login-attempt ownership carried securely through each callback.
+- Account routes reading the matching scoped session instead of the global JSON file.
+- Quote routes respecting broker assignments and using the correct credentials.
+- Connected status based on a real provider verification, not a session file's existence.
+
+applied or tested the source-modifying patch. I cannot honestly report successful tenant-isolation tests without running them against the actual code.
+
+The acceptance criteria for the patch are:
+- AliceBlue and Zerodha sessions stored encrypted and scoped to the correct user and tenant.
+- Login callbacks bound to their originating login attempts.
+- Account and quote routes use the matching authorized session.
+- Invalid or expired provider tokens never show as connected.
+- Syntax checks, npm run build, and cross-tenant isolation tests pass.
+
+The patch will cover these five areas:
+1. Scoped session storage — use the existing encrypted SQLite settings API for user-specific broker sessions.
+2. Zerodha login and callback — bind session persistence to the authenticated user; stop writing new user sessions to the shared session file.
+3. Alice Blue login and callback — apply the same ownership checks and scoped persistence.
+4. Account and quote routes — retrieve the authenticated user's session and reject missing or mismatched scope instead of falling back to another user's global token.
+5. Verification — create timestamped backups, apply guarded source edits, run Node syntax checks and npm run build, and test that two users cannot read each other's sessions.
+
+market-quote requests. Simply removing the BROKER_SESSION_SCOPE_MIGRATION_REQUIRED guards would be unsafe because Alice Blue and Zerodha currently read shared session files; one user's token could be used for another user's requests.
+
+I'm treating preservation of your existing tenants, users, credentials, sessions, and AJ_CONFIG_ENCRYPTION_KEY as hard constraints. The patch must back up every file before editing and stop if the source doesn't match the expected version.
+
+I have confirmed the immediate blocker in server/brokerexecution/readonlyBrokerRoutes.js:
+- aliceblueAccount(scope) and zerodhaAccount(scope) currently throw a migration-required error before reaching their account-verification logic.
+- The Zerodha and Alice Blue market-snapshot branches still call global token getters.
+- The existing encrypted SQLite settings functions provide a suitable storage mechanism, but the login callbacks must write to that same user-and-account scope before those readers can safely be enabled.
+I won't give you a guard-removal patch that risks cross-user token leakage. I also won't claim the fix is applied to C:\AI-Institutional—I cannot directly modify your local Windows files from this chat.
+
+The patch needs to update these connected areas together:
+1. server/uiauth/sqliteUserSettings.js — reuse the existing encrypted storage; preserve the current encryption key and stored data.
+2. server/zerodha/login.js and server/zerodha/token.js — bind the login callback and session access to the initiating authenticated user and account.
+3. server/aliceblue/login.js and server/aliceblue/token.js — persist and retrieve sessions in that same scoped manner.
+4. server/brokerexecution/readonlyBrokerRoutes.js — remove the migration guards only after scoped session reads are wired into account verification and quotes.
+5. server/index.js — ensure callbacks cannot save a session without a verified owner.
+The verification must include node --check for the changed JavaScript files, npm run build, and a two-user isolation test.
+
+The intended patch covers the seven existing files plus server/brokerexecution/scopedBrokerSessions.js. It must pass all of these checks before you apply it:
+- [ ] Backups created before any edits.
+- [ ] Alice Blue and Zerodha callback writes bound to the authenticated user, tenant, and account.
+- [ ] Account verification and market snapshots use scoped tokens only.
+- [ ] Both BROKER_SESSION_SCOPE_MIGRATION_REQUIRED guards removed only after scoped reads are connected.
+- [ ] node --check passes for every modified JavaScript file.
+- [ ] npm run build passes.
+- [ ] Two-user isolation verified, with no shared-session fallback.
+All seven existing files plus server/brokerexecution/scopedBrokerSessions.js.
+
+
+
+Encrypted SQLite session storage using the existing key and storage APIs.
+Authenticated user, tenant, and account binding for both broker callbacks.
+Scoped-only session reads for account verification and market snapshots.
+Removal of the two migration guards only after scoped reads are wired in.
+Backups before edits, exact-match checks, JavaScript syntax checks, and a two-user isolation test with no shared-session fallback.

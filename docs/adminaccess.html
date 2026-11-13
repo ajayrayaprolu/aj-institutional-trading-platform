@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AJ Admin Access — Documentation</title>
+<style>
+:root{color-scheme:light;font-family:Inter,system-ui,sans-serif;color:#202938;background:#f5f7fb}
+*{box-sizing:border-box}body{margin:0;padding:28px 14px;line-height:1.65}main{max-width:960px;margin:auto}
+header,section{background:white;border:1px solid #e1e6ee;border-radius:14px;padding:24px;margin-bottom:18px}
+header{border-top:5px solid #243b78}h1{margin-top:0;font-size:clamp(28px,4vw,38px)}h2{margin-top:0}
+p,.muted{color:#647084}.access-link{font-weight:750;color:#243b78;overflow-wrap:anywhere}
+.role{padding:14px;border:1px solid #e1e6ee;border-radius:10px;margin:10px 0}.role h3{margin:0 0 4px}.role p{margin:0}
+.brokers{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.broker{padding:12px;border:1px solid #e1e6ee;border-radius:8px}
+.note{padding:13px 15px;background:#eef3ff;border-left:4px solid #243b78}
+code{background:#eef1f6;padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}li{margin:7px 0}footer{text-align:center;color:#647084;font-size:13px}
+</style>
+</head>
+<body><main>
+<header><h1>AJ Admin Access</h1><p>Documentation for first-time administrator setup, user roles, broker permissions, and feature restrictions.</p>
+<p><strong>Administrator URL</strong></p><a class="access-link" href="/admin">https://your-domain/admin</a>
+<p class="muted">Replace <code>your-domain</code> with your deployed AJ hostname. For local development, use the local application origin followed by <code>/admin</code>.</p></header>
+<section><h2>Required user and broker access model</h2>
+<div class="role"><h3>First administrator</h3><p>The initial account created during first-time setup at <code>/admin</code>. Has full application access and control over broker configuration and user management.</p></div>
+<div class="role"><h3>Additional administrator</h3><p>Created by an authenticated administrator at <code>/admin</code>. Receives equivalent administrative permissions, including access to all four brokers and user-management functions. Broker access is not separately assigned to this administrator.</p></div>
+<div class="role"><h3>Normal user</h3><p>Created by an administrator. Can access market analysis and live charts, plus only the brokers explicitly selected for that user. No broker configuration, user administration, or other restricted pages.</p></div>
+</section>
+<section><h2>Broker checkboxes on the user-creation form</h2><p>When creating or editing a normal user, an administrator selects which brokers the user may see and open after signing in.</p>
+<div class="brokers"><div class="broker">☐ &nbsp; FYERS</div><div class="broker">☐ &nbsp; INDSTOCKS</div><div class="broker">☐ &nbsp; AliceBlue</div><div class="broker">☐ &nbsp; Zerodha</div></div>
+<p class="note"><strong>Example:</strong> If only FYERS is assigned, the normal user should see and open FYERS only. These are static illustrations, not clickable controls.</p></section>
+<section><h2>Feature permissions</h2><ul><li><strong>AlgoHome / charts:</strong> market analysis and chart workspace.</li><li><strong>Terminal:</strong> restricted unless explicitly assigned; administrator access remains unrestricted.</li><li><strong>Strategies:</strong> restricted unless assigned.</li><li><strong>Positions / orders:</strong> restricted unless assigned; the existing live-order safety gate remains unchanged.</li><li><strong>Monitor:</strong> restricted unless assigned.</li><li><strong>Broker configuration and user administration:</strong> administrator-only.</li></ul></section>
+<section><h2>Required security behavior</h2><ol><li>Store broker and feature permissions per user in the AJ authentication database.</li><li>Filter broker choices using the authenticated user's saved assignments.</li><li>Enforce the same restrictions on backend APIs; hiding UI elements alone is not security.</li><li>Administrators receive full access automatically.</li><li>Allow administrators to edit existing normal-user permissions.</li><li>Reject access to unassigned brokers even when a user manually changes the <code>feed</code> URL parameter.</li><li>After successful sign-in from <code>/admin</code>, redirect to <code>/</code> while retaining the secure session.</li><li>Disable sessions for disabled accounts.</li></ol><p class="note">This document describes the intended model. Authorization is implemented by the application's authentication APIs, frontend routing, permission storage, and backend middleware—not by this HTML page.</p></section>
+<footer>AJ Admin Access · Documentation only</footer>
+</main></body></html>
