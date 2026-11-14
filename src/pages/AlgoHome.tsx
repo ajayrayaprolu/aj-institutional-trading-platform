@@ -2834,6 +2834,19 @@ export default function AlgoHome() {
   useEffect(() => {
     const query = searchText.trim();
 
+    // Do not re-run the catalogue search after an instrument has been selected.
+    // This guard was present in the November 8 working search implementation.
+    if (
+      selectedInstrument &&
+      query === instrumentLabel(selectedInstrument).trim()
+    ) {
+      searchAbortRef.current?.abort();
+      setSearchResults([]);
+      setSearchError("");
+      setSearching(false);
+      return;
+    }
+
     if (query.length < 2) {
       searchAbortRef.current?.abort();
       setSearchResults([]);
@@ -2845,12 +2858,6 @@ export default function AlgoHome() {
     const controller = new AbortController();
     searchAbortRef.current?.abort();
     searchAbortRef.current = controller;
-    let timedOut = false;
-    const requestTimeout = window.setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, 12_000);
-
     const timer = window.setTimeout(async () => {
       try {
         setSearching(true);
@@ -2877,7 +2884,6 @@ export default function AlgoHome() {
           const catalogController = new AbortController();
           const abortFromSearch = () => catalogController.abort();
           controller.signal.addEventListener("abort", abortFromSearch, { once: true });
-          const catalogTimeout = window.setTimeout(() => catalogController.abort(), 6_000);
           try {
             const response = await fetch(url, {
               method: "GET",
@@ -2892,7 +2898,6 @@ export default function AlgoHome() {
             }
             return payload;
           } finally {
-            window.clearTimeout(catalogTimeout);
             controller.signal.removeEventListener("abort", abortFromSearch);
           }
         };
@@ -2921,9 +2926,12 @@ export default function AlgoHome() {
             underlying: derivativeQuery.underlying,
             limit: "200",
           });
-          if (derivativeQuery.expiry) optionParams.set("expiry", derivativeQuery.expiry);
-          if (derivativeQuery.strike) optionParams.set("strike", derivativeQuery.strike);
-          if (derivativeQuery.optionType) optionParams.set("type", derivativeQuery.optionType);
+          // Preserve the prior broad-catalogue search behaviour: retrieve the
+          // broker's option set and refine exact expiry/strike/side locally.
+          // Zerodha accepts a strike hint and uses it to return nearby contracts.
+          if (feed === "zerodha" && derivativeQuery.strike) {
+            optionParams.set("strike", derivativeQuery.strike);
+          }
 
           requests.push((async () => {
             const payload = await fetchCatalogPayload(
@@ -2940,6 +2948,11 @@ export default function AlgoHome() {
         }
 
         const settled = await Promise.allSettled(requests);
+        // A newer keystroke, feed switch, or component cleanup can cancel both
+        // requests. Cancellation is not a catalogue failure and must never be
+        // shown as "The operation was aborted" in the search dropdown.
+        if (controller.signal.aborted) return;
+
         const failures: string[] = [];
         for (const result of settled) {
           if (result.status === "fulfilled") {
@@ -3307,21 +3320,17 @@ results.sort((a, b) => {
 
         setSearchResults(results.slice(0, 80));
       } catch (error) {
-        if (controller.signal.aborted && !timedOut) return;
-        if (error instanceof DOMException && error.name === "AbortError" && !timedOut) return;
+        // Ignore intentional cancellation from typing, broker changes or unmount.
+        if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
         setSearchResults([]);
-        setSearchError(timedOut
-          ? `Symbol search timed out for ${feed.toUpperCase()}. Check the broker connection and retry.`
-          : error instanceof Error ? error.message : "Unable to search broker instruments.");
+        setSearchError(error instanceof Error ? error.message : "Unable to search broker instruments.");
       } finally {
-        window.clearTimeout(requestTimeout);
-        if (!controller.signal.aborted || timedOut) setSearching(false);
+        if (!controller.signal.aborted) setSearching(false);
       }
     }, 280);
 
     return () => {
       window.clearTimeout(timer);
-      window.clearTimeout(requestTimeout);
       controller.abort();
     };
   }, [searchText, feed, selectedInstrument, searchCategory]);

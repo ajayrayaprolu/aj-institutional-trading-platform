@@ -14,8 +14,8 @@ type Snapshot = {
 const tabs: { id: Tab; label: string; description: string }[] = [
   { id: "positions", label: "Positions", description: "Current broker and Paper Trade positions, labelled by mode." },
   { id: "orders", label: "Orders", description: "Working broker and Paper Trade orders, grouped by date." },
-  { id: "history", label: "Order History", description: "Broker and Paper Trade order history, grouped by date." },
   { id: "trades", label: "Trade Book", description: "Broker fills and Paper Trade simulation fills, grouped by date." },
+  { id: "history", label: "Order History", description: "Broker and Paper Trade order history, grouped by date." },
   { id: "performance", label: "P&L & Performance", description: "Broker-reported values and explicitly labelled estimates." },
 ];
 const money = (v: unknown) => {
@@ -57,10 +57,9 @@ export default function PositionsOrdersPage() {
     new URLSearchParams(window.location.search).get("feed")?.toLowerCase() === "zerodha" ? "zerodha" :
     "fyers"
   );
-  const [tab, setTab] = useState<Tab>("history");
+  const [tab, setTab] = useState<Tab>("positions");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [paperSnapshot, setPaperSnapshot] = useState<AnyRow | null>(null);
-  const [paperSnapshotError, setPaperSnapshotError] = useState("");
   const snapshotRequestRef = useRef(0);
   const [account, setAccount] = useState<AnyRow | null>(null);
   const [accountError, setAccountError] = useState("");
@@ -123,14 +122,10 @@ export default function PositionsOrdersPage() {
       }
       setSnapshot(payload as Snapshot);
       setError("");
-    } catch (loadError) {
+    } catch {
       if (requestId !== snapshotRequestRef.current) return;
-      const timedOut = controller.signal.aborted;
-      setError(timedOut
-        ? "Saved broker report is taking longer than expected. Any previously loaded report remains visible."
-        : "Unable to load the saved broker report. Any previously loaded report remains visible.");
-      // Detailed request diagnostics are recorded by the backend route. The
-      // trading page intentionally shows a concise, user-facing message only.
+      // Preserve the last-good snapshot and retry silently. Transport timeouts
+      // are diagnostics, not report content for the trading dashboard.
     } finally {
       window.clearTimeout(timeout);
       if (requestId === snapshotRequestRef.current) setLoading(false);
@@ -144,9 +139,9 @@ export default function PositionsOrdersPage() {
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.success !== true || !payload?.data) throw new Error(payload?.message || "Paper ledger unavailable.");
       setPaperSnapshot(payload);
-      setPaperSnapshotError("");
-    } catch (error) {
-      setPaperSnapshotError(error instanceof Error ? error.message : "Paper ledger unavailable.");
+    } catch {
+      // Keep the last successfully loaded Paper Trade snapshot visible.
+      // A transient ledger timeout is retried by the background poll.
     }
   }, [broker]);
 
@@ -229,31 +224,19 @@ export default function PositionsOrdersPage() {
         setSnapshot(latest);
       }
 
-      const refresh = latest.refresh as AnyRow | undefined;
-      if (refresh?.pending) {
-        setError("Broker refresh is still running in the background. Stored broker and Paper reports remain available.");
-      } else if (refresh?.status === "failed") {
-        setError(refresh.message || "Broker refresh failed. Previously stored reports are preserved.");
-      } else if (refresh?.hasErrors) {
-        const failures = (refresh.resources ?? [])
-          .filter((row: AnyRow) => row.status === "error")
-          .map((row: AnyRow) => `${row.resource}: ${row.error?.message || row.error?.code || "failed"}`)
-          .join("; ");
-        setError(failures || refresh.message || "Some broker resources failed; last-good records remain visible.");
-      } else {
-        setError("");
-      }
-    } catch (e) {
+      // A refresh may still be running or may fail for one resource. Keep the
+      // accepted/last-good snapshot visible and do not replace the report with
+      // a timeout/status banner. The user can request another refresh later.
+      setError("");
+    } catch {
       if (requestId !== snapshotRequestRef.current) return;
-      const message = e instanceof DOMException && e.name === "AbortError"
-        ? "The broker refresh request is taking longer than expected. Previously stored reports are retained."
-        : e instanceof Error ? e.message : "Broker refresh could not be started. Previously stored reports are retained.";
-      setError(message);
-      // Re-read persisted data so the page always displays the last-good snapshot.
+      // Keep the currently rendered last-good snapshot. A later manual refresh
+      // can retry reconciliation; do not show a timeout banner in the report.
       try {
         const latest = await readSnapshot();
         if (requestId === snapshotRequestRef.current) setSnapshot(latest);
       } catch { /* keep the snapshot already rendered */ }
+      setError("");
     } finally {
       if (requestId === snapshotRequestRef.current) setLoading(false);
     }
@@ -298,6 +281,15 @@ export default function PositionsOrdersPage() {
   // Initial page load is a fast read of the persisted broker snapshot only.
   // Broker reconciliation runs only when the user explicitly clicks Refresh.
   useEffect(() => { void loadSnapshot(); void loadAccount(); void loadPaperSnapshot(); }, [loadSnapshot, loadAccount, loadPaperSnapshot]);
+  // If the first persisted snapshot read is temporarily unavailable, retry it
+  // quietly until the first good snapshot arrives. Never turn a timeout into
+  // a user-facing report error or clear a previously loaded snapshot.
+  useEffect(() => {
+    if (snapshot) return;
+    const retry = window.setTimeout(() => { void loadSnapshot(); }, 5_000);
+    return () => window.clearTimeout(retry);
+  }, [snapshot, loadSnapshot]);
+
   // Explicit row annotations prevent TypeScript from narrowing spread records
   // to { reportMode: string } and preserve the broker adapter's dynamic fields.
   const brokerOrders: AnyRow[] = (snapshot?.data?.orders ?? []).map((o: AnyRow): AnyRow => ({
@@ -507,7 +499,7 @@ export default function PositionsOrdersPage() {
           ))}
       </div> : tab === "trades" ? <div>
         <div style={{ color: muted, fontSize: 11, marginBottom: 9 }}>{visibleTrades.length} trades shown for {broker.toUpperCase()} · {rangeDays ? `last ${rangeDays} days` : "all available dates"}</div>
-        {groupedTrades.length === 0 ? <div style={{ padding: 22, color: muted, textAlign: "center" }}>{loading ? "Loading account records…" : paperSnapshotError || error || "No trades returned for this account and date range."}</div> :
+        {groupedTrades.length === 0 ? <div style={{ padding: 22, color: muted, textAlign: "center" }}>{loading ? "Loading account records…" : error || "No trades returned for this account and date range."}</div> :
           groupedTrades.map(([dateKey, items], index) => <details key={dateKey} open={index === 0} style={{ border: `1px solid ${border}`, borderRadius: 9, marginBottom: 8, overflow: "hidden" }}>
             <summary style={{ cursor: "pointer", padding: "11px 13px", fontWeight: 750, display: "flex", justifyContent: "space-between", gap: 12 }}><span>{orderDateLabel(dateKey)}</span><span style={{ color: muted, fontSize: 11 }}>{items.length} trades</span></summary>
             <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
@@ -519,7 +511,7 @@ export default function PositionsOrdersPage() {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
           <thead><tr>{headerCols.map((h) => <th key={h} style={{ textAlign: "left", padding: "10px 8px", borderBottom: `1px solid ${border}`, color: muted, whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((row, i) => <tr key={`${tab}-${i}`}>{row.slice(0, headerCols.length).map((v, j) => <td key={j} style={{ padding: "10px 8px", borderBottom: `1px solid ${border}`, whiteSpace: "nowrap" }}>{text(v)}</td>)}</tr>)}
-          {rows.length === 0 && <tr><td colSpan={headerCols.length} style={{ padding: 22, color: muted, textAlign: "center" }}>{loading ? "Loading account records…" : paperSnapshotError || error || "No records returned for this account and view."}</td></tr>}</tbody>
+          {rows.length === 0 && <tr><td colSpan={headerCols.length} style={{ padding: 22, color: muted, textAlign: "center" }}>{loading ? "Loading account records…" : error || "No records returned for this account and view."}</td></tr>}</tbody>
         </table>
       </div>}
       <div style={{ marginTop: 12, color: muted, fontSize: 10 }}>Sync status: {(snapshot?.sync ?? []).map((s) => `${s.resource}: ${s.lastErrorCode ? `ERROR (${s.lastErrorCode})` : s.lastSuccessAt ? `OK · ${s.recordCount ?? "?"} rows` : "not synced"}`).join(" · ") || "No sync data"} </div>
