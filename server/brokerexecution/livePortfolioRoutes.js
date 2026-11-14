@@ -8,6 +8,8 @@ import { resolveBrokerSessionScope } from "./scopedBrokerSessions.js";
 
 const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
 const TTL_MS = Math.max(60_000, Number(process.env.PORTFOLIO_SYNC_TTL_MS) || 30 * 60 * 1000);
+const FORCE_SYNC_COOLDOWN_MS = Math.max(60_000, Number(process.env.PORTFOLIO_FORCE_SYNC_COOLDOWN_MS) || 2 * 60 * 1000);
+const lastSyncAttemptAt = new Map();
 const REFRESH_STATUS_TTL_MS = 5 * 60 * 1000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -183,7 +185,6 @@ export function createLivePortfolioRouter() {
       const service = await getExecutionService();
       const snapshot = service.getStoredSnapshot(c.broker, { scope: c.scope, accountKey: c.accountKey });
       const { shown, range } = limitDays(snapshot, req.query.days);
-      console.log(`[LIVE PORTFOLIO HTTP] FINISH GET /snapshot ${tag(c)} ${counts(snapshot)} status=200 durationMs=${Date.now() - t0}`);
       return res.json({ success: true, ...shown, refresh: jobStatus(keyOf(c)), cache: cacheInfo(lastSuccess(snapshot)), range });
     } catch (error) {
       console.warn(`[LIVE PORTFOLIO HTTP] FINISH GET /snapshot status=${error?.httpStatus ?? 500} durationMs=${Date.now() - t0} code=${error?.code ?? "ERROR"} message=${error?.message ?? error}`);
@@ -211,18 +212,23 @@ export function createLivePortfolioRouter() {
       }
 
       const last = lastSuccess(stored);
-      const fresh = last > 0 && Date.now() - last < TTL_MS &&
+      const now = Date.now();
+      const lastAttemptAt = lastSyncAttemptAt.get(key) ?? 0;
+      const cooldownActive = lastAttemptAt > 0 && now - lastAttemptAt < FORCE_SYNC_COOLDOWN_MS;
+      const fresh = last > 0 && now - last < TTL_MS &&
         !(stored.sync ?? []).some((row) => row.lastErrorCode);
-      if (!force && fresh) {
+      // Manual force refresh is still subject to the per-account cooldown.
+      if (cooldownActive || (!force && fresh)) {
         const view = limitDays(stored, req.body?.days ?? req.query.days);
         console.log(`[LIVE PORTFOLIO HTTP] FINISH POST /sync ${tag(c)} status=200 state=fresh durationMs=${Date.now() - t0}`);
         return res.json({
           success: true, ...view.shown,
-          refresh: { pending: false, status: "skipped", skipped: true, reason: "FRESH_WITHIN_TTL", hasErrors: false, resources: [] },
-          cache: cacheInfo(last), range: view.range,
+          refresh: { pending: false, status: "skipped", skipped: true, reason: cooldownActive ? "ACCOUNT_SYNC_COOLDOWN" : "FRESH_WITHIN_TTL", hasErrors: false, resources: [] },
+          cache: cacheInfo(last, { cooldownMs: FORCE_SYNC_COOLDOWN_MS, nextAllowedAt: cooldownActive ? new Date(lastAttemptAt + FORCE_SYNC_COOLDOWN_MS).toISOString() : null }), range: view.range,
         });
       }
 
+      lastSyncAttemptAt.set(key, now);
       const job = { status: "running", startedAt: new Date().toISOString(), completedAt: null, resources: [], hasErrors: false };
       syncJobs.set(key, job);
 

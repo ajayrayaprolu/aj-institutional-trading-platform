@@ -1,0 +1,22 @@
+{
+  "patch": "AJ option search fix",
+  "installedAt": "2026-11-14T13:18:44.7523675+05:30",
+  "backupRoot": "C:\\AI-Institutional\\_FIX_BACKUPS\\OPTION_SEARCH_20261114-131844",
+  "files": [
+    {
+      "backedUp": true,
+      "path": "src\\pages\\AlgoHome.tsx",
+      "sha256": "851B7353AF7026523761D579FF5437F938F0D1548D8E5F9CB6A1BFF5DC24F2D7"
+    },
+    {
+      "backedUp": false,
+      "path": "src\\utils\\optionSearch.ts",
+      "sha256": "F925BE04AEFFA4EC1D85A9315D7A5FA622245490BABC24BF836D90A44AE5E346"
+    },
+    {
+      "backedUp": false,
+      "path": "tests\\OPTION_SEARCH.behavior.test.mjs",
+      "sha256": "A77D61EC20C2B9321CD91A043ED0D66DECC2CBCB7A271BB084BF6E9C9F1E29F9"
+    }
+  ]
+}

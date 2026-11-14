@@ -25,6 +25,7 @@ import IndicatorSettingsPanel from "../components/IndicatorSettingsPanel";
 import type { ChartIndicators } from "../types/ChartConfig";
 import { puterChat } from "../services/puterAI";
 import { getClientMarketSession } from "../utils/MarketSession";
+import { canonicalizeOptionInstrument, filterOptionResults, parseDerivativeSearchQuery as parseOptionSearchQuery } from "../utils/optionSearch";
 
 import {
   Activity,
@@ -566,31 +567,43 @@ function normalizeInstrument(
     item.exchange_segment,
   ) ?? "";
 
-  const underlying = firstString(
+  let underlying = firstString(
     item.underlying,
     item.underlyingSymbol,
     item.underlying_symbol,
     item.baseSymbol,
   );
 
-  const expiry = firstString(
+  let expiry = firstString(
     item.expiry,
     item.expiryDate,
     item.expiry_date,
   );
 
-  const strike = firstValue(
+  let strike = firstValue(
     item.strike,
     item.strikePrice,
     item.strike_price,
   );
 
-  const optionType = firstString(
+  let optionType = firstString(
     item.optionType,
     item.option_type,
     item.optiontype,
     item.right,
   )?.toUpperCase();
+
+  // Infer structured identity from compact broker symbols only when the
+  // adapter omitted the corresponding fields. Keep all native fields intact.
+  const nativeContractText = [tradingSymbol, symbol, rawDisplayName]
+    .filter(Boolean).join(" ").toUpperCase();
+  const compactContract = nativeContractText.match(/([A-Z][A-Z0-9]*?)(\d{1,2})(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(\d{2,4})(\d{3,6}(?:\.\d+)?)(CE|PE)\b/);
+  if (compactContract) {
+    underlying = underlying || compactContract[1];
+    expiry = expiry || `${compactContract[2]}${compactContract[3]}${compactContract[4]}`;
+    strike = strike ?? compactContract[5];
+    optionType = optionType || compactContract[6];
+  }
 
   const exchange = firstString(
     item.exchange,
@@ -754,7 +767,7 @@ function normalizeInstrument(
         ? "INDEX"
         : rawType || "EQUITY";
 
-  return {
+  return canonicalizeOptionInstrument({
     ...item,
     symbol,
     underlyingSymbol: firstString(item.underlyingSymbol, item.underlying_symbol, item.baseSymbol, item.base_symbol, item.symbol),
@@ -770,7 +783,7 @@ function normalizeInstrument(
     feedSource: firstString(item.feedSource, item.feed_source) ?? feed,
     instrumentId,
     tokenIdentifier,
-  };
+  }) as Instrument;
 }
 
 function firstString(
@@ -908,89 +921,10 @@ function instrumentSearchCategory(
 }
 
 function parseDerivativeSearchQuery(query: string) {
-  const upper = query.toUpperCase().replace(/,/g, "");
-
-  const optionType =
-    /PE\s*$/.test(upper) ? "PE" :
-    /CE\s*$/.test(upper) ? "CE" :
-    undefined;
-
-  const expiryTokenPattern = /\b\d{1,2}\s*(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(?:\s+\d{2,4}(?=\s|$)|\d{4}(?!\d)(?=\s|$))?/;
-  const strikeSource = upper.replace(expiryTokenPattern, " ");
-  const strike = strikeSource.match(/\d{3,6}(?:\.\d+)?/)?.[0];
-
-  const root = upper
-    .replace(/\d{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\d{0,4}/g, " ")
-    .replace(/\d{3,6}(?:\.\d+)?/g, " ")
-    .replace(/(?:CE|PE)\s*$/g, " ")
-    .replace(/\b(?:CE|PE|FUT|FUTURE|FUTURES)\b/g, " ")
-    .replace(/\b(?:NSE|NFO|BSE|BFO)\b/g, " ")
-    .replace(/\b(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b/g, " ")
-    .replace(/[0-9]+/g, " ")
-    .replace(/[._:|/\\-]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  if (!root) {
-    return {
-      underlying: "",
-      strike,
-      optionType,
-      knownDerivativeUnderlying: false,
-    };
-  }
-
-  const compact = root.replace(/\s+/g, "");
-  let underlying = root;
-
-  if (compact === "NIFTY" || compact === "NIFTY50") {
-    underlying = "NIFTY";
-  } else if (
-    compact === "BANKNIFTY" ||
-    compact === "NIFTYBANK"
-  ) {
-    underlying = "BANKNIFTY";
-  } else if (
-    compact === "FINNIFTY" ||
-    compact === "NIFTYFINSERVICE" ||
-    compact === "NIFTYFINANCIALSERVICES"
-  ) {
-    underlying = "FINNIFTY";
-  } else if (
-    compact === "MIDCPNIFTY" ||
-    compact === "NIFTYMIDSELECT"
-  ) {
-    underlying = "MIDCPNIFTY";
-  } else if (compact === "SENSEX") {
-    underlying = "SENSEX";
-  } else if (compact === "BANKEX") {
-    underlying = "BANKEX";
-  }
-
-  const knownDerivativeUnderlying =
-    /^(NIFTY|NIFTY50|BANKNIFTY|NIFTYBANK|FINNIFTY|NIFTYFINSERVICE|NIFTYFINANCIALSERVICES|MIDCPNIFTY|NIFTYMIDSELECT|SENSEX|BANKEX)$/.test(compact);
-
-  // Accept compact (17NOV26), spaced (17 NOV 2026), and ISO-like typed expiries.
-  const expiryMatch = upper.match(/\b(\d{1,2})\s*(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(?:\s+(\d{2,4})(?=\s|$)|(\d{4})(?!\d)(?=\s|$))?/);
-  let expiry: string | undefined;
-  if (expiryMatch) {
-    const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-    const month = months.indexOf(expiryMatch[2]);
-    const yearText = expiryMatch[3] || expiryMatch[4];
-    let year = yearText ? Number(yearText) : new Date().getFullYear();
-    if (year < 100) year += 2000;
-    const day = Number(expiryMatch[1]);
-    if (month >= 0 && day >= 1 && day <= 31) {
-      expiry = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    }
-  }
-
+  const parsed = parseOptionSearchQuery(query);
   return {
-    underlying,
-    strike,
-    optionType,
-    expiry,
-    knownDerivativeUnderlying,
+    ...parsed,
+    knownDerivativeUnderlying: ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"].includes(parsed.underlying),
   };
 }
 
@@ -2592,7 +2526,7 @@ export default function AlgoHome() {
         window.clearTimeout(timeout);
         if (!stopped) {
           setPaperSnapshotLoading(false);
-          timer = window.setTimeout(refreshPaper, 10_000);
+          timer = window.setTimeout(refreshPaper, 60_000);
         }
       }
     };
@@ -2622,7 +2556,7 @@ export default function AlgoHome() {
       } catch (error) {
         if (!stopped) setProposalQueueMessage(error instanceof Error ? error.message : "Proposal queue is unavailable.");
       } finally {
-        if (!stopped) timer = window.setTimeout(refresh, 10_000);
+        if (!stopped) timer = window.setTimeout(refresh, 60_000);
       }
     };
     void refresh();
@@ -2866,11 +2800,11 @@ export default function AlgoHome() {
         let instruments: Instrument[] = [];
 
         const derivativeQuery = parseDerivativeSearchQuery(query);
-        const hasSpecificContract = Boolean(derivativeQuery.strike || derivativeQuery.optionType || derivativeQuery.expiry);
-        const shouldSearchSymbols = searchCategory !== "F&O";
+        const hasSpecificContract = Boolean(derivativeQuery.hasSpecificContract);
+        const shouldSearchSymbols = searchCategory !== "F&O" && !hasSpecificContract;
         const shouldSearchOptions =
           searchCategory === "F&O" ||
-          (searchCategory === "ALL" && (hasSpecificContract || derivativeQuery.knownDerivativeUnderlying));
+          hasSpecificContract;
 
         if (searchCategory === "F&O" && !derivativeQuery.underlying) {
           throw new Error("Enter an underlying or option symbol to search F&O instruments.");
@@ -2926,12 +2860,13 @@ export default function AlgoHome() {
             underlying: derivativeQuery.underlying,
             limit: "200",
           });
-          // Preserve the prior broad-catalogue search behaviour: retrieve the
-          // broker's option set and refine exact expiry/strike/side locally.
-          // Zerodha accepts a strike hint and uses it to return nearby contracts.
-          if (feed === "zerodha" && derivativeQuery.strike) {
+          // Send exact selectors where the broker endpoint supports them; the
+          // same shared client filter remains authoritative for all four feeds.
+          if (derivativeQuery.strike && derivativeQuery.strikeMode === "exact") {
             optionParams.set("strike", derivativeQuery.strike);
           }
+          if (derivativeQuery.expiry) optionParams.set("expiry", derivativeQuery.expiry);
+          if (derivativeQuery.optionType) optionParams.set("type", derivativeQuery.optionType);
 
           requests.push((async () => {
             const payload = await fetchCatalogPayload(
@@ -3058,29 +2993,12 @@ export default function AlgoHome() {
         };
 
         // Build the filtered result set before applying explicit-contract refinement.
-        // This must be declared before the exact-contract filter below (TS2448/TS2454).
         let results = [...unique.values()].filter((item) =>
           searchCategory === "ALL" ||
           instrumentSearchCategory(item) === searchCategory
         );
 
-        if (hasSpecificContract) {
-          const exactContracts = results.filter((item) => {
-            if (instrumentSearchCategory(item) !== "F&O") return false;
-            if (desiredStrike !== null && Number(item.strike) !== desiredStrike) return false;
-            if (desiredType && String(item.optionType ?? "").toUpperCase() !== desiredType) return false;
-            if (derivativeQuery.expiry) {
-              const wantedExpiry = Date.parse(`${derivativeQuery.expiry}T00:00:00Z`);
-              if (expiryTimestamp(item) !== wantedExpiry) return false;
-            }
-            return true;
-          });
-          // Keep equity/index matches in ALL mode, while narrowing option rows
-          // to the explicitly requested contract when the broker has it listed.
-          if (exactContracts.length > 0) {
-            results = results.filter((item) => instrumentSearchCategory(item) !== "F&O").concat(exactContracts);
-          }
-        }
+        if (hasSpecificContract) results = filterOptionResults([...unique.values()], derivativeQuery);
 
         const strikeDistance = (item: Instrument) => {
           const value = Number(item.strike);
@@ -7903,6 +7821,72 @@ results.sort((a, b) => {
           word-break: normal !important;
         }
 
+  
+        /* AJ_EQUAL_PANELS_CHART_FIT_V1
+           Equal-width left chart panel / right Option Executions panel,
+           wider embedded chart, full price axis + time axis visible. */
+        .aj-home { --aj-chart-h: clamp(460px, calc(100vh - 300px), 640px); }
+
+        @media (min-width: 1101px) {
+          .aj-home .aj-grid {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+            gap: 14px !important;
+          }
+        }
+
+        .aj-home .aj-market-analysis-card,
+        .aj-home .aj-execution-stack,
+        .aj-home .aj-execution-stack > .aj-option-execution-card {
+          min-width: 0 !important;
+          max-width: 100% !important;
+          box-sizing: border-box !important;
+        }
+
+        /* Chart wrapper: use the whole panel width, minimal side padding */
+        .aj-home .aj-market-analysis-card .aj-home-chart {
+          padding: 0 3px 6px !important;
+          min-width: 0 !important;
+          box-sizing: border-box !important;
+        }
+
+        /* Chart box: full width, viewport-fitted height so bottom time axis is visible */
+        .aj-home .aj-market-analysis-card .aj-home-chart > div {
+          width: 100% !important;
+          max-width: 100% !important;
+          min-width: 0 !important;
+          height: var(--aj-chart-h) !important;
+          min-height: 460px !important;
+          max-height: none !important;
+          flex: 0 0 auto !important;
+          overflow: hidden !important;
+          box-sizing: border-box !important;
+        }
+
+        @media (max-width: 1100px) {
+          .aj-home { --aj-chart-h: 440px; }
+        }
+  
+        /* AJ_CHART_INTERNAL_TABLE_FIX_V2
+           Undo the dashboard-table compaction for lightweight-charts' own layout table,
+           so the right price axis (full 8-char labels) and bottom time axis are not clipped. */
+        .aj-home .aj-market-analysis-card .aj-home-chart .tv-lightweight-charts table {
+          width: 100% !important;
+          max-width: none !important;
+          table-layout: auto !important;
+          border-collapse: separate !important;
+          border-spacing: 0 !important;
+        }
+        .aj-home .aj-market-analysis-card .aj-home-chart .tv-lightweight-charts th,
+        .aj-home .aj-market-analysis-card .aj-home-chart .tv-lightweight-charts td {
+          padding: 0 !important;
+          box-sizing: content-box !important;
+          white-space: nowrap !important;
+          overflow-wrap: normal !important;
+          word-break: normal !important;
+        }
+        .aj-home .aj-market-analysis-card .aj-home-chart .tv-lightweight-charts {
+          max-width: none !important;
+        }
   `}
 
 

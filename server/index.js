@@ -2941,8 +2941,10 @@ server.on("upgrade", (request, socket, head) => {
     const per = {};
     for (const c of wss.clients) { const k = __wsId(c); per[k] = (per[k] || 0) + 1; }
     const total = wss.clients.size;
-    if (total > 0 || __wsLastTotal > 0) console.log("[WS USERS] " + JSON.stringify({ total, perUser: per, at: new Date().toISOString() }));
-    __wsLastTotal = total;
+    if (total !== __wsLastTotal) {
+      console.log("[WS USERS] " + JSON.stringify({ total, perUser: per, at: new Date().toISOString() }));
+      __wsLastTotal = total;
+    }
   }, 60000).unref();
 }
 // AJ_DIAG_WS_USER_LOG_V1 END

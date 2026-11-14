@@ -136,6 +136,65 @@ function normalizeOptionType(
     return null;
 }
 
+function canonicalDate(value: unknown): string {
+    const raw = String(value ?? "").trim().toUpperCase();
+    let match = raw.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);
+    if (match) return `${match[1]}-${String(Number(match[2])).padStart(2, "0")}-${String(Number(match[3])).padStart(2, "0")}`;
+    match = raw.match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})/);
+    if (match) {
+        const a = Number(match[1]), b = Number(match[2]), y = match[3];
+        const month = a > 12 ? b : a;
+        const day = a > 12 ? a : b;
+        if (month >= 1 && month <= 12 && day >= 1 && day <= 31) return `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    }
+    match = raw.match(/^(\\d{1,2})\\s*[- ]?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\\s*[- ]?(\\d{2,4})/);
+    if (match) {
+        const months = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+        let year = Number(match[3]); if (year < 100) year += 2000;
+        return `${year}-${String(months.indexOf(match[2]) + 1).padStart(2, "0")}-${String(Number(match[1])).padStart(2, "0")}`;
+    }
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : "";
+}
+
+function compactUnderlying(value: unknown): string {
+    const key = String(value ?? "").toUpperCase().replace(/^(NSE|NFO|BSE|BFO)[:_]/, "").replace(/[^A-Z0-9]/g, "");
+    if (key === "NIFTY50") return "NIFTY";
+    if (key === "NIFTYBANK") return "BANKNIFTY";
+    return key;
+}
+
+function exactContractMatch(contract: any, canonical: OptionContractIdentity): boolean {
+    if (!contract) return false;
+    const side = String(contract.optionType ?? contract.option_type ?? contract.optiontype ?? contract.right ?? contract.instrument_type ?? "").toUpperCase();
+    const strike = Number(contract.strike ?? contract.strikePrice ?? contract.strike_price);
+    const expiry = canonicalDate(contract.expiry ?? contract.expiryDate ?? contract.expiry_date);
+    const expectedExpiry = canonicalDate(canonical.expiry);
+    const rawExchange = String(contract.exchange ?? contract.exchangeSegment ?? contract.exchange_segment ?? "").toUpperCase();
+    const segmentText = String(contract.segment ?? contract.exchangeSegment ?? contract.exchange_segment ?? "").toUpperCase();
+    const exchange = rawExchange === "NSE" && /FO|OPT|DERIV/.test(segmentText) ? "NFO"
+        : rawExchange === "BSE" && /FO|OPT|DERIV/.test(segmentText) ? "BFO"
+        : rawExchange;
+    const expectedExchange = String(canonical.exchange ?? "").toUpperCase();
+    const underlyingCandidates = [
+        contract.underlying, contract.underlyingSymbol, contract.underlying_symbol,
+        contract.name, contract.symbol, contract.symbolTicker, contract.tradingSymbol,
+        contract.tradingsymbol, contract.formattedName
+    ];
+    const underlyingOk = underlyingCandidates.some(value => {
+        const candidate = compactUnderlying(value);
+        const root = compactUnderlying(canonical.underlying);
+        return candidate === root ||
+            (root === "NIFTY" && candidate === "NIFTY50") ||
+            (root === "BANKNIFTY" && candidate === "BANKNIFTY") ||
+            (candidate.startsWith(root) && /\\d{1,2}(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)/.test(candidate));
+    });
+    return underlyingOk && side === canonical.optionType &&
+        Number.isFinite(strike) && strike === canonical.strike &&
+        Boolean(expectedExpiry) && expiry === expectedExpiry &&
+        Boolean(expectedExchange) && exchange === expectedExchange;
+}
+
 function normalizeIdentity(
     input: OptionContractIdentity
 ): OptionContractIdentity | null {
@@ -166,9 +225,10 @@ function normalizeIdentity(
         return null;
     }
 
-    const exchange = String((input as OptionContractIdentity & { exchange?: string })?.exchange ?? "")
+    const suppliedExchange = String((input as OptionContractIdentity & { exchange?: string })?.exchange ?? "")
         .trim()
         .toUpperCase();
+    const exchange = suppliedExchange || (/^(SENSEX|BANKEX)$/i.test(underlying) ? "BFO" : "NFO");
 
     return {
         underlying,
@@ -202,14 +262,7 @@ export function resolveOptionContract(
     // Never synthesize a trading symbol or guess lot/tick metadata.
     //==================================================
     if (provider === "ZERODHA") {
-        const expiryKey = (value: unknown): string => {
-            const raw = String(value ?? "").trim();
-            const iso = raw.match(/^(\\d{4}-\\d{2}-\\d{2})/);
-            if (iso) return iso[1];
-            const parsed = new Date(raw);
-            if (!Number.isFinite(parsed.getTime())) return "";
-            return `${parsed.getUTCFullYear()}-${String(parsed.getUTCMonth() + 1).padStart(2, "0")}-${String(parsed.getUTCDate()).padStart(2, "0")}`;
-        };
+        const expiryKey = canonicalDate;
         const underlyingAliases: Record<string, string[]> = {
             NIFTY: ["NIFTY", "NIFTY 50", "NIFTY50"],
             BANKNIFTY: ["BANKNIFTY", "NIFTY BANK", "BANK NIFTY"],
@@ -271,7 +324,7 @@ export function resolveOptionContract(
                     canonical.optionType
             });
 
-        if (!contract) {
+        if (!contract || !exactContractMatch(contract, canonical)) {
             return null;
         }
 
@@ -323,9 +376,8 @@ export function resolveOptionContract(
             });
 
         const contract =
-            Array.isArray(matches) &&
-            matches.length > 0
-                ? matches[0]
+            Array.isArray(matches)
+                ? matches.find((candidate: any) => exactContractMatch(candidate, canonical))
                 : null;
 
         if (!contract) {
@@ -385,8 +437,8 @@ export function resolveOptionContract(
             });
 
         const contract =
-            Array.isArray(matches) && matches.length > 0
-                ? matches[0]
+            Array.isArray(matches)
+                ? matches.find((candidate: any) => exactContractMatch(candidate, canonical))
                 : null;
 
         if (!contract) {

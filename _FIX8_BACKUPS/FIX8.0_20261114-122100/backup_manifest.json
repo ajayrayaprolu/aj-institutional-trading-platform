@@ -1,0 +1,30 @@
+[
+  {
+    "path": "src/pages/AlgoHome.tsx",
+    "sha256": "6991d935f1de96c230eccfb7ebde04e67af4e40f86d6ad6aef69f61907967219"
+  },
+  {
+    "path": "src/pages/PositionsOrdersPage.tsx",
+    "sha256": "f162b424fa7410465e5acecb2e13f58118f279b14dace5014ea55012e7472086"
+  },
+  {
+    "path": "server/brokerexecution/livePortfolioRoutes.js",
+    "sha256": "6ef9fa9fa21156e1b9b820dcafff7556f018cb8219bd06dfd576301f641f3778"
+  },
+  {
+    "path": "server/brokerexecution/service.js",
+    "sha256": "bd2a9de4de1ac18835b61cec4da2763ff3c79a061b87a3737036733fd1dc7646"
+  },
+  {
+    "path": "server/brokerexecution/readonlyBrokerRoutes.js",
+    "sha256": "0da1d46db678c1f0b1eb968615a9768edb3e53f1b3ab20d10b842ba9e32c3fd2"
+  },
+  {
+    "path": "server/index.js",
+    "sha256": "5bba7962767f7c6ab95f76b59f56775a0d6e0dd5e50971dfe4e21b5ae695cf6d"
+  },
+  {
+    "path": "server/feeds/OptionContractResolver.ts",
+    "sha256": "949662f5f2307f427f5c7e487429576c2389f8a01c08d7df0dd4a5025966a75f"
+  }
+]

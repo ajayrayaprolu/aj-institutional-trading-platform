@@ -150,7 +150,7 @@ export default function PositionsOrdersPage() {
     let timer: number | undefined;
     const poll = async () => {
       if (!stopped) await loadPaperSnapshot();
-      if (!stopped) timer = window.setTimeout(poll, 10_000);
+      if (!stopped) timer = window.setTimeout(poll, 60_000);
     };
     void poll();
     return () => { stopped = true; if (timer !== undefined) window.clearTimeout(timer); };

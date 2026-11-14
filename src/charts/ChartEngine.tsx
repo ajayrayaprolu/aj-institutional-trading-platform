@@ -2971,6 +2971,79 @@ chart.current.subscribeCrosshairMove((param: any) => {
 
     }, [theme, themeOverride]);
 
+    // AJ_ALGOHOME_CANVAS_FILL_SYNC_V3
+    // The embedded AlgoHome chart can keep a stale canvas size after its panel is
+    // re-laid out, leaving an empty strip between the price axis and the window
+    // border. Detect that exact symptom and re-sync the chart to its container.
+    useEffect(() => {
+
+        if (chartId !== "aj-algo-home-chart") {
+            return;
+        }
+
+        let attempts = 0;
+
+        const sync = () => {
+
+            const el = chartRef.current;
+            const c = chart.current;
+
+            if (!el || !c) {
+                return;
+            }
+
+            const w = el.clientWidth;
+            const h = el.clientHeight;
+
+            if (w <= 0 || h <= 0) {
+                return;
+            }
+
+            const canvases = Array.from(el.querySelectorAll("canvas"));
+
+            if (canvases.length === 0) {
+                return;
+            }
+
+            const innerRight =
+                el.getBoundingClientRect().right - el.clientLeft;
+
+            const canvasRight = Math.max(
+                ...canvases.map(cv => cv.getBoundingClientRect().right)
+            );
+
+            const gap = innerRight - canvasRight;
+
+            if (gap > 1 && gap < 160 && attempts < 20) {
+                attempts += 1;
+                c.resize(w, h);
+            } else if (gap <= 1) {
+                attempts = 0;
+            }
+
+        };
+
+        const observer = new ResizeObserver(sync);
+
+        if (chartRef.current) {
+            observer.observe(chartRef.current);
+
+            if (chartRef.current.parentElement) {
+                observer.observe(chartRef.current.parentElement);
+            }
+        }
+
+        const timer = window.setInterval(sync, 700);
+        window.addEventListener("resize", sync);
+        sync();
+
+        return () => {
+            observer.disconnect();
+            window.clearInterval(timer);
+            window.removeEventListener("resize", sync);
+        };
+
+    }, [chartId, chartStyle]);
     //--------------------------------------------------
     // RENDER
     //--------------------------------------------------
@@ -3062,7 +3135,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
                     /* AJ_ALGOHOME_LEFT_GUTTER_VISUAL_SHIFT_V1 */
                     ...(chartId === "aj-algo-home-chart"
                         ? {
-                            width: "calc(100% + 52px)",
+                            /* AJ_ALGOHOME_RIGHT_AXIS_FLUSH_V2 */ width: "auto",
                             marginLeft: -60
                         }
                         : {}),

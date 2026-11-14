@@ -3,7 +3,7 @@
  * ChartWindow.tsx
  *
  * Path:
- * src/components/ChartWindow.tsx.current1609
+ * src/components/ChartWindow.tsx
  *
  * Purpose:
  * Primary orchestration component for a single trading chart in AJ v2.

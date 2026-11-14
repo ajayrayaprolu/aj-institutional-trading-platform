@@ -287,19 +287,6 @@ async function aliceblueAccount(scope) {
   }
 
   const scopedSession = getScopedBrokerSession(scope, "aliceblue");
-  console.info("[ALICEBLUE SCOPE CHECK]", {
-    tenantId: String(scope.tenantId),
-    userId: String(scope.userId),
-    accountKey: String(scope.accountKey || "primary"),
-    sessionFound: Boolean(scopedSession),
-    sessionHasUserSession: Boolean(scopedSession?.userSession),
-    storedScopeMatches: Boolean(
-      scopedSession &&
-      scopedSession.scope?.tenantId === String(scope.tenantId) &&
-      scopedSession.scope?.userId === String(scope.userId) &&
-      scopedSession.scope?.accountKey === String(scope.accountKey || "primary")
-    )
-  });
   if (!scopedSession?.userSession) throw Object.assign(new Error("Alice Blue login required for this tenant/user/account."), { code: "BROKER_NOT_AUTHENTICATED", httpStatus: 401 });
   const session = scopedSession.userSession;
   const base = String(process.env.ALICEBLUE_API_BASE_URL || "https://a3.aliceblueonline.com").replace(/\/+$/, "");
@@ -376,7 +363,7 @@ async function zerodhaAccount(scope) {
 const responseCache = new Map();
 const responseInFlight = new Map();
 const ACCOUNT_CACHE_DB_PATH = path.join(process.cwd(), "server", "brokerexecution", "data", "account-snapshots.sqlite");
-const ACCOUNT_CACHE_TTL_MS = Math.max(60_000, Number(process.env.AJ_ACCOUNT_CACHE_TTL_MS) || 120_000);
+const ACCOUNT_CACHE_TTL_MS = Math.max(60_000, Number(process.env.AJ_ACCOUNT_CACHE_TTL_MS) || 10 * 60_000);
 const ACCOUNT_CACHE_STALE_FALLBACK_MS = Math.max(ACCOUNT_CACHE_TTL_MS, Number(process.env.AJ_ACCOUNT_CACHE_STALE_FALLBACK_MS) || 15 * 60_000);
 let accountCacheDbInstance = null;
 function accountCacheDb() {

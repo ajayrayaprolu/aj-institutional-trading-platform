@@ -97,6 +97,7 @@ export class ExecutionService {
     this.lastSyncStarted = new Map();
     this.inFlightSync = new Map();
     this.inFlightPaperRefresh = new Map();
+    this.lastPaperRefreshAt = new Map();
   }
 
   _store() {
@@ -398,7 +399,12 @@ export class ExecutionService {
     const scopedAccountKey = resolveScopedAccountKey(scope, accountKey);
     const key = `${name}:${scopedAccountKey}`;
     if (this.inFlightPaperRefresh.has(key)) return false;
-    const task = this.getPaperSnapshot(name, { scope, accountKey })
+    const now = this.clock();
+    const cooldownMs = positiveLimit("AJ_PAPER_REFRESH_INTERVAL_MS", 60_000);
+    const lastAt = this.lastPaperRefreshAt.get(key) ?? 0;
+    if (now - lastAt < cooldownMs) return false;
+    this.lastPaperRefreshAt.set(key, now);
+    const task = this.refreshPaperSnapshot(name, { scope, accountKey })
       .catch((error) => {
         console.warn(`[PAPER SNAPSHOT] background refresh failed broker=${name} code=${error?.code ?? "PAPER_REFRESH_FAILED"}`);
         return null;
@@ -410,7 +416,20 @@ export class ExecutionService {
     return true;
   }
 
-  async getPaperSnapshot(broker = "fyers", { scope, accountKey = "primary" } = {}) {
+  getPaperSnapshot(broker = "fyers", { scope, accountKey = "primary" } = {}) {
+    const name = this._checkBroker(broker);
+    const scopedAccountKey = `paper:${resolveScopedAccountKey(scope, accountKey)}`;
+    const store = this._store();
+    return {
+      success: true, broker: name, mode: "PAPER_SIMULATION", readOnly: true,
+      accountKey: String(accountKey ?? "primary"),
+      data: store.getPaperSnapshot(name, scopedAccountKey),
+      source: "PAPER_SIMULATION_LEDGER",
+      returnedAt: new Date(this.clock()).toISOString(),
+    };
+  }
+
+  async refreshPaperSnapshot(broker = "fyers", { scope, accountKey = "primary" } = {}) {
     const name = this._checkBroker(broker);
     const scopedAccountKey = `paper:${resolveScopedAccountKey(scope, accountKey)}`;
     const store=this._store();
