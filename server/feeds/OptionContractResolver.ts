@@ -138,23 +138,39 @@ function normalizeOptionType(
 
 function canonicalDate(value: unknown): string {
     const raw = String(value ?? "").trim().toUpperCase();
-    let match = raw.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);
+    let match = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
     if (match) return `${match[1]}-${String(Number(match[2])).padStart(2, "0")}-${String(Number(match[3])).padStart(2, "0")}`;
-    match = raw.match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})/);
+    match = raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
     if (match) {
         const a = Number(match[1]), b = Number(match[2]), y = match[3];
         const month = a > 12 ? b : a;
         const day = a > 12 ? a : b;
         if (month >= 1 && month <= 12 && day >= 1 && day <= 31) return `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     }
-    match = raw.match(/^(\\d{1,2})\\s*[- ]?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\\s*[- ]?(\\d{2,4})/);
+    match = raw.match(/^(\d{1,2})\s*[- ]?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s*[- ]?(\d{2,4})$/);
     if (match) {
         const months = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
         let year = Number(match[3]); if (year < 100) year += 2000;
         return `${year}-${String(months.indexOf(match[2]) + 1).padStart(2, "0")}-${String(Number(match[1])).padStart(2, "0")}`;
     }
+    if (/^\d{1,2}\s*[- ]?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$/.test(raw)) return "";
     const parsed = Date.parse(raw);
     return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : "";
+}
+
+function isYearlessExpiryMatch(requested: unknown, actualDate: string): boolean {
+    const match = String(requested ?? "").trim().toUpperCase().match(
+        /^(\d{1,2})\s*[- ]?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$/
+    );
+    if (!match || !actualDate) return false;
+    const months = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+    const month = String(months.indexOf(match[2]) + 1).padStart(2, "0");
+    const day = String(Number(match[1])).padStart(2, "0");
+    const todayParts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+    }).formatToParts(new Date());
+    const today = `${todayParts.find(part => part.type === "year")?.value}-${todayParts.find(part => part.type === "month")?.value}-${todayParts.find(part => part.type === "day")?.value}`;
+    return actualDate.slice(5) === `${month}-${day}` && actualDate >= today;
 }
 
 function compactUnderlying(value: unknown): string {
@@ -172,26 +188,30 @@ function exactContractMatch(contract: any, canonical: OptionContractIdentity): b
     const expectedExpiry = canonicalDate(canonical.expiry);
     const rawExchange = String(contract.exchange ?? contract.exchangeSegment ?? contract.exchange_segment ?? "").toUpperCase();
     const segmentText = String(contract.segment ?? contract.exchangeSegment ?? contract.exchange_segment ?? "").toUpperCase();
-    const exchange = rawExchange === "NSE" && /FO|OPT|DERIV/.test(segmentText) ? "NFO"
-        : rawExchange === "BSE" && /FO|OPT|DERIV/.test(segmentText) ? "BFO"
+    const isOptionRow = side === "CE" || side === "PE";
+    const exchange = rawExchange === "NSE" && (/FO|OPT|DERIV/.test(segmentText) || segmentText === "D" || isOptionRow) ? "NFO"
+        : rawExchange === "BSE" && (/FO|OPT|DERIV/.test(segmentText) || segmentText === "D" || isOptionRow) ? "BFO"
         : rawExchange;
     const expectedExchange = String(canonical.exchange ?? "").toUpperCase();
     const underlyingCandidates = [
         contract.underlying, contract.underlyingSymbol, contract.underlying_symbol,
         contract.name, contract.symbol, contract.symbolTicker, contract.tradingSymbol,
-        contract.tradingsymbol, contract.formattedName
+        contract.tradingsymbol, contract.customSymbol, contract.custom_symbol, contract.formattedName
     ];
     const underlyingOk = underlyingCandidates.some(value => {
         const candidate = compactUnderlying(value);
         const root = compactUnderlying(canonical.underlying);
+        const rawName = String(value ?? "").trim().toUpperCase().replace(/^(NSE|NFO|BSE|BFO)[:_]/, "");
+        const leadingName = compactUnderlying(rawName.split(/[\s-]/, 1)[0]);
         return candidate === root ||
+            leadingName === root ||
             (root === "NIFTY" && candidate === "NIFTY50") ||
             (root === "BANKNIFTY" && candidate === "BANKNIFTY") ||
-            (candidate.startsWith(root) && /\\d{1,2}(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)/.test(candidate));
+            (candidate.startsWith(root) && /\d{1,2}(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)/.test(candidate));
     });
     return underlyingOk && side === canonical.optionType &&
         Number.isFinite(strike) && strike === canonical.strike &&
-        Boolean(expectedExpiry) && expiry === expectedExpiry &&
+        (expectedExpiry ? expiry === expectedExpiry : isYearlessExpiryMatch(canonical.expiry, expiry)) &&
         Boolean(expectedExchange) && exchange === expectedExchange;
 }
 
@@ -432,7 +452,7 @@ export function resolveOptionContract(
                 expiry: canonical.expiry,
                 strike: canonical.strike,
                 optionType: canonical.optionType,
-                exchange: canonical.exchange,
+                exchange: canonical.exchange === "NFO" ? "NSE" : canonical.exchange === "BFO" ? "BSE" : canonical.exchange,
                 limit: 5
             });
 

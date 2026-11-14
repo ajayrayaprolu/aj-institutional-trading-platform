@@ -809,6 +809,19 @@ export default function ChartEngine({
         candles.length > 0
             ? Number(candles[candles.length - 1].close)
             : null;
+    // AJ_ALGOHOME_SUBPANE_LABEL_ALIGN_V6
+    // RSI / ADX share the price axis with the main pane. Pad their price labels to the
+    // same character count as the main price label so all label boxes have equal width.
+    const mainLabelCharsRef = useRef<number>(8);
+    mainLabelCharsRef.current =
+        latestClose != null && Number.isFinite(latestClose)
+            ? Math.abs(latestClose).toFixed(2).length
+            : 8;
+
+    const alignSubPaneLabel = (value: number): string => {
+        const text = Number(value).toFixed(2);
+        return text.padStart(mainLabelCharsRef.current, "\u2007");
+    };
 
     function isMitigated(zone: any): boolean {
 
@@ -1013,7 +1026,7 @@ export default function ChartEngine({
                                 borderVisible: false
                             },
                             rightPriceScale: {
-                                minimumWidth: 86
+                                minimumWidth: 0 /* AJ_ALGOHOME_AXIS_AUTOWIDTH_V5 */
                             }
                         }
                         : {}),
@@ -1048,7 +1061,7 @@ export default function ChartEngine({
 
                     rightPriceScale: {
                             borderColor: chartBorder,
-                            ...(chartId === "aj-algo-home-chart" ? { minimumWidth: 86 } : {})
+                            ...(chartId === "aj-algo-home-chart" ? { minimumWidth: 0 /* AJ_ALGOHOME_AXIS_AUTOWIDTH_V5 */ } : {})
                         },
 
                     timeScale: {
@@ -1154,7 +1167,7 @@ export default function ChartEngine({
                     borderVisible: false
                 },
                 rightPriceScale: {
-                    minimumWidth: 86
+                    minimumWidth: 0 /* AJ_ALGOHOME_AXIS_AUTOWIDTH_V5 */
                 }
             });
 
@@ -2168,6 +2181,11 @@ chart.current.subscribeCrosshairMove((param: any) => {
                     color: "#f59e0b",
                     lineWidth: 2,
                     lastValueVisible: true,
+                    priceFormat: {
+                        type: "custom",
+                        minMove: 0.01,
+                        formatter: (value: number) => alignSubPaneLabel(value),
+                    },
                     priceLineVisible: false,
                     autoscaleInfoProvider: () => ({
                         priceRange: {
@@ -2273,6 +2291,11 @@ chart.current.subscribeCrosshairMove((param: any) => {
                     color: "#a78bfa",
                     lineWidth: 2,
                     lastValueVisible: true,
+                    priceFormat: {
+                        type: "custom",
+                        minMove: 0.01,
+                        formatter: (value: number) => alignSubPaneLabel(value),
+                    },
                     priceLineVisible: false,
                     autoscaleInfoProvider: () => ({
                         priceRange: {
@@ -3041,6 +3064,75 @@ chart.current.subscribeCrosshairMove((param: any) => {
             observer.disconnect();
             window.clearInterval(timer);
             window.removeEventListener("resize", sync);
+        };
+
+    }, [chartId, chartStyle]);
+    // AJ_ALGOHOME_AXIS_FLUSH_AUTO_V4
+    // Measure the gap between the right-most chart canvas and the chart window edge,
+    // then extend the chart box to the right by exactly that gap (negative marginRight).
+    useEffect(() => {
+
+        if (chartId !== "aj-algo-home-chart") {
+            return;
+        }
+
+        const box = chartRef.current;
+
+        let attempts = 0;
+        let lastAdjust = 0;
+
+        const align = () => {
+
+            const el = chartRef.current;
+            const host = el?.parentElement;
+
+            if (!el || !host) {
+                return;
+            }
+
+            const canvases = Array.from(el.querySelectorAll("canvas"));
+
+            if (canvases.length === 0) {
+                return;
+            }
+
+            if (Date.now() - lastAdjust < 400) {
+                return;
+            }
+
+            const canvasRight = Math.max(
+                ...canvases.map(cv => cv.getBoundingClientRect().right)
+            );
+
+            const gap = host.getBoundingClientRect().right - canvasRight;
+            const current = parseFloat(el.style.marginRight) || 0;
+
+            if (gap > 1 && gap < 120 && attempts < 10) {
+                el.style.marginRight = (current - gap) + "px";
+                attempts += 1;
+                lastAdjust = Date.now();
+            } else if (gap < -1 && current < 0) {
+                el.style.marginRight = Math.min(0, current - gap) + "px";
+                lastAdjust = Date.now();
+            } else if (Math.abs(gap) <= 1) {
+                attempts = 0;
+            }
+
+        };
+
+        const observer = new ResizeObserver(align);
+
+        if (box?.parentElement) {
+            observer.observe(box.parentElement);
+        }
+
+        const timer = window.setInterval(align, 500);
+        window.addEventListener("resize", align);
+
+        return () => {
+            observer.disconnect();
+            window.clearInterval(timer);
+            window.removeEventListener("resize", align);
         };
 
     }, [chartId, chartStyle]);

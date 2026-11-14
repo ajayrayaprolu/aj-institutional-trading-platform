@@ -90,8 +90,11 @@ export function canonicalizeOptionInstrument<T extends Record<string, any>>(inpu
   const strike = strikeRaw === undefined ? undefined : Number(strikeRaw);
   const exchangeRaw = String(input.exchange ?? input.exchangeSegment ?? input.exchange_segment ?? "").toUpperCase();
   const segment = String(input.segment ?? input.exchangeSegment ?? input.exchange_segment ?? "").toUpperCase();
-  const exchange = /BFO|BSEFO/.test(`${exchangeRaw} ${segment}`) || (exchangeRaw === "BSE" && /FO|OPT|DERIV/.test(segment)) ? "BFO"
-    : /NFO|NSEFO/.test(`${exchangeRaw} ${segment}`) || (exchangeRaw === "NSE" && /FO|OPT|DERIV/.test(segment)) ? "NFO" : (exchangeRaw || undefined);
+  // Some broker option routes (notably IndStocks) return NSE/BSE in the
+  // exchange field and omit the derivative segment. CE/PE plus a valid
+  // underlying, strike and expiry still identify an option contract.
+  const exchange = /BFO|BSEFO/.test(`${exchangeRaw} ${segment}`) || (exchangeRaw === "BSE" && (/FO|OPT|DERIV/.test(segment) || optionType === "CE" || optionType === "PE")) ? "BFO"
+    : /NFO|NSEFO/.test(`${exchangeRaw} ${segment}`) || (exchangeRaw === "NSE" && (/FO|OPT|DERIV/.test(segment) || optionType === "CE" || optionType === "PE")) ? "NFO" : (exchangeRaw || undefined);
   const identityComplete = Boolean(underlying && expiry && Number.isFinite(strike) && Number(strike) > 0);
   const dayMonth = expiry.match(/^(?:\d{4}-)?(\d{2})-(\d{2})$/);
   const displayName = identityComplete && dayMonth
@@ -176,10 +179,8 @@ export function filterOptionResults<T extends Record<string, any>>(
       if (!m || Number(m[2]) !== query.expiryMonth || Number(m[3]) !== query.expiryDay) return false;
       if (targetExpiry && date !== targetExpiry) return false;
     }
-    const segment = String(row.segment ?? row.exchangeSegment ?? row.exchange_segment ?? "").toUpperCase();
-    const rawExchange = String(row.exchange ?? "").toUpperCase();
     const actualExchange = canonicalizeOptionInstrument(row).exchange;
-    if (actualExchange !== wantedExchange || !( /FO|OPT|DERIV/.test(segment) || ["NFO", "BFO"].includes(rawExchange) )) return false;
+    if (actualExchange !== wantedExchange) return false;
     return Boolean(nativeIdentity(row));
   }).sort((a, b) => rowExpiry(a).localeCompare(rowExpiry(b)) ||
     Number(a.strike) - Number(b.strike) || String(a.optionType).localeCompare(String(b.optionType)));

@@ -361,7 +361,7 @@ export function createAliceBlueFeed() {
     // pure store read with zero network activity.
     //==================================================
 
-    async function getHistory(symbol, timeframe = "1m", scope) {
+    async function getHistory(symbol, timeframe = "1m", scope, options = {}) {
         //------------------------------------------------
         // Resolve:
         // RELIANCE
@@ -402,7 +402,7 @@ export function createAliceBlueFeed() {
 		// blast on a symbol nobody's ever charted.
 		//------------------------------------------------
 
-		const to = Date.now();
+		const to = Number.isFinite(Number(options?.to)) ? Number(options.to) : Date.now();
 
 		const historyDays =
 			timeframe === "1D" ||
@@ -412,7 +412,7 @@ export function createAliceBlueFeed() {
 				? 365
 				: 1;
 
-		const from =
+		const from = Number.isFinite(Number(options?.from)) ? Number(options.from) :
 			to -
 			(
 				historyDays *
@@ -438,14 +438,15 @@ export function createAliceBlueFeed() {
 		const candles =
 			await getAliceBlueHistory({
 				scope,
-exchange:instrument.exchange,
+				exchange:instrument.exchange,
 				token:instrument.token,
 				timeframe,
 				from,
 				to,
 				isIndex:historyIsIndex,
 				exchangeSegment:instrumentInfo?.exchangeSegment ?? "",
-				instrumentType:	instrumentInfo?.instrumentType ?? ""
+				instrumentType: instrumentInfo?.instrumentType ?? "",
+				forceRefresh: options?.forceRefresh === true
 
 			});
 

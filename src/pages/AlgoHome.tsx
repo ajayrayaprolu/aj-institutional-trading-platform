@@ -75,6 +75,19 @@ type TradeSetupFormState = {
   product: "MIS" | "CNC";
 };
 
+const TRADE_SETUP_RISK_FIELDS = [
+  ["budget", "Approved trading budget (INR)", "Total capital you approve this setup to use. Example: 10,000 means all risk limits are calculated from ₹10,000."],
+  ["max_loss_per_trade_inr", "Maximum loss per trade (INR)", "The most this one trade may lose if its stop is reached. Example: 1,000 caps the planned loss at ₹1,000."],
+  ["cash_buffer_pct", "Cash buffer (%)", "The share of your budget kept unused. Example: 5% of ₹10,000 keeps ₹500 in cash and leaves ₹9,500 available for sizing."],
+  ["max_position_pct", "Maximum position size (% of budget)", "The largest share of the budget allowed for this position after the cash buffer. Example: 50% with a ₹10,000 budget and 5% buffer caps it at ₹4,750."],
+  ["max_order_inr", "Maximum order value (INR)", "A hard ceiling for the order's total value. Example: ₹5,000 prevents a larger order even when other limits allow it."],
+  ["min_order_inr", "Minimum order value (INR)", "The smallest order value allowed for a proposal. Example: ₹500 rejects a proposal smaller than ₹500."],
+  ["min_reward_risk", "Minimum reward / risk ratio", "The minimum potential profit compared with the amount at risk. Example: 1.5 requires at least ₹1.50 potential reward for each ₹1 risked."],
+] as const;
+
+const TRADE_SETUP_OPTION_STOP_HELP = "Stop distance measured from the option premium. Example: 20% with a ₹100 entry premium places the stop near ₹80.";
+const TRADE_SETUP_PRODUCT_HELP = "MIS is for intraday trades. CNC is for delivery or carry positions where the selected broker and instrument support it.";
+
 type Instrument = {
   symbol: string;
   tradingSymbol?: string;
@@ -629,17 +642,26 @@ function normalizeInstrument(
     underlying ?? "",
   ].join(" ").toUpperCase();
 
-  const identityForCanonicalization = [rawDisplayName, symbolTicker, item.symbol, tradingSymbol, underlying]
+  // Index rows may expose a broad underlying such as "NIFTY" even when the
+  // instrument itself is NIFTY IT, NIFTY 50, etc. Use the row's own name to
+  // identify the index; the underlying field is not a safe alias for indexes.
+  const identityForCanonicalization = [rawDisplayName, symbolTicker, item.symbol, tradingSymbol]
     .filter(Boolean);
   const knownIndex = canonicalIndexIdentity(identityForCanonicalization);
   const isIndex = /INDEX|INDICES|IDX/.test(indexEvidence) || Boolean(knownIndex);
+
+  // IndStocks derives an index's underlying from the first word of its display
+  // name ("NIFTY IT" -> "NIFTY"). Keep the full index name so search ranking
+  // and duplicate removal cannot turn a sector index into NIFTY 50.
+  if (feed === "indstocks" && isIndex && !optionType) {
+    underlying = firstString(tradingSymbol, rawDisplayName, item.symbol, underlying);
+  }
 
   const normalizedNames = [
     rawDisplayName,
     symbolTicker,
     item.symbol,
     tradingSymbol,
-    underlying,
   ]
     .filter(Boolean)
     .map((v) => String(v).toUpperCase().replace(/[^A-Z0-9]/g, ""));
@@ -824,7 +846,6 @@ function instrumentLabel(instrument: Instrument) {
   }
   const canonicalIndex = canonicalIndexIdentity([
     instrument.displayName,
-    instrument.underlying,
     instrument.symbol,
     instrument.tradingSymbol,
   ].filter(Boolean));
@@ -2856,12 +2877,14 @@ export default function AlgoHome() {
         }
 
         if (shouldSearchOptions && derivativeQuery.underlying) {
+          // Ask supported broker routes for an exact strike when the user
+          // entered one; the local filter remains authoritative. Prefix
+          // strikes still use a broad chain because route strike filters are
+          // exact-match only.
           const optionParams = new URLSearchParams({
             underlying: derivativeQuery.underlying,
-            limit: "200",
+            limit: "500",
           });
-          // Send exact selectors where the broker endpoint supports them; the
-          // same shared client filter remains authoritative for all four feeds.
           if (derivativeQuery.strike && derivativeQuery.strikeMode === "exact") {
             optionParams.set("strike", derivativeQuery.strike);
           }
@@ -2917,7 +2940,7 @@ export default function AlgoHome() {
           String(value ?? "").toUpperCase().replace(/^(NSE|BSE|NFO|BFO)[:_]/, "").replace(/[^A-Z0-9]/g, "");
         const canonicalIndexFor = (item: Instrument) =>
           !item.optionType ? canonicalIndexIdentity([
-            item.displayName, item.underlying, item.underlyingSymbol, item.symbol, item.tradingSymbol,
+            item.displayName, item.symbol, item.tradingSymbol,
           ]) : null;
 
         // Collapse duplicate provider rows by user-facing instrument identity,
@@ -2940,6 +2963,7 @@ export default function AlgoHome() {
         );
 
         const normalizedQuery = query.toUpperCase();
+        const canonicalQueryIndex = canonicalIndexIdentity([query]);
         const desiredStrike = derivativeQuery.strike
           ? Number(derivativeQuery.strike)
           : null;
@@ -2999,6 +3023,20 @@ export default function AlgoHome() {
         );
 
         if (hasSpecificContract) results = filterOptionResults([...unique.values()], derivativeQuery);
+
+        // The broker option catalogues can include expired contracts before
+        // current ones. Keep options with a verified, non-expired expiry only;
+        // the comparator below then puts the nearest available expiry first.
+        const indiaDateParts = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+        }).formatToParts(new Date());
+        const indiaToday = `${indiaDateParts.find((part) => part.type === "year")?.value}-${indiaDateParts.find((part) => part.type === "month")?.value}-${indiaDateParts.find((part) => part.type === "day")?.value}`;
+        const upcomingExpiryFloor = Date.parse(`${indiaToday}T00:00:00Z`);
+        results = results.filter((item) => {
+          if (!/^(CE|PE)$/i.test(String(item.optionType ?? ""))) return true;
+          const expiry = expiryTimestamp(item);
+          return expiry >= upcomingExpiryFloor && expiry < Number.MAX_SAFE_INTEGER;
+        });
 
         const strikeDistance = (item: Instrument) => {
           const value = Number(item.strike);
@@ -3188,6 +3226,15 @@ results.sort((a, b) => {
 
           const categoryDiff = categoryRank(kindA) - categoryRank(kindB);
           if (categoryDiff !== 0) return categoryDiff;
+
+          // On a bare canonical index query ("NIFTY", "SENSEX"), prefer
+          // that exact index over related indexes such as NIFTY 100 or NIFTY IT.
+          if (canonicalQueryIndex) {
+            const indexRank = (item: Instrument) =>
+              canonicalIndexFor(item)?.root === canonicalQueryIndex.root ? 0 : 1;
+            const indexDiff = indexRank(a) - indexRank(b);
+            if (indexDiff !== 0) return indexDiff;
+          }
 
           if (contractSearch && kindA === "F&O" && kindB === "F&O") {
             // First show the nearest expiry, then the closest strike.
@@ -9388,10 +9435,8 @@ results.sort((a, b) => {
                         <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", alignItems: "baseline", fontSize: 11 }}>
                           <strong style={{ fontSize: 13 }}>{selectedTradeSetupCandidate.displayName}</strong>
                           {selectedTradeSetupCandidate.spotPrice !== null && <span>Underlying {money(selectedTradeSetupCandidate.spotPrice)}</span>}
-                          <span style={{ color: selectedTradeSetupCandidate.spotFresh ? "#16a34a" : "#f59e0b" }}>
-                            {selectedTradeSetupCandidate.spotFresh ? "Fresh quote" : "Quote is stale or unavailable for strike ranking"}
-                          </span>
-                          {selectedTradeSetupCandidate.spotAsOf && <small style={{ color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
+                          {selectedTradeSetupCandidate.spotFresh && <span style={{ color: "#16a34a" }}>Fresh quote</span>}
+                          {selectedTradeSetupCandidate.spotFresh && selectedTradeSetupCandidate.spotAsOf && <small style={{ color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
                             As of {new Date(selectedTradeSetupCandidate.spotAsOf).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}{selectedTradeSetupCandidate.spotAgeMinutes !== null ? ` · ${Math.floor(selectedTradeSetupCandidate.spotAgeMinutes)} min old` : ""}
                           </small>}
                           {selectedTradeSetupCandidate.expiry && <span>Nearest expiry: {formatExpiry(selectedTradeSetupCandidate.expiry, feed) || selectedTradeSetupCandidate.expiry}</span>}
@@ -9472,27 +9517,22 @@ results.sort((a, b) => {
                     </fieldset>
 
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-                      {([
-                        ["budget", "Approved trading budget (INR)"],
-                        ["max_loss_per_trade_inr", "Maximum loss per trade (INR)"],
-                        ["cash_buffer_pct", "Cash buffer (%)"],
-                        ["max_position_pct", "Maximum position size (% of budget)"],
-                        ["max_order_inr", "Maximum order value (INR)"],
-                        ["min_order_inr", "Minimum order value (INR)"],
-                        ["min_reward_risk", "Minimum reward / risk ratio"],
-                      ] as const).map(([key, label]) => (
+                      {TRADE_SETUP_RISK_FIELDS.map(([key, label, help]) => (
                         <label key={key} style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
-                          {label}
-                          <input required type="number" min="0.01" step="any" value={tradeSetupForm[key]} onChange={(event) => setTradeSetupForm((current) => ({ ...current, [key]: event.target.value }))} style={{ height: 36, boxSizing: "border-box", padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
+                          <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                            {label}
+                            <span title={help} aria-label={help} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span>
+                          </span>
+                          <input title={help} aria-label={`${label}. ${help}`} required type="number" min="0.01" step="any" value={tradeSetupForm[key]} onChange={(event) => setTradeSetupForm((current) => ({ ...current, [key]: event.target.value }))} style={{ height: 36, boxSizing: "border-box", padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
                         </label>
                       ))}
                       {tradeSetupInstrumentType === "OPTION" && <label style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
-                        Option premium stop-loss (%)
-                        <input required type="number" min="0.01" max="99.99" step="any" value={tradeSetupForm.option_stop_loss_pct} onChange={(event) => setTradeSetupForm((current) => ({ ...current, option_stop_loss_pct: event.target.value }))} style={{ height: 36, boxSizing: "border-box", padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
+                        <span style={{ display: "flex", alignItems: "center", gap: 5 }}>Option premium stop-loss (%)<span title={TRADE_SETUP_OPTION_STOP_HELP} aria-label={TRADE_SETUP_OPTION_STOP_HELP} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
+                        <input title={TRADE_SETUP_OPTION_STOP_HELP} aria-label={`Option premium stop-loss (%). ${TRADE_SETUP_OPTION_STOP_HELP}`} required type="number" min="0.01" max="99.99" step="any" value={tradeSetupForm.option_stop_loss_pct} onChange={(event) => setTradeSetupForm((current) => ({ ...current, option_stop_loss_pct: event.target.value }))} style={{ height: 36, boxSizing: "border-box", padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
                       </label>}
                       <label style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
-                        Product
-                        <select value={tradeSetupForm.product} onChange={(event) => setTradeSetupForm((current) => ({ ...current, product: event.target.value === "CNC" ? "CNC" : "MIS" }))} style={{ height: 36, padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }}>
+                        <span style={{ display: "flex", alignItems: "center", gap: 5 }}>Product<span title={TRADE_SETUP_PRODUCT_HELP} aria-label={TRADE_SETUP_PRODUCT_HELP} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
+                        <select title={TRADE_SETUP_PRODUCT_HELP} aria-label={`Product. ${TRADE_SETUP_PRODUCT_HELP}`} value={tradeSetupForm.product} onChange={(event) => setTradeSetupForm((current) => ({ ...current, product: event.target.value === "CNC" ? "CNC" : "MIS" }))} style={{ height: 36, padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }}>
                           <option value="MIS">Intraday (MIS)</option><option value="CNC">Delivery (CNC)</option>
                         </select>
                       </label>

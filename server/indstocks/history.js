@@ -284,7 +284,8 @@ export async function getIndstocksHistory({
     timeframe,
     from,
     to,
-    scope
+    scope,
+    forceRefresh = false
 }) {
 
     if (!scope || !scope.userId || !scope.tenantId || !scope.accountKey) {
@@ -319,15 +320,15 @@ export async function getIndstocksHistory({
     // timeframe has never been cached (for example a newly selected 3m or
     // 10m chart), fetch historical candles once so the cache can be seeded.
     // The failure cooldown below prevents repeated off-session requests.
-    if (!ajIndstocksMarketOpen(new Date(now)) && cachedBeforeRequest?.length) {
+    if (!forceRefresh && !ajIndstocksMarketOpen(new Date(now)) && cachedBeforeRequest?.length) {
         return cachedBeforeRequest ?? [];
     }
 
     const blockedUntil = ajIndstocksFailureUntil.get(requestKey) ?? 0;
-    if (blockedUntil > now) {
+    if (!forceRefresh && blockedUntil > now) {
         return cachedBeforeRequest ?? [];
     }
-    if (blockedUntil) ajIndstocksFailureUntil.delete(requestKey);
+    if (forceRefresh || blockedUntil) ajIndstocksFailureUntil.delete(requestKey);
 
 	let liveError = null;
 	

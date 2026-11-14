@@ -9,6 +9,7 @@
     "proxy": "node proxy-server.js",
     "server": "node start-server.js",
     "build": "tsc -b && vite build",
+    "history:sync": "node --experimental-strip-types --env-file=.env server/utils/Sync-CandleHistory.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },

@@ -29,6 +29,7 @@ import {
 } from "./token.js";
 
 import {
+    getByInstrumentToken,
     getByTradingSymbol,
     getInstrument
 } from "./instruments/instruments.js";
@@ -116,51 +117,25 @@ const intervalSeconds = {
 //======================================================
 
 function formatDate(date) {
-
-    const pad =
-        value =>
-            String(value)
-                .padStart(2, "0");
-
-    return (
-
-        `${date.getFullYear()}-` +
-        `${pad(
-            date.getMonth() + 1
-        )}-` +
-        `${pad(
-            date.getDate()
-        )} ` +
-        `${pad(
-            date.getHours()
-        )}:` +
-        `${pad(
-            date.getMinutes()
-        )}:` +
-        `${pad(
-            date.getSeconds()
-        )}`
-    );
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+    }).formatToParts(date).map(({ type, value }) => [type, value]));
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
 }
 
 //======================================================
 // DATE RANGE
 //======================================================
 
-function getDateRange(interval) {
+function getDateRange(interval, fromOverride, toOverride) {
 
-    const now =
-        new Date();
-    const from =
-        new Date(now);
-    const days =
-        historyDays[
-            interval
-        ] || 30;
-    from.setDate(
-        from.getDate() -
-        days
-    );
+    const now = Number.isFinite(Number(toOverride)) ? new Date(Number(toOverride)) : new Date();
+    const from = Number.isFinite(Number(fromOverride)) ? new Date(Number(fromOverride)) : new Date(now);
+    if (!Number.isFinite(Number(fromOverride))) {
+        const days = historyDays[interval] || 30;
+        from.setDate(from.getDate() - days);
+    }
 
     return {
         from:
@@ -182,7 +157,19 @@ function getDateRange(interval) {
 // RESOLVE INSTRUMENT
 //======================================================
 
-function resolveInstrument(symbol) {
+function resolveInstrument(symbol, exchangeHint = "NSE") {
+
+    const rawSymbol = String(symbol ?? "").trim();
+    if (/^\d+$/.test(rawSymbol)) {
+        return getByInstrumentToken(Number(rawSymbol)) || {
+            instrument_token: Number(rawSymbol),
+            tradingsymbol: rawSymbol,
+            name: rawSymbol,
+            exchange: String(exchangeHint || "NSE").toUpperCase(),
+            segment: "",
+            instrument_type: "",
+        };
+    }
 
     let instrument =
         getInstrument(
@@ -213,7 +200,8 @@ function resolveInstrument(symbol) {
 function buildRequest(
     symbol,
     timeframe,
-    scope
+    scope,
+    options = {}
 ) {
 
     const interval =
@@ -221,15 +209,9 @@ function buildRequest(
             timeframe
         ] || "minute";
 
-    const instrument =
-        resolveInstrument(
-            symbol
-        );
+    const instrument = resolveInstrument(symbol, options?.exchange);
 
-    const range =
-        getDateRange(
-            interval
-        );
+    const range = getDateRange(interval, options?.from, options?.to);
 
     if (!scope?.tenantId || !scope?.userId) {
         throw new Error("Authorized Zerodha session scope is required.");
@@ -483,7 +465,8 @@ function convertKiteCandles(
 export async function getHistoricalData(
     symbol,
     timeframe = "1m",
-    scope
+    scope,
+    options = {}
 ) {
 
     //--------------------------------------------------
@@ -500,14 +483,15 @@ export async function getHistoricalData(
         buildRequest(
             symbol,
             timeframe,
-            scope
+            scope,
+            options
         );
 
     //--------------------------------------------------
     // CACHE-FIRST
     //--------------------------------------------------
 
-    const cached =
+    const cached = options?.forceRefresh === true ? null :
         tryGetCachedCandles(
             instrument,
             interval,

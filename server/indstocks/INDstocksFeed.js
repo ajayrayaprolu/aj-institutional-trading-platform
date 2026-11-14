@@ -169,15 +169,9 @@ export function createIndstocksFeed() {
                 const all = getAllIndstocksSymbols?.() ?? [];
                 sampleForUnderlying = all
                     .filter(c =>
-                        c.instrumentType === "OPTION" &&
-                        String(
-                            c.underlying ??
-                            c.symbolName ??
-                            c.tradingSymbol ??
-                            ""
-                        )
-                            .toUpperCase()
-                            .includes(underlying)
+                        ["CE", "PE"].includes(String(c.optionType ?? "").toUpperCase()) &&
+                        [c.underlying, c.symbolName, c.tradingSymbol, c.customSymbol]
+                            .some(value => String(value ?? "").toUpperCase().includes(underlying))
                     )
                     .slice(0, 5)
                     .map(c => ({
@@ -297,10 +291,10 @@ export function createIndstocksFeed() {
 
     }
 
-    async function getHistory(symbol, timeframe = "1m", scope) {
+    async function getHistory(symbol, timeframe = "1m", scope, options = {}) {
 
 		const instrument = resolveInstrument(symbol);
-		const to = Date.now();
+		const to = Number.isFinite(Number(options?.to)) ? Number(options.to) : Date.now();
 		const historyDays =
 			timeframe === "1D" ||
 			timeframe === "1d" ||
@@ -309,7 +303,7 @@ export function createIndstocksFeed() {
 				? 365
 				: 7;
 		
-		const from = to - historyDays * 24 * 60 * 60 * 1000;
+		const from = Number.isFinite(Number(options?.from)) ? Number(options.from) : to - historyDays * 24 * 60 * 60 * 1000;
 
         console.log("[INDSTOCKS FEED] Loading history:", { symbol, instrument, timeframe, from, to });
 
@@ -341,7 +335,8 @@ export function createIndstocksFeed() {
                         timeframe,
                         from,
                         to,
-                        scope
+                        scope,
+                        forceRefresh: options?.forceRefresh === true
                 });
 
         console.log("[INDSTOCKS FEED] History received:", { symbol: instrument.key, count: candles.length });
