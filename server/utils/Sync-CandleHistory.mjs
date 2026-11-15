@@ -1,3 +1,4 @@
+import "./singleLineConsole.js";
 import Database from "better-sqlite3";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -115,6 +116,60 @@ function cachedInstruments(broker) {
   }
 }
 
+function openMasters() {
+  const files = {
+    fyers: ["fyers", "data", "fyers-contract-master.db"],
+    aliceblue: ["aliceblue", "data", "aliceblue-contract-master.db"],
+    indstocks: ["indstocks", "data", "indstocks-contract-master.db"],
+    zerodha: ["zerodha", "data", "zerodha-contract-master.db"],
+  };
+  return Object.fromEntries(Object.entries(files).map(([broker, parts]) => [
+    broker,
+    new Database(path.join(SERVER_ROOT, ...parts), { readonly: true, fileMustExist: true }),
+  ]));
+}
+
+function masterContract(masters, broker, row) {
+  if (broker === "fyers") return masters.fyers.prepare("SELECT expiry, option_type, kind AS instrument_type FROM contracts WHERE upper(symbol_ticker)=upper(?) LIMIT 1").get(row.instrument) || null;
+  if (broker === "aliceblue") {
+    const [exchange, token] = String(row.instrument).split("|");
+    return masters.aliceblue.prepare("SELECT expiry, option_type, instrument_type FROM contracts WHERE upper(exchange)=upper(?) AND token=? LIMIT 1").get(exchange, token) || null;
+  }
+  if (broker === "indstocks") {
+    const match = String(row.instrument).match(/^([A-Z]+)_(\d+)$/);
+    if (!match) return null;
+    return masters.indstocks.prepare("SELECT expiry_date AS expiry, option_type, instrument_type FROM contracts WHERE upper(exchange)=upper(?) AND security_id=? LIMIT 1").get(match[1], match[2]) || null;
+  }
+  return masters.zerodha.prepare("SELECT expiry, option_type, instrument_type FROM instruments WHERE token_identifier=? AND feed_source='zerodha' LIMIT 1").get(String(row.instrument)) || null;
+}
+
+function expiryDay(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : null;
+}
+
+function eligibility(masters, broker, row) {
+  if (broker === "indstocks" && String(row.instrument).startsWith("BFO_")) {
+    return { skip: "IndStocks history API rejects BFO scrip codes." };
+  }
+  const master = masterContract(masters, broker, row);
+  const optionHint = /(?:CE|PE)$/i.test(`${row.instrument} ${row.displaySymbol || ""}`.trim());
+  const exchangeHint = broker === "aliceblue"
+    ? String(row.instrument).split("|")[0]
+    : broker === "indstocks"
+      ? String(row.instrument).split("_")[0]
+      : String(row.exchange || "");
+  const derivativeHint = ["NFO", "BFO"].includes(exchangeHint.toUpperCase());
+  if (!master && (optionHint || derivativeHint)) return { skip: "Derivative is absent from the current broker master." };
+  const isOption = /^(CE|PE)$/i.test(String(master?.option_type || "")) || /\b(CE|PE)$/i.test(String(master?.instrument_type || ""));
+  const expiry = expiryDay(master?.expiry);
+  if (isOption && !expiry) return { skip: "Option expiry is unavailable in the broker master." };
+  if (expiry && expiry < date) return { skip: `Expired ${expiry}, before requested session.` };
+  return { master, isOption };
+}
+
 const matchesFilter = (row) => !symbolFilter ||
   `${row.instrument} ${row.displaySymbol || ""}`.toUpperCase().includes(symbolFilter);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -147,10 +202,19 @@ for (const broker of Object.keys(jobs)) {
 console.log(`History backfill: ${symbolFilter || "ALL CACHED INSTRUMENTS"}, ${timeframeFilter || "ALL CACHED TIMEFRAMES"}, ${date} 09:15–15:30 IST`);
 console.log("Scope: distinct instrument/timeframe keys already stored in each broker candle cache; contract masters are not bulk-downloaded.");
 for (const [broker, rows] of selectedKeys) console.log(`${broker.toUpperCase()}: ${rows.length} cached instrument/timeframe keys selected`);
-if (args["dry-run"] === "true") process.exit(0);
+if (args["dry-run"] === "true") {
+  const dryMasters = openMasters();
+  for (const [broker, rows] of selectedKeys) {
+    const skipped = rows.filter((row) => eligibility(dryMasters, broker, row).skip);
+    console.log(`${broker.toUpperCase()}: ${rows.length - skipped.length} eligible for requested session; ${skipped.length} expired, unsupported or absent from master`);
+  }
+  for (const db of Object.values(dryMasters)) db.close();
+  process.exit(0);
+}
 
 const scopes = platformScopes();
 await initializeInstrumentCache();
+const masters = openMasters();
 console.log("Refresh mode: sequential live broker requests; existing cache is bypassed where supported.");
 let failed = 0;
 for (const broker of Object.keys(jobs)) {
@@ -167,23 +231,39 @@ for (const broker of Object.keys(jobs)) {
   }
   let updated = 0;
   let partial = 0;
+  let noData = 0;
+  let skipped = 0;
+  let errors = 0;
   for (const row of rows) {
+    const eligible = eligibility(masters, broker, row);
+    if (eligible.skip) {
+      skipped++;
+      console.log(`${broker.toUpperCase()} ${row.instrument} ${row.timeframe}: SKIPPED — ${eligible.skip}`);
+      continue;
+    }
     try {
       const result = await jobs[broker](row, scope, row.timeframe);
       const candles = rowsFor(result, broker);
       const times = candles.map(candleTime).filter((value) => value !== null).sort((a, b) => a - b);
       if (!times.length) throw new Error("provider returned no timestamped candles");
-      const last = times[times.length - 1];
-      const lastDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(last));
-      const sessionComplete = lastDay === date && (row.timeframe === "1d" || last >= end - 10 * 60 * 1000);
-      console.log(`${broker.toUpperCase()} ${row.instrument} ${row.timeframe}: ${sessionComplete ? "UPDATED" : "PARTIAL"} — ${candles.length} candles; ${ist(times[0])} → ${ist(last)} IST`);
+      const sessionTimes = times.filter((time) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(time)) === date);
+      if (!sessionTimes.length) {
+        noData++;
+        console.log(`${broker.toUpperCase()} ${row.instrument} ${row.timeframe}: NO SESSION DATA — broker returned no candles for ${date}; retained cache was not counted as refreshed.`);
+        continue;
+      }
+      const first = sessionTimes[0], last = sessionTimes[sessionTimes.length - 1];
+      const sessionComplete = eligible.isOption || row.timeframe === "1d" || last >= end - 10 * 60 * 1000;
+      console.log(`${broker.toUpperCase()} ${row.instrument} ${row.timeframe}: ${sessionComplete ? "UPDATED" : "PARTIAL"} — ${sessionTimes.length} session candles; ${ist(first)} → ${ist(last)} IST`);
       if (sessionComplete) updated++; else { partial++; failed++; }
     } catch (error) {
       failed++;
+      errors++;
       console.log(`${broker.toUpperCase()} ${row.instrument} ${row.timeframe}: FAILED — ${String(error?.message || error).replace(/[\r\n]+/g, " ").slice(0, 220)}`);
     }
     await wait(500);
   }
-  console.log(`${broker.toUpperCase()} SUMMARY: ${updated} updated, ${partial} partial, ${rows.length - updated - partial} failed`);
+  console.log(`${broker.toUpperCase()} SUMMARY: ${updated} updated, ${partial} partial, ${noData} no session data, ${skipped} skipped, ${errors} failed`);
 }
+for (const db of Object.values(masters)) db.close();
 process.exitCode = failed ? 1 : 0;

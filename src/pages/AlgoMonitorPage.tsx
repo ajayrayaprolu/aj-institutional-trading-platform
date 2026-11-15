@@ -1,6 +1,6 @@
 // AJ_ALGO_MONITOR_STATIC_UI_V1
 // Static UI only: no broker orders, live metrics, or execution calls.
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTheme } from "../theme/ThemeContext";
 
 type ToolItem = {
@@ -18,6 +18,13 @@ type MonitorItem = {
   description: string;
   state: string;
   detail: string;
+};
+
+type BackendLogLine = {
+  timestamp: string | null;
+  source: string;
+  level: "INFO" | "WARN" | "ERROR";
+  message: string;
 };
 
 const tools: ToolItem[] = [
@@ -43,7 +50,7 @@ const tools: ToolItem[] = [
 
 const monitoringItems: MonitorItem[] = [
   { title: "Broker Connections", code: "BR", description: "Connection state, authorization, adapter health and account availability.", state: "Not verified", detail: "Connection status should come from each broker adapter and its authentication check. No broker health state is asserted here." },
-  { title: "Execution Logs", code: "EX", description: "Order lifecycle, acknowledgements, fills, rejections and exit events.", state: "Not connected", detail: "Execution events will be shown after connecting the platform's verified order and execution log sources." },
+  { title: "Execution Logs", code: "EX", description: "Recent backend activity, warnings, errors and execution events from the current server run.", state: "Live log feed", detail: "Authenticated platform administrators can review recent sanitized messages from the backend log files. The panel refreshes automatically and reloads after a backend restart." },
   { title: "API Diagnostics", code: "API", description: "Endpoint status, authentication errors, timeouts and recent failures.", state: "Not checked", detail: "API checks have not been run from this page. A later integration can surface sanitized health-check results without exposing secrets." },
   { title: "Latency", code: "LAT", description: "Request duration, market-data freshness and end-to-end processing time.", state: "Not measured", detail: "Latency should be sourced from instrumented requests and market-data timestamps; this prototype does not invent timing figures." },
   { title: "Risk Settings", code: "RISK", description: "Per-trade risk, daily limits, exposure controls and protective stops.", state: "Not configured", detail: "Risk rules require explicit configuration, validation and connection to the strategy/order guard layer. This panel does not apply settings." },
@@ -56,6 +63,57 @@ export default function AlgoMonitorPage() {
   const [search, setSearch] = useState("");
   const [selectedTool, setSelectedTool] = useState<ToolItem | null>(null);
   const [selectedPanel, setSelectedPanel] = useState<MonitorItem | null>(null);
+  const [runtimeLogs, setRuntimeLogs] = useState<BackendLogLine[]>([]);
+  const [runtimeLogError, setRuntimeLogError] = useState("");
+  const [runtimeLogLoading, setRuntimeLogLoading] = useState(false);
+  const [runtimeLogUpdatedAt, setRuntimeLogUpdatedAt] = useState<string | null>(null);
+  const [runtimeLogServerStart, setRuntimeLogServerStart] = useState<string | null>(null);
+  const [runtimeLogRestarted, setRuntimeLogRestarted] = useState(false);
+  const [runtimeLogRefreshKey, setRuntimeLogRefreshKey] = useState(0);
+  const runtimeLogServerId = useRef("");
+
+  useEffect(() => {
+    if (selectedPanel?.code !== "EX") return;
+    let active = true;
+    let inFlight = false;
+    const loadLogs = async () => {
+      if (!active || inFlight) return;
+      inFlight = true;
+      setRuntimeLogLoading(true);
+      try {
+        const response = await fetch("/api/monitoring/logs?limit=250", {
+          credentials: "include",
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || payload?.success !== true) {
+          throw new Error(payload?.error || payload?.message || `Log feed returned HTTP ${response.status}.`);
+        }
+        if (!active) return;
+        const nextId = String(payload.serverInstanceId || "");
+        if (runtimeLogServerId.current && nextId && runtimeLogServerId.current !== nextId) {
+          setRuntimeLogRestarted(true);
+        }
+        if (nextId) runtimeLogServerId.current = nextId;
+        setRuntimeLogs(Array.isArray(payload.lines) ? payload.lines : []);
+        setRuntimeLogServerStart(typeof payload.serverStartedAt === "string" ? payload.serverStartedAt : null);
+        setRuntimeLogUpdatedAt(typeof payload.asOf === "string" ? payload.asOf : new Date().toISOString());
+        setRuntimeLogError("");
+      } catch (error) {
+        if (active) setRuntimeLogError(String(error instanceof Error ? error.message : error));
+      } finally {
+        inFlight = false;
+        if (active) setRuntimeLogLoading(false);
+      }
+    };
+    void loadLogs();
+    const timer = window.setInterval(() => void loadLogs(), 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [selectedPanel?.code, runtimeLogRefreshKey]);
 
   const light = theme === "light";
   const muted = light ? "#64748b" : "#91a3bd";
@@ -153,7 +211,7 @@ export default function AlgoMonitorPage() {
         fontSize: 13,
         lineHeight: 1.65,
       }}>
-        <strong>Prototype / not connected:</strong> tool outputs, broker states, execution logs, API diagnostics, latency, feed health and security events require verified services. No live figures or execution success are simulated.
+        <strong>Monitoring status:</strong> Execution Logs reads sanitized messages from the current backend run. Other monitoring panels still require their respective verified data sources.
       </div>
 
       {selectedTool && (
@@ -246,8 +304,33 @@ export default function AlgoMonitorPage() {
               <div style={{ flex: "1 1 300px" }}>
                 <div style={{ color: "#60a5fa", fontSize: 10, letterSpacing: ".12em", fontWeight: 850 }}>MONITORING / SETTINGS · PREVIEW</div>
                 <h3 style={{ margin: "8px 0", fontSize: 20 }}>{selectedPanel.title}</h3>
-                <p style={{ color: muted, lineHeight: 1.7 }}>{selectedPanel.detail}</p>
-                <p style={{ color: muted, fontSize: 12 }}>Current state: {selectedPanel.state}. This panel does not change live configuration.</p>
+                {selectedPanel.code === "EX" ? (
+                  <div style={{ marginTop: 14 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+                      <span style={{ color: muted, fontSize: 12 }}>Current server run{runtimeLogServerStart ? ` · started ${new Date(runtimeLogServerStart).toLocaleString()}` : ""}</span>
+                      <span style={{ color: muted, fontSize: 12 }}>{runtimeLogUpdatedAt ? `Updated ${new Date(runtimeLogUpdatedAt).toLocaleTimeString()}` : runtimeLogLoading ? "Loading logs…" : "Waiting for logs"}</span>
+                      <button type="button" style={actionButton} onClick={() => setRuntimeLogRefreshKey((value) => value + 1)}>Refresh now</button>
+                    </div>
+                    {runtimeLogRestarted && <p role="status" style={{ color: light ? "#047857" : "#6ee7b7", margin: "0 0 10px", fontSize: 12 }}>Backend restarted. Showing messages from the new server run.</p>}
+                    {runtimeLogError && <p role="alert" style={{ color: light ? "#b91c1c" : "#fca5a5", margin: "0 0 10px", fontSize: 12 }}>{runtimeLogError}</p>}
+                    <div aria-label="Recent backend log messages" aria-live="polite" style={{ maxHeight: 520, overflow: "auto", border: `1px solid ${border}`, borderRadius: 10, background: light ? "#f8fafc" : "rgba(2,6,23,.68)" }}>
+                      {runtimeLogs.length === 0 && !runtimeLogLoading && !runtimeLogError && <p style={{ color: muted, padding: 16, margin: 0 }}>No log messages in this server run yet.</p>}
+                      {runtimeLogs.map((line, index) => (
+                        <div key={`${line.source}-${line.timestamp || "none"}-${index}`} style={{ display: "grid", gridTemplateColumns: "minmax(130px, auto) minmax(100px, auto) minmax(0, 1fr)", gap: 10, padding: "8px 10px", borderBottom: `1px solid ${border}`, alignItems: "start", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 11, lineHeight: 1.45 }}>
+                          <time style={{ color: muted, whiteSpace: "nowrap" }}>{line.timestamp ? new Date(line.timestamp).toLocaleString() : "current run"}</time>
+                          <span style={{ color: light ? "#475569" : "#93c5fd", overflowWrap: "anywhere" }}>{line.source} · {line.level}</span>
+                          <span style={{ color: line.level === "ERROR" ? (light ? "#b91c1c" : "#fca5a5") : line.level === "WARN" ? (light ? "#a16207" : "#fcd34d") : (light ? "#1f2937" : "#dbeafe"), overflowWrap: "anywhere" }}>{line.message}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <p style={{ color: muted, fontSize: 11, margin: "9px 0 0" }}>Latest 250 messages across the backend log files. Refreshes every 5 seconds while this panel is open.</p>
+                  </div>
+                ) : (
+                  <>
+                    <p style={{ color: muted, lineHeight: 1.7 }}>{selectedPanel.detail}</p>
+                    <p style={{ color: muted, fontSize: 12 }}>Current state: {selectedPanel.state}. This panel does not change live configuration.</p>
+                  </>
+                )}
               </div>
               <button type="button" style={actionButton} onClick={() => setSelectedPanel(null)}>Close panel</button>
             </div>

@@ -26,6 +26,9 @@
  * ============================================================================
  */
 
+// Normalize backend console calls before provider modules start logging.
+import "./utils/singleLineConsole.js";
+
 // ---------------------------------------------------------------------------
 // Process-level flags
 // Prevent repetitive fallback and persistence warnings during polling.
@@ -64,6 +67,9 @@ import { createLivePortfolioRouter } from "./brokerexecution/livePortfolioRoutes
 import marketAnalysisRouter from "./brokerexecution/marketAnalysisRoutes.js";
 import generateTradeSetupRoute from "./brokerexecution/generateTradeSetupRoute.js";
 import brokerConfigRouter from "./brokerexecution/brokerConfigRoutes.js";
+import backendLogRouter from "./utils/backendLogRoutes.js";
+import marketDiagnosticRoutes from "./utils/marketDiagnosticRoutes.js";
+import { startCandleHistorySyncScheduler } from "./utils/candleHistorySyncScheduler.js";
 import { startGiftNiftyQuotePolling } from "./brokerexecution/giftNiftyQuote.js";
 import strategyRoutes from "./strategystore/strategyRoutes.js";
 import https from "https";
@@ -306,26 +312,8 @@ app.use(express.json());
 
 // AJ_APP_AUTH_V1  authenticate application users before exposing account resources.
 app.use("/api/auth", authRoutes);
-// AJ_DIAG_20261104 -- browser-side market diagnostics sink (authenticated, rate-limited, whitelisted)
-const mktDiagBuckets = new Map();
-app.post("/api/market-diag", authRoutes.requireAuth, (req, res) => {
-  const uid = String(req.ajUser?.id || "anon");
-  const now = Date.now();
-  const bucket = mktDiagBuckets.get(uid) || { start: now, n: 0 };
-  if (now - bucket.start > 60000) { bucket.start = now; bucket.n = 0; }
-  bucket.n += 1;
-  mktDiagBuckets.set(uid, bucket);
-  if (bucket.n > 120) { res.status(429).end(); return; }
-  const body = req.body && typeof req.body === "object" ? req.body : {};
-  const clean = {};
-  for (const [k, v] of Object.entries(body).slice(0, 30)) {
-    if (!/^[A-Za-z0-9_]{1,40}$/.test(k)) continue;
-    if (typeof v === "number" || typeof v === "boolean") clean[k] = v;
-    else if (typeof v === "string") clean[k] = v.slice(0, 200);
-  }
-  console.info("[MARKET DIAG] " + JSON.stringify(clean));
-  res.status(204).end();
-});
+// AJ_DIAG_20261104 -- authenticated market diagnostics sink.
+app.use("/api/market-diag", marketDiagnosticRoutes);
 app.use(
     "/api/broker-readonly",
     authRoutes.requireAuth,
@@ -415,6 +403,7 @@ app.use((req, res, next) => {
 });
 // AJ_MARKET_ANALYSIS_ROUTE_MOUNT_V1  application-authenticated AI analysis.
 app.use("/api/market-analysis", authRoutes.requireAuth, authRoutes.requireFeature("algohome"), marketAnalysisRouter);
+app.use("/api/monitoring", authRoutes.requireAuth, authRoutes.requirePlatformAdmin, backendLogRouter);
 // AJ_FEATURE_PERMISSION_MIDDLEWARE_V1  broker setup is administrator-only.
 app.use("/api/config/brokers", authRoutes.requireAuth, authRoutes.requireFeature("broker-config"), brokerConfigRouter);
 // Execution router enforces read/trade feature permissions per endpoint and mode.
@@ -2834,6 +2823,7 @@ const server = https.createServer(
 const bindHost = process.env.BACKEND_HOST || "0.0.0.0";
 
 server.listen(PORT, bindHost, () => {
+    startCandleHistorySyncScheduler();
     startGiftNiftyQuotePolling();
     console.log("YAHOO ROUTE LOADED");
     console.log("BINANCE ROUTE LOADED");

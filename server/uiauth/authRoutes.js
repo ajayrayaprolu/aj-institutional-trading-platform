@@ -1168,6 +1168,14 @@ router.requireAuth = function requireAuth(req, res, next) {
   next();
 };
 
+router.requirePlatformAdmin = function requirePlatformAdmin(req, res, next) {
+  const user = req.ajUser || currentUser(req);
+  if (!user) return jsonError(res, 401, "Sign in required.");
+  if (!isPlatformAdmin(user.id)) return jsonError(res, 403, "Platform Administrator access required.");
+  req.ajUser = user;
+  next();
+};
+
 export default router;
 
 

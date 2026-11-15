@@ -22,7 +22,8 @@
     "**/*.sqlite-shm",
     "**/*.sqlite-wal",
     "**/*.db-journal",
-    "**/*.sqlite-journal"
+    "**/*.sqlite-journal",
+    "server/utils/Sync-CandleHistory.mjs"
   ],
   "delay": 800,
   "verbose": false

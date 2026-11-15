@@ -10,21 +10,30 @@ import fs from "fs";
 
 const ROOT = import.meta.dirname;
 
-// Redirect only Vite proxy errors to backend.log.
+// Keep Vite proxy connection errors in vite.log (the backend process is not
+// the source of these messages). Collapse any Vite stack detail to one line.
 // All unrelated Vite errors and warnings remain visible in the console.
 const viteLogger = createLogger();
 const originalLoggerError = viteLogger.error.bind(viteLogger);
 
 viteLogger.error = (message, options) => {
-    const plainMessage = String(message).replace(/\u001b\[[0-9;]*m/g, "");
+    const plainMessage = String(message)
+        .replace(/\u001b\[[0-9;]*m/g, "")
+        .replace(/[\r\n]+/g, " ")
+        .replace(/\s{2,}/g, " ")
+        .trim();
 
     if (/^(http proxy error:|ws proxy error:|ws proxy socket error:)/i.test(plainMessage.trim())) {
         try {
             const logDirectory = path.join(ROOT, ".logs");
             fs.mkdirSync(logDirectory, { recursive: true });
+            const proxyError = options?.error as (Error & { code?: string; errors?: Array<{ code?: string }> }) | null | undefined;
+            const nestedCodes = Array.isArray(proxyError?.errors)
+                ? [...new Set(proxyError.errors.map((error) => error?.code).filter(Boolean))]
+                : [];
             fs.appendFileSync(
-                path.join(logDirectory, "backend.log"),
-                `${new Date().toISOString()} ${plainMessage}\n`,
+                path.join(logDirectory, "vite.log"),
+                `${new Date().toISOString()} ${plainMessage}${proxyError?.name ? ` cause=${proxyError.name}` : ""}${proxyError?.code ? ` code=${proxyError.code}` : ""}${nestedCodes.length ? ` causes=${nestedCodes.join(",")}` : ""}\n`,
                 "utf8"
             );
         } catch {}

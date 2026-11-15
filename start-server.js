@@ -33,6 +33,7 @@ import path from "node:path";
 import https from "node:https";
 import axios from "axios";
 import dotenv from "dotenv";
+import "./server/utils/singleLineConsole.js";
 
 //------------------------------------------------------
 // CONFIGURATION
