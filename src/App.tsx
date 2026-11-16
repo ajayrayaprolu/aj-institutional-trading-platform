@@ -549,7 +549,7 @@ function App() {
   }
 
   let page: ReactNode = <AlgoHome />;
-  const requiredFeatureByPage: Record<string, string> = { backtest: "strategies", strategies: "strategies", positions: "positions", monitor: "monitor", brokers: "broker-config", watchlist: "messaging-config" };
+  const requiredFeatureByPage: Record<string, string> = { algobuild: "strategies", backtest: "strategies", strategies: "strategies", positions: "positions", monitor: "monitor", brokers: "broker-config", watchlist: "messaging-config" };
   const requestedPage = params.get("page") || "";
   const requiredFeature = params.get("terminal") === "1" ? "terminal" : requiredFeatureByPage[requestedPage];
   if (authRole !== "admin" && requiredFeature && !allowedFeatures.includes(requiredFeature)) {

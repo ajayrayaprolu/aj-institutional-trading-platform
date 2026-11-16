@@ -62,15 +62,15 @@ function contractFields(broker, row) {
 async function searchMaster(broker, identity) {
   if (broker === "fyers") {
     const master = await import("../fyers/symbolMaster.js");
-    return master.searchFyersOptions({ ...identity, limit: 50 });
+    return master.searchFyersOptions({ ...identity, limit: identity.limit || 500 });
   }
   if (broker === "indstocks") {
     const master = await import("../indstocks/symbolMaster.js");
-    return master.searchIndstocksOptions({ ...identity, limit: 50 });
+    return master.searchIndstocksOptions({ ...identity, limit: identity.limit || 500 });
   }
   if (broker === "aliceblue") {
     const master = await import("../aliceblue/symbolMaster.js");
-    return master.searchAliceBlueOptions({ ...identity, limit: 50 }).map((row) => ({
+    return master.searchAliceBlueOptions({ ...identity, limit: identity.limit || 500 }).map((row) => ({
       ...row,
       underlying: typeof master.extractUnderlying === "function" ? master.extractUnderlying(row) : row.underlying,
     }));
@@ -80,7 +80,8 @@ async function searchMaster(broker, identity) {
     String(row.name || "").trim().toUpperCase() === identity.underlying &&
     String(row.instrument_type || "").toUpperCase() === identity.optionType &&
     String(row.exchange || "").toUpperCase() === identity.exchange &&
-    Number(row.strike) === identity.strike && dateKey(row.expiry) === dateKey(identity.expiry));
+    (Number.isFinite(Number(identity.strike)) ? Number(row.strike) === Number(identity.strike) : true) &&
+    (identity.expiry ? dateKey(row.expiry) === dateKey(identity.expiry) : true));
 }
 
 export function normalizeOptionContract(broker, row) {
@@ -123,4 +124,48 @@ export async function resolveOptionContract({ broker, underlying, expiry, strike
   const contract = [...ids.values()][0];
   if (contract.expiryDate < new Date().toISOString().slice(0, 10)) throw fail("OPTION_EXPIRED", "The selected option contract has expired.");
   return contract;
+}
+
+export async function resolvePreferredOptionContract({ broker, underlying, expiryPreference = "nearest", strike, optionType, exchange }) {
+  const name = String(broker ?? "").trim().toLowerCase();
+  const strikeValue = Number(strike);
+  if (!Number.isFinite(strikeValue) || strikeValue <= 0) {
+    throw fail("OPTION_STRIKE_REQUIRED", "Enter an exact positive option strike.", 400);
+  }
+
+  const preferredExpiry = String(expiryPreference ?? "nearest").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(preferredExpiry)) {
+    return resolveOptionContract({ broker: name, underlying, expiry: preferredExpiry, strike: strikeValue, optionType, exchange });
+  }
+
+  const rows = await searchMaster(name, {
+    underlying: String(underlying ?? "").trim().toUpperCase(),
+    exchange: String(exchange ?? "").trim().toUpperCase(),
+    optionType: String(optionType ?? "").trim().toUpperCase(),
+    limit: 500,
+  });
+  if (!Array.isArray(rows)) throw fail("OPTION_MASTER_UNAVAILABLE", `The ${name} option instrument master is unavailable.`, 503);
+
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+  const expiries = [...new Set(rows.map((row) => {
+    try { return normalizeOptionContract(name, row).expiryDate; } catch { return ""; }
+  }).filter((value) => value && value >= today))].sort();
+  if (!expiries.length) throw fail("OPTION_EXPIRY_NOT_FOUND", `No unexpired ${name} option expiry is available for ${underlying}.`);
+
+  let selectedExpiry = expiries[0];
+  if (preferredExpiry.toLowerCase() === "monthly") {
+    const firstMonth = expiries[0].slice(0, 7);
+    selectedExpiry = expiries.filter((value) => value.slice(0, 7) === firstMonth).at(-1) || selectedExpiry;
+  }
+
+  return resolveOptionContract({
+    broker: name,
+    underlying,
+    expiry: selectedExpiry,
+    strike: strikeValue,
+    optionType,
+    exchange,
+  });
 }

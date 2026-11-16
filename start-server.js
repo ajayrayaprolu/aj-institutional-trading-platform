@@ -139,17 +139,18 @@ function getWindowsPortListeners() {
     const script = `
         $ports = @(${PORTS_TO_CLEAN.join(",")})
         $items = @(
-            Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
-            Where-Object { $ports -contains $_.LocalPort } |
-            Select-Object -ExpandProperty OwningProcess -Unique |
-            ForEach-Object {
-                $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $_" -ErrorAction SilentlyContinue
+            foreach ($port in $ports) {
+                Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue |
+                Select-Object -ExpandProperty OwningProcess -Unique |
+                ForEach-Object {
+                    $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $_" -ErrorAction SilentlyContinue
 
-                if ($null -ne $proc) {
-                    [PSCustomObject]@{
-                        Pid = [int]$proc.ProcessId
-                        Name = [string]$proc.Name
-                        CommandLine = [string]$proc.CommandLine
+                    if ($null -ne $proc) {
+                        [PSCustomObject]@{
+                            Pid = [int]$proc.ProcessId
+                            Name = [string]$proc.Name
+                            CommandLine = [string]$proc.CommandLine
+                        }
                     }
                 }
             }
@@ -193,12 +194,11 @@ function getPortForPid(pid) {
         $pidToFind = ${Number(pid)}
         $ports = @(${PORTS_TO_CLEAN.join(",")})
         $result = @(
-            Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
-            Where-Object {
-                $_.OwningProcess -eq $pidToFind -and
-                $ports -contains $_.LocalPort
-            } |
-            Select-Object -ExpandProperty LocalPort -Unique
+            foreach ($port in $ports) {
+                Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue |
+                Where-Object { $_.OwningProcess -eq $pidToFind } |
+                Select-Object -ExpandProperty LocalPort -Unique
+            }
         )
         ConvertTo-Json -InputObject $result -Compress
     `;

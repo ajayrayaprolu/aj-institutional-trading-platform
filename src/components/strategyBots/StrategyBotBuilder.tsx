@@ -8,40 +8,59 @@ const C = { bg: '#0b1220', card: '#0f172a', line: '#1e293b', txt: '#e2e8f0', mut
 const inp: React.CSSProperties = { background: C.bg, border: `1px solid ${C.line}`, color: C.txt, borderRadius: 8, padding: '6px 8px', width: '100%' };
 const btn = (primary = false): React.CSSProperties => ({ background: primary ? C.acc : 'transparent', color: primary ? '#fff' : C.txt, border: `1px solid ${primary ? C.acc : C.line}`, borderRadius: 8, padding: '8px 14px', cursor: 'pointer', fontWeight: 600 });
 
-interface Props { open: boolean; onClose: () => void; masterBrokers: string[]; initial?: StrategyBotConfig | null; onSaved: () => void }
+interface Props { open: boolean; onClose: () => void; masterBrokers: string[]; initial?: StrategyBotConfig | null; initialTemplateKey?: string | null; onSaved: (message: string) => void }
 
 const Num = ({ label, value, onChange, step = 1 }: { label: string; value: number; onChange: (n: number) => void; step?: number }) => (
   <label style={{ display: 'block', fontSize: 12, color: C.mut }}>{label}
     <input type="number" step={step} value={value} style={inp} onChange={(e) => onChange(Number(e.target.value))} /></label>
 );
 
-export default function StrategyBotBuilder({ open, onClose, masterBrokers, initial, onSaved }: Props) {
-  const [step, setStep] = useState(initial ? 1 : 0);
+export default function StrategyBotBuilder({ open, onClose, masterBrokers, initial, initialTemplateKey, onSaved }: Props) {
+  const [step, setStep] = useState(initial || initialTemplateKey ? 1 : 0);
   const [cfg, setCfg] = useState<StrategyBotConfig>(() => {
-    const c = initial ? JSON.parse(JSON.stringify(initial)) : cloneTemplate(BOT_TEMPLATES[0].key);
-    if (!c.brokers.length) c.brokers = ALL_BROKERS.filter((b) => masterBrokers.includes(b));
+    const c = initial ? JSON.parse(JSON.stringify(initial)) : cloneTemplate(initialTemplateKey || BOT_TEMPLATES[0].key);
+    c.brokers = ALL_BROKERS.filter((b) => masterBrokers.includes(b) && (!initial || initial.brokers.includes(b))).slice(0, 1);
+    if (!c.brokers.length) c.brokers = ALL_BROKERS.filter((b) => masterBrokers.includes(b)).slice(0, 1);
+    c.mode = 'paper';
     return c;
   });
-  const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [modePrompt, setModePrompt] = useState(false);
+  const [liveConfirmed, setLiveConfirmed] = useState(false);
   if (!open) return null;
 
   const set = <K extends keyof StrategyBotConfig>(k: K, v: StrategyBotConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
   const sub = (k: 'exit' | 'risk' | 'params' | 'time' | 'option', f: string, v: any) => setCfg((c) => ({ ...c, [k]: { ...(c as any)[k], [f]: v } }));
-  const pickTemplate = (key: string) => { const t = cloneTemplate(key); t.brokers = cfg.brokers; setCfg({ ...t, id: cfg.id }); setStep(1); };
-  const toggleBroker = (b: BrokerId) => set('brokers', cfg.brokers.includes(b) ? cfg.brokers.filter((x) => x !== b) : [...cfg.brokers, b]);
+  const pickTemplate = (key: string) => { const t = cloneTemplate(key); t.brokers = ALL_BROKERS.filter((b) => masterBrokers.includes(b)).slice(0, 1); setCfg({ ...t, id: cfg.id, mode: 'paper' }); setStep(1); };
+  const canSave = !busy && cfg.brokers.length === 1 && Boolean(cfg.name.trim()) && cfg.symbols.length > 0;
+  const canStart = canSave && Number.isInteger(cfg.option.strike) && cfg.option.strike > 0;
 
-  const save = async (andStart: boolean) => {
+  const save = async () => {
     setBusy(true); setErr('');
     try {
-      const saved = await saveBot(cfg);
-      if (andStart) await startBot(saved.id!, cfg.mode === 'live');
-      onSaved(); onClose();
+      const selectedBroker = cfg.brokers[0];
+      if (!selectedBroker) throw new Error('Choose a broker in the workspace header first.');
+      await saveBot({ ...cfg, mode: 'paper' }, selectedBroker);
+      onSaved('Strategy saved to your broker-specific Strategy Library. No trade mode was enabled and no order was placed.');
+      onClose();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
-  const liveBlocked = cfg.mode === 'live' && !ack;
-
+  const start = async (mode: 'paper' | 'live') => {
+    setBusy(true); setErr('');
+    try {
+      if (!Number.isInteger(cfg.option.strike) || cfg.option.strike <= 0) throw new Error('Enter a positive whole-number option strike before starting.');
+      const selectedBroker = cfg.brokers[0];
+      if (!selectedBroker) throw new Error('Choose a broker in the workspace header first.');
+      if (mode === 'live' && !liveConfirmed) throw new Error('Confirm the live order notice before starting in live mode.');
+      const saved = await saveBot({ ...cfg, mode: 'paper' }, selectedBroker);
+      await startBot(saved.id!, selectedBroker, mode, mode === 'live' && liveConfirmed);
+      onSaved(mode === 'live'
+        ? 'Live bot started. Quick Trade is enabled for this broker account; orders still require a market signal, open session, valid contract, fresh broker quote, and broker acknowledgement.'
+        : 'Paper bot started. Paper Trade is enabled for this broker account; orders require a market signal, open session, valid contract, and fresh quote.');
+      onClose();
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,.75)', zIndex: 1000, display: 'grid', placeItems: 'center' }}>
       <div style={{ background: C.card, color: C.txt, border: `1px solid ${C.line}`, borderRadius: 16, width: 'min(760px, 94vw)', maxHeight: '90vh', overflow: 'auto', padding: 22 }}>
@@ -68,9 +87,9 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
                 <select style={inp} value={cfg.timeframe} onChange={(e) => set('timeframe', e.target.value as any)}>{['1m', '3m', '5m', '15m'].map((x) => <option key={x}>{x}</option>)}</select></label>
               <label style={{ fontSize: 12, color: C.mut }}>Direction
                 <select style={inp} value={cfg.direction} onChange={(e) => set('direction', e.target.value as any)}><option value="both">CE + PE</option><option value="ce_only">CE only</option><option value="pe_only">PE only</option></select></label>
-              <label style={{ fontSize: 12, color: C.mut }}>Strike
-                <select style={inp} value={cfg.option.strike} onChange={(e) => sub('option', 'strike', e.target.value)}><option>ATM</option><option>ITM1</option><option>OTM1</option></select></label>
+              <Num label="Exact option strike (whole number)" value={cfg.option.strike} onChange={(n) => sub('option', 'strike', n)} />
             </div>
+            {!Number.isInteger(cfg.option.strike) || cfg.option.strike <= 0 ? <div style={{ color: C.bad, fontSize: 12 }}>A positive whole-number strike is required before this bot can start. You can still save the strategy now and add the strike later.</div> : null}
             <div style={{ color: C.mut, fontSize: 12, marginTop: 4 }}>Signal parameters</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
               {Object.entries(cfg.params).map(([k, v]) => typeof v === 'boolean'
@@ -107,23 +126,22 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
         {step === 3 && (
           <div style={{ display: 'grid', gap: 12 }}>
             <div>
-              <div style={{ color: C.mut, fontSize: 12, marginBottom: 6 }}>Brokers (pre-selected from your master brokers)</div>
+              <div style={{ color: C.mut, fontSize: 12, marginBottom: 6 }}>Selected broker for orders</div>
               <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-                {ALL_BROKERS.map((b) => <label key={b}><input type="checkbox" checked={cfg.brokers.includes(b)} onChange={() => toggleBroker(b)} /> {b}{masterBrokers.includes(b) ? ' ★' : ''}</label>)}
+                {ALL_BROKERS.filter((b) => masterBrokers.includes(b)).map((b) => <label key={b}><input type="radio" checked={cfg.brokers.length === 1 && cfg.brokers[0] === b} onChange={() => set('brokers', [b])} /> {b.toUpperCase()}</label>)}
               </div>
             </div>
             <div>
-              <div style={{ color: C.mut, fontSize: 12, marginBottom: 6 }}>Mode</div>
-              <label style={{ marginRight: 18 }}><input type="radio" checked={cfg.mode === 'paper'} onChange={() => set('mode', 'paper')} /> Paper (simulated, recommended first)</label>
-              <label><input type="radio" checked={cfg.mode === 'live'} onChange={() => set('mode', 'live')} /> Live (real orders)</label>
+              <div style={{ color: C.mut, fontSize: 12, marginBottom: 6 }}>Execution mode</div>
+              <div style={{ color: C.ok }}>Saving stores this strategy only. Choose Paper Trade or Live Trade when you start it.</div>
             </div>
-            {cfg.mode === 'live' && (
-              <label style={{ color: C.bad, fontSize: 13 }}><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> I understand this places real orders on the selected broker accounts and can lose money.</label>)}
             <div style={{ fontSize: 13, color: C.mut, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, padding: 12 }}>
               <b style={{ color: C.txt }}>{cfg.name}</b> · {cfg.symbols.join(', ')} · {cfg.timeframe} · {cfg.direction} · {cfg.option.strike} {cfg.option.expiry}<br />
               SL {cfg.exit.slPct}% · partial {cfg.exit.partialFraction * 100}% at {cfg.exit.partialTriggerR}R · BE at {cfg.exit.breakevenTriggerR}R · trail {cfg.exit.trailR}R<br />
               Max risk ₹{cfg.risk.maxRiskInr}/trade · {cfg.risk.maxTradesPerDay} trades/day · daily loss cap ₹{cfg.risk.maxDailyLossInr} · force close {cfg.time.forceClose} IST
             </div>
+            <div style={{ color: C.mut, fontSize: 12 }}>Starting enables scheduled signal checks during market sessions. An order is submitted only after a fresh closed-candle signal, a matching option contract, an enabled trade mode, and an eligible quote.</div>
+            {!Number.isInteger(cfg.option.strike) || cfg.option.strike <= 0 ? <div role="alert" style={{ color: C.bad, fontSize: 13 }}>Cannot start: go back and enter a positive whole-number option strike.</div> : null}
           </div>)}
 
         {err && <div style={{ color: C.bad, marginTop: 10, fontSize: 13 }}>{err}</div>}
@@ -131,11 +149,26 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
           <button style={btn()} disabled={step === 0} onClick={() => setStep(step - 1)}>Back</button>
           {step < 3 ? (step > 0 && <button style={btn(true)} onClick={() => setStep(step + 1)}>Next</button>) : (
             <div style={{ display: 'flex', gap: 8 }}>
-              <button style={btn()} disabled={busy || !cfg.brokers.length || liveBlocked} onClick={() => save(false)}>Add to library</button>
-              <button style={btn(true)} disabled={busy || !cfg.brokers.length || liveBlocked} onClick={() => save(true)}>Add &amp; start</button>
+              <button style={{ ...btn(), opacity: canSave ? 1 : 0.48, cursor: canSave ? 'pointer' : 'not-allowed' }} disabled={!canSave} onClick={() => void save()}>{busy ? 'Saving…' : 'Add to library'}</button>
+              <button style={{ ...btn(true), opacity: canStart ? 1 : 0.48, cursor: canStart ? 'pointer' : 'not-allowed' }} disabled={!canStart} onClick={() => { setErr(''); setModePrompt(true); }}>Add to library and start bot</button>
             </div>)}
         </div>
       </div>
+      {modePrompt && <div role="presentation" style={{ position: 'fixed', inset: 0, zIndex: 1001, background: 'rgba(2,6,23,.82)', display: 'grid', placeItems: 'center', padding: 18 }}>
+        <section role="dialog" aria-modal="true" aria-label="Choose bot trading mode" style={{ width: 'min(560px,94vw)', background: C.card, color: C.txt, border: `1px solid ${C.line}`, borderRadius: 14, padding: 20 }}>
+          <h3 style={{ marginTop: 0 }}>Choose how to start this bot</h3>
+          <p style={{ color: C.mut, fontSize: 13 }}>This choice enables the matching trade-mode switch for {cfg.brokers[0]?.toUpperCase()}. The bot still waits for its signal and the exchange session.</p>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <button style={{ ...btn(true), textAlign: 'left' }} disabled={busy} onClick={() => void start('paper')}>{busy ? 'Starting…' : 'Start in Paper Trade'}</button>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, color: C.mut, fontSize: 12 }}>
+              <input type="checkbox" checked={liveConfirmed} onChange={(event) => setLiveConfirmed(event.target.checked)} />
+              I understand Live Trade may submit real orders to my selected broker account when this strategy signals.
+            </label>
+            <button style={{ ...btn(), borderColor: C.bad, color: C.bad, textAlign: 'left', opacity: liveConfirmed ? 1 : 0.48, cursor: liveConfirmed ? 'pointer' : 'not-allowed' }} disabled={busy || !liveConfirmed} onClick={() => void start('live')}>{busy ? 'Starting…' : 'Start in Live Trade'}</button>
+            <button style={btn()} disabled={busy} onClick={() => setModePrompt(false)}>Cancel</button>
+          </div>
+        </section>
+      </div>}
     </div>
   );
 }

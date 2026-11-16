@@ -1681,22 +1681,36 @@ function TradeModePanel({
     onPaperTradingChange(safePaper);
   }, [onQuickTradeChange, onPaperTradingChange]);
 
-  // Mode switches are local AJ UI state only. They are deliberately not loaded
-  // from or written to broker APIs, persistent gate storage or any broker.
-  // Reloading AlgoHome starts both switches OFF.
+  // Trade modes are scoped to the signed-in user, broker and account on the server.
+  useEffect(() => {
+    let active = true;
+    const loadGate = async () => {
+      try {
+        const response = await fetch(`/api/execution/gate?broker=${encodeURIComponent(broker)}&accountKey=primary`, { credentials: "include" });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload?.success === false) throw new Error(payload?.message || `HTTP ${response.status}`);
+        if (active) applyPair(payload.quickEnabled === true, payload.paperEnabled === true);
+      } catch (error) {
+        if (active) setMessage(error instanceof Error ? `Could not load saved trade mode: ${error.message}` : "Could not load saved trade mode.");
+      }
+    };
+    void loadGate();
+    const timer = window.setInterval(() => void loadGate(), 30_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [broker, applyPair]);
+
   useEffect(() => {
     const refreshSession = () => {
       const status = getClientMarketSession(exchange);
       setMarketSession(status);
       setMessage(status.message);
-      if (!status.isOpen) applyPair(false, false);
     };
     refreshSession();
     const timer = window.setInterval(refreshSession, 30_000);
     return () => window.clearInterval(timer);
   }, [exchange, applyPair]);
 
-  const setMode = (mode: "quick" | "paper") => {
+  const setMode = async (mode: "quick" | "paper") => {
     const status = getClientMarketSession(exchange);
     setMarketSession(status);
     if (!status.isOpen) {
@@ -1706,9 +1720,22 @@ function TradeModePanel({
     }
     const quick = mode === "quick" ? !quickEnabled : false;
     const paper = mode === "paper" ? !paperEnabled : false;
-    applyPair(quick, paper);
-    setMessage(quick ? "Quick Trade ON · live orders require explicit confirmation." :
-      paper ? "Paper Trade ON · orders are simulated locally." : "Quick Trade and Paper Trade are OFF");
+    setMessage("Saving trade mode…");
+    try {
+      const response = await fetch("/api/execution/gate", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ broker, accountKey: "primary", mode, enabled: mode === "quick" ? quick : paper }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.success === false) throw new Error(payload?.message || `HTTP ${response.status}`);
+      applyPair(payload.quickEnabled === true, payload.paperEnabled === true);
+      setMessage(quick ? "Quick Trade ON · live orders require explicit confirmation." :
+        paper ? "Paper Trade ON · orders are simulated locally." : "Quick Trade and Paper Trade are OFF");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save trade mode.");
+    }
   };
 
   const renderToggle = (mode: "quick" | "paper", value: boolean) => {
@@ -1721,7 +1748,7 @@ function TradeModePanel({
         aria-checked={value}
         aria-label={`${broker.toUpperCase()} ${mode === "quick" ? "Quick Trade live execution" : "Paper Trade simulation"}`}
         disabled={disabled}
-        onClick={() => setMode(mode)}
+        onClick={() => void setMode(mode)}
         title={disabled ? marketSession.message : message}
         style={{ display: "inline-flex", alignItems: "center", gap: 7, width: 82, minWidth: 82, justifyContent: "center", padding: "4px 7px", border: "1px solid rgba(148,163,184,.25)", borderRadius: 8, background: value ? `${accent}22` : "rgba(100,116,139,.12)", color: value ? accent : theme === "light" ? "#102A56" : "#cbd5e1", fontSize: 9, lineHeight: "14px", fontWeight: 850, cursor: !disabled ? "pointer" : "not-allowed", opacity: disabled ? .55 : 1, whiteSpace: "nowrap" }}
       >
@@ -5176,16 +5203,14 @@ results.sort((a, b) => {
         }
 
         .aj-bottom-grid {
-          display: grid;
-          grid-template-columns: .8fr 1.2fr;
-          gap: 18px;
           margin-bottom: 30px;
         }
 
         .aj-performance {
           display: grid;
-          grid-template-columns: 1fr 1fr;
+          grid-template-columns: repeat(6, minmax(125px, 1fr));
           gap: 9px;
+          overflow-x: auto;
         }
 
         .aj-metric {
@@ -9612,6 +9637,23 @@ results.sort((a, b) => {
         {/* Duplicate Trade Setup Generator removed; primary generator remains below Market Analysis Direction. */}
 
         {/* ====================================================
+            PERFORMANCE SUMMARY
+            ==================================================== */}
+        <section className="aj-panel aj-card" style={{ marginBottom: 18 }}>
+          <div className="aj-card-header" style={{ marginBottom: 12 }}>
+            <div><h2 className="aj-card-title">Performance</h2><div className="aj-card-subtitle">Broker account figures · paper bot activity is shown in Bot Status</div></div>
+            <TrendingUp size={18} color="#60a5fa" />
+          </div>
+          <div className="aj-performance">
+            <div className="aj-metric"><span>Realized P&amp;L</span><strong className={realizedPnl === null ? "" : realizedPnl >= 0 ? "aj-positive" : "aj-negative"} title={executionPnl?.brokerReportedRealizedPnlTotal !== null && executionPnl?.brokerReportedRealizedPnlTotal !== undefined ? "Broker-reported realized P&L" : "Gross FIFO estimate from available trade-book rows; charges excluded; history may be intraday-only"}>{displayMoney(realizedPnl)}</strong></div>
+            <div className="aj-metric"><span>Unrealized P&amp;L</span><strong className={unrealized === null ? "" : unrealized >= 0 ? "aj-positive" : "aj-negative"}>{displayMoney(unrealized)}</strong></div>
+            <div className="aj-metric"><span>Active Positions</span><strong>{executionSnapshot || paperExecutionSnapshot ? openPositions.length : "—"}</strong></div>
+            <div className="aj-metric"><span>Available Trades</span><strong>{executionSnapshot || paperExecutionSnapshot ? executionTrades.length : "—"}</strong></div>
+            <div className="aj-metric"><span>Working Orders</span><strong>{executionSnapshot || paperExecutionSnapshot ? openOrderRows.length : "—"}</strong></div>
+            <div className="aj-metric"><span>Account</span><strong style={{ fontSize: 13 }}>{feed.toUpperCase()} · primary</strong></div>
+          </div>
+        </section>
+        {/* ====================================================
             POSITIONS / ORDERS / HISTORY
             ==================================================== */}
 
@@ -9883,100 +9925,10 @@ results.sort((a, b) => {
         </section>
 
         {/* ====================================================
-            PERFORMANCE / STRATEGY LIBRARY
+            FULL-WIDTH STRATEGY LIBRARY
             ==================================================== */}
-
-        <section className="aj-bottom-grid">
-
-          <div className="aj-panel aj-card">
-
-            <div className="aj-card-header">
-
-              <div>
-                <h2 className="aj-card-title">
-                  Performance
-                </h2>
-
-                <div className="aj-card-subtitle">
-                  "Broker-reported P&L · Paper Trade records are identified separately in account reports"
-                </div>
-              </div>
-
-              <TrendingUp
-                size={18}
-                color="#60a5fa"
-              />
-
-            </div>
-
-            <div className="aj-performance">
-
-              <div className="aj-metric">
-                <span>
-                  Realized P&L
-                </span>
-
-                <strong className={realizedPnl === null ? "" : realizedPnl >= 0 ? "aj-positive" : "aj-negative"} title={executionPnl?.brokerReportedRealizedPnlTotal !== null && executionPnl?.brokerReportedRealizedPnlTotal !== undefined ? "Broker-reported realized P&L" : "Gross FIFO estimate from available trade-book rows; charges excluded; history may be intraday-only"}>
-                  {displayMoney(realizedPnl)}
-                </strong>
-              </div>
-
-              <div className="aj-metric">
-                <span>
-                  Unrealized P&L
-                </span>
-
-                <strong className={unrealized === null ? "" : unrealized >= 0 ? "aj-positive" : "aj-negative"}>
-                  {displayMoney(unrealized)}
-                </strong>
-              </div>
-
-              <div className="aj-metric">
-                <span>
-                  Win Rate
-                </span>
-
-                <strong>
-                  68%
-                </strong>
-              </div>
-
-              <div className="aj-metric">
-                <span>
-                  Profit Factor
-                </span>
-
-                <strong>
-                  1.92
-                </strong>
-              </div>
-
-              <div className="aj-metric">
-                <span>
-                  Active Positions
-                </span>
-
-                <strong>
-                  {executionSnapshot || paperExecutionSnapshot ? openPositions.length : "—"}
-                </strong>
-              </div>
-
-              <div className="aj-metric">
-                <span>
-                  Available Trades
-                </span>
-
-                <strong>
-                  {executionSnapshot || paperExecutionSnapshot ? executionTrades.length : "—"}
-                </strong>
-              </div>
-
-            </div>
-
-          </div>
-
+        <section style={{ marginBottom: 30 }}>
           <StrategyLibrary masterBrokers={[feed]} />
-
         </section>
 
         {showOffSessionAnalysisPrompt && (

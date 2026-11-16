@@ -2,7 +2,7 @@ import type { StrategyBotConfig } from './types';
 
 const base = {
   direction: 'both' as const,
-  option: { strike: 'ATM' as const, expiry: 'weekly' as const },
+  option: { strike: 0, expiry: 'weekly' as const },
   time: { start: '09:30', end: '14:45', forceClose: '15:15' },
   exit: { slPct: 25, partialTriggerR: 0.75, partialFraction: 0.33, breakevenTriggerR: 1, trailR: 1, targetR: 0 },
   // NOTE: lot sizes come from your instrument master at runtime (resolveOption), never hard-coded here.
