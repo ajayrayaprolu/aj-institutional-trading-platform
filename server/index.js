@@ -337,6 +337,10 @@ app.use(
     strategyRoutes
 );
 
+// AJ_STRATEGY_BOTS_V1  automated strategy bot engine (paper + live).
+import { default as mountStrategyBots } from "./strategyBots/mount.js";
+await mountStrategyBots(app);
+
 const consumedStartupOAuthNonces = new Set();
 
 app.use((req, res, next) => {

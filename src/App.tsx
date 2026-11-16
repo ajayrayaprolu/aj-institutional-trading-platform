@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import AlgoHome from "./pages/AlgoHome";
+import AlgoHomeStrategyBots from "./pages/algobuild/AlgoHome";
 import Terminal from "./pages/Terminal";
 import LiveChartsSignals from "./pages/LiveChartsSignals";
 import AlgoUtilityPages from "./pages/AlgoUtilityPages";
@@ -554,7 +555,9 @@ function App() {
   if (authRole !== "admin" && requiredFeature && !allowedFeatures.includes(requiredFeature)) {
     return <main style={{ padding: 32 }}><h1>Access restricted</h1><p>This feature has not been assigned to your account.</p><a href="/">Return to broker selection</a></main>;
   }
-  if (params.get("terminal") === "1") {
+  if (params.get("page") === "algobuild") {
+    page = <AlgoHomeStrategyBots />;
+  } else if (params.get("terminal") === "1") {
     page = <LiveChartsSignals />;
   } else if (params.get("page") === "backtest") {
     page = <BacktestLabPage />;
