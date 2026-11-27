@@ -1,3 +1,4 @@
+// File : src/scanner/AIHost.ts
 import type {
   ScanResult
 }

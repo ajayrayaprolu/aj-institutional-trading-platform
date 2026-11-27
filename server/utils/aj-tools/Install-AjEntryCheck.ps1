@@ -1,3 +1,4 @@
+# File : server/utils/aj-tools/Install-AjEntryCheck.ps1
 <#
  Install-AjEntryCheck.ps1
    Installs a new, standalone tool (does not touch SniperEngine.ts or anything aj-fix11/aj-fix12 already changed):

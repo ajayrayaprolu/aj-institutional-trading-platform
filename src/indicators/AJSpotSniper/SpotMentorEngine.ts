@@ -32,13 +32,23 @@ export const STRIKE_STEP: Record<string, number> = {
     MIDCPNIFTY: 25
 };
 
-const MAX_ZONES_PER_SIDE = 6;
+const MAX_LIVE_ZONES = 12;   // Pine keeps 12 zones in total (oldest dropped first)
 const BIG_VOLUME_MULT = 1.5;
+const NEAR_VWAP_ATR_MULT = 1.0;   // same as the Pine mentor: nearVwap = |close - vwap| <= 1 ATR
 
 type MutableZone = Omit<SpotZone, "label">;
 
 export function strikeStepFor(index: string): number {
     return STRIKE_STEP[String(index).toUpperCase()] ?? 50;
+}
+
+export function mentorOptionStrikes(spotPrice: number, index: string): { bestCE: number | null; bestPE: number | null } {
+    if (!Number.isFinite(spotPrice) || spotPrice <= 0) return { bestCE: null, bestPE: null };
+    const step = strikeStepFor(index);
+    return {
+        bestCE: Math.floor(spotPrice / step) * step - 2 * step,
+        bestPE: Math.ceil(spotPrice / step) * step + 2 * step,
+    };
 }
 
 export function analyzeSpot(
@@ -91,6 +101,8 @@ export function analyzeSpot(
         // ---- zone life-cycle: flip / trap / invalidate ----
         for (const z of zones) {
             if (z.end !== null || z.start >= i) continue;
+            // zone age counts from the bar where the swing was confirmed (Pine: bornBar)
+            if (i - (z.start + s.swingRight) > Math.max(1, s.zoneMaxAgeBars)) { z.end = i; continue; }
             if (z.kind === "RESISTANCE") {
                 if (k.close > z.top) { z.kind = "FLIPPED_SUPPORT"; z.flipIdx = i; }
                 else if (k.high > z.top && k.close < z.top) { z.trap = true; z.trapIdx = i; }
@@ -104,16 +116,10 @@ export function analyzeSpot(
             }
         }
 
-        // ---- keep the live list bounded (oldest dropped first) ----
-        const sides: SpotZone["kind"][][] = [
-            ["RESISTANCE", "FLIPPED_RESISTANCE"],
-            ["SUPPORT", "FLIPPED_SUPPORT"]
-        ];
-        for (const side of sides) {
-            const live = zones.filter(z => z.end === null && side.includes(z.kind));
-            for (let n = 0; n < live.length - MAX_ZONES_PER_SIDE; n++) {
-                live[n].end = i;
-            }
+        // ---- keep the live list bounded: 12 zones in total, oldest dropped first (as in Pine) ----
+        const liveAll = zones.filter(z => z.end === null);
+        for (let n = 0; n < liveAll.length - MAX_LIVE_ZONES; n++) {
+            liveAll[n].end = i;
         }
 
         // ---- nearest zones above / below price -> no-trade zone ----
@@ -125,15 +131,24 @@ export function analyzeSpot(
             .filter(z => z.top < k.close)
             .sort((a, b) => b.top - a.top)[0];
 
+        // No-trade box: inside the nearest zones (offset), height capped at ntzMaxWidth and kept
+        // around the current price, clamped to the zone boundaries (same maths as the Pine mentor).
         let ntz: NoTradeZone | null = null;
         if (above && below) {
             const gap = above.bottom - below.top;
+            const availTop = above.bottom - s.ntzOffset;
+            const availBottom = below.top + s.ntzOffset;
+            const availWidth = availTop - availBottom;
             if (
                 gap >= s.ntzGap &&
                 k.close - below.top > s.ntzOffset &&
-                above.bottom - k.close > s.ntzOffset
+                above.bottom - k.close > s.ntzOffset &&
+                availWidth > 0
             ) {
-                ntz = { bottom: below.top + s.ntzOffset, top: above.bottom - s.ntzOffset, start: i };
+                const width = Math.min(availWidth, Math.max(1, s.ntzMaxWidth));
+                const bottom = Math.max(availBottom, Math.min(k.close - width / 2, availTop - width));
+                const top = Math.min(availTop, bottom + width);
+                ntz = { bottom, top, start: i };
             }
         }
 
@@ -143,11 +158,13 @@ export function analyzeSpot(
         const bullStructure = h2.length === 2 && l2.length === 2 && h2[1] > h2[0] && l2[1] > l2[0];
         const bearStructure = h2.length === 2 && l2.length === 2 && h2[1] < h2[0] && l2[1] < l2[0];
 
+        // Mood = side of session VWAP. Swing structure (15/15 pivots confirm 15 bars late, so it
+        // lags on a trend day) may only veto the VWAP side while price is within 1 ATR of VWAP.
+        // The no-trade zone does NOT force SIDEWAYS (the Pine mentor does not gate on it either).
+        const nearVwap = Math.abs(k.close - VW[i]) <= A[i] * NEAR_VWAP_ATR_MULT;
         let mood: SpotMood = "SIDEWAYS";
-        if (!ntz) {
-            if (k.close > VW[i] && !bearStructure) mood = "BULLISH";
-            else if (k.close < VW[i] && !bullStructure) mood = "BEARISH";
-        }
+        if (k.close > VW[i] && (!bearStructure || !nearVwap)) mood = "BULLISH";
+        else if (k.close < VW[i] && (!bullStructure || !nearVwap)) mood = "BEARISH";
         moodSeries[i] = mood;
         if (i === c.length - 1) ntzNow = ntz;
     }
@@ -159,8 +176,9 @@ export function analyzeSpot(
 
     // Strike rule fitted from the screenshots: CE two steps ITM below spot, PE two steps ITM above spot.
     // Always suggested (the reference dashboard shows both strikes even in a sideways mood).
-    const bestCE = !last ? null : Math.floor(last.close / step) * step - 2 * step;
-    const bestPE = !last ? null : Math.ceil(last.close / step) * step + 2 * step;
+    const mentorStrikes = last ? mentorOptionStrikes(last.close, index) : { bestCE: null, bestPE: null };
+    const bestCE = mentorStrikes.bestCE;
+    const bestPE = mentorStrikes.bestPE;
 
     const labelOf = (z: MutableZone): string =>
         z.trap ? "RETAILERS TRAP"

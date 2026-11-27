@@ -1,3 +1,4 @@
+// File : src/backtest/Trade.ts
 export interface Trade {
 
   entryTime: number;

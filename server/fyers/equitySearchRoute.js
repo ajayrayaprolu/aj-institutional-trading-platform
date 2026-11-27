@@ -61,6 +61,8 @@ router.get("/search", (req, res) => {
 			symbol: item.symbol,
 			underlyingSymbol: item.symbol,
 			symbolTicker: item.symbolTicker,
+			tradingSymbol: item.symbolTicker,
+			brokerSymbol: item.symbolTicker,
 			displayName: item.companyName,
 			companyName: item.companyName,
 			instrumentId: String(item.fyToken || item.scripCode || item.symbolTicker),

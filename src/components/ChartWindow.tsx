@@ -418,6 +418,8 @@ interface Props {
     themeOverride?: "dark" | "light";
 
     onChartTimezoneChange?: (timezone: string) => void;
+    institutionalDashboardEnabled?: boolean;
+    onInstitutionalDashboardChange?: (enabled: boolean) => void;
     onIndicatorSnapshot?: (snapshot: { ajIndicator: unknown; ajSpotSniper: unknown; signalTimestamp: number | null; chartSymbol: string; chartSpotPrice: number | null; chartSpotTimestamp: number | null; isOptionChart: boolean }) => void;
 }
 
@@ -445,34 +447,6 @@ interface AliceBlueFreshness {
     count: number;
 }
 
-function formatFreshnessAge(ageMs: number | null): string {
-
-    if (ageMs === null || !Number.isFinite(ageMs) || ageMs < 0) {
-        return "just now";
-    }
-
-    const seconds = Math.floor(ageMs / 1000);
-
-    if (seconds < 60) {
-        return "just now";
-    }
-
-    const minutes = Math.floor(seconds / 60);
-
-    if (minutes < 60) {
-        return `${minutes}m ago`;
-    }
-
-    const hours = Math.floor(minutes / 60);
-
-    if (hours < 24) {
-        return `${hours}h ago`;
-    }
-
-    const days = Math.floor(hours / 24);
-
-    return `${days}d ago`;
-}
 
 //======================================================
 // BINANCE AUTOMATIC MARKET RESOLVER
@@ -1130,7 +1104,9 @@ export default function ChartWindow({
     chartTimezone,
     themeOverride,
     onChartTimezoneChange,
-    onIndicatorSnapshot,
+    
+    institutionalDashboardEnabled = true,
+    onInstitutionalDashboardChange,onIndicatorSnapshot,
 }: Props) {
 	
 	//--------------------------------------------------
@@ -1219,7 +1195,7 @@ export default function ChartWindow({
 	//--------------------------------------------------
 
 	const [
-		aliceBlueFreshness,
+		,
 		setAliceBlueFreshness
 	] = useState<AliceBlueFreshness | null>(null);
 
@@ -1387,6 +1363,33 @@ export default function ChartWindow({
             spot: sniper.spot ?? aj.spot,
         };
     }, [indicators.ajindicator, indicators.ajspotsniper, hostResult, ajSpotSniperResult]);
+
+    const chartTradePanel = combinedIndicatorHost?.runtimePanel as Record<string, unknown> | null | undefined;
+    const latestSignalCandleTime = candles[candles.length - 1]?.time;
+    const latestSignalCandleNumber = Number(latestSignalCandleTime);
+    const latestSignalTimestamp = Number.isFinite(latestSignalCandleNumber)
+        ? (latestSignalCandleNumber > 1e12 ? latestSignalCandleNumber : latestSignalCandleNumber * 1000)
+        : Number.isFinite(Date.parse(String(latestSignalCandleTime ?? "")))
+            ? Date.parse(String(latestSignalCandleTime))
+            : 0;
+    const timeframeMinutes = Number(String(timeframe).match(/\d+/)?.[0] ?? 1);
+    const chartSignalPlan = chartTradePanel ? {
+        direction: String(chartTradePanel.direction ?? "").toUpperCase(),
+        state: String(chartTradePanel.engineState ?? "").toUpperCase(),
+        entry: Number(chartTradePanel.entryPrice),
+        stopLoss: Number(chartTradePanel.stopLoss),
+        tp1: Number(chartTradePanel.tp1),
+        tp2: Number(chartTradePanel.tp2),
+        tp3: Number(chartTradePanel.tp3),
+        timestamp: latestSignalTimestamp,
+        maxAgeMs: Math.max(60_000, timeframeMinutes * 2 * 60_000),
+    } : null;
+    const selectedInstrumentLabel = `${String(symbol ?? "")} ${String(displayName ?? "")}`.toUpperCase();
+    const isPlainIndexChart = !optionIdentity.isOptionChart && (
+        signalPublisher?.tradable === false ||
+        /(?:^|[^A-Z0-9])INDEX(?:$|[^A-Z0-9])/.test(selectedInstrumentLabel) ||
+        /(?:^|[^A-Z0-9])(?:NIFTY(?:\s?(?:50|100|200|500|IT|MNC|PHARMA|AUTO|NEXT\s?50))?|BANK\s?NIFTY|NIFTY\s?BANK|SENSEX|BANKEX)(?:$|[^A-Z0-9])/.test(selectedInstrumentLabel)
+    );
 
     //--------------------------------------------------
     // BINANCE RESOLVED INSTRUMENT
@@ -4237,49 +4240,9 @@ if (event.data?.status !== "success") {
 					)
 				}
 
-				{/*================================================
-					ALICE BLUE FRESHNESS BADGE
-					Only rendered when there's no blocking
-					feedError AND we actually have a freshness
-					reading from the store. Subtle, corner
-					badge — not meant to compete for attention
-					with the chart itself.
-				================================================*/}
+                {/* AJ_ALICEBLUE_FRESHNESS_BADGE_REMOVED_V1: live quote/feed status remains elsewhere. */}
 
-				{
-					(
-						datasource === "AliceBlue" ||
-						datasource === "aliceblue"
-					) &&
-					!feedError &&
-					aliceBlueFreshness?.hasCache && (
-						<div
-							title={
-								aliceBlueFreshness.cachedAt
-									? `Last synced: ${new Date(aliceBlueFreshness.cachedAt).toLocaleTimeString()}`
-									: undefined
-							}
-							style={{
-								position: "absolute",
-								top: 10,
-								right: 10,
-								zIndex: 9999,
-								padding: "3px 8px",
-								background: "rgba(20,20,20,0.75)",
-								color: "#8fae8f",
-								fontSize: 10,
-								borderRadius: 4,
-								border: "1px solid #2b3b2b",
-								userSelect: "none",
-								pointerEvents: "none"
-							}}
-						>
-							synced {formatFreshnessAge(aliceBlueFreshness.ageMs)}
-						</div>
-					)
-				}
-				
-				{/*================================================
+								{/*================================================
 					ZERODHA AUTH UI
 				================================================*/}
 				
@@ -4599,6 +4562,8 @@ if (event.data?.status !== "success") {
 								onCandleColorsChange={onCandleColorsChange}
 								chartTimezone={chartTimezone}
 								onChartTimezoneChange={onChartTimezoneChange}
+                                institutionalDashboardEnabled={institutionalDashboardEnabled}
+                                onInstitutionalDashboardChange={onInstitutionalDashboardChange}
 							
                     backgroundColor={backgroundColor}
 
@@ -4615,13 +4580,14 @@ if (event.data?.status !== "success") {
                         accountKey: signalPublisher?.accountKey || "primary",
                         tradeMode: signalPublisher?.tradeMode ?? null,
                         product: signalPublisher?.product || "MIS",
-                        tradable: signalPublisher?.tradable !== false,
+                        tradable: signalPublisher?.tradable !== false && !isPlainIndexChart,
                         underlying: optionIdentity.underlying || underlying,
                         expiry: optionIdentity.expiry || expiry,
                         strike: optionIdentity.strike || strike,
                         optionType: optionIdentity.optionType || optionType,
                         isOptionChart: optionIdentity.isOptionChart,
-                        premiumPrice: optionIdentity.isOptionChart ? (Number(candles[candles.length - 1]?.close) || undefined) : undefined
+                        premiumPrice: Number(candles[candles.length - 1]?.close) || undefined,
+                        signalPlan: chartSignalPlan,
                     }}
 />
 						</ChartErrorBoundary>

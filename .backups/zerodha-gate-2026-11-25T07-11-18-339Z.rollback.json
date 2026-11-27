@@ -1,0 +1,32 @@
+{
+  "backupPath": "C:\\AI-Institutional\\.backups\\zerodha-gate-2026-11-25T07-11-18-339Z.sqlite",
+  "dbPath": "C:\\AI-Institutional\\server\\brokerexecution\\data\\execution-controls.sqlite",
+  "tenantId": "platform",
+  "userId": "a83c5158-6fe7-4198-a40e-fde8ecbc2151",
+  "accountKey": "primary",
+  "broker": "zerodha",
+  "before": [],
+  "createdAt": "2026-11-25T07:11:18.370Z",
+  "after": [
+    {
+      "tenant_id": "platform",
+      "user_id": "a83c5158-6fe7-4198-a40e-fde8ecbc2151",
+      "account_key": "primary",
+      "broker": "zerodha",
+      "mode": "paper",
+      "enabled": 1,
+      "updated_at": "2026-11-25T07:11:18.370Z",
+      "updated_by": "a83c5158-6fe7-4198-a40e-fde8ecbc2151"
+    },
+    {
+      "tenant_id": "platform",
+      "user_id": "a83c5158-6fe7-4198-a40e-fde8ecbc2151",
+      "account_key": "primary",
+      "broker": "zerodha",
+      "mode": "quick",
+      "enabled": 0,
+      "updated_at": "2026-11-25T07:11:18.370Z",
+      "updated_by": "a83c5158-6fe7-4198-a40e-fde8ecbc2151"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
-//============================
-//src/charts/OverlayManager.ts
-//============================
+//====================================
+//File : src/charts/OverlayManager.ts
+//=====================================
 
 import type {Candle} from "../types/Candle";
 import {EMA} from "../indicators/EMA";

@@ -1,3 +1,4 @@
+// File : src/types/Candle.ts
 //=====================
 // /src/types/candles.ts
 //====================

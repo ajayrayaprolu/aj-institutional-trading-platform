@@ -1,3 +1,4 @@
+// File : src/core/Config.ts
 export const Config = {
 
     riskReward: 3,

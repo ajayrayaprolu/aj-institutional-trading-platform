@@ -1,3 +1,4 @@
+// File : src/scanner/InstitutionalCompositeEngine.ts
 import type {
   ScanResult
 }

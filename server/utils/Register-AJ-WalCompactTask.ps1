@@ -1,3 +1,4 @@
+# File : server/utils/Register-AJ-WalCompactTask.ps1
 # Creates a Windows scheduled task that runs Compact-AJ-SQLite-WAL-Online.ps1 four times a day
 # (08:50 right after the 08:30 contract-master refresh, then 12:30, 16:15 and 20:00, local time).
 # The backend keeps running; each run only truncates write-ahead logs of 16 MB or more.

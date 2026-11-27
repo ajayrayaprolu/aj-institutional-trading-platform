@@ -1,2 +1,3 @@
+# File : server/utils/usercheckpo.txt
 node .\server\utils\diag\po_user_check.mjs --list
 node .\server\utils\diag\po_user_check.mjs C:\AI-Institutional a83c5158 indstocks 0 0 1

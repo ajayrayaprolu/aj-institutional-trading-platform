@@ -1,3 +1,4 @@
+<!-- File : server/brokerexecution/skills/README.md -->
 # The Day Trader skill, India edition
 
 11 Claude skills for day trading Indian stocks on NSE and BSE: scan thousands of charts, track corporate announcements, time every entry and exit, and replay every outcome before you risk a rupee.

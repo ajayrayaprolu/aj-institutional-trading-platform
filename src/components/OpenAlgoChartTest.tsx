@@ -1,3 +1,4 @@
+// File : src/components/OpenAlgoChartTest.tsx
 import { useEffect, useMemo, useRef } from "react";
 import { createChart } from "openalgo-charts";
 import type { Bar, SeriesApi } from "openalgo-charts";

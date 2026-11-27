@@ -1,3 +1,4 @@
+// File : src/components/settings/EMASettings.tsx
 import { useSyncExternalStore } from "react";
 import { IndicatorSettingsStore } from "../../store/IndicatorSettingsStore";
 

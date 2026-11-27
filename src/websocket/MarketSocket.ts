@@ -33,6 +33,7 @@ export function reportMarketDiag(event: string, data: Record<string, string | nu
 export class MarketSocket {
   private socket?: WebSocket;
   private reconnectTimer?: number;
+  private reconnectAttempts = 0;
   private manuallyClosed = false;
   private everOpened = false;
   private quotesSeen = new Set<string>();
@@ -46,6 +47,7 @@ export class MarketSocket {
     reportMarketDiag("FRONTEND_WS_CONNECT_ATTEMPT", { host: window.location.host, scheme }, 10000);
     this.socket = new WebSocket(`${scheme}//${window.location.host}/ws/market`);
     this.socket.onopen = () => {
+      this.reconnectAttempts = 0;
       this.everOpened = true;
       AJLoggingGate.log("[MARKET WS] Connected");
       reportMarketDiag("FRONTEND_WS_OPEN", { subscriptions: this.subscriptions.size }, 10000);
@@ -79,7 +81,13 @@ export class MarketSocket {
     };
     this.socket.onclose = event => {
       reportMarketDiag("FRONTEND_WS_CLOSE", { code: event.code, wasClean: event.wasClean, everOpened: this.everOpened, manual: this.manuallyClosed }, 10000);
-      if (!this.manuallyClosed) this.reconnectTimer = window.setTimeout(() => this.connect(), 2500);
+      if (this.manuallyClosed || this.subscriptions.size === 0 || this.reconnectTimer !== undefined) return;
+      this.reconnectAttempts += 1;
+      const delay = Math.min(2_500 * 2 ** (this.reconnectAttempts - 1), 60_000);
+      this.reconnectTimer = window.setTimeout(() => {
+        this.reconnectTimer = undefined;
+        this.connect();
+      }, delay);
     };
     this.socket.onerror = error => {
       AJLoggingGate.error("[MARKET WS] Socket error", error);

@@ -1,0 +1,271 @@
+{
+  "generatedAt": "2026-11-25T08:18:42.531Z",
+  "projectRoot": "C:\\AI-Institutional",
+  "copiedFiles": 34,
+  "missingExpectedFiles": 1,
+  "excludedDirectories": [
+    ".git",
+    "node_modules",
+    "dist",
+    "build",
+    "coverage",
+    ".next",
+    ".vite",
+    ".turbo",
+    "vendor",
+    "logs",
+    "backups",
+    "patch-backups",
+    "archive",
+    "archives",
+    "patches",
+    "AJ-Chart-Execution-Pills-Surgical-Patch",
+    "AJ-Priority-Patch",
+    "AJ-MentalSL-TP-Lot-Source-Collection"
+  ],
+  "files": [
+    {
+      "path": "server/brokerexecution/service.js",
+      "status": "INCLUDED",
+      "reason": "Paper and live execution service",
+      "bytes": 58810,
+      "sha256": "1f6da082b9a3b96864abbaded23436f5884a9e49addb65e49d61b8118fe1ad17"
+    },
+    {
+      "path": "server/brokerexecution/routes.js",
+      "status": "INCLUDED",
+      "reason": "Execution routes and confirmed position-exit path",
+      "bytes": 45098,
+      "sha256": "9d30f1bf4311d4cee933d5088ff22e56e0f0070c48b86a5cc89a8188d124086b"
+    },
+    {
+      "path": "server/brokerexecution/store.js",
+      "status": "INCLUDED",
+      "reason": "Execution persistence and Paper risk storage",
+      "bytes": 53047,
+      "sha256": "01fc04195e7f77358a505bdede5e76f1d020b7f803162cbdf80605d6f590bf4c"
+    },
+    {
+      "path": "server/brokerexecution/order-state.js",
+      "status": "INCLUDED",
+      "reason": "Order state transitions, if present",
+      "bytes": 2687,
+      "sha256": "6d4e25aaf440deaaea1b307c8218dd16e50ec9f13fee8db1866611fd41c5da20"
+    },
+    {
+      "path": "server/feeds/FeedManager.js",
+      "status": "INCLUDED",
+      "reason": "Normalized tick delivery",
+      "bytes": 21070,
+      "sha256": "0848ac1ef27e3a8c18382b69c68d06aa3b8a4abd1a9cc3366e0e0030bb643938"
+    },
+    {
+      "path": "server/feeds/FeedRegistry.js",
+      "status": "INCLUDED",
+      "reason": "Registered feed providers",
+      "bytes": 5784,
+      "sha256": "83710302babaa041f75e9424c5de0f36734d090ca94ba171c041d376bac3f2a3"
+    },
+    {
+      "path": "server/utils/candleAggregation.ts",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation helper",
+      "bytes": 1677,
+      "sha256": "e8f1663fb762ab99e409c0c27bfa5cc2523600dfb5e5a613ec0848b0054d6969"
+    },
+    {
+      "path": "src/charts/ChartWindow.tsx",
+      "status": "MISSING",
+      "reason": "Chart orchestration and candle updates"
+    },
+    {
+      "path": "src/charts/ChartEngine.tsx",
+      "status": "INCLUDED",
+      "reason": "TP/SL controls and Mental/Positional setting",
+      "bytes": 127626,
+      "sha256": "a295e2b1945ea09b36cca6120ccccce9b79e9b48ac78498d7c99d33fcf7047eb"
+    },
+    {
+      "path": "server/brokerexecution/brokerstatuscheck/execution-hardening.test.js",
+      "status": "INCLUDED",
+      "reason": "Relevant lifecycle test",
+      "bytes": 1934,
+      "sha256": "7438364702510afbe803804c442047c69d64c989e4a46562a80b717151b618b7"
+    },
+    {
+      "path": "server/brokerexecution/brokerstatuscheck/live-safety.test.js",
+      "status": "INCLUDED",
+      "reason": "Relevant lifecycle test",
+      "bytes": 4312,
+      "sha256": "113bea7a1fb2d09bc1db492f2750e3d383a938e39c8ccede46678b4341b29aa0"
+    },
+    {
+      "path": "server/brokerexecution/brokerstatuscheck/order-state.test.js",
+      "status": "INCLUDED",
+      "reason": "Relevant lifecycle test",
+      "bytes": 1466,
+      "sha256": "fd7b85cf2ebdd4d2900ee3a41b38e128d672aeda8a717a8996dbf381cee431ed"
+    },
+    {
+      "path": "server/brokerexecution/brokerstatuscheck/paper-lifecycle.test.js",
+      "status": "INCLUDED",
+      "reason": "Relevant lifecycle test",
+      "bytes": 4662,
+      "sha256": "de59b22ffcd03dfe3eae07c56378ce44ee851e74b16c87594ade4e4528a6e300"
+    },
+    {
+      "path": "server/brokerexecution/brokerstatuscheck/service.test.js",
+      "status": "INCLUDED",
+      "reason": "Relevant lifecycle test",
+      "bytes": 5317,
+      "sha256": "2297866d7ab7c6cd828b3696611b9e051eced173826a24e259a7f4b0768b8472"
+    },
+    {
+      "path": "server/brokerexecution/brokerstatuscheck/store.test.js",
+      "status": "INCLUDED",
+      "reason": "Relevant lifecycle test",
+      "bytes": 3682,
+      "sha256": "eb3c967277e7e544825c8b898a576631a69f5ada9d129fa7c5a210a9a1d9baae"
+    },
+    {
+      "path": "server/brokerexecution/brokerstatuscheck/validation.test.js",
+      "status": "INCLUDED",
+      "reason": "Relevant lifecycle test",
+      "bytes": 2812,
+      "sha256": "949d4504a4add028ae5107bcdebaf485c5ad3e90103c09fd23e0c4527bbe69a4"
+    },
+    {
+      "path": "server/strategyBots/runner.paper.test.mjs",
+      "status": "INCLUDED",
+      "reason": "Relevant lifecycle test",
+      "bytes": 4224,
+      "sha256": "68055972fc414436e89a60f42250a63627faea228e29472491184d8149627f25"
+    },
+    {
+      "path": "server/utils/aj-tools/aj-e2e/aj-e2e-test.ts",
+      "status": "INCLUDED",
+      "reason": "Relevant lifecycle test",
+      "bytes": 19032,
+      "sha256": "cc0896c5771470195c6c9aa3ce2a30a816ef525367eadc7de4b5d32ae3b1b1e6"
+    },
+    {
+      "path": "server/aliceblue/history.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 23821,
+      "sha256": "f4c7c7c4574cc2a19a6d4b645372219f0abe66eb57d07a52862301d3304fc27a"
+    },
+    {
+      "path": "server/aliceblue/symbolMaster.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 56836,
+      "sha256": "04e20fe1a5a006affe53fa74f03b794914c3bceebbf2360b100d7d87082bc063"
+    },
+    {
+      "path": "server/binance/BinanceFeed.ts",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 11281,
+      "sha256": "5abda1c787843c6ef22f412d680b11d35c0e6f89be99686011b6e8ec13b17559"
+    },
+    {
+      "path": "server/brokerexecution/brokers/AliceBlueExecutionAdapter.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 16073,
+      "sha256": "eb8f3e7cc8287934087eab21d5d4b38b847fd8cb9e72de5490301e586bef049d"
+    },
+    {
+      "path": "server/brokerexecution/brokers/FyersExecutionAdapter.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 12256,
+      "sha256": "a67c85cd1e264b8b102ce1880f85c7f3afaa54172a37f263170c69558e4d83ea"
+    },
+    {
+      "path": "server/brokerexecution/brokers/ZerodhaExecutionAdapter.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 11829,
+      "sha256": "1cacb13c8bd23e8366ffb18c78f4ef61710e7abb51be1c1fbe5945d26acb31c6"
+    },
+    {
+      "path": "server/brokerexecution/skills/strategies/equityLongStrategy.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 2734,
+      "sha256": "88f0401ea0ce6d4aafb8e8fdcc6c9d4b8973b5358aa6481d702b6814205bc23b"
+    },
+    {
+      "path": "server/brokerexecution/validation.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 5409,
+      "sha256": "7396d775f671997985ac7c277bb22f4991ad085dc8add6d4fb2e28aebb7265c5"
+    },
+    {
+      "path": "server/deltaexchange/DeltaExchangeFeed.ts",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 9613,
+      "sha256": "aedeb611501bca4288dffd247a89f949d732397b1dbcb48e8e7a3d877c236d73"
+    },
+    {
+      "path": "server/fyers/equityMaster.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 10845,
+      "sha256": "de885b0208f95fad0e0663ac9de3e6fee8715335845cb8b143ae06070db0062e"
+    },
+    {
+      "path": "server/fyers/symbolMaster.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 25978,
+      "sha256": "2c1adc4a0371d59e55a01964efd221d906913a0b7bcfee613118ad8cee9189e1"
+    },
+    {
+      "path": "server/indstocks/history.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 13158,
+      "sha256": "27cbf8060d74bb2422f15b7b2dc4fe9e78f836e3dc2846c0b32e2d002968d0ab"
+    },
+    {
+      "path": "server/strategyBots/mount.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 9574,
+      "sha256": "9ca928cc16734b41e013ee140f0597f364641b2f14e6bc16f4195d05b7372bc2"
+    },
+    {
+      "path": "server/strategyBots/routes.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 6492,
+      "sha256": "93a19cc2defd57297f51fd315c7f14139a17fcfae38a30c1aadefb24b7309d80"
+    },
+    {
+      "path": "server/strategyBots/runner.js",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 17599,
+      "sha256": "dc5b88e306bd83c1fa8d509e423dd059572a7f706235680416aad5667860f811"
+    },
+    {
+      "path": "server/utils/Diagnose-Zerodha-Scope.cjs",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 5960,
+      "sha256": "d1dc8785b1147a76637c7d47aac3f40c10c1d3540939a6ed610169f2883c9006"
+    },
+    {
+      "path": "server/yahoo/YahooFeed.ts",
+      "status": "INCLUDED",
+      "reason": "Candle aggregation/finality implementation or call site",
+      "bytes": 5984,
+      "sha256": "25fdef392209b6cf4349ff204361be111083539f774529424074f2748f784458"
+    }
+  ]
+}

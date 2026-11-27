@@ -1,3 +1,4 @@
+// File : src/core/CandleCache.ts
 import type { Candle } from "../types/Candle";
 
 export class CandleCache {

@@ -1,3 +1,4 @@
+// File : src/indicators/Openalgo/_formulaKernel.ts
 /** Formula kernels ported from standard/OpenAlgo indicator definitions. */
 export type S=readonly number[]; export const N=(n:number)=>Array(n).fill(Number.NaN);
 export const sma=(x:S,p=14)=>{let o=N(x.length),s=0;for(let i=0;i<x.length;i++){s+=x[i];if(i>=p)s-=x[i-p];if(i>=p-1)o[i]=s/p}return o};

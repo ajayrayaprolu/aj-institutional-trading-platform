@@ -1,3 +1,4 @@
+// File : src/indicators/Openalgo/VROC.ts
 import { calc, type S } from "./_formulaKernel";
 /** VROC formula module. Inputs are chronological; optional high/low/open/volume arrays support OHLCV formulas. */
 export function VROC(close:S, period=14, high:S=close, low:S=close, open:S=close, volume:S=close): any { return calc("VROC", close, period, high, low, open, volume); }

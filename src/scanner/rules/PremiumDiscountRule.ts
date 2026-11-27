@@ -1,3 +1,4 @@
+// File : src/scanner/rules/PremiumDiscountRule.ts
 import type { Candle }
 from "../../types/Candle";
 

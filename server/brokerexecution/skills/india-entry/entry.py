@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# File : server/brokerexecution/skills/india-entry/entry.py
 """Entry Timer for india-entry: watches a setup bar by bar on NSE / BSE and
 says the moment to get in. Standard library only (Python 3.9+). Long side
 only. It never places an order.

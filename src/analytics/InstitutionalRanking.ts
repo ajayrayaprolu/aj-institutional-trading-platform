@@ -1,3 +1,7 @@
+//=============================================
+// File : src\analytics\InstitutionalRanking.ts
+//=============================================
+
 export interface InstitutionalRank {
 
   score: number;

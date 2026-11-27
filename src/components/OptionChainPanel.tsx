@@ -1,5 +1,5 @@
 //====================================
-// src\components\OptionChainPanel.tsx
+// src/components/OptionChainPanel.tsx
 //====================================
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { reportMarketDiag } from "../websocket/MarketSocket";

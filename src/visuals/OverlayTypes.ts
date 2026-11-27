@@ -1,3 +1,4 @@
+// File : src/visuals/OverlayTypes.ts
 export type OverlayKind =
   | "line"
   | "label"

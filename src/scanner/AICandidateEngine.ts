@@ -1,3 +1,4 @@
+// File : src/scanner/AICandidateEngine.ts
 import type {
   ScanResult
 }

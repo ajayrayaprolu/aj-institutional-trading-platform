@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# File : server/brokerexecution/skills/india-insiders/insiders.py
 """Insider trades and big-investor deals for india-insiders. Standard library only.
 
 Reads two kinds of PUBLIC disclosures from NSE:

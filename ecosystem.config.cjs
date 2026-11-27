@@ -1,5 +1,6 @@
-// ecosystem.config.cjs
-//
+//========================================================
+// File : C:\AI-Institutional\ecosystem.config.cjs
+//=======================================================
 // PM2 process definition for the AI-Institutional stack.
 // Named .cjs explicitly so it's always loaded as CommonJS
 // regardless of the project's package.json "type" setting.

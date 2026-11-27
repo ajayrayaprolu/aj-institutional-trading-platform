@@ -1,3 +1,4 @@
+// File : server/utils/wal-compact.cjs
 const Database = require("better-sqlite3");
 const fs = require("fs");
 const file = process.argv[2];

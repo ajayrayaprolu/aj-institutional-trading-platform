@@ -1,3 +1,4 @@
+// File : src/runtime/analysis/RegimeEngine.ts
 export type MarketRegime =
 
   | "TRENDING"

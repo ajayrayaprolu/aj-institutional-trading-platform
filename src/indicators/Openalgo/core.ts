@@ -1,3 +1,4 @@
+// File : src/indicators/Openalgo/core.ts
 import type { OHLCV, IndicatorOptions, IndicatorResult } from './types';
 
 const NAN = Number.NaN;

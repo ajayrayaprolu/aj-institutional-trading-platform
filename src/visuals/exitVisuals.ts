@@ -1,3 +1,4 @@
+// File : src/visuals/exitVisuals.ts
 import {
   ChartOverlayManager
 } from "./ChartOverlayManager";

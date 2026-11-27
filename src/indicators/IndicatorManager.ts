@@ -1,3 +1,4 @@
+// File : src/indicators/IndicatorManager.ts
 //These indicators should support dual APIs
 //| Indicator | calculate() | analyze()      | Required |
 //                    EMA

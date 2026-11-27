@@ -1,11 +1,11 @@
-//======================================================
+﻿//======================================================
 // server/fyers/FyersFeed.js
 // Scoped FYERS market-data feed adapter.
 //======================================================
 import { getHistory as getFyersHistory } from "./history.js";
 import { resolveFyersSymbol } from "./symbolMaster.js";
 import { getAppId, getAccessToken, isLoggedIn } from "./token.js";
-import { createScopedFyersWebSocket } from "./scopedWebsocket.js";
+import { createScopedFyersWebSocket } from "./websocket.js";
 
 function scopeIdentity(context = {}) {
     const scope = context?.scope || null;
@@ -138,3 +138,4 @@ export function createFyersFeed() {
 
 const fyersFeed = createFyersFeed();
 export default fyersFeed;
+

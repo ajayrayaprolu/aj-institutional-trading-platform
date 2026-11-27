@@ -2,7 +2,7 @@
 // AJ v2 DEBUG OVERLAY
 //======================================================
 //
-// File:
+// File : src/indicators/AJIndicator/debug/AJDebugOverlay.tsx
 // src/debug/DebugOverlay.tsx
 //
 // Purpose:

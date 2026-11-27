@@ -1,3 +1,4 @@
+// File : src/components/TerminalIndicatorSettingsPanel.tsx
 //================================================
 // src/components/AJInstitutionalMasterHeader.tsx
 //================================================

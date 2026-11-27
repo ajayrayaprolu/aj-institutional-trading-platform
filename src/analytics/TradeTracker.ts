@@ -1,3 +1,7 @@
+//=====================================
+// File : src\analytics\TradeTracker.ts
+//=====================================
+
 export interface TradeRecord {
 
   id: string;

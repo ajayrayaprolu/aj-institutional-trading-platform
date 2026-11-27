@@ -1,3 +1,7 @@
+//========================================
+// File : server/brokerexecution/store.js
+//========================================
+
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -9,6 +13,50 @@ const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const EXECUTION_DATA_DIR = path.join(MODULE_DIR, "data");
 const DEFAULT_DB_PATH = path.join(EXECUTION_DATA_DIR, "execution.sqlite");
 const LEGACY_DB_PATH = path.resolve(MODULE_DIR, "..", "data", "execution.sqlite");
+
+// Persist the same deterministic target split used by the chart.
+function defaultPaperTargetLots(quantity, lotSize) {
+  const lots = Math.max(1, Math.ceil(Math.abs(Number(quantity) || 0) / Math.max(1, Math.trunc(Number(lotSize) || 1))));
+  const targetCount = Math.min(3, lots);
+  const allocation = [0, 0, 0];
+  for (let index = 0; index < targetCount; index += 1) allocation[index] = 1;
+  const weightedOrder = targetCount === 1 ? [0] : targetCount === 2 ? [0, 0, 1] : [0, 0, 1, 2];
+  let remaining = lots - targetCount;
+  let cursor = 0;
+  while (remaining > 0) {
+    allocation[weightedOrder[cursor % weightedOrder.length]] += 1;
+    cursor += 1;
+    remaining -= 1;
+  }
+  return { tp1Lots: allocation[0], tp2Lots: allocation[1], tp3Lots: allocation[2] };
+}
+
+// AJ_PAPER_WEIGHTED_FILL_RECALC_V1
+// Recalculate the complete open-position allocation after every additional fill,
+// using the saved user weights (default 2:1:1) and excluding completed targets.
+function weightedPaperTargetLots(quantity, lotSize, completedTargets, weights) {
+  const lots = Math.max(1, Math.ceil(Math.abs(Number(quantity) || 0) / Math.max(1, Math.trunc(Number(lotSize) || 1))));
+  const completed = completedTargets instanceof Set ? completedTargets : new Set();
+  const eligible = [1, 2, 3].filter((target) => !completed.has(target)).slice(0, lots);
+  const allocation = [0, 0, 0];
+  if (!eligible.length) return { tp1Lots: 0, tp2Lots: 0, tp3Lots: 0 };
+  const values = [Number(weights?.tp1), Number(weights?.tp2), Number(weights?.tp3)];
+  const totalWeight = eligible.reduce((sum, target) => sum + (Number.isFinite(values[target - 1]) && values[target - 1] > 0 ? values[target - 1] : 1), 0);
+  const exact = eligible.map((target) => lots * (Number.isFinite(values[target - 1]) && values[target - 1] > 0 ? values[target - 1] : 1) / totalWeight);
+  const floors = exact.map(Math.floor);
+  eligible.forEach((target, index) => { allocation[target - 1] = floors[index]; });
+  let remaining = lots - floors.reduce((sum, value) => sum + value, 0);
+  const order = eligible.map((target, index) => ({ target, remainder: exact[index] - floors[index] }))
+    .sort((a, b) => b.remainder - a.remainder || a.target - b.target);
+  for (let index = 0; remaining > 0; index += 1, remaining -= 1) allocation[order[index % order.length].target - 1] += 1;
+  for (const target of eligible) {
+    if (allocation[target - 1] > 0) continue;
+    const donor = eligible.slice().sort((a, b) => allocation[b - 1] - allocation[a - 1] || b - a)
+      .find((candidate) => allocation[candidate - 1] > 1);
+    if (donor !== undefined) { allocation[donor - 1] -= 1; allocation[target - 1] += 1; }
+  }
+  return { tp1Lots: allocation[0], tp2Lots: allocation[1], tp3Lots: allocation[2] };
+}
 
 function migrateLegacyExecutionDatabase() {
   fs.mkdirSync(EXECUTION_DATA_DIR, { recursive: true });
@@ -156,25 +204,32 @@ CREATE TABLE IF NOT EXISTS execution_sync_state (
 CREATE TABLE IF NOT EXISTS paper_orders (
   broker TEXT NOT NULL, account_key TEXT NOT NULL, record_key TEXT NOT NULL,
   client_request_id TEXT NOT NULL, symbol TEXT NOT NULL, broker_symbol TEXT NOT NULL DEFAULT '', exchange TEXT NOT NULL,
+  instrument_id TEXT NOT NULL DEFAULT '',
   product TEXT NOT NULL, side TEXT NOT NULL, order_type TEXT NOT NULL,
-  quantity INTEGER NOT NULL, limit_price REAL, trigger_price REAL,
+  quantity INTEGER NOT NULL, lot_size INTEGER NOT NULL DEFAULT 1, limit_price REAL, trigger_price REAL,
   filled_quantity INTEGER NOT NULL DEFAULT 0, remaining_quantity INTEGER NOT NULL,
   average_fill_price REAL, status TEXT NOT NULL, status_message TEXT,
   order_time TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
   PRIMARY KEY (broker, account_key, record_key), UNIQUE (broker, account_key, client_request_id)
 );
+CREATE TABLE IF NOT EXISTS paper_accounts (
+  broker TEXT NOT NULL, account_key TEXT NOT NULL,
+  starting_capital REAL NOT NULL, cash_balance REAL NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  PRIMARY KEY (broker, account_key)
+);
 CREATE TABLE IF NOT EXISTS paper_trades (
   broker TEXT NOT NULL, account_key TEXT NOT NULL, trade_key TEXT NOT NULL,
-  order_key TEXT NOT NULL, symbol TEXT NOT NULL, exchange TEXT NOT NULL, product TEXT NOT NULL,
+  order_key TEXT NOT NULL, symbol TEXT NOT NULL, broker_symbol TEXT NOT NULL DEFAULT '', exchange TEXT NOT NULL, product TEXT NOT NULL,
   side TEXT NOT NULL, quantity INTEGER NOT NULL, price REAL NOT NULL, trade_value REAL NOT NULL,
   trade_time TEXT NOT NULL, PRIMARY KEY (broker, account_key, trade_key),
   FOREIGN KEY (broker, account_key, order_key) REFERENCES paper_orders(broker, account_key, record_key)
 );
 CREATE TABLE IF NOT EXISTS paper_positions (
   broker TEXT NOT NULL, account_key TEXT NOT NULL, position_key TEXT NOT NULL,
-  symbol TEXT NOT NULL, broker_symbol TEXT NOT NULL DEFAULT '', exchange TEXT NOT NULL, product TEXT NOT NULL,
+  symbol TEXT NOT NULL, broker_symbol TEXT NOT NULL DEFAULT '', instrument_id TEXT NOT NULL DEFAULT '', exchange TEXT NOT NULL, product TEXT NOT NULL,
   net_quantity INTEGER NOT NULL DEFAULT 0, average_price REAL, realized_pnl REAL NOT NULL DEFAULT 0,
-  last_price REAL, unrealized_pnl REAL, updated_at TEXT NOT NULL,
+  last_price REAL, unrealized_pnl REAL, risk_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL,
   PRIMARY KEY (broker, account_key, position_key)
 );
 CREATE TABLE IF NOT EXISTS paper_order_events (
@@ -256,8 +311,14 @@ export class ExecutionStore {
     this.db.exec(SCHEMA);
     const paperColumns=this.db.prepare(`PRAGMA table_info(paper_orders)`).all().map((row)=>row.name);
     if (!paperColumns.includes("broker_symbol")) this.db.exec(`ALTER TABLE paper_orders ADD COLUMN broker_symbol TEXT NOT NULL DEFAULT ''`);
+    if (!paperColumns.includes("lot_size")) this.db.exec(`ALTER TABLE paper_orders ADD COLUMN lot_size INTEGER NOT NULL DEFAULT 1`);
+    if (!paperColumns.includes("instrument_id")) this.db.exec(`ALTER TABLE paper_orders ADD COLUMN instrument_id TEXT NOT NULL DEFAULT ''`);
     const positionColumns=this.db.prepare(`PRAGMA table_info(paper_positions)`).all().map((row)=>row.name);
+    const tradeColumns=this.db.prepare(`PRAGMA table_info(paper_trades)`).all().map((row)=>row.name);
+    if (!tradeColumns.includes("broker_symbol")) this.db.exec(`ALTER TABLE paper_trades ADD COLUMN broker_symbol TEXT NOT NULL DEFAULT ''`);
     if (!positionColumns.includes("broker_symbol")) this.db.exec(`ALTER TABLE paper_positions ADD COLUMN broker_symbol TEXT NOT NULL DEFAULT ''`);
+    if (!positionColumns.includes("instrument_id")) this.db.exec(`ALTER TABLE paper_positions ADD COLUMN instrument_id TEXT NOT NULL DEFAULT ''`);
+    if (!positionColumns.includes("risk_json")) this.db.exec(`ALTER TABLE paper_positions ADD COLUMN risk_json TEXT NOT NULL DEFAULT '{}'`);
     this._prepareStatements();
   }
 
@@ -556,19 +617,20 @@ export class ExecutionStore {
   }
 
   createPaperOrder(broker, accountKey, request, now = new Date().toISOString()) {
+    this.ensurePaperAccount(broker, accountKey, now);
     const transaction=this.db.transaction(()=>{
       const prior=this.db.prepare(`SELECT * FROM paper_orders WHERE broker=? AND account_key=? AND client_request_id=?`).get(broker,accountKey,request.clientRequestId);
       if(prior) return {order:this._paperOrderView(prior),idempotentReplay:true};
       const recordKey=`paper:${randomUUID()}`;
-      this.db.prepare(`INSERT INTO paper_orders (broker,account_key,record_key,client_request_id,symbol,broker_symbol,exchange,product,side,order_type,quantity,limit_price,trigger_price,filled_quantity,remaining_quantity,average_fill_price,status,status_message,order_time,created_at,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?, ?,?,?,?)`).run(broker,accountKey,recordKey,request.clientRequestId,request.symbol,request.brokerSymbol ?? request.symbol,request.exchange,request.product,request.side,request.orderType,request.quantity,request.limitPrice,request.triggerPrice,request.quantity,null,"OPEN","Paper order accepted; awaiting a fresh server-side price.",now,now,now);
+      this.db.prepare(`INSERT INTO paper_orders (broker,account_key,record_key,client_request_id,symbol,broker_symbol,instrument_id,exchange,product,side,order_type,quantity,lot_size,limit_price,trigger_price,filled_quantity,remaining_quantity,average_fill_price,status,status_message,order_time,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?, ?,?,?,?)`).run(broker,accountKey,recordKey,request.clientRequestId,request.symbol,request.brokerSymbol ?? request.symbol,request.instrumentId ?? "",request.exchange,request.product,request.side,request.orderType,request.quantity,request.lotSize ?? 1,request.limitPrice,request.triggerPrice,request.quantity,null,"OPEN","Paper order accepted; awaiting a fresh server-side price.",now,now,now);
       this.recordPaperEvent(broker,accountKey,recordKey,"PAPER_ORDER_ACCEPTED",{clientRequestId:request.clientRequestId},null,"OPEN",now);
       return {order:this.getPaperOrder(broker,accountKey,recordKey),idempotentReplay:false};
     });
     return transaction();
   }
 
-  _paperOrderView(row) { return row ? { broker:row.broker, accountKey:row.account_key, recordKey:row.record_key, clientRequestId:row.client_request_id, brokerOrderId:null, symbol:row.symbol, brokerSymbol:row.broker_symbol || row.symbol, exchange:row.exchange, product:row.product, side:row.side, orderType:row.order_type, quantity:row.quantity, limitPrice:row.limit_price, triggerPrice:row.trigger_price, filledQuantity:row.filled_quantity, remainingQuantity:row.remaining_quantity, averageFillPrice:row.average_fill_price, status:row.status, statusMessage:row.status_message, orderTime:row.order_time, isLocal:true, createdAt:row.created_at, updatedAt:row.updated_at } : null; }
+  _paperOrderView(row) { return row ? { broker:row.broker, accountKey:row.account_key, recordKey:row.record_key, clientRequestId:row.client_request_id, brokerOrderId:null, symbol:row.symbol, brokerSymbol:row.broker_symbol || row.symbol, instrumentId:row.instrument_id || "", exchange:row.exchange, product:row.product, side:row.side, orderType:row.order_type, quantity:row.quantity, lotSize:row.lot_size ?? 1, limitPrice:row.limit_price, triggerPrice:row.trigger_price, filledQuantity:row.filled_quantity, remainingQuantity:row.remaining_quantity, averageFillPrice:row.average_fill_price, status:row.status, statusMessage:row.status_message, orderTime:row.order_time, isLocal:true, createdAt:row.created_at, updatedAt:row.updated_at } : null; }
   getPaperOrder(broker, accountKey, recordKey) { return this._paperOrderView(this.db.prepare(`SELECT * FROM paper_orders WHERE broker=? AND account_key=? AND (record_key=? OR client_request_id=?)`).get(broker,accountKey,recordKey,recordKey)); }
   recordPaperEvent(broker, accountKey, recordKey, eventType, details = {}, fromStatus = null, toStatus = null, now = new Date().toISOString()) {
     this.db.prepare(`INSERT INTO paper_order_events (event_id,broker,account_key,record_key,event_type,from_status,to_status,event_at,details_json) VALUES (?,?,?,?,?,?,?,?,?)`)
@@ -578,9 +640,25 @@ export class ExecutionStore {
     const run = this.db.transaction(() => {
       const row = this.db.prepare(`SELECT * FROM paper_orders WHERE broker=? AND account_key=? AND record_key=?`).get(broker,accountKey,recordKey);
       if (!row || !["OPEN","PARTIALLY_FILLED"].includes(row.status)) return this._paperOrderView(row);
-      const qty = Math.min(row.remaining_quantity, Math.max(0, Math.trunc(Number(quantity))));
       const px = Number(price);
+      let qty = Math.min(row.remaining_quantity, Math.max(0, Math.trunc(Number(quantity))));
       if (!qty || !Number.isFinite(px) || px <= 0) return this._paperOrderView(row);
+      const account = this.ensurePaperAccount(broker, accountKey, now);
+      if (row.side === "BUY") {
+        const openPositions = this.db.prepare(`SELECT net_quantity,average_price,last_price FROM paper_positions WHERE broker=? AND account_key=? AND net_quantity<0`).all(broker,accountKey);
+        const shortReserve = openPositions.reduce((sum, position) => sum + Math.abs(Number(position.net_quantity)) * Number(position.last_price || position.average_price || 0), 0);
+        const pendingLimitReserve = this.db.prepare(`SELECT COALESCE(SUM(remaining_quantity * limit_price),0) AS amount FROM paper_orders WHERE broker=? AND account_key=? AND record_key<>? AND side='BUY' AND order_type='LIMIT' AND status IN ('OPEN','PARTIALLY_FILLED')`).get(broker,accountKey,recordKey)?.amount ?? 0;
+        const available = Number(account.cash_balance) - shortReserve - Number(pendingLimitReserve);
+        qty = Math.min(qty, Math.max(0, Math.floor((available + 1e-8) / px)));
+        if (!qty) {
+          const status = Number(row.filled_quantity) > 0 ? "PARTIALLY_FILLED" : "REJECTED";
+          const message = "Insufficient simulated Paper buying power for the remaining quantity.";
+          this.db.prepare(`UPDATE paper_orders SET status=?,status_message=?,updated_at=? WHERE broker=? AND account_key=? AND record_key=?`)
+            .run(status,message,now,broker,accountKey,recordKey);
+          this.recordPaperEvent(broker,accountKey,recordKey,"PAPER_INSUFFICIENT_FUNDS",{availableBalance:available,requiredPerUnit:px},row.status,status,now);
+          return this._paperOrderView(this.db.prepare(`SELECT * FROM paper_orders WHERE broker=? AND account_key=? AND record_key=?`).get(broker,accountKey,recordKey));
+        }
+      }
       const previousFilled = row.filled_quantity;
       const filled = previousFilled + qty;
       const avg = ((Number(row.average_fill_price || 0) * previousFilled) + px * qty) / filled;
@@ -589,8 +667,8 @@ export class ExecutionStore {
       this.db.prepare(`UPDATE paper_orders SET filled_quantity=?,remaining_quantity=?,average_fill_price=?,status=?,status_message=?,updated_at=? WHERE broker=? AND account_key=? AND record_key=?`)
         .run(filled,remaining,avg,status,remaining ? "Partially filled by paper price engine." : "Filled by paper price engine.",now,broker,accountKey,recordKey);
       const tradeKey = `paper-fill:${recordKey}:${filled}`;
-      this.db.prepare(`INSERT INTO paper_trades (broker,account_key,trade_key,order_key,symbol,exchange,product,side,quantity,price,trade_value,trade_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(broker,accountKey,tradeKey,recordKey,row.symbol,row.exchange,row.product,row.side,qty,px,qty*px,quoteTime || now);
+      this.db.prepare(`INSERT INTO paper_trades (broker,account_key,trade_key,order_key,symbol,broker_symbol,exchange,product,side,quantity,price,trade_value,trade_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .run(broker,accountKey,tradeKey,recordKey,row.symbol,row.broker_symbol || row.symbol,row.exchange,row.product,row.side,qty,px,qty*px,quoteTime || now);
       const positionKey = [row.symbol,row.exchange,row.product].join("|");
       const pos = this.db.prepare(`SELECT * FROM paper_positions WHERE broker=? AND account_key=? AND position_key=?`).get(broker,accountKey,positionKey);
       const oldQty = Number(pos?.net_quantity || 0), signedFill = row.side === "BUY" ? qty : -qty, newQty = oldQty + signedFill;
@@ -602,8 +680,71 @@ export class ExecutionStore {
         if (newQty === 0) avgPrice = 0;
         else if (Math.sign(newQty) !== Math.sign(oldQty)) avgPrice = px;
       }
-      const insertPos = this.db.prepare(`INSERT INTO paper_positions (broker,account_key,position_key,symbol,broker_symbol,exchange,product,net_quantity,average_price,realized_pnl,last_price,unrealized_pnl,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(broker,account_key,position_key) DO UPDATE SET broker_symbol=excluded.broker_symbol,net_quantity=excluded.net_quantity,average_price=excluded.average_price,realized_pnl=excluded.realized_pnl,last_price=excluded.last_price,unrealized_pnl=excluded.unrealized_pnl,updated_at=excluded.updated_at`);
-      insertPos.run(broker,accountKey,positionKey,row.symbol,row.broker_symbol || row.symbol,row.exchange,row.product,newQty,avgPrice,realized,px,(px-avgPrice)*newQty,now);
+      let riskState = {};
+      try { riskState = oldQty !== 0 ? JSON.parse(String(pos?.risk_json ?? "{}")) : {}; } catch { riskState = {}; }
+      const openedNewDirection = oldQty === 0 || (newQty !== 0 && Math.sign(newQty) !== Math.sign(oldQty));
+      const closesExisting = oldQty !== 0 && Math.sign(oldQty) !== Math.sign(signedFill);
+      const exitEvent = closesExisting ? { price: px, quantity: Math.min(Math.abs(oldQty), qty), time: quoteTime || now, side: row.side } : null;
+      if (openedNewDirection) {
+        riskState = {
+          entryTime: quoteTime || now,
+          initialEntryPrice: avgPrice,
+          initialQuantity: Math.abs(newQty),
+          initialSide: signedFill > 0 ? "BUY" : "SELL",
+          lotSize: Math.max(1, Math.trunc(Number(row.lot_size) || 1)),
+          ...defaultPaperTargetLots(Math.abs(newQty), row.lot_size),
+          targetAllocationMode: "AUTO",
+          // All four pills start at the actual average fill and remain inert
+          // until explicitly dragged and confirmed by the user.
+          stopLoss: avgPrice,
+          tp1: avgPrice,
+          tp2: avgPrice,
+          tp3: avgPrice,
+          stopLossArmed: false,
+          tp1Armed: false,
+          tp2Armed: false,
+          tp3Armed: false,
+          hitTargets: [],
+          targetEvents: [],
+          stopEvents: [],
+          exitEvents: exitEvent ? [exitEvent] : [],
+        };
+      } else if (Math.sign(oldQty) === Math.sign(signedFill)) {
+        riskState.entryTime ||= quoteTime || now;
+        riskState.initialEntryPrice = avgPrice;
+        const previousInitialQuantity = Math.max(0, Math.trunc(Number(riskState.initialQuantity) || Math.abs(oldQty)));
+        riskState.initialQuantity = Math.abs(newQty);
+        const effectiveLotSize = Math.max(1, Math.trunc(Number(riskState.lotSize) || Number(row.lot_size) || 1));
+        const addedLots = Math.max(0, Math.ceil(Math.abs(newQty) / effectiveLotSize) - Math.ceil(previousInitialQuantity / effectiveLotSize));
+        if (riskState.targetAllocationMode === "CUSTOM") {
+          const completedTargets = new Set((Array.isArray(riskState.hitTargets) ? riskState.hitTargets : []).map(Number));
+          const allocationField = [1, 2, 3].find((target) => !completedTargets.has(target));
+          if (allocationField) {
+            const field = `tp${allocationField}Lots`;
+            riskState[field] = Math.max(0, Math.trunc(Number(riskState[field]) || 0)) + addedLots;
+          }
+        } else if (riskState.targetAllocationMode === "WEIGHTED" && riskState.tpAllocationWeights) {
+          const completedTargets = new Set((Array.isArray(riskState.hitTargets) ? riskState.hitTargets : []).map(Number));
+          Object.assign(riskState, weightedPaperTargetLots(
+            Math.abs(newQty),
+            effectiveLotSize,
+            completedTargets,
+            riskState.tpAllocationWeights
+          ));
+          riskState.targetAllocationMode = "WEIGHTED";
+        } else {
+          Object.assign(riskState, defaultPaperTargetLots(Math.abs(newQty), effectiveLotSize));
+          riskState.targetAllocationMode = "AUTO";
+        }
+      } else if (exitEvent) {
+        riskState.exitEvents = [...(Array.isArray(riskState.exitEvents) ? riskState.exitEvents : []), exitEvent];
+      }
+      const priorRisk = JSON.stringify(riskState);
+      const insertPos = this.db.prepare(`INSERT INTO paper_positions (broker,account_key,position_key,symbol,broker_symbol,instrument_id,exchange,product,net_quantity,average_price,realized_pnl,last_price,unrealized_pnl,risk_json,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(broker,account_key,position_key) DO UPDATE SET broker_symbol=excluded.broker_symbol,instrument_id=CASE WHEN excluded.instrument_id<>'' THEN excluded.instrument_id ELSE paper_positions.instrument_id END,net_quantity=excluded.net_quantity,average_price=excluded.average_price,realized_pnl=excluded.realized_pnl,last_price=excluded.last_price,unrealized_pnl=excluded.unrealized_pnl,risk_json=excluded.risk_json,updated_at=excluded.updated_at`);
+      insertPos.run(broker,accountKey,positionKey,row.symbol,row.broker_symbol || row.symbol,row.instrument_id || "",row.exchange,row.product,newQty,avgPrice,realized,px,(px-avgPrice)*newQty,priorRisk,now);
+      const cashDelta = row.side === "BUY" ? -(qty * px) : qty * px;
+      this.db.prepare(`UPDATE paper_accounts SET cash_balance=cash_balance+?,updated_at=? WHERE broker=? AND account_key=?`)
+        .run(cashDelta,now,broker,accountKey);
       this.recordPaperEvent(broker,accountKey,recordKey,"PAPER_FILL",{quantity:qty,price:px,quoteTime},row.status,status,now);
       return this.getPaperOrder(broker,accountKey,recordKey);
     });
@@ -652,13 +793,66 @@ export class ExecutionStore {
     this.db.prepare(`UPDATE paper_positions SET last_price=?,unrealized_pnl=?,updated_at=? WHERE broker=? AND account_key=? AND position_key=?`)
       .run(Number(price),(Number(price)-Number(row.average_price||0))*Number(row.net_quantity||0),now,broker,accountKey,positionKey);
   }
+  setPaperPositionRisk(broker, accountKey, positionKey, risk, now = new Date().toISOString()) {
+    const row=this.db.prepare(`SELECT * FROM paper_positions WHERE broker=? AND account_key=? AND position_key=?`).get(broker,accountKey,positionKey);
+    if(!row) throw Object.assign(new Error("The paper position record is no longer available."),{code:"PAPER_POSITION_NOT_FOUND",httpStatus:404});
+    this.db.prepare(`UPDATE paper_positions SET risk_json=?,updated_at=? WHERE broker=? AND account_key=? AND position_key=?`)
+      .run(JSON.stringify(risk),now,broker,accountKey,positionKey);
+    return this.getPaperSnapshot(broker,accountKey).positions.find((item)=>item.positionKey===positionKey) ?? null;
+  }
   getPaperSnapshot(broker, accountKey) {
+    const account = this.ensurePaperAccount(broker, accountKey);
     const orders=this.db.prepare(`SELECT * FROM paper_orders WHERE broker=? AND account_key=? ORDER BY order_time DESC LIMIT 500`).all(broker,accountKey).map(r=>this._paperOrderView(r));
-    const trades=this.db.prepare(`SELECT trade_key AS tradeKey,order_key AS orderKey,symbol,exchange,product,side,quantity,price,trade_value AS tradeValue,trade_time AS timestamp FROM paper_trades WHERE broker=? AND account_key=? ORDER BY trade_time DESC LIMIT 1000`).all(broker,accountKey);
-    const allPositions=this.db.prepare(`SELECT position_key AS positionKey,symbol,broker_symbol AS brokerSymbol,exchange,product,net_quantity AS netQuantity,average_price AS averagePrice,realized_pnl AS realizedPnl,last_price AS lastPrice,unrealized_pnl AS unrealizedPnl,updated_at AS updatedAt FROM paper_positions WHERE broker=? AND account_key=? ORDER BY symbol`).all(broker,accountKey);
+    const trades=this.db.prepare(`SELECT t.trade_key AS tradeKey,t.order_key AS orderKey,t.symbol,COALESCE(NULLIF(t.broker_symbol,''),o.broker_symbol,t.symbol) AS brokerSymbol,t.exchange,t.product,t.side,t.quantity,t.price,t.trade_value AS tradeValue,t.trade_time AS timestamp FROM paper_trades t LEFT JOIN paper_orders o ON o.broker=t.broker AND o.account_key=t.account_key AND o.record_key=t.order_key WHERE t.broker=? AND t.account_key=? ORDER BY t.trade_time DESC LIMIT 1000`).all(broker,accountKey);
+    const allPositions=this.db.prepare(`SELECT position_key AS positionKey,symbol,broker_symbol AS brokerSymbol,instrument_id AS instrumentId,exchange,product,net_quantity AS netQuantity,average_price AS averagePrice,realized_pnl AS realizedPnl,last_price AS lastPrice,unrealized_pnl AS unrealizedPnl,risk_json AS riskJson,updated_at AS updatedAt FROM paper_positions WHERE broker=? AND account_key=? ORDER BY symbol`).all(broker,accountKey).map((row)=>{
+      let risk={}; try { risk=JSON.parse(row.riskJson || "{}"); } catch { risk={}; }
+      const {riskJson,...position}=row;
+      return {...position,...risk};
+    });
     const positions=allPositions.filter(p=>Number(p.netQuantity)!==0);
+    const positionHistory=allPositions.filter(p=>Number(p.initialQuantity)>0);
     const realizedPnl=allPositions.reduce((sum,p)=>sum+Number(p.realizedPnl||0),0); const unrealizedPnl=positions.reduce((sum,p)=>sum+Number(p.unrealizedPnl||0),0);
-    return {orders,trades,positions,pnl:{realizedPnl,unrealizedPnl,totalPnl:realizedPnl+unrealizedPnl,source:"PAPER_SIMULATION",fees:null}};
+    const shortReserve=positions.filter(p=>Number(p.netQuantity)<0).reduce((sum,p)=>sum+Math.abs(Number(p.netQuantity))*Number(p.lastPrice||p.averagePrice||0),0);
+    const pendingOrderReserve=orders.filter(o=>["OPEN","PARTIALLY_FILLED"].includes(String(o.status).toUpperCase())&&o.side==="BUY"&&o.orderType==="LIMIT"&&Number(o.limitPrice)>0)
+      .reduce((sum,o)=>sum+Number(o.remainingQuantity)*Number(o.limitPrice),0);
+    const marketValue=positions.reduce((sum,p)=>sum+Number(p.netQuantity)*Number(p.lastPrice||p.averagePrice||0),0);
+    const availableBalance=Number(account.cash_balance)-shortReserve-pendingOrderReserve;
+    return {
+      orders,trades,positions,positionHistory,
+      account:{currency:"INR",startingCapital:Number(account.starting_capital),cashBalance:Number(account.cash_balance),availableBalance,
+        reservedForShortPositions:shortReserve,reservedForWorkingOrders:pendingOrderReserve,marketValue,equity:Number(account.cash_balance)+marketValue,
+        realizedPnl,unrealizedPnl,source:"PAPER_SIMULATION_LEDGER"},
+      pnl:{realizedPnl,unrealizedPnl,totalPnl:realizedPnl+unrealizedPnl,source:"PAPER_SIMULATION",fees:null},
+    };
+  }
+
+  ensurePaperAccount(broker, accountKey, now = new Date().toISOString()) {
+    let account=this.db.prepare(`SELECT * FROM paper_accounts WHERE broker=? AND account_key=?`).get(broker,accountKey);
+    if(account) return account;
+    const configured=Number(process.env.AJ_PAPER_STARTING_CAPITAL_INR);
+    const startingCapital=Number.isFinite(configured)&&configured>=1?configured:50_000;
+    const realized=Number(this.db.prepare(`SELECT COALESCE(SUM(realized_pnl),0) AS amount FROM paper_positions WHERE broker=? AND account_key=?`).get(broker,accountKey)?.amount||0);
+    const openLongCost=Number(this.db.prepare(`SELECT COALESCE(SUM(net_quantity * average_price),0) AS amount FROM paper_positions WHERE broker=? AND account_key=? AND net_quantity>0`).get(broker,accountKey)?.amount||0);
+    const cashBalance=startingCapital+realized-openLongCost;
+    this.db.prepare(`INSERT OR IGNORE INTO paper_accounts (broker,account_key,starting_capital,cash_balance,created_at,updated_at) VALUES (?,?,?,?,?,?)`)
+      .run(broker,accountKey,startingCapital,cashBalance,now,now);
+    account=this.db.prepare(`SELECT * FROM paper_accounts WHERE broker=? AND account_key=?`).get(broker,accountKey);
+    return account;
+  }
+
+  setPaperStartingCapital(broker, accountKey, startingCapital, now = new Date().toISOString()) {
+    const transaction=this.db.transaction(()=>{
+      const account=this.ensurePaperAccount(broker,accountKey,now);
+      const openPosition=this.db.prepare(`SELECT 1 FROM paper_positions WHERE broker=? AND account_key=? AND net_quantity<>0 LIMIT 1`).get(broker,accountKey);
+      const openOrder=this.db.prepare(`SELECT 1 FROM paper_orders WHERE broker=? AND account_key=? AND status IN ('OPEN','PARTIALLY_FILLED') LIMIT 1`).get(broker,accountKey);
+      if(openPosition||openOrder) throw Object.assign(new Error("Close open Paper positions and complete or cancel working Paper orders before changing starting capital."),{code:"PAPER_CAPITAL_ACCOUNT_ACTIVE",httpStatus:409});
+      const delta=Number(startingCapital)-Number(account.starting_capital);
+      this.db.prepare(`UPDATE paper_accounts SET starting_capital=?,cash_balance=cash_balance+?,updated_at=? WHERE broker=? AND account_key=?`)
+        .run(Number(startingCapital),delta,now,broker,accountKey);
+      return this.db.prepare(`SELECT * FROM paper_accounts WHERE broker=? AND account_key=?`).get(broker,accountKey);
+    });
+    const account=transaction();
+    return this.getPaperSnapshot(broker,accountKey).account;
   }
 
   upsertBrokerTrades(broker, accountKey, trades, fetchedAt = new Date().toISOString()) {

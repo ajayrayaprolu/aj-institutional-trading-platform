@@ -3,6 +3,7 @@
 // Per-chart candle color settings
 //======================================
 
+import { useState } from "react";
 import type { CandleColors } from "../types/ChartConfig";
 
 const DEFAULT_CANDLE_COLORS: CandleColors = {
@@ -31,6 +32,8 @@ const SUPPORTED_TIMEZONES: { value: string; label: string }[] = [
 ];
 
 interface Props {
+  institutionalDashboardEnabled?: boolean;
+  onInstitutionalDashboardChange?: (enabled: boolean) => void;
   colors?: CandleColors;
   onChange: (colors: CandleColors) => void;
   timezone?: string;
@@ -39,6 +42,19 @@ interface Props {
   defaultBackgroundColor?: string;
   onBackgroundColorChange?: (color: string) => void;
   onBackgroundReset?: () => void;
+  targetConfirmationEnabled?: boolean;
+  onTargetConfirmationChange?: (enabled: boolean) => void;
+  slExecutionMode?: "positional" | "mental";
+  onSlExecutionModeChange?: (mode: "positional" | "mental") => void;
+  trailingEnabled?: boolean;
+  trailingAvailable?: boolean;
+  onTrailingChange?: (enabled: boolean) => void;
+  targetLotCount?: number;
+  targetLotAllocation?: { tp1: number; tp2: number; tp3: number };
+  onTargetLotAllocationChange?: (key: "tp1" | "tp2" | "tp3", value: number) => void;
+  onSaveTargetLotAllocation?: () => void;
+  targetLotAllocationLocked?: boolean;
+  completedTargetNumbers?: number[];
   onClose: () => void;
 }
 
@@ -120,13 +136,52 @@ export default function ChartSettingsPanel({
   defaultBackgroundColor,
   onBackgroundColorChange,
   onBackgroundReset,
-  onClose
+  targetConfirmationEnabled = true,
+  onTargetConfirmationChange,
+  slExecutionMode = "positional",
+  onSlExecutionModeChange,
+  trailingEnabled = false,
+  trailingAvailable = false,
+  onTrailingChange,
+  
+  institutionalDashboardEnabled = true,
+  onInstitutionalDashboardChange,onClose
 }: Props) {
 
   const current: CandleColors = colors ?? DEFAULT_CANDLE_COLORS;
   const currentTimezone: string = timezone ?? DEFAULT_CHART_TIMEZONE;
   const resetBackgroundColor = defaultBackgroundColor ?? DEFAULT_CHART_BACKGROUND;
   const currentBackgroundColor = backgroundColor ?? resetBackgroundColor;
+  // AJ_TP_ALLOCATION_UI_RESTORE_V1
+  const [targetWeights, setTargetWeights] = useState(() => {
+    try {
+      const raw = window.localStorage.getItem("aj-paper-tp-allocation-weights");
+      const parsed = raw ? JSON.parse(raw) : null;
+      return {
+        tp1: Number.isInteger(parsed?.tp1) && parsed.tp1 >= 1 ? parsed.tp1 : 2,
+        tp2: Number.isInteger(parsed?.tp2) && parsed.tp2 >= 1 ? parsed.tp2 : 1,
+        tp3: Number.isInteger(parsed?.tp3) && parsed.tp3 >= 1 ? parsed.tp3 : 1
+      };
+    } catch {
+      return { tp1: 2, tp2: 1, tp3: 1 };
+    }
+  });
+  const [weightsSaved, setWeightsSaved] = useState(false);
+  const saveTargetWeights = () => {
+    try {
+      if ([targetWeights.tp1, targetWeights.tp2, targetWeights.tp3].some((value) => !Number.isInteger(value) || value < 1)) {
+        setWeightsSaved(false);
+        return;
+      }
+      window.localStorage.setItem("aj-paper-tp-allocation-weights", JSON.stringify(targetWeights));
+      // AJ_TP_ALLOCATION_PREFERENCES_EVENT_V1
+      window.dispatchEvent(new CustomEvent("aj:tp-allocation-preferences-updated", { detail: targetWeights }));
+      setWeightsSaved(true);
+    } catch {
+      setWeightsSaved(false);
+    }
+  };
+
 
   function update(partial: Partial<CandleColors>) {
     onChange({ ...current, ...partial });
@@ -138,7 +193,7 @@ export default function ChartSettingsPanel({
         position: "absolute",
         bottom: 40,
         right: 8,
-        width: 260,
+        width: 320,
         background: "var(--bg-modal)",
         border: "1px solid var(--border-primary)",
         borderRadius: 6,
@@ -179,6 +234,51 @@ export default function ChartSettingsPanel({
       </div>
 
       <div style={{ padding: "6px 12px", overflowY: "auto", flex: "1 1 auto", minHeight: 0, overscrollBehavior: "contain" }}>
+        <div data-aj-patch="AJ_GLOBAL_INSTITUTIONAL_DASHBOARD_TOGGLE_V2" style={{ padding: "9px 0", borderBottom: "1px solid var(--border-secondary)" }}>
+          <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, cursor: "pointer", color: "var(--text-primary)", fontSize: 12, fontWeight: 600 }}>
+            <span>
+              AJ Institutional Dashboard
+              <span style={{ display: "block", color: "var(--text-muted)", fontSize: 10, fontWeight: 400, marginTop: 3 }}>Show compatible indicator signals below this chart</span>
+            </span>
+            <input type="checkbox" checked={institutionalDashboardEnabled} onChange={(event) => onInstitutionalDashboardChange?.(event.target.checked)} aria-label="AJ Institutional Dashboard" />
+          </label>
+        </div>        <div style={{ fontSize: 10, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", padding: "6px 0 2px" }}>Execution Protection</div>
+        <div data-aj-patch="AJ_TP_ALLOCATION_UI_RESTORE_V1" style={{ padding: "8px 0", borderBottom: "1px solid var(--border-secondary)" }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-primary)", marginBottom: 3 }}>Target allocation preferences</div>
+          <div style={{ fontSize: 10, color: "var(--text-muted)", marginBottom: 7 }}>Default 2:1:1. Adjust the relative lot weights; actual integer lot quantities are calculated for each position.</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+            {(["tp1", "tp2", "tp3"] as const).map((key) => (
+              <label key={key} htmlFor={`aj-${key}-weight`} style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0, fontSize: 11, color: "var(--text-primary)", fontWeight: 600 }}>
+                {key.toUpperCase()}
+                <input id={`aj-${key}-weight`} type="number" min={1} max={100} step={1} value={targetWeights[key]} onChange={(event) => { setTargetWeights((current) => ({ ...current, [key]: Math.min(100, Math.max(1, Math.trunc(Number(event.target.value) || 1))) })); setWeightsSaved(false); }} style={{ boxSizing: "border-box", width: "100%", minWidth: 0, padding: "7px 9px", border: "1px solid var(--border-primary)", borderRadius: 18, background: "var(--bg-panel)", color: "var(--text-primary)", fontSize: 12 }} />
+              </label>
+            ))}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 8 }}>
+            <span style={{ fontSize: 11, color: "var(--text-primary)", fontWeight: 600 }}>Allocation ratio</span>
+            <span style={{ fontSize: 16, color: "#008037", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{targetWeights.tp1} : {targetWeights.tp2} : {targetWeights.tp3}</span>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+            {weightsSaved && <span style={{ fontSize: 10, color: "#16a34a", fontWeight: 600 }}>Saved</span>}
+            <button type="button" onClick={saveTargetWeights} disabled={targetWeights.tp1 + targetWeights.tp2 + targetWeights.tp3 <= 0} style={{ border: "1px solid var(--border-primary)", borderRadius: 5, padding: "6px 12px", background: "#14532d", color: "#bbf7d0", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>Save preferences</button>
+          </div>
+        </div>
+<div data-aj-patch="AJ_CHART_RISK_DRAG_TRAILING_V1" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--border-secondary)" }}>
+          <div><div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-primary)" }}>Trailing SL</div><div style={{ fontSize: 10, color: "var(--text-muted)" }}>Automatically move the armed SL pill to the indicator suggested trailing price</div></div>
+          <button type="button" disabled={!trailingAvailable} aria-pressed={trailingEnabled} onClick={() => onTrailingChange?.(!trailingEnabled)} title={trailingAvailable ? "Enable or disable indicator-driven trailing SL" : "Toggle is available at all times; trailing activates when an armed Paper SL exists"} style={{ border: "1px solid var(--border-primary)", borderRadius: 4, padding: "4px 9px", background: trailingEnabled ? "#14532d" : "#7f1d1d", color: trailingEnabled ? "#bbf7d0" : "#fecaca", opacity: trailingAvailable ? 1 : 0.5, cursor: trailingAvailable ? "pointer" : "not-allowed", fontSize: 11, fontWeight: 700 }}>{trailingEnabled ? "ON" : "OFF"}</button>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--border-secondary)" }}>
+          <div><div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-primary)" }}>Target Confirmation</div><div style={{ fontSize: 10, color: "var(--text-muted)" }}>Ask before arming a dragged TP/SL</div></div>
+          <button type="button" aria-pressed={targetConfirmationEnabled} onClick={() => onTargetConfirmationChange?.(!targetConfirmationEnabled)} style={{ border: "1px solid var(--border-primary)", borderRadius: 4, padding: "4px 9px", background: targetConfirmationEnabled ? "var(--bg-panel)" : "#14532d", color: targetConfirmationEnabled ? "var(--text-primary)" : "#bbf7d0", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>{targetConfirmationEnabled ? "ON" : "OFF"}</button>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--border-secondary)" }}>
+          <div><div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-primary)" }}>SL Psychology</div><div style={{ fontSize: 10, color: "var(--text-muted)" }}>Mode selector (execution integration pending)</div></div>
+          <div style={{ display: "flex", gap: 4 }}>
+            <button type="button" aria-pressed={slExecutionMode === "positional"} onClick={() => onSlExecutionModeChange?.("positional")} style={{ border: "1px solid var(--border-primary)", borderRadius: 4, padding: "4px 6px", background: slExecutionMode === "positional" ? "#14532d" : "var(--bg-panel)", color: slExecutionMode === "positional" ? "#bbf7d0" : "var(--text-primary)", cursor: "pointer", fontSize: 10, fontWeight: 700 }}>Positional</button>
+            <button type="button" aria-pressed={slExecutionMode === "mental"} onClick={() => onSlExecutionModeChange?.("mental")} style={{ border: "1px solid var(--border-primary)", borderRadius: 4, padding: "4px 6px", background: slExecutionMode === "mental" ? "#14532d" : "var(--bg-panel)", color: slExecutionMode === "mental" ? "#bbf7d0" : "var(--text-primary)", cursor: "pointer", fontSize: 10, fontWeight: 700 }}>Mental</button>
+          </div>
+        </div>
+
         <div
           style={{
             fontSize: 10,

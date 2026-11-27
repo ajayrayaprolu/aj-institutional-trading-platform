@@ -1,3 +1,4 @@
+// File : server/strategyBots/indicators.js
 'use strict';
 // Pure indicator helpers. All arrays are aligned to the candle array.
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);

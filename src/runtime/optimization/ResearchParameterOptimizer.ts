@@ -1,3 +1,4 @@
+// File : src/runtime/optimization/ResearchParameterOptimizer.ts
 //======================================================
 // ResearchParameterOptimizer.ts
 // Part 1 ResearchParameterOptimizer → decides what parameters should be explored.

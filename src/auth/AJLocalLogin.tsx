@@ -1,3 +1,4 @@
+// File : src/auth/AJLocalLogin.tsx
 import { useEffect, useState, type FormEvent } from "react";
 
 type Props = { onAuthenticated: () => void; welcomeBack?: boolean }; // AJ_WELCOME_BACK_CONTEXT_V4

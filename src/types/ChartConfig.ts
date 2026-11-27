@@ -71,4 +71,6 @@ export interface ChartConfig {
   lotSize?: number;
   tickSize?: number;
   instrumentType?: string;
+  /** Per-chart AJ Institutional Dashboard visibility; legacy workspaces default to ON. */
+  institutionalDashboardEnabled?: boolean;
 }

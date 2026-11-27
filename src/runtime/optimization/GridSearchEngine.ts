@@ -1,3 +1,4 @@
+// File : src/runtime/optimization/GridSearchEngine.ts
 //======================================================
 // GridSearchEngine.ts
 // Part 1  GridSearchEngine → performs exhaustive/local parameter search.

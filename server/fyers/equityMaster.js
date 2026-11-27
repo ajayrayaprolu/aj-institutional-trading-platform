@@ -139,6 +139,10 @@ function parseEquityText(text) {
             symbol,
             companyName,
             symbolTicker,
+            // NSE_CM contains both cash equities and native index tickers.
+            // Preserve that distinction so search selection does not later
+            // normalize NIFTY200-INDEX into the invalid NIFTY200-EQ ticker.
+            kind: /(?:^|:)\w+-INDEX$/i.test(symbolTicker) ? "INDEX" : "EQUITY",
             fyToken: String(fields[COLUMN.FYTOKEN] ?? "").trim(),
             lotSize: Number.isFinite(Number(fields[COLUMN.LOT_SIZE])) && Number(fields[COLUMN.LOT_SIZE]) > 0 ? Number(fields[COLUMN.LOT_SIZE]) : null,
             tickSize: Number.isFinite(Number(fields[COLUMN.TICK_SIZE])) && Number(fields[COLUMN.TICK_SIZE]) > 0 ? Number(fields[COLUMN.TICK_SIZE]) : null,
@@ -329,7 +333,13 @@ export function searchFyersEquities(query, limit = 20) {
                 item.symbol.includes(text) ||
                 item.companyName.toUpperCase().includes(text)
             )
-            .map(item => ({ ...item, kind: "EQUITY" }));
+            .map(item => ({
+                ...item,
+                // Older SQLite rows were written before `kind` was kept in
+                // raw_json. Infer INDEX from the broker-native suffix so a
+                // service restart does not require a master refresh first.
+                kind: item.kind ?? (/-INDEX$/i.test(String(item.symbolTicker ?? "")) ? "INDEX" : "EQUITY")
+            }));
 
     const combined = [...indexMatches, ...equityMatches];
 

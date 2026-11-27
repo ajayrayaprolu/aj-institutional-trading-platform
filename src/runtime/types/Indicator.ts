@@ -1,3 +1,4 @@
+// File : src/runtime/types/Indicator.ts
 import type {
   Candle
 }

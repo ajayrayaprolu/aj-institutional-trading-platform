@@ -1,3 +1,4 @@
+// File : src/store/WorkspaceIndicatorStore.ts
 export interface IndicatorSettings {
 
   ema: boolean;

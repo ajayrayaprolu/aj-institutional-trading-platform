@@ -1,3 +1,4 @@
+// File : src/indicators/Openalgo/CORREL.ts
 // @ts-ignore -- preserve public OHLCV signature; generated formula scaffold has unused optional inputs
 import { calc, type S, N, sma, ema, wilder, sum, hi, lo, stdev, tr } from "./_formulaKernel";
 /** CORREL: formula implementation. Inputs are oldest-to-newest arrays. Multi-series functions use high/low/open/volume optional arguments. */

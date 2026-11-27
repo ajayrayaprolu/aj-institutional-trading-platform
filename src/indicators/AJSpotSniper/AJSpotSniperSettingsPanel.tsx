@@ -9,6 +9,7 @@
 import { useSyncExternalStore } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { AJSpotSniperSettingsStore } from "./AJSpotSniperSettingsStore";
+import SettingsPopupFrame from "../../components/SettingsPopupFrame";
 import type { AJSpotSniperSettings } from "./AJSpotSniperTypes";
 
 interface Props {
@@ -25,16 +26,16 @@ type BoolKey = {
     [K in keyof AJSpotSniperSettings]: AJSpotSniperSettings[K] extends boolean ? K : never
 }[keyof AJSpotSniperSettings];
 
-const FONT = 12;
+const FONT = 11.5;
 
 const cardStyle = (on: boolean): CSSProperties => ({
     border: `1px solid ${on ? "var(--accent, #2f81f7)" : "var(--border-secondary)"}`,
     borderRadius: 8,
-    padding: 12,
+    padding: 10,
     background: "var(--bg-secondary, rgba(255,255,255,0.02))",
     display: "flex",
     flexDirection: "column",
-    gap: 10,
+    gap: 8,
     minWidth: 0
 });
 const groupTitle: CSSProperties = {
@@ -112,126 +113,92 @@ export default function AJSpotSniperSettingsPanel({
     );
 
     const body = (on: boolean): CSSProperties => ({
-        display: "flex", flexDirection: "column", gap: 10,
+        display: "flex", flexDirection: "column", gap: 8,
         opacity: on ? 1 : 0.4, pointerEvents: on ? "auto" : "none"
     });
 
     return (
-        <div
-            style={{
-                position: "fixed", top: overlayTop, right: 0, bottom: 0, left: 0,
-                zIndex: 10000,
-                background: "rgba(0,0,0,0.45)", display: "flex",
-                alignItems: "center", justifyContent: "center"
-            }}
-            onMouseDown={onClose}
+        <SettingsPopupFrame
+            title="AJ Spot SMC + Sniper"
+            subtitle="Spot & SMC Mentor (index chart) + SMC Sniper (option chart) - switch each part on or off"
+            top={overlayTop}
+            width={1120}
+            onClose={onClose}
+            onReset={() => AJSpotSniperSettingsStore.reset(chartId)}
         >
-            <div
-                onMouseDown={(e) => e.stopPropagation()}
-                style={{
-                    width: "min(900px, 96vw)", maxHeight: "calc(100vh - 180px)", overflowY: "auto", padding: 16,
-                    background: "var(--bg-panel)", color: "var(--text-primary)",
-                    border: "1px solid var(--border-secondary)", borderRadius: 10
-                }}
-            >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                    <div>
-                        <b style={{ fontSize: 15 }}>AJ Spot SMC + Sniper</b>
-                        <div style={{ fontSize: 11, opacity: 0.6 }}>
-                            SARMA Spot &amp; SMC Mentor (index chart) + SARMA SMC Sniper (option chart) - switch each part on or off
-                        </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: 10, alignItems: "start" }}>
+
+                {/* ------------------------------ INDEX CHART ------------------------------ */}
+                <div style={cardStyle(s.enableSpotMentor)}>
+                    {Master("enableSpotMentor", "SPOT & SMC MENTOR", "Index chart: zones, no-trade zone, dashboard + mentor dock")}
+                    <div style={body(s.enableSpotMentor)}>
+                        {Group("Swing & no-trade zone", (
+                            <div style={grid(3)}>
+                                {Num("swingLeft", "Swing Left")}
+                                {Num("swingRight", "Swing Right")}
+                                {Num("zoneMaxAgeBars", "Zone Age (Max Bars)")}
+                                {Num("ntzGap", "NTZ Gap (Base Pts)")}
+                                {Num("ntzOffset", "NTZ Offset (Pts)")}
+                                {Num("ntzMaxWidth", "NTZ Width (Max Pts)")}
+                                {Num("ntzDisplayBars", "NTZ Range (Bars)")}
+                            </div>
+                        ))}
+                        {Group("Display", (
+                            <div style={grid(2)}>
+                                {Chk("showSMCZones", "Show SMC Zones")}
+                                {Chk("showMentorDashboard", "Show Mentor Dashboard")}
+                            </div>
+                        ))}
                     </div>
-                    <button onClick={onClose} style={{ cursor: "pointer" }}>{"\u2715"}</button>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 12, alignItems: "start" }}>
-
-                    {/* ------------------------------ INDEX CHART ------------------------------ */}
-                    <div style={cardStyle(s.enableSpotMentor)}>
-                        {Master("enableSpotMentor", "SPOT & SMC MENTOR", "Index chart: zones, no-trade zone, dashboard + mentor dock")}
-                        <div style={body(s.enableSpotMentor)}>
-                            {Group("Swing & no-trade zone", (
+                {/* ------------------------------ OPTION CHART ------------------------------ */}
+                <div style={cardStyle(s.enableSniper)}>
+                    {Master("enableSniper", "SMC SNIPER", "Option premium chart (3m): entries, SL, T1-T3, trailing")}
+                    <div style={body(s.enableSniper)}>
+                        {Group("Entry rules", (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                                 <div style={grid(2)}>
-                                    {Num("swingLeft", "Swing Left")}
-                                    {Num("swingRight", "Swing Right")}
-                                    {Num("ntzGap", "No-Trade Zone Gap (Base Pts)")}
-                                    {Num("ntzOffset", "No-Trade Zone Offset (Pts)")}
+                                    {Chk("optionBuyerMode", "Option Buyer Mode (no SELL)")}
+                                    {Chk("waitForTargetSL", "Wait for Target/SL")}
+                                    {Chk("requireAboveAvgVolume", "Above Average Volume")}
+                                    {Chk("requireAboveVWAP", "Price Above VWAP")}
                                 </div>
-                            ))}
-                            {Group("Display", (
-                                <div style={grid(1)}>
-                                    {Chk("showSMCZones", "Show SMC Zones")}
-                                    {Chk("showMentorDashboard", "Show Mentor Dashboard")}
+                                <div style={grid(3)}>
+                                    {Num("obDisplacement", "OB Displacement", 0.1)}
+                                    {Num("cooldownBars", "Cooldown Bars")}
                                 </div>
-                            ))}
-                        </div>
-                        <div style={{ fontSize: 10.5, opacity: 0.55, lineHeight: 1.4 }}>
-                            Runs on the chart it is added to (SARMA uses 15m / 5m for the index). On an option chart this part
-                            only feeds the mentor dock - it never blocks or changes a trade.
-                        </div>
-                    </div>
-
-                    {/* ------------------------------ OPTION CHART ------------------------------ */}
-                    <div style={cardStyle(s.enableSniper)}>
-                        {Master("enableSniper", "SMC SNIPER", "Option premium chart (3m): entries, SL, T1-T3, trailing")}
-                        <div style={body(s.enableSniper)}>
-                            {Group("Entry rules", (
-                                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                                    <div style={grid(2)}>
-                                        {Chk("optionBuyerMode", "Option Buyer Mode (no SELL)")}
-                                        {Chk("waitForTargetSL", "Wait for Target/SL")}
-                                        {Chk("requireAboveAvgVolume", "Above Average Volume")}
-                                        {Chk("requireAboveVWAP", "Price Above VWAP")}
-                                    </div>
-                                    <div style={grid(2)}>
-                                        {Num("obDisplacement", "OB Displacement Factor", 0.1)}
-                                        {Num("cooldownBars", "Cooldown Bars (SARMA 5)")}
-                                    </div>
+                            </div>
+                        ))}
+                        {Group("Stop-loss, targets & trailing", (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                <div style={grid(3)}>
+                                    {Num("minTargetPoints", "Min Target Pts")}
+                                    {Num("niftyMaxSLCap", "Nifty Max SL")}
+                                    {Num("sensexMaxSLCap", "Sensex Max SL")}
                                 </div>
-                            ))}
-                            {Group("Stop-loss, targets & trailing", (
-                                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                                    <div style={grid(3)}>
-                                        {Num("minTargetPoints", "Min Target Points")}
-                                        {Num("niftyMaxSLCap", "Nifty Max SL Cap")}
-                                        {Num("sensexMaxSLCap", "Sensex Max SL Cap")}
-                                    </div>
-                                    <div style={grid(2)}>
-                                        {Chk("useTrailingSL", "Use Trailing SL")}
-                                        {Num("trailingATRMult", "Trailing ATR Multiplier", 0.1)}
-                                    </div>
+                                <div style={grid(3)}>
+                                    {Chk("useTrailingSL", "Use Trailing SL")}
+                                    {Num("trailingATRMult", "Trailing ATR Mult", 0.1)}
                                 </div>
-                            ))}
-                            {Group("Re-entry (AJ extension, not in SARMA)", (
-                                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                                    {Chk("enableReEntry", "Enable Re-Entry (pullback to entry)")}
-                                    <div style={grid(3)}>
-                                        {Num("maxReEntries", "Max Re-Entries")}
-                                        {Num("reEntryCooldownBars", "Re-Entry Cooldown")}
-                                        {Num("reEntryWindowBars", "Re-Entry Window (bars)")}
-                                    </div>
-                                </div>
-                            ))}
-                            {Group("Display", (
-                                <div style={grid(1)}>
+                            </div>
+                        ))}
+                        {Group("Re-entry (AJ extension) & display", (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                <div style={grid(2)}>
+                                    {Chk("enableReEntry", "Enable Re-Entry (pullback)")}
                                     {Chk("showFVGOB", "Show FVG / OB Zones")}
                                 </div>
-                            ))}
-                        </div>
-                        <div style={{ fontSize: 10.5, opacity: 0.55, lineHeight: 1.4 }}>
-                            Fixed like SARMA: max 100 trades/day, signals 09:15-23:40 IST, chart shows the last 2 trades.
-                            Sniper never depends on the spot mood.
-                        </div>
+                                <div style={grid(3)}>
+                                    {Num("maxReEntries", "Max Re-Entries")}
+                                    {Num("reEntryCooldownBars", "Re-Entry Cooldown")}
+                                    {Num("reEntryWindowBars", "Re-Entry Window")}
+                                </div>
+                            </div>
+                        ))}
                     </div>
                 </div>
-
-                <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14 }}>
-                    <button onClick={() => AJSpotSniperSettingsStore.reset(chartId)} style={{ cursor: "pointer" }}>
-                        Defaults
-                    </button>
-                    <button onClick={onClose} style={{ cursor: "pointer" }}>Ok</button>
-                </div>
             </div>
-        </div>
+        </SettingsPopupFrame>
     );
 }

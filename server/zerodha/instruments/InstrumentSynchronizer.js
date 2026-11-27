@@ -29,6 +29,26 @@ const REFRESH_INTERVAL_MS =
 
 let refreshTimer = null;
 let syncRunning = false;
+let authenticatedRefreshScope = null;
+
+// The instrument master is shared data, but Kite authorization is account-scoped.
+// Only a scope established by a successful authenticated login may refresh it.
+export function setInstrumentRefreshScope(scope) {
+    const tenantId = String(scope?.tenantId ?? "").trim();
+    const userId = String(scope?.userId ?? "").trim();
+    const accountKey = String(scope?.accountKey ?? "primary").trim();
+
+    if (!tenantId || !userId || !accountKey) {
+        throw new Error("[ZERODHA MASTER] Complete authenticated account scope is required.");
+    }
+
+    authenticatedRefreshScope = {
+        ...scope,
+        tenantId,
+        userId,
+        accountKey
+    };
+}
 
 //======================================================
 // NORMALIZE EXPIRY
@@ -261,7 +281,10 @@ function upsertInstruments(
                     excluded.token_identifier,
 
                 lot_size =
-                    excluded.lot_size,
+                    CASE
+                        WHEN excluded.lot_size > 0 THEN excluded.lot_size
+                        ELSE instruments.lot_size
+                    END,
 
                 tick_size =
                     excluded.tick_size,
@@ -418,6 +441,40 @@ export async function initializeInstrumentSynchronizer() {
 
         await initializeInstrumentCache();
 
+        // A non-empty SQLite cache is not necessarily healthy: older or
+        // incomplete masters can contain active CE/PE contracts with lot_size=0.
+        // Refresh once at startup when that condition is detected.
+        const hasMissingOptionLotSize = getAllInstruments().some(instrument => {
+            const optionType = getOptionType(instrument);
+            if (optionType !== "CE" && optionType !== "PE") return false;
+            if (instrument.active_status === 0 || !isActiveInstrument(instrument)) return false;
+            const lotSize = Number(instrument.lot_size);
+            return !Number.isInteger(lotSize) || lotSize <= 0;
+        });
+
+        if (hasMissingOptionLotSize && authenticatedRefreshScope) {
+            console.warn(
+                "[MASTER CONTRACT DATABASE SYNC]",
+                "Active option contracts refreshing."
+            );
+            try {
+                const refreshed = await refreshInstrumentCache(authenticatedRefreshScope);
+                if (!Array.isArray(refreshed) || refreshed.length === 0) {
+                    throw new Error("Zerodha returned an empty instrument master.");
+                }
+            } catch (refreshError) {
+                console.error(
+                    "[MASTER CONTRACT DATABASE SYNC] Lot-size repair refresh failed; retaining the existing cache:",
+                    refreshError?.message
+                );
+            }
+        } else if (hasMissingOptionLotSize) {
+            console.warn(
+                "[MASTER CONTRACT DATABASE SYNC]",
+                "Options Lot-size refreshing."
+            );
+        }
+
         synchronizeInstrumentMaster();
 
     }
@@ -448,6 +505,12 @@ export async function refreshInstrumentMaster() {
         return;
     }
 
+    const scope = authenticatedRefreshScope;
+    if (!scope) {
+        console.info("[MASTER CONTRACT DATABASE SYNC] Daily refresh skipped: no authenticated Zerodha account scope is available.");
+        return;
+    }
+
     syncRunning = true;
 
     try {
@@ -457,7 +520,7 @@ export async function refreshInstrumentMaster() {
             "Refreshing Zerodha master contract database..."
         );
 
-        await refreshInstrumentCache();
+        await refreshInstrumentCache(scope);
 
         synchronizeInstrumentMaster();
 

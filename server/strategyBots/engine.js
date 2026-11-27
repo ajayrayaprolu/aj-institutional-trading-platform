@@ -1,3 +1,4 @@
+// File : server/strategyBots/engine.js
 'use strict';
 // Pure decision logic: time gate, entry signal, sizing, exit management. No I/O.
 import { avg, ema, rsi, highest, lowest, crossUp, crossDn } from './indicators.js';

@@ -1,3 +1,4 @@
+// File : src/indicators/Openalgo/index.ts
 /** Individual OpenAlgo indicator formula modules. */
 export { AC } from "./AC";
 export { ADL } from "./ADL";

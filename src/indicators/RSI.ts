@@ -1,3 +1,4 @@
+// File : src/indicators/RSI.ts
 // RSI calculation and analysis API.
 // Output begins at candle index = period, preserving the existing alignment.
 export interface RSIResult {

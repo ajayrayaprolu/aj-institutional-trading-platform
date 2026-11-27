@@ -4,9 +4,11 @@
 
 import Workspace8 from "../layouts/Workspace8";
 import { useTheme } from "../theme/ThemeContext";
+import { useExecutionModeStatus } from "../utils/useExecutionMode";
 
-export default function LiveChartsSignals() {
+export default function LiveChartsSignals({ feed = "fyers" }: { feed?: string }) {
   const { theme } = useTheme();
+  const executionModeStatus = useExecutionModeStatus(feed);
 
   return (
     <main
@@ -20,7 +22,7 @@ export default function LiveChartsSignals() {
         padding: 0,
       }}
     >
-      <Workspace8 themeOverride={theme} />
+      <Workspace8 executionBroker={feed} executionMode={executionModeStatus.mode} executionModeStatus={executionModeStatus} themeOverride={theme} />
     </main>
   );
 }

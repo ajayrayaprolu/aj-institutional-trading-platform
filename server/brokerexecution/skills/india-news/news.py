@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# File : server/brokerexecution/skills/india-news/news.py
 """News monitor for india-news. Standard library only, Python 3.9+.
 
 Watches NSE corporate announcements and news headlines for the stocks you

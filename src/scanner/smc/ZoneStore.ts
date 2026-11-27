@@ -1,3 +1,4 @@
+// File : src/scanner/smc/ZoneStore.ts
 export interface Zone {
 
   symbol: string;

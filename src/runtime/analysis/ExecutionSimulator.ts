@@ -1,3 +1,4 @@
+// File : src/runtime/analysis/ExecutionSimulator.ts
 export class ExecutionSimulator {
 
   static fillPrice(

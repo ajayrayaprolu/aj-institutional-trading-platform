@@ -1,3 +1,4 @@
+// File : src/indicators/AJIndicator/debug/EngineDiagnostic.ts
 //======================================================
 // EngineDiagnostic.ts
 //

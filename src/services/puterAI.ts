@@ -1,3 +1,4 @@
+// File : src/services/puterAI.ts
 // AJ_PUTER_BROWSER_AI_SERVICE_V2
 // Browser-only Puter auth. Never exports or stores Puter auth tokens.
 export const PUTER_AI_MODELS = [

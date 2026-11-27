@@ -1,3 +1,4 @@
+// File : src/auth/AJAuthGate.tsx
 import { useEffect, useState } from "react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 

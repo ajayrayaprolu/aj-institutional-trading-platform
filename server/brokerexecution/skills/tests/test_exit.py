@@ -1,3 +1,4 @@
+# File : server/brokerexecution/skills/tests/test_exit.py
 """india-exit tests. Offline only. Bars for the ATR stop and the previous close come from
 tests/fixtures/shared/RELIANCE-60d5m.json.gz (real Yahoo 5-minute bars, see test_entry.py).
 tests/fixtures/india-exit/sec_list-2026-10-23.csv is a cut of NSE's real sec_list.csv

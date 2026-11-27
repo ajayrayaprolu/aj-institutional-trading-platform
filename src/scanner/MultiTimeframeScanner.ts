@@ -1,3 +1,4 @@
+// File : src/scanner/MultiTimeframeScanner.ts
 import {
   ScannerEngine
 }

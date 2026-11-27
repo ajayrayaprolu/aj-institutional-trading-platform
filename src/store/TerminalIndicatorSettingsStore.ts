@@ -1,3 +1,4 @@
+// File : src/store/TerminalIndicatorSettingsStore.ts
 import type { ChartIndicators } from "../types/ChartConfig";
 import { EMA_DEFAULT_SETTINGS } from "../indicators/EMA";
 

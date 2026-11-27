@@ -1,3 +1,4 @@
+// File : src/backtest/PerformanceMetrics.ts
 import type {
 Trade
 }

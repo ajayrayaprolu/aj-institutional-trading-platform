@@ -1,3 +1,4 @@
+# File : server/utils/Compact-AJ-SQLite-WAL.ps1
 # One-time offline compaction of the huge SQLite write-ahead logs (server\*\data\*.db-wal).
 # Merges each WAL into its .db file with PRAGMA wal_checkpoint(TRUNCATE). No data is deleted.
 #

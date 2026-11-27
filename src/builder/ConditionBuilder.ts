@@ -1,3 +1,4 @@
+// File : src/builder/ConditionBuilder.ts
 export class ConditionBuilder {
 
   static EMACross() {

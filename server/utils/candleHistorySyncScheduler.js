@@ -1,3 +1,4 @@
+// File : server/utils/candleHistorySyncScheduler.js
 import { spawn } from "node:child_process";
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -99,7 +100,7 @@ function runSync(date) {
 
   child.once("close", (code, signal) => {
     if (startError) return;
-    const status = code === 0 ? "completed" : "failed";
+    const status = code === 0 ? "completed" : code === 2 ? "completed-with-warnings" : "failed";
     appendSyncLog(`[HISTORY SYNC SCHEDULER] Sync ${status}; exitCode=${code ?? "null"}, signal=${signal ?? "none"}.`);
     writeState({ startedDate: date, startedAt: readState().startedAt, finishedAt: new Date().toISOString(), status, exitCode: code ?? null, signal: signal ?? null });
     activeChild = null;

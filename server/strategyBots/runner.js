@@ -1,3 +1,4 @@
+// File : server/strategyBots/runner.js
 'use strict';
 import { ist, tfMinutes, timeGate, evaluateSignal, buildEntry, managePosition } from './engine.js';
 

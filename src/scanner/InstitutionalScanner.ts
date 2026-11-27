@@ -1,3 +1,4 @@
+// File : src/scanner/InstitutionalScanner.ts
 import type {
   ScanResult
 }

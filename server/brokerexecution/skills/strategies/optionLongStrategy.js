@@ -1,3 +1,4 @@
+// File : server/brokerexecution/skills/strategies/optionLongStrategy.js
 import { resolveOptionContract } from "../../optionContractResolver.js";
 
 function fail(code, message, httpStatus = 422) {
@@ -6,6 +7,22 @@ function fail(code, message, httpStatus = 422) {
 
 function floorTick(value, tick) { return Math.floor((value + 1e-9) / tick) * tick; }
 function ceilTick(value, tick) { return Math.ceil((value - 1e-9) / tick) * tick; }
+
+export function validateOptionSetupQuote(liveQuote, { allowStaleQuote = false, now = Date.now() } = {}) {
+  const price = Number(liveQuote?.price ?? liveQuote?.ltp);
+  const quoteTime = Date.parse(String(liveQuote?.timestamp ?? ""));
+  const ageMs = now - quoteTime;
+  const maxAgeMs = allowStaleQuote ? 15 * 60_000 : Number(liveQuote?.maxAgeMs ?? 60_000);
+  if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(quoteTime) || ageMs < -30_000 || ageMs > maxAgeMs) {
+    const detail = !Number.isFinite(quoteTime)
+      ? "the broker response had no usable exchange timestamp"
+      : ageMs < -30_000
+        ? "the broker exchange timestamp is in the future"
+        : `the last-trade quote is ${Math.max(0, Math.round(ageMs / 1000))} seconds old (limit ${Math.round(maxAgeMs / 1000)} seconds)`;
+    throw fail("OPTION_QUOTE_STALE_OR_INVALID", `The selected broker option quote is invalid: ${detail}.`);
+  }
+  return { price, quoteTime, maxAgeMs };
+}
 
 export function sizeLongOption({ premium, contract, config }) {
   const entry = Number(premium), lotSize = Number(contract?.lotSize), tick = Number(contract?.tickSize);
@@ -60,7 +77,7 @@ export function sizeOptionRiskForLevels({ entry, stopLoss, target, contract, con
   return {entry:price,stopLoss:stop,target:take,lots,quantity,notional,risk,rewardRisk};
 }
 
-export async function generateOptionLong({ broker, accountKey = "primary", scope, instrument, quote, config }) {
+export async function generateOptionLong({ broker, accountKey = "primary", scope, instrument, quote, config, allowStaleQuote = false, allowUnpricedDraft = false }) {
   if (config?.allow_options !== true) throw fail("OPTIONS_NOT_ENABLED", "Enable options explicitly in your Trade Setup risk settings before generating a CE/PE proposal.");
   const contract = await resolveOptionContract({
     broker,
@@ -72,22 +89,51 @@ export async function generateOptionLong({ broker, accountKey = "primary", scope
   });
 
   let liveQuote = quote;
+  let quoteFailure = null;
   if (!liveQuote) {
-    const service = await (await import("../../service.js")).getExecutionService();
-    liveQuote = await service.getQuoteFor(broker, {
-      symbol: contract.quoteSymbol,
+    try {
+      const service = await (await import("../../service.js")).getExecutionService();
+      liveQuote = await service.getQuoteFor(broker, {
+        symbol: contract.quoteSymbol,
+        exchange: contract.exchange,
+        scope,
+        accountKey,
+        allowStale: allowStaleQuote,
+      });
+    } catch (error) {
+      quoteFailure = error;
+    }
+  }
+  // Saving a proposal is a draft operation: allow up to 15 minutes of priced
+  // context, then require a newly fetched quote and full risk validation on
+  // approval. Direct execution keeps the broker's stricter quote age.
+  let validatedQuote = null;
+  if (liveQuote) {
+    try {
+      validatedQuote = validateOptionSetupQuote(liveQuote, { allowStaleQuote });
+    } catch (error) {
+      quoteFailure = error;
+    }
+  }
+  if (!validatedQuote && allowUnpricedDraft) {
+    return {
+      status: "PENDING_APPROVAL",
+      instrumentType: "OPTION",
+      broker,
+      marketDataProvider: broker,
+      symbol: contract.symbol,
       exchange: contract.exchange,
-      scope,
-      accountKey,
-    });
+      contract,
+      quote: null,
+      requiresFreshQuote: true,
+      quoteStatus: "NEEDS_FRESH_QUOTE",
+      quoteMessage: String(quoteFailure?.message || "No timestamped option quote is available. A fresh quote is required before approval."),
+      userConfig: config,
+      orders: [],
+    };
   }
-  const price = Number(liveQuote?.price ?? liveQuote?.ltp);
-  const quoteTime = Date.parse(String(liveQuote?.timestamp ?? ""));
-  const ageMs = Date.now() - quoteTime;
-  const maxAgeMs = Number(liveQuote?.maxAgeMs ?? 15_000);
-  if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(quoteTime) || ageMs < -30_000 || ageMs > maxAgeMs) {
-    throw fail("OPTION_QUOTE_STALE_OR_INVALID", "The selected broker did not return a fresh, valid quote for this exact option contract.");
-  }
+  if (!validatedQuote) throw quoteFailure || fail("OPTION_QUOTE_STALE_OR_INVALID", "The broker did not return a usable option quote.");
+  const { price, quoteTime, maxAgeMs } = validatedQuote;
   const sizing = sizeLongOption({ premium: price, contract, config });
   const proposalOrder = {
     symbol: contract.symbol,
@@ -109,7 +155,7 @@ export async function generateOptionLong({ broker, accountKey = "primary", scope
     symbol: contract.symbol,
     exchange: contract.exchange,
     contract,
-    quote: { price, timestamp: new Date(quoteTime).toISOString(), source: liveQuote.source ?? "BROKER_QUOTES_API" },
+    quote: { price, timestamp: new Date(quoteTime).toISOString(), maxAgeMs, source: liveQuote.source ?? "BROKER_QUOTES_API" },
     ...sizing,
     orders: [proposalOrder],
   };

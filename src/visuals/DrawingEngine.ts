@@ -1,3 +1,4 @@
+// File : src/visuals/DrawingEngine.ts
 import type {
   Overlay,
   Zone

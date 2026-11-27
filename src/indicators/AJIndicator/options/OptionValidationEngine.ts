@@ -1,3 +1,4 @@
+// File : src/indicators/AJIndicator/options/OptionValidationEngine.ts
 //Improvements
 //✅ Existing API preserved (calculate() remains unchanged).
 //✅ Existing return fields (optionMode, greekPass, validationPassed) are preserved.

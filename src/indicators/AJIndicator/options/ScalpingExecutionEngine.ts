@@ -1,3 +1,4 @@
+// File : src/indicators/AJIndicator/options/ScalpingExecutionEngine.ts
 //Institutional scalping engine with:
 //
 //Fast-entry validation

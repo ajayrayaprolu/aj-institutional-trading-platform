@@ -1,3 +1,4 @@
+// File : src/indicators/ADX/ADXResult.ts
 // src/indicators/AJIndicator/authority/ADXResult.ts
 
 export interface ADXResult {

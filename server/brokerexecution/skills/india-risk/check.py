@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# File : server/brokerexecution/skills/india-risk/check.py
 """Pre-trade risk check for india-risk. Standard library only, no network. Python 3.9+.
 
 Reads the proposed orders (trader-in/orders.json, Kite place_order shape plus

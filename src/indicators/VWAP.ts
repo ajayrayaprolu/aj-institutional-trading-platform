@@ -1,3 +1,4 @@
+// File : src/indicators/VWAP.ts
 import type { Candle } from "../types/Candle";
 
 export interface VWAPResult {

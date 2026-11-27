@@ -19,6 +19,9 @@ export interface AJSpotSniperSettings {
     swingRight: number;
     ntzGap: number;
     ntzOffset: number;
+    ntzMaxWidth: number;       // max height of the no-trade box in points (Pine: No-TradeZone Width Max)
+    ntzDisplayBars: number;    // how many bars back the current no-trade box starts (Pine: Current No-Trade Range)
+    zoneMaxAgeBars: number;    // SMC zones older than this many bars after confirmation are dropped (Pine: SMC Zone Age Max)
     showSMCZones: boolean;
     showMentorDashboard: boolean;
 
@@ -60,6 +63,9 @@ export const DEFAULT_AJ_SPOT_SNIPER_SETTINGS: AJSpotSniperSettings = {
     swingRight: 15,
     ntzGap: 25,
     ntzOffset: 15,
+    ntzMaxWidth: 75,
+    ntzDisplayBars: 12,
+    zoneMaxAgeBars: 150,
     showSMCZones: true,
     showMentorDashboard: true,
 

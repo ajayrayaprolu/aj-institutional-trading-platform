@@ -1,3 +1,4 @@
+// File : src/config/AssetRegistry.ts
 export const AssetRegistry = {
 
   RELIANCE: {

@@ -1,3 +1,4 @@
+// File : src/strategyBots/api.ts
 import type { StrategyBotConfig, BotState } from './types';
 // If AlgoHome already has an authenticated fetch helper (headers/tenant), swap `req` for it.
 const BASE = '/api/strategy-bots';

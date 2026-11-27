@@ -1,3 +1,4 @@
+// File : server/brokerexecution/skills/strategies/equityRiskSizing.js
 function fail(code, message) {
   return Object.assign(new Error(message), { code, httpStatus: 422 });
 }

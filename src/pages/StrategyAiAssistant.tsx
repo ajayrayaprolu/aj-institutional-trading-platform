@@ -1,3 +1,4 @@
+// File : src/pages/StrategyAiAssistant.tsx
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { puterChat, PUTER_AI_MODELS } from "../services/puterAI";
 

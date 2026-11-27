@@ -1,3 +1,4 @@
+// File : server/brokerexecution/validation.js
 const ALLOWED_EXCHANGES = new Set(["NSE", "NFO", "BSE", "BFO", "CDS", "BCD", "MCX"]);
 const ALLOWED_PRODUCTS = new Set(["CNC", "MIS", "NRML", "CO", "BO", "MTF"]);
 const ALLOWED_SIDES = new Set(["BUY", "SELL"]);
@@ -26,6 +27,8 @@ export function validateOrderIntent(input = {}) {
   const side = String(input.side ?? input.action ?? "").trim().toUpperCase();
   const orderType = String(input.orderType ?? input.pricetype ?? "MARKET").trim().toUpperCase();
   const quantity = number(input.quantity ?? input.qty);
+  const rawLotSize = input.lotSize ?? input.lot_size;
+  const lotSize = rawLotSize == null || rawLotSize === "" ? null : number(rawLotSize);
   const limitPrice = number(input.limitPrice ?? input.price);
   const triggerPrice = number(input.triggerPrice ?? input.trigger_price);
   const clientRequestId = String(input.clientRequestId ?? input.client_request_id ?? "").trim();
@@ -46,6 +49,9 @@ export function validateOrderIntent(input = {}) {
   if (!ALLOWED_TYPES.has(orderType)) throw new OrderValidationError("Order type must be MARKET, LIMIT, SL or SL-M.", "INVALID_ORDER_TYPE");
   if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 1_000_000) {
     throw new OrderValidationError("Quantity must be a positive integer within the configured hard bound.", "INVALID_QUANTITY");
+  }
+  if (lotSize !== null && (!Number.isInteger(lotSize) || lotSize <= 0 || lotSize > 1_000_000)) {
+    throw new OrderValidationError("Lot size must be a positive whole number.", "INVALID_LOT_SIZE");
   }
   if (orderType === "LIMIT" && (limitPrice === null || limitPrice <= 0)) {
     throw new OrderValidationError("A positive limit price is required for LIMIT orders.", "INVALID_LIMIT_PRICE");
@@ -72,6 +78,7 @@ export function validateOrderIntent(input = {}) {
     side,
     orderType,
     quantity,
+    ...(lotSize === null ? {} : { lotSize }),
     limitPrice,
     triggerPrice,
     clientRequestId,

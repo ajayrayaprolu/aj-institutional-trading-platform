@@ -574,9 +574,6 @@ export async function getHistoricalData(
                 `[ZERODHA CANDLE DB] Persistence mismatch: received ${candles.length} candles but upserted ${saved}.`
             );
         }
-        console.log(
-            "[ZERODHA CANDLE DB] Persistence: PASS"
-        );
     }
 
     //--------------------------------------------------

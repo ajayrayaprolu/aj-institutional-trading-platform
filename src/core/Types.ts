@@ -1,3 +1,4 @@
+// File : src/core/Types.ts
 export interface Candle {
     time?: number;
     open: number;

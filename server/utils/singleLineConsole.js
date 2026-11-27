@@ -1,3 +1,4 @@
+// File : server/utils/singleLineConsole.js
 import { formatWithOptions } from "node:util";
 
 const installed = Symbol.for("aj.singleLineConsole.installed");

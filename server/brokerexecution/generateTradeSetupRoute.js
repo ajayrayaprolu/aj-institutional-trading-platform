@@ -1,3 +1,4 @@
+// File : server/brokerexecution/generateTradeSetupRoute.js
 // FIX5.4 — single proposal-generation route. Queue writes are scoped and atomic.
 import express from 'express';
 import crypto from 'node:crypto';
@@ -59,14 +60,26 @@ router.post('/', async (req, res) => {
         const contract = await resolveOptionContract({broker,underlying:signal.underlying,expiry:signal.expiry,strike:signal.strike,optionType:signal.optionType,exchange:signal.exchange});
         if (String(signal.instrumentId) !== contract.instrumentId) throw Object.assign(new Error('Chart signal instrument ID does not match the selected broker instrument master.'),{code:'OPTION_CONTRACT_ID_MISMATCH',httpStatus:422});
         const api=await getExecutionService();
-        const quote=await api.getQuoteFor(broker,{symbol:contract.quoteSymbol,exchange:contract.exchange,scope,accountKey:scope.accountKey});
-        const quoteAt=Date.parse(String(quote.timestamp||''));
-        if(!Number.isFinite(quoteAt)||Date.now()-quoteAt< -30_000||Date.now()-quoteAt>Number(quote.maxAgeMs||15_000)) throw Object.assign(new Error('The selected broker option quote is stale or missing.'),{code:'OPTION_QUOTE_STALE_OR_INVALID',httpStatus:422});
+        const queueDraft=req.body?.queueDraft===true;
+        let quote=null, quoteMessage=null;
+        try {
+          quote=await api.getQuoteFor(broker,{symbol:contract.quoteSymbol,exchange:contract.exchange,scope,accountKey:scope.accountKey,allowStale:queueDraft});
+          const quoteAt=Date.parse(String(quote.timestamp||''));
+          const maxQuoteAgeMs=queueDraft ? 15*60_000 : Number(quote.maxAgeMs||60_000);
+          if(!Number.isFinite(quoteAt)||Date.now()-quoteAt< -30_000||Date.now()-quoteAt>maxQuoteAgeMs) {
+            quoteMessage=!Number.isFinite(quoteAt)?'The broker returned no usable timestamp for this option quote.':`The option quote is ${Math.max(0,Math.round((Date.now()-quoteAt)/1000))} seconds old; limit is ${Math.round(maxQuoteAgeMs/1000)} seconds.`;
+            quote=null;
+          }
+        } catch(error) {
+          if(!queueDraft) throw error;
+          quoteMessage=String(error?.message||'The broker could not return an option quote.');
+        }
+        if(!quote&&!queueDraft) throw Object.assign(new Error(quoteMessage||'The selected broker did not return a fresh option quote.'),{code:'OPTION_QUOTE_STALE_OR_INVALID',httpStatus:422});
         const userConfig=req.body?.userConfig||{};
         const sizing=sizeOptionRiskForLevels({entry:signal.entry,stopLoss:signal.stopLoss,target:signal.target,contract,config:userConfig});
         signal={...signal,symbol:contract.symbol,lotSize:contract.lotSize,tickSize:contract.tickSize};
         const order={symbol:contract.symbol,brokerSymbol:contract.brokerSymbol,instrumentId:contract.instrumentId,exchange:contract.exchange,product:userConfig.product||'MIS',side:'BUY',orderType:'LIMIT',quantity:sizing.quantity,limitPrice:signal.entry,validity:'DAY'};
-        payload={source,symbol:contract.symbol,exchange:contract.exchange,instrumentType,signal,contract,quote:{price:quote.price,timestamp:quote.timestamp,source:quote.source},...sizing,orders:[order],userConfig};
+        payload={source,symbol:contract.symbol,exchange:contract.exchange,instrumentType,signal,contract,quote:quote?{price:quote.price,timestamp:quote.timestamp,source:quote.source}:null,requiresFreshQuote:!quote,quoteStatus:quote?'PRICED':'NEEDS_FRESH_QUOTE',quoteMessage:quote?null:quoteMessage,...sizing,orders:[order],userConfig};
       } else {
         payload = { source, symbol: signal.symbol, exchange: signal.exchange, instrumentType, signal,
           entry: signal.entry, stopLoss: signal.stopLoss, target: signal.target, userConfig: req.body?.userConfig || null };
@@ -76,7 +89,9 @@ router.post('/', async (req, res) => {
         req, broker, accountType: req.body?.instrumentType || req.body?.accountType || 'EQUITY',
         selectedSymbol: req.body?.selectedSymbol, exchange: req.body?.exchange,
         marketAnalysisResult: req.body?.marketAnalysisResult, userConfig: req.body?.userConfig,
-        instrument: req.body?.instrument, marketDataProvider: req.body?.marketDataProvider
+        instrument: req.body?.instrument, marketDataProvider: req.body?.marketDataProvider,
+        allowStaleOptionQuote: req.body?.queueDraft === true,
+        allowUnpricedOptionDraft: req.body?.queueDraft === true
       });
       if (result?.status === 'WAITING') return res.status(200).json({ success:true, requestId, status:'WAITING', tradeSetup:result, approval:{ status:'NOT_READY', orderSubmitted:false } });
       if (result?.status !== 'PENDING_APPROVAL' || !result.tradeSetup) return res.status(422).json({ success:false, requestId, code:'PROPOSAL_NOT_APPROVAL_READY', error:'Only validated proposals can be queued.', orderSubmitted:false });

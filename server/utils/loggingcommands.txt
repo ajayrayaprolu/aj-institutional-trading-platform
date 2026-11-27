@@ -1,3 +1,4 @@
+# File : server/utils/loggingcommands.txt
 PS C:\AI-Institutional> powershell -ExecutionPolicy Bypass -File .\scripts\aj-log\apply-aj-log.ps1
 useAJSpotSniper.ts : update
 server\index.js    : patch
@@ -684,3 +685,146 @@ BSE:SENSEX26O2273300PE   (PE, index SENSEX, 3m, feed fyers)
         gate off: NO LIQUIDITY SWEEP in last 12 bars
 
 PS C:\AI-Institutional>
+===========================================
+freellmapi load
+
+# Read FreeLLMAPI key from project .env
+$envFile = "C:\AI-Institutional\.env"
+
+if (!(Test-Path $envFile)) {
+    throw "Project .env file not found: $envFile"
+}
+
+$line = Get-Content $envFile |
+    Where-Object { $_ -match '^\s*FREELLMAPI_API_KEY\s*=' } |
+    Select-Object -First 1
+
+if (!$line) {
+    throw "FREELLMAPI_API_KEY not found in project .env"
+}
+
+# Extract the key without printing it
+$key = ($line -split '=', 2)[1].Trim().Trim('"').Trim("'")
+
+if ([string]::IsNullOrWhiteSpace($key)) {
+    throw "FreeLLMAPI key is empty"
+}
+
+# Save permanently for the current Windows user
+[Environment]::SetEnvironmentVariable(
+    "FREELLMAPI_API_KEY",
+    $key,
+    "User"
+)
+
+# Also load it into this PowerShell session immediately
+$env:FREELLMAPI_API_KEY = $key
+
+Write-Host "FreeLLMAPI API key saved permanently." -ForegroundColor Green
+Write-Host "Current PowerShell session updated." -ForegroundColor Green
+
+[Environment]::GetEnvironmentVariable(
+    "FREELLMAPI_API_KEY",
+    "User"
+) -ne $null
+
+Write-Host "Current session:" ([bool]$env:FREELLMAPI_API_KEY)
+
+Write-Host "API key loaded:" ([bool]$env:FREELLMAPI_API_KEY)
+
+=======================
+$name = "FREELLMAPI_API_KEY"
+
+$userValue = [Environment]::GetEnvironmentVariable($name, "User")
+$machineValue = [Environment]::GetEnvironmentVariable($name, "Machine")
+$processValue = [Environment]::GetEnvironmentVariable($name, "Process")
+
+Write-Host "`n===== API KEY ENVIRONMENT DIAGNOSTIC =====" -ForegroundColor Cyan
+
+[PSCustomObject]@{
+    UserScopeConfigured    = -not [string]::IsNullOrWhiteSpace($userValue)
+    MachineScopeConfigured = -not [string]::IsNullOrWhiteSpace($machineValue)
+    ProcessScopeConfigured = -not [string]::IsNullOrWhiteSpace($processValue)
+} | Format-List
+
+if (-not [string]::IsNullOrWhiteSpace($userValue)) {
+    $env:FREELLMAPI_API_KEY = $userValue
+    Write-Host "Current PowerShell process refreshed from User scope." -ForegroundColor Green
+}
+
+Write-Host "`n===== CURRENT PROCESS CHECK =====" -ForegroundColor Cyan
+
+Write-Host "API key available to child processes: $(
+    -not [string]::IsNullOrWhiteSpace($env:FREELLMAPI_API_KEY)
+)"
+
+codex mcp get freellmapi-windows
+==================
+# Refresh the key from Windows User environment
+$key = [Environment]::GetEnvironmentVariable(
+    "FREELLMAPI_API_KEY", "User"
+)
+
+if ([string]::IsNullOrWhiteSpace($key)) {
+    throw "FREELLMAPI_API_KEY is missing from User environment"
+}
+
+$env:FREELLMAPI_API_KEY = $key
+Remove-Variable key
+
+# Confirm the MCP configuration
+codex mcp get freellmapi-windows
+
+# Launch a fresh Codex session
+codex
+==================================================
+
+Get-ScheduledTask -TaskName "FreeLLMAPI-Secure-Tunnel-0930" |
+    Select-Object TaskName, State
+
+Get-ScheduledTaskInfo -TaskName "FreeLLMAPI-Secure-Tunnel-0930"
+
+============================================
+Write-Host "`n===== TASK DETAILS =====" -ForegroundColor Cyan
+
+Get-ScheduledTask -TaskName "FreeLLMAPI-Secure-Tunnel-0930" |
+    Select-Object -ExpandProperty Actions |
+    Format-List *
+
+Write-Host "`n===== LAST TASK RESULT =====" -ForegroundColor Cyan
+
+Get-ScheduledTaskInfo -TaskName "FreeLLMAPI-Secure-Tunnel-0930" |
+    Format-List *
+
+Write-Host "`n===== TUNNEL LOG =====" -ForegroundColor Cyan
+
+Get-Content "C:\AI-Institutional\logs\tunnel-client-scheduled.log" -Tail 60
+
+Write-Host "`n===== TUNNEL PROCESS =====" -ForegroundColor Cyan
+
+Get-Process tunnel-client -ErrorAction SilentlyContinue |
+    Select-Object Id, ProcessName, StartTime
+	======================================================
+	
+	  |custom | > AJindicator
+	              AJSpotSniper
+	  |Momemntum| >xxxx1
+	               xxxx2
+	  |Trend | >   yyyy1
+	               yyyy2 
+	  |Volatality} > zzzz1
+	  
+================================================================
+checking user trade mode
+
+node .\server\utils\Check-Execution-Gates.cjs --user user@example.com
+
+node .\server\utils\Check-Execution-Gates.cjs --user "a83c5158-6fe7-4198-a40e-fde8ecbc2151"
+
+node .\server\utils\Check-Execution-Gates.cjs --user user@example.com --broker zerodha
+
+node .\server\utils\Check-Execution-Gates.cjs --user user@example.com --tenant platform
+
+node .\server\utils\Check-Execution-Gates.cjs --user user@example.com --tenant "TENANT-ID"
+
+========================================================================================

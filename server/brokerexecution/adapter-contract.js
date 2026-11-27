@@ -1,3 +1,4 @@
+// File : server/brokerexecution/adapter-contract.js
 export class BrokerAdapterError extends Error {
   constructor(message, { broker = "unknown", resource = "unknown", code = "ADAPTER_ERROR", httpStatus = 502, cause } = {}) {
     super(message, cause ? { cause } : undefined);

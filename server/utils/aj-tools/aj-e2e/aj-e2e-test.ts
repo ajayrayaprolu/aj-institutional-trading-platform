@@ -1,3 +1,4 @@
+// File : server/utils/aj-tools/aj-e2e/aj-e2e-test.ts
 /**
  * AJ v2 End-to-End Lifecycle CLI Test (v3 — file output + error stack trace)
  * Run:  npx tsx scripts/aj-e2e-test.ts

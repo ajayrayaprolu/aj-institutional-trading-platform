@@ -1,3 +1,4 @@
+// File : src/backtest/BacktestResult.ts
 import type {
   Trade
 }

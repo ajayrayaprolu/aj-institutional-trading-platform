@@ -1,3 +1,4 @@
+// File : src/backtest/TradeJournal.ts
 import type {
   Trade
 }

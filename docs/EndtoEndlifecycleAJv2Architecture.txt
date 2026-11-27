@@ -1,3 +1,4 @@
+# File : docs/EndtoEndlifecycleAJv2Architecture.txt
 One philosophy I want AJ to follow is this:
 
 No single indicator, no single SMC concept, no single AI model should ever decide a trade. Every trade should be the result of independent pieces of evidence converging.

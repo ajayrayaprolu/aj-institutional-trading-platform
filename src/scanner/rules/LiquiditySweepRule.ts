@@ -1,3 +1,4 @@
+// File : src/scanner/rules/LiquiditySweepRule.ts
 import type { Candle }
 from "../../types/Candle";
 

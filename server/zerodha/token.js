@@ -1,3 +1,4 @@
+// File : server/zerodha/token.js
 import { getScopedBrokerSession, saveScopedBrokerSession, clearScopedBrokerSession, resolveBrokerSessionScope } from "../brokerexecution/scopedBrokerSessions.js";
 import { getSettings } from "../uiauth/sqliteUserSettings.js";
 
@@ -75,9 +76,13 @@ export function validateSession(scope) {
 }
 export function printSession(scope) { console.table(getSessionInfo(requireScope(scope))); }
 
-export function registerTokenRoutes(app, requireAuth) {
+export function registerTokenRoutes(app, requireAuth, feedManager) {
     if (typeof requireAuth !== "function") {
         throw new TypeError("Zerodha token routes require the application auth middleware.");
+    }
+
+    if (typeof feedManager?.stopProvider !== "function") {
+        throw new TypeError("Zerodha token routes require the shared FeedManager.");
     }
 
     const sendScopedStatus = (req, res, mode) =>
@@ -115,9 +120,13 @@ export function registerTokenRoutes(app, requireAuth) {
     );
 
     app.post("/api/zerodha/logout", (req, res) =>
-        requireAuth(req, res, () => {
+        requireAuth(req, res, async () => {
             try {
                 const scope = resolveBrokerSessionScope(req, "zerodha");
+
+                // Stop this account's market-data feed before clearing credentials.
+                await feedManager.stopProvider("zerodha", { scope });
+
                 clearSession(scope);
                 return res.set("Cache-Control", "no-store").json({
                     success: true,
@@ -126,6 +135,7 @@ export function registerTokenRoutes(app, requireAuth) {
                     message: "Scoped session cleared."
                 });
             } catch (error) {
+                console.error("[ZERODHA LOGOUT]", error?.message || error);
                 const statusCode = Number(error?.httpStatus || 403);
                 return res.set("Cache-Control", "no-store").status(
                     statusCode >= 400 && statusCode <= 599 ? statusCode : 403

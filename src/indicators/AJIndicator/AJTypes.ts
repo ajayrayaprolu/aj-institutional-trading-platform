@@ -1,5 +1,5 @@
 /****************************************************************************************
- * File:
+// File : src/indicators/AJIndicator/AJTypes.ts
  * AJTypes.ts
  *
  * Purpose:

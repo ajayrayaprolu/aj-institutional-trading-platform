@@ -1,3 +1,4 @@
+// File : src/indicators/ADX/ADX.ts
 //\src\indicators\ADX.ts
 //ADX should follow the same dual-API pattern as EMA, VWAP, RSI, ATR so that AJRuntimeContextBuilder can consume:
 // ADX.calculate(...) → numeric history (number[]), ADX.calculateResult(...) → full ADXResult[], ADX.analyze(...) → latest ADXResult

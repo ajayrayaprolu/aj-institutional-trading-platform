@@ -1,3 +1,4 @@
+// File : src/findings/LifecycleTrace.ts
 export const LifecycleTrace = `
 
 SCAN

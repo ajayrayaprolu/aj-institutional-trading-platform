@@ -1,3 +1,4 @@
+// File : server/utils/Sync-CandleHistory.mjs
 import "./singleLineConsole.js";
 import Database from "better-sqlite3";
 import path from "node:path";
@@ -77,6 +78,16 @@ function candleTime(row) {
   const n = Number(raw);
   const ms = Number.isFinite(n) ? (n > 1e12 ? n : n * 1000) : Date.parse(String(raw || ""));
   return Number.isFinite(ms) ? ms : null;
+}
+
+function expectedLastIntradayCandleTime(timeframe) {
+  const match = String(timeframe || "").match(/^(\d+)(m|h)$/i);
+  if (!match) return end;
+  const intervalMinutes = Number(match[1]) * (match[2].toLowerCase() === "h" ? 60 : 1);
+  if (!Number.isFinite(intervalMinutes) || intervalMinutes <= 0) return end;
+  const sessionMinutes = (end - start) / 60000;
+  const completedIntervals = Math.ceil(sessionMinutes / intervalMinutes) - 1;
+  return start + completedIntervals * intervalMinutes * 60000;
 }
 
 function ist(ms) {
@@ -173,6 +184,7 @@ function eligibility(masters, broker, row) {
 const matchesFilter = (row) => !symbolFilter ||
   `${row.instrument} ${row.displaySymbol || ""}`.toUpperCase().includes(symbolFilter);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const REQUEST_GAP_MS = { default: 500, indstocks: 1500 };
 
 const aliceBlue = createAliceBlueFeed();
 const indstocks = createIndstocksFeed();
@@ -217,6 +229,7 @@ await initializeInstrumentCache();
 const masters = openMasters();
 console.log("Refresh mode: sequential live broker requests; existing cache is bypassed where supported.");
 let failed = 0;
+let noSessionData = 0;
 for (const broker of Object.keys(jobs)) {
   const scope = scopes.get(broker);
   if (!scope) {
@@ -246,14 +259,22 @@ for (const broker of Object.keys(jobs)) {
       const candles = rowsFor(result, broker);
       const times = candles.map(candleTime).filter((value) => value !== null).sort((a, b) => a - b);
       if (!times.length) throw new Error("provider returned no timestamped candles");
-      const sessionTimes = times.filter((time) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(time)) === date);
+      const isRequestedDate = (time) =>
+        new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(time)) === date;
+      const sessionTimes = times.filter((time) =>
+        isRequestedDate(time) && (row.timeframe === "1d" || (time >= start && time <= end))
+      );
       if (!sessionTimes.length) {
         noData++;
+        noSessionData++;
         console.log(`${broker.toUpperCase()} ${row.instrument} ${row.timeframe}: NO SESSION DATA — broker returned no candles for ${date}; retained cache was not counted as refreshed.`);
         continue;
       }
       const first = sessionTimes[0], last = sessionTimes[sessionTimes.length - 1];
-      const sessionComplete = eligible.isOption || row.timeframe === "1d" || last >= end - 10 * 60 * 1000;
+      const expectedLast = row.timeframe === "1d" ? end : expectedLastIntradayCandleTime(row.timeframe);
+      // Candle timestamps represent candle starts. Allow one minute for provider timestamp variance.
+      // Options require a session-complete candle series too; one early candle is not sufficient.
+      const sessionComplete = row.timeframe === "1d" || last >= expectedLast - 60 * 1000;
       console.log(`${broker.toUpperCase()} ${row.instrument} ${row.timeframe}: ${sessionComplete ? "UPDATED" : "PARTIAL"} — ${sessionTimes.length} session candles; ${ist(first)} → ${ist(last)} IST`);
       if (sessionComplete) updated++; else { partial++; failed++; }
     } catch (error) {
@@ -261,9 +282,10 @@ for (const broker of Object.keys(jobs)) {
       errors++;
       console.log(`${broker.toUpperCase()} ${row.instrument} ${row.timeframe}: FAILED — ${String(error?.message || error).replace(/[\r\n]+/g, " ").slice(0, 220)}`);
     }
-    await wait(500);
+    await wait(REQUEST_GAP_MS[broker] ?? REQUEST_GAP_MS.default);
   }
   console.log(`${broker.toUpperCase()} SUMMARY: ${updated} updated, ${partial} partial, ${noData} no session data, ${skipped} skipped, ${errors} failed`);
 }
 for (const db of Object.values(masters)) db.close();
-process.exitCode = failed ? 1 : 0;
+// Exit 2 means the run completed but one or more eligible keys had no fresh session candles.
+process.exitCode = failed ? 1 : noSessionData ? 2 : 0;

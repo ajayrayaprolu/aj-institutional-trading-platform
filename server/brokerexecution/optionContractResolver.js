@@ -1,3 +1,4 @@
+// File : server/brokerexecution/optionContractResolver.js
 const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
 const OPTION_TYPES = new Set(["CE", "PE"]);
 const EXCHANGES = new Set(["NFO", "BFO"]);
@@ -29,10 +30,14 @@ function dateKey(value) {
 
 function contractFields(broker, row) {
   if (broker === "fyers") return {
-    underlying: row.underlying, exchange: row.exchange, expiry: row.expiry,
+    underlying: row.underlying,
+    // FYERS ticker prefixes say NSE/BSE even though option orders are
+    // submitted on the corresponding derivatives segment.
+    exchange: String(row.segment ?? "").toUpperCase() === "BSE_FO" ? "BFO" : "NFO",
+    expiry: row.expiry,
     strike: row.strike, optionType: row.optionType,
     symbol: row.symbolTicker, brokerSymbol: row.symbolTicker,
-    instrumentId: row.fyToken || row.scripCode, quoteSymbol: row.symbolTicker,
+    instrumentId: row.fyToken || row.scripCode || row.symbolTicker, quoteSymbol: row.symbolTicker,
     lotSize: row.lotSize, tickSize: row.tickSize,
   };
   if (broker === "indstocks") return {
@@ -62,7 +67,10 @@ function contractFields(broker, row) {
 async function searchMaster(broker, identity) {
   if (broker === "fyers") {
     const master = await import("../fyers/symbolMaster.js");
-    return master.searchFyersOptions({ ...identity, limit: identity.limit || 500 });
+    const rows = master.searchFyersOptions({ ...identity, limit: identity.limit || 500 });
+    return rows.filter((row) =>
+      (String(row.segment ?? "").toUpperCase() === "BSE_FO" ? "BFO" : "NFO") === identity.exchange
+    );
   }
   if (broker === "indstocks") {
     const master = await import("../indstocks/symbolMaster.js");
@@ -115,9 +123,19 @@ export async function resolveOptionContract({ broker, underlying, expiry, strike
   }
   const rows = await searchMaster(name, id);
   if (!Array.isArray(rows)) throw fail("OPTION_MASTER_UNAVAILABLE", `The ${name} option instrument master is unavailable.`, 503);
-  const exact = rows.map((row) => normalizeOptionContract(name, row)).filter((row) =>
-    row.underlying === id.underlying && row.exchange === id.exchange && row.optionType === id.optionType &&
-    row.strike === id.strike && row.expiryDate && row.expiryDate === dateKey(id.expiry));
+  // Filter by the requested identity before normalization. A broker master
+  // can contain unrelated rows with optional/missing metadata; those rows
+  // must not prevent a complete exact contract from resolving.
+  const exact = rows
+    .filter((row) => {
+      const rowExchange = name === "fyers"
+        ? String(row.segment ?? "").toUpperCase() === "BSE_FO" ? "BFO" : "NFO"
+        : String(row.exchange ?? "").trim().toUpperCase();
+      return String(row.underlying ?? row.name ?? "").trim().toUpperCase() === id.underlying &&
+        rowExchange === id.exchange && String(row.optionType ?? row.instrument_type ?? "").trim().toUpperCase() === id.optionType &&
+        Number(row.strike) === id.strike && dateKey(row.expiry) === dateKey(id.expiry);
+    })
+    .map((row) => normalizeOptionContract(name, row));
   const ids = new Map(exact.map((row) => [row.instrumentId, row]));
   if (ids.size !== 1) throw fail(ids.size ? "OPTION_CONTRACT_AMBIGUOUS" : "OPTION_CONTRACT_NOT_FOUND",
     ids.size ? "The selected option identity matched multiple contracts in this broker's instrument master." : "The exact selected CE/PE contract was not found in this broker's instrument master.");

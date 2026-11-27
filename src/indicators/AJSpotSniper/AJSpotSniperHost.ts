@@ -264,7 +264,7 @@ export function runAJSpotSniper(
         if (spot.noTradeZone) {
             neutral.push(zone(
                 "spot-ntz", "noTradeZone",
-                c[Math.max(0, c.length - 40)].time, last.time,
+                c[Math.max(0, c.length - 1 - Math.max(1, s.ntzDisplayBars))].time, last.time,
                 spot.noTradeZone.bottom, spot.noTradeZone.top,
                 GREY, GREY_B, "NO TRADE ZONE"
             ));

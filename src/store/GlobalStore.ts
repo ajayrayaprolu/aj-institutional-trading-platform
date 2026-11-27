@@ -1,3 +1,4 @@
+// File : src/store/GlobalStore.ts
 export interface GlobalStore {
     tradeDirection: number;
     tradeConfidence: number;

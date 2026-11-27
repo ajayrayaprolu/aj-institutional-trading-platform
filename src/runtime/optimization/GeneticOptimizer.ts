@@ -1,3 +1,4 @@
+// File : src/runtime/optimization/GeneticOptimizer.ts
 //This is the final optimization engine in Phase 14. Unlike GridSearchEngine, which performs deterministic evaluation, 
 //GeneticOptimizer refines parameter candidates through selection and mutation. For now, it implements a lightweight 
 //evolutionary strategy that is deterministic and compile-safe. In later phases, it can be extended with historical 

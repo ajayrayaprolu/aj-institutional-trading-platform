@@ -1,3 +1,4 @@
+// File : src/scanner/ConfidenceEngine.ts
 import type {
   ScanResult
 }

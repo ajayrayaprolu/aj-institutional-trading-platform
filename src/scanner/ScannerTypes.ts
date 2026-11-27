@@ -1,3 +1,4 @@
+// File : src/scanner/ScannerTypes.ts
 export interface ScanResult {
 
   symbol: string;

@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+// File : src/components/strategyBots/StrategyBotBuilder.tsx
+import React, { useEffect, useState } from 'react';
 import { BOT_TEMPLATES, cloneTemplate } from '../../strategyBots/templates';
 import { saveBot, startBot } from '../../strategyBots/api';
 import type { BrokerId, StrategyBotConfig } from '../../strategyBots/types';
+import { getClientMarketSession } from '../../utils/MarketSession';
+import { loadStrategyBotStrikeGuidance, type StrategyBotStrikeGuidance } from '../../utils/strategyBotStrikeGuidance';
 
 const ALL_BROKERS: BrokerId[] = ['fyers', 'indstocks', 'aliceblue', 'zerodha'];
 const C = { bg: '#0b1220', card: '#0f172a', line: '#1e293b', txt: '#e2e8f0', mut: '#94a3b8', acc: '#3b82f6', ok: '#22c55e', bad: '#ef4444' };
@@ -22,19 +25,73 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
     c.brokers = ALL_BROKERS.filter((b) => masterBrokers.includes(b) && (!initial || initial.brokers.includes(b))).slice(0, 1);
     if (!c.brokers.length) c.brokers = ALL_BROKERS.filter((b) => masterBrokers.includes(b)).slice(0, 1);
     c.mode = 'paper';
+    if (!(Number(c.exit?.targetR) > 0)) c.exit.targetR = 2;
     return c;
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [modePrompt, setModePrompt] = useState(false);
   const [liveConfirmed, setLiveConfirmed] = useState(false);
-  if (!open) return null;
+  const [strikeGuide, setStrikeGuide] = useState<StrategyBotStrikeGuidance | null>(null);
+  const [strikeGuideLoading, setStrikeGuideLoading] = useState(false);
+  const [strikeGuideError, setStrikeGuideError] = useState('');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const guideBroker = (cfg.brokers[0] || masterBrokers[0] || '') as BrokerId;
+  const guideUnderlying = cfg.symbols[0] || '';
 
   const set = <K extends keyof StrategyBotConfig>(k: K, v: StrategyBotConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
   const sub = (k: 'exit' | 'risk' | 'params' | 'time' | 'option', f: string, v: any) => setCfg((c) => ({ ...c, [k]: { ...(c as any)[k], [f]: v } }));
-  const pickTemplate = (key: string) => { const t = cloneTemplate(key); t.brokers = ALL_BROKERS.filter((b) => masterBrokers.includes(b)).slice(0, 1); setCfg({ ...t, id: cfg.id, mode: 'paper' }); setStep(1); };
+
+  useEffect(() => {
+    if (!open || step !== 1 || !guideBroker || !guideUnderlying.trim()) {
+      setStrikeGuide(null);
+      setStrikeGuideError('');
+      setStrikeGuideLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setStrikeGuideLoading(true);
+    setStrikeGuideError('');
+    const timer = window.setTimeout(() => {
+      void loadStrategyBotStrikeGuidance(guideBroker, guideUnderlying, cfg.option.expiry, controller.signal)
+        .then((result) => {
+          setStrikeGuide(result);
+          setCfg((current) => {
+            const currentStrike = Number(current.option.strike);
+            return { ...current, option: { ...current.option, strike: result.strikes.includes(currentStrike) ? currentStrike : result.calls.atm } };
+          });
+        })
+        .catch((error) => {
+          if (controller.signal.aborted) return;
+          setStrikeGuide(null);
+          setStrikeGuideError(error instanceof Error ? error.message : 'Live strike guidance is unavailable.');
+        })
+        .finally(() => { if (!controller.signal.aborted) setStrikeGuideLoading(false); });
+    }, 350);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [open, step, guideBroker, guideUnderlying, cfg.option.expiry]);
+
+  if (!open) return null;
+
+  const pickTemplate = (key: string) => { const t = cloneTemplate(key); t.brokers = ALL_BROKERS.filter((b) => masterBrokers.includes(b)).slice(0, 1); t.exit.targetR = 2; setCfg({ ...t, id: cfg.id, mode: 'paper' }); setStep(1); };
   const canSave = !busy && cfg.brokers.length === 1 && Boolean(cfg.name.trim()) && cfg.symbols.length > 0;
   const canStart = canSave && Number.isInteger(cfg.option.strike) && cfg.option.strike > 0;
+  const chooseRewardRatio = (ratio: 2 | 3) => {
+    setCfg((current) => ({ ...current, exit: {
+      ...current.exit, slPct: 25, partialTriggerR: ratio === 2 ? 0.75 : 1,
+      partialFraction: 0.33, breakevenTriggerR: ratio === 2 ? 1 : 1.5,
+      trailR: 1, targetR: ratio,
+    } }));
+  };
+  const expiryLabel = (value: string) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    return match ? `${Number(match[3])} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(match[2]) - 1]} ${match[1]}` : value;
+  };
+  const guideSession = getClientMarketSession(guideUnderlying.toUpperCase().includes('SENSEX') ? 'BFO' : 'NFO');
+  const strikeGroups = [
+    ...(cfg.direction !== 'pe_only' && strikeGuide ? [{ label: 'CALL (CE)', values: strikeGuide.calls }] : []),
+    ...(cfg.direction !== 'ce_only' && strikeGuide ? [{ label: 'PUT (PE)', values: strikeGuide.puts }] : []),
+  ];
 
   const save = async () => {
     setBusy(true); setErr('');
@@ -89,6 +146,36 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
                 <select style={inp} value={cfg.direction} onChange={(e) => set('direction', e.target.value as any)}><option value="both">CE + PE</option><option value="ce_only">CE only</option><option value="pe_only">PE only</option></select></label>
               <Num label="Exact option strike (whole number)" value={cfg.option.strike} onChange={(n) => sub('option', 'strike', n)} />
             </div>
+            <section aria-label="Live option strike guide" style={{ padding: 12, borderRadius: 10, border: `1px solid ${C.line}`, background: C.bg }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                <strong style={{ fontSize: 12, color: C.txt }}>Strike guide · {guideUnderlying || 'Underlying'}</strong>
+                <span style={{ fontSize: 11, color: strikeGuide && guideSession.isOpen ? C.ok : C.mut }}>
+                  {strikeGuideLoading ? 'Loading broker quote and listed strikes…' : strikeGuide
+                    ? `Spot ₹${strikeGuide.spot.toLocaleString('en-IN', { maximumFractionDigits: 2 })} · ${guideSession.isOpen ? 'session open' : 'last available quote'}${strikeGuide.quoteRetrievedAt ? ` · quote as of ${new Date(strikeGuide.quoteRetrievedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · ${expiryLabel(strikeGuide.expiry)} expiry`
+                    : 'Choose a broker and index underlying to load listed strikes.'}
+                </span>
+              </div>
+              {strikeGuideError && <div role="status" style={{ color: C.mut, fontSize: 11 }}>{strikeGuideError}</div>}
+              {strikeGuide && <>
+                <div style={{ color: C.mut, fontSize: 10, marginBottom: 8 }}>
+                  Select a listed strike to fill the exact strike field. ATM is nearest to spot; ITM/OTM are shown separately for calls and puts. {cfg.direction === 'both' ? 'With CE + PE selected, the same strike is used for either signal direction.' : ''}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: cfg.direction === 'both' ? '1fr 1fr' : '1fr', gap: 8 }}>
+                  {strikeGroups.map((group) => <div key={group.label} style={{ padding: 9, borderRadius: 8, border: `1px solid ${C.line}` }}>
+                    <div style={{ color: C.txt, fontSize: 10, fontWeight: 800, marginBottom: 6 }}>{group.label}</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                      {(['itm', 'atm', 'otm'] as const).map((kind) => {
+                        const strike = group.values[kind];
+                        const selected = strike !== null && Number(cfg.option.strike) === strike;
+                        return <button key={kind} type="button" disabled={strike === null} onClick={() => strike !== null && sub('option', 'strike', strike)} title={strike === null ? `No listed ${kind.toUpperCase()} strike returned` : `Use ${strike} ${group.label} (${kind.toUpperCase()})`} style={{ ...btn(selected), textAlign: 'center', padding: '6px 5px', borderColor: selected ? C.acc : C.line, background: selected ? `${C.acc}22` : 'transparent', opacity: strike === null ? 0.45 : 1 }}>
+                          <span style={{ display: 'block', color: C.mut, fontSize: 9 }}>{kind.toUpperCase()}</span><strong style={{ fontSize: 12 }}>{strike === null ? '—' : strike.toLocaleString('en-IN')}</strong>
+                        </button>;
+                      })}
+                    </div>
+                  </div>)}
+                </div>
+              </>}
+            </section>
             {!Number.isInteger(cfg.option.strike) || cfg.option.strike <= 0 ? <div style={{ color: C.bad, fontSize: 12 }}>A positive whole-number strike is required before this bot can start. You can still save the strategy now and add the strike later.</div> : null}
             <div style={{ color: C.mut, fontSize: 12, marginTop: 4 }}>Signal parameters</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
@@ -100,6 +187,22 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
 
         {step === 2 && (
           <div style={{ display: 'grid', gap: 10 }}>
+            <section aria-label="Risk reward preset" style={{ padding: 12, borderRadius: 10, border: `1px solid ${C.line}`, background: C.bg }}>
+              <strong style={{ display: 'block', fontSize: 13, marginBottom: 3 }}>Target reward : risk ratio</strong>
+              <div style={{ color: C.mut, fontSize: 11, marginBottom: 9 }}>Quick start for index and stock options: 1:2. Choose 1:3 when the entry signal and stop placement support a wider target. For example, 1:2 sets a 2R target for each 1R of planned risk. Selecting a ratio fills the exit inputs below; risk limits stay in force and remain editable.</div>
+              <div role="radiogroup" aria-label="Minimum reward to risk ratio" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                {([2, 3] as const).map((ratio) => {
+                  const selected = Number(cfg.exit.targetR) === ratio;
+                  return <button type="button" role="radio" aria-checked={selected} key={ratio} onClick={() => chooseRewardRatio(ratio)} style={{ ...btn(selected), textAlign: 'left', padding: 10, borderColor: selected ? C.acc : C.line, background: selected ? `${C.acc}22` : 'transparent' }}>
+                    <strong>1 : {ratio} · {ratio === 2 ? 'Balanced preset' : 'Extended target'}</strong>
+                    <div style={{ color: C.mut, fontSize: 10, marginTop: 3 }}>SL {cfg.exit.slPct}% · partial {Math.round(cfg.exit.partialFraction * 100)}% at {cfg.exit.partialTriggerR}R · breakeven {cfg.exit.breakevenTriggerR}R · target {ratio}R</div>
+                  </button>;
+                })}
+              </div>
+            </section>
+            <details open={advancedOpen} onToggle={(event) => setAdvancedOpen((event.currentTarget as HTMLDetailsElement).open)} style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 10 }}>
+              <summary style={{ cursor: 'pointer', color: C.txt, fontSize: 12, fontWeight: 700 }}>Adjust risk, exit and session settings (optional)</summary>
+              <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
               <Num label="Initial SL % of premium" value={cfg.exit.slPct} onChange={(n) => sub('exit', 'slPct', n)} />
               <Num label="Partial at (R)" value={cfg.exit.partialTriggerR} step={0.05} onChange={(n) => sub('exit', 'partialTriggerR', n)} />
@@ -121,6 +224,9 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
                 <label key={k} style={{ fontSize: 12, color: C.mut }}>{k === 'forceClose' ? 'Force close (IST)' : `Entry ${k} (IST)`}
                   <input type="time" style={inp} value={cfg.time[k]} onChange={(e) => sub('time', k, e.target.value)} /></label>))}
             </div>
+              </div>
+            </details>
+            <div style={{ color: C.mut, fontSize: 11 }}>Preset values are editable limits, not a return promise. Per-trade and daily loss caps remain in force.</div>
           </div>)}
 
         {step === 3 && (

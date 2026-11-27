@@ -1,3 +1,4 @@
+// File : server/feeds/DataSourceFactory.ts
 //==================================
 // \src\feeds\DataSourceFactory.ts
 //=================================
@@ -6,7 +7,7 @@ import type { IDataFeed } from "../types/IDataFeed";
 import { YahooFeed } from "./YahooFeed";
 import { BinanceFeed } from "./BinanceFeed";
 import { DhanFeed } from "./DhanFeed";
-import { ZerodhaFeed } from "./ZerodhaFeed";
+import { ZerodhaFeed } from "../zerodha/ZerodhaHistoryFeed";
 import { UpstoxFeed } from "./UpstoxFeed";
 import { AliceblueFeed } from "./AliceblueFeed";
 import { TwelveDataFeed } from "./TwelveDataFeed";

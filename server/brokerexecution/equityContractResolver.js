@@ -1,3 +1,4 @@
+// File : server/brokerexecution/equityContractResolver.js
 const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
 const EXCHANGES = new Set(["NSE", "BSE"]);
 

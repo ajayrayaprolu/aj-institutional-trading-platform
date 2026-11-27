@@ -145,7 +145,7 @@ function loadFromDatabase() {
 // DOWNLOAD MASTER
 //======================================================
 
-export async function downloadInstruments() {
+export async function downloadInstruments(scope) {
 
     console.log();
 
@@ -169,7 +169,7 @@ export async function downloadInstruments() {
             {
 
                 headers:
-                    getAuthorizationHeader(),
+                    getAuthorizationHeader(scope),
 
                 responseType:
                     "text",
@@ -191,7 +191,14 @@ export async function downloadInstruments() {
 //        "KB"
 //    );
 
-    instruments = parseCSV(csv);
+    const parsedInstruments = parseCSV(csv);
+
+    // Never replace a usable in-memory master with an empty/invalid response.
+    if (!Array.isArray(parsedInstruments) || parsedInstruments.length === 0) {
+        throw new Error("Zerodha returned an empty instrument master; existing cache was retained.");
+    }
+
+    instruments = parsedInstruments;
     buildIndexes();
 
 //    console.log(
@@ -605,13 +612,13 @@ export function searchInstrument(
 // CACHE REFRESH
 //======================================================
 
-export async function refreshInstrumentCache() {
+export async function refreshInstrumentCache(scope) {
 
     console.log(
         "[ZERODHA] Refreshing DB cache..."
     );
 
-    return await downloadInstruments();
+    return await downloadInstruments(scope);
 
 }
 
@@ -626,7 +633,7 @@ export async function refreshInstrumentCache() {
 //
 //======================================================
 
-export async function initializeInstrumentCache() {
+export async function initializeInstrumentCache(scope = null) {
 
     //--------------------------------------------------
     // Existing SQLite cache?
@@ -642,6 +649,13 @@ export async function initializeInstrumentCache() {
         "[ZERODHA] No local SQLite DB cache found."
     );
 
+    // Startup has no authenticated account scope. Do not attempt an
+    // unscoped Kite request; the first successful login performs the download.
+    if (!scope) {
+        console.info("[ZERODHA] Instrument download deferred until an account logs in.");
+        return 0;
+    }
+
     //--------------------------------------------------
     // Try download
     //--------------------------------------------------
@@ -652,7 +666,7 @@ export async function initializeInstrumentCache() {
             "[ZERODHA] Downloading master Contract DB..."
         );
 
-        await downloadInstruments();
+        await downloadInstruments(scope);
 
     }
 

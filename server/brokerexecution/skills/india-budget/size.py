@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# File : server/brokerexecution/skills/india-budget/size.py
 """Position sizing for india-budget. Standard library only, no network. Python 3.9+.
 
 Default mode: sizes ONE long day trade from trader-in/plan.json (written by

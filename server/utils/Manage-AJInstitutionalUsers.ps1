@@ -1,3 +1,4 @@
+# File : server/utils/Manage-AJInstitutionalUsers.ps1
 [CmdletBinding()]
 param([string]$ProjectRoot = "C:\AI-Institutional")
 $ErrorActionPreference = "Stop"

@@ -179,7 +179,9 @@ export function createLivePortfolioRouter() {
   // Stored, correctly scoped snapshot. Never waits on a broker.
   router.get("/snapshot", async (req, res) => {
     const t0 = Date.now();
-    console.log(`[LIVE PORTFOLIO HTTP] START GET /snapshot broker=${String(req.query?.broker ?? "unknown").toLowerCase()}`);
+    if (process.env.AJ_HTTP_TRACE === "1") {
+      console.log(`[LIVE PORTFOLIO HTTP] START GET /snapshot broker=${String(req.query?.broker ?? "unknown").toLowerCase()}`);
+    }
     try {
       const c = scopeFor(req, req.query.broker);
       const service = await getExecutionService();

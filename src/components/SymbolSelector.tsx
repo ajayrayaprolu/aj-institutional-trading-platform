@@ -362,85 +362,70 @@ export default function SymbolSelector({
     ): T[] {
 
         const strikeQuery = query.match(/\d{3,6}/)?.[0];
-
-        if (!strikeQuery) {
-            return results;
-        }
-
-        const want = Number(strikeQuery);
+        const want = strikeQuery ? Number(strikeQuery) : null;
         const typeQuery = query.match(/\b(CE|PE)\b/i)?.[1]?.toUpperCase();
+        const explicitOptionQuery = parseFyersOptionQuery(query);
 
         const expiryRank = (exp: string | undefined): number => {
             if (!exp) return Number.MAX_SAFE_INTEGER;
-
-            const expStr = String(exp).trim();
-
-            // Try standard Date.parse first
-            let t = Date.parse(expStr);
-            if (Number.isFinite(t)) return t;
-
-            // Handle ISO format: "2026-10-06"
-            const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(expStr);
-            if (isoMatch) {
-                return new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3])).getTime();
-            }
-
-            // Handle MM/DD/YYYY format: "09/15/2026" or "09/15/2026 14:00"
-            const slashMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(expStr);
-            if (slashMatch) {
-                return new Date(Number(slashMatch[3]), Number(slashMatch[1]) - 1, Number(slashMatch[2])).getTime();
-            }
-
-            // Handle "DD MMM YYYY" or "DD MMM": "27 OCT 2026" or "27 OCT"
             const MONTH_MAP: Record<string, number> = {
                 "JAN": 0, "FEB": 1, "MAR": 2, "APR": 3, "MAY": 4, "JUN": 5,
                 "JUL": 6, "AUG": 7, "SEP": 8, "OCT": 9, "NOV": 10, "DEC": 11
             };
-            const spacedMatch = /^(\d{1,2})\s+([A-Z]{3})(?:\s+(\d{4}))?/i.exec(expStr);
-            if (spacedMatch) {
-                const month = MONTH_MAP[spacedMatch[2].toUpperCase()];
-                const year = Number(spacedMatch[3] || new Date().getFullYear());
-                if (month !== undefined) {
-                    return new Date(year, month, Number(spacedMatch[1])).getTime();
-                }
+            const raw = String(exp).trim().toUpperCase();
+            const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(raw);
+            if (iso) return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+            const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(raw);
+            if (slash) {
+                const first = Number(slash[1]), second = Number(slash[2]);
+                const month = first > 12 ? second : first;
+                const day = first > 12 ? first : second;
+                return Date.UTC(Number(slash[3]), month - 1, day);
             }
-
-            // Handle compact "DDMMM": "06OCT" or "27OCT"
-            const compactMatch = /^(\d{1,2})([A-Z]{3})$/i.exec(expStr);
-            if (compactMatch) {
-                const month = MONTH_MAP[compactMatch[2].toUpperCase()];
-                if (month !== undefined) {
-                    return new Date(new Date().getFullYear(), month, Number(compactMatch[1])).getTime();
+            const monthDay = /^(\d{1,2})[\s-]?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(?:[\s-]?(\d{2}|\d{4}))?/.exec(raw);
+            if (monthDay) {
+                const day = Number(monthDay[1]);
+                const month = MONTH_MAP[monthDay[2]];
+                let year = monthDay[3] ? Number(monthDay[3]) : Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Kolkata", year: "numeric" }).format(new Date()));
+                if (year < 100) year += 2000;
+                if (!monthDay[3]) {
+                    const todayParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+                    const todayKey = `${todayParts.find(part => part.type === "year")?.value}-${todayParts.find(part => part.type === "month")?.value}-${todayParts.find(part => part.type === "day")?.value}`;
+                    const thisYearDate = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                    if (thisYearDate < todayKey) year += 1;
                 }
+                return Date.UTC(year, month, day);
             }
-
-            return Number.MAX_SAFE_INTEGER;
+            const parsed = Date.parse(raw);
+            return Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER;
         };
 
-        const now = Date.now();
+        const todayParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+        const today = Date.UTC(Number(todayParts.find(part => part.type === "year")?.value), Number(todayParts.find(part => part.type === "month")?.value) - 1, Number(todayParts.find(part => part.type === "day")?.value));
 
         return results
-            .filter(r => r.strike != null)
+            .filter(r => {
+                if (r.strike == null) return false;
+                const expiry = expiryRank(r.expiry);
+                return explicitOptionQuery?.expiry ? true : expiry >= today;
+            })
             .sort((a, b) => {
-                // First: sort by strike match (exact strike first)
-                const strikeDiff = Math.abs((a.strike ?? 0) - want) - Math.abs((b.strike ?? 0) - want);
-                if (strikeDiff !== 0) return strikeDiff;
-
-                // Second: prioritize future dates over past dates
+                // Keep this week's and next week's contracts ahead of later expiries.
                 const aRank = expiryRank(a.expiry);
                 const bRank = expiryRank(b.expiry);
-                const aFuture = aRank >= now;
-                const bFuture = bRank >= now;
-
-                if (aFuture !== bFuture) {
-                    return bFuture ? 1 : -1; // Future dates first
-                }
-
-                // Third: sort by nearest expiry (chronological)
                 const expiryDiff = aRank - bRank;
                 if (expiryDiff !== 0) return expiryDiff;
 
-                // Fourth: alphabetical by displayName
+                // Inside each expiry, put the exact/nearest requested strike first.
+                if (want !== null) {
+                    const strikeDiff = Math.abs(Number(a.strike) - want) - Math.abs(Number(b.strike) - want);
+                    if (strikeDiff !== 0) return strikeDiff;
+                }
+                const sideRank = (item: T) => !typeQuery || String(item.optionType ?? "").toUpperCase() === typeQuery ? 0 : 1;
+                const sideDiff = sideRank(a) - sideRank(b);
+                if (sideDiff !== 0) return sideDiff;
+                const strikeDiff = Number(a.strike) - Number(b.strike);
+                if (strikeDiff !== 0) return strikeDiff;
                 return String(a.displayName ?? "").localeCompare(String(b.displayName ?? ""));
             })
             .filter(r =>
@@ -521,6 +506,12 @@ export default function SymbolSelector({
         //--------------------------------------------------
 
         if (cat === "OPTIONS") {
+            const parsedOptionQuery = parseFyersOptionQuery(text);
+            const categoryStrike = parsedOptionQuery?.strike ?? text.match(/\d{3,6}/)?.[0];
+            const categoryType = parsedOptionQuery?.optionType ?? text.match(/\b(CE|PE)\b/i)?.[1]?.toUpperCase();
+            const categoryUnderlying = parsedOptionQuery?.underlying ?? (categoryStrike
+                ? text.replace(categoryStrike, "").replace(/\b(CE|PE)\b/gi, "").trim()
+                : text.trim());
 
             if (fyers) {
 
@@ -533,10 +524,12 @@ export default function SymbolSelector({
                         : text.trim();
 
                 const params = new URLSearchParams({
-                    underlying:
-                        (underlyingText || "NIFTY").toUpperCase(),
+                    underlying: (parsedOptionQuery?.underlying || underlyingText || "NIFTY").toUpperCase(),
                     limit: strikeQuery ? "500" : "100"
                 });
+                if (categoryStrike) params.set("strike", categoryStrike);
+                if (parsedOptionQuery?.expiry) params.set("expiry", parsedOptionQuery.expiry);
+                if (categoryType) params.set("type", categoryType);
 
                 const response = await fetch(`/api/fyers/options/search?${params.toString()}`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -581,15 +574,18 @@ export default function SymbolSelector({
             if (isAliceBlue) {
 
                 const params = new URLSearchParams({
-                    underlying: text.toUpperCase(),
-                    limit: "100"
+                    underlying: (categoryUnderlying || "NIFTY").toUpperCase(),
+                    limit: categoryStrike ? "500" : "100"
                 });
+                if (categoryStrike) params.set("strike", categoryStrike);
+                if (parsedOptionQuery?.expiry) params.set("expiry", parsedOptionQuery.expiry);
+                if (categoryType) params.set("type", categoryType);
 
                 const response = await fetch(`/api/aliceblue/options/search?${params.toString()}`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const data = await response.json();
 
-                return Array.isArray(data.results)
+                const results = Array.isArray(data.results)
                     ? data.results.map((item: any) => {
                         // Format expiry as DDMMM (e.g., 06OCT)
                         const rawExpiry = String(item.expiry ?? "").trim();
@@ -621,24 +617,27 @@ export default function SymbolSelector({
                         };
                     })
                     : [];
+                return prioritizeStrikeResults(results, text);
             }
 
             if (isZerodha) {
 
                 const params = new URLSearchParams({
-                    underlying: text.toUpperCase(),
-                    limit: "100"
+                    underlying: (categoryUnderlying || "NIFTY").toUpperCase(),
+                    limit: categoryStrike ? "500" : "100"
                 });
 
                 // AJ_TERMINAL_ZERODHA_STRIKE_HINT_V1
                 // Derive the strike in this branch's own scope.
                 const zerodhaStrikeQuery = text.match(/\d{3,6}/)?.[0];
                 if (zerodhaStrikeQuery) params.set("strike", zerodhaStrikeQuery);
+                if (parsedOptionQuery?.expiry) params.set("expiry", parsedOptionQuery.expiry);
+                if (categoryType) params.set("type", categoryType);
                 const response = await fetch(`/api/zerodha/options/search?${params.toString()}`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const data = await response.json();
 
-                return Array.isArray(data.results)
+                const results = Array.isArray(data.results)
                     ? data.results.map((item: any) => ({
                         ...brokerInstrumentMetadata(item),
                         symbol: item.symbol,
@@ -653,6 +652,7 @@ export default function SymbolSelector({
                         underlying: item.underlying
                     }))
                     : [];
+                return prioritizeStrikeResults(results, text);
             }
 
             if (isIndstocks) {
@@ -667,9 +667,12 @@ export default function SymbolSelector({
                     text.replace(/\d{3,6}/g, "").replace(/\b(CE|PE)\b/gi, "").trim();
 
                 const params = new URLSearchParams({
-                    underlying: (underlyingTextInd || "NIFTY").toUpperCase(),
+                    underlying: (parsedOptionQuery?.underlying || underlyingTextInd || "NIFTY").toUpperCase(),
                     limit: strikeQueryInd ? "500" : "100"
                 });
+                if (categoryStrike) params.set("strike", categoryStrike);
+                if (parsedOptionQuery?.expiry) params.set("expiry", parsedOptionQuery.expiry);
+                if (categoryType) params.set("type", categoryType);
 
                 const response = await fetch(`/api/indstocks/options/search?${params.toString()}`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -860,10 +863,15 @@ export default function SymbolSelector({
             if (optionQuery?.strike) {
                 params.set("strike", optionQuery.strike);
             }
+            if (strikeQuery) {
+                params.set("strike", optionQuery?.strike || strikeQuery);
+            }
 
             if (optionQuery?.optionType) {
                 params.set("type", optionQuery.optionType);
             }
+            const requestedOptionType = text.match(/\b(CE|PE)\b/i)?.[1]?.toUpperCase();
+            if (requestedOptionType) params.set("type", optionQuery?.optionType || requestedOptionType);
 
             // AJ_TERMINAL_ZERODHA_ALL_STRIKE_HINT_V1
             if (endpoint === "/api/zerodha/options/search" && strikeQuery) {
@@ -990,10 +998,18 @@ export default function SymbolSelector({
 			);
 		
 		} else {
-			const brokerSymbol =
+			const selectedNativeSymbol =
 				String(result.symbol ?? "")
 					.trim()
 					.toUpperCase();
+			// FYERS equity-master rows keep a bare searchable symbol for
+			// option-underlying lookup and a separate, authoritative ticker
+			// for chart/history requests. Indexes must use the latter, e.g.
+			// NSE:NIFTY200-INDEX, instead of being rewritten as -EQ.
+			const brokerSymbol =
+				isFyers
+					? String(result.symbolTicker || result.brokerSymbol || selectedNativeSymbol).trim().toUpperCase()
+					: selectedNativeSymbol;
 		
 			const friendlyDisplayName =
 				result.displayName || brokerSymbol;
@@ -1019,7 +1035,7 @@ export default function SymbolSelector({
 					// the option resolver requires the broker underlying.
 					underlying:
 						isFyers
-							? brokerSymbol
+							? selectedNativeSymbol
 							: result.underlying || result.displayName || brokerSymbol,
 					instrumentId: result.instrumentId === undefined ? result.tokenIdentifier : String(result.instrumentId),
 					tokenIdentifier: result.tokenIdentifier,

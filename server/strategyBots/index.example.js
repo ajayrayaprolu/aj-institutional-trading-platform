@@ -1,3 +1,4 @@
+// File : server/strategyBots/index.example.js
 'use strict';
 // Mount in your server entry (after auth middleware). Replace the adapter calls with your EXISTING code:
 // candles feed, option instrument resolver, LTP cache, paper engine, per-broker order router.

@@ -27,7 +27,8 @@ import {
 from "./instruments/instruments.js";
 
 import {
-    synchronizeInstrumentMaster
+    synchronizeInstrumentMaster,
+    setInstrumentRefreshScope
 }
 from "./instruments/InstrumentSynchronizer.js";
 
@@ -296,35 +297,6 @@ export function registerLoginRoutes(app, requireAuth = null) {
                 // an otherwise successful Zerodha login.
                 //==================================================
 
-                try {
-
-                    console.log();
-                    console.log(
-                        "[ZERODHA] Synchronizing master contract..."
-                    );
-                    await refreshInstrumentCache();
-                    const count =
-                        synchronizeInstrumentMaster();
-                    console.log(
-                        "[ZERODHA] master contract synchronized:",
-                        count
-                    );
-                    console.log();
-                }
-
-                catch (syncError) {
-                    writeZerodhaBackendLog(
-                        "error",
-                        "[ZERODHA] master contract synchronization failed: " +
-                            (syncError?.message || String(syncError))
-                    );
-                    writeZerodhaBackendLog(
-                        "warn",
-                        "[ZERODHA] Login succeeded, but master contract database was not populated."
-                    );
-                }
-
-                //==================================================
                 // LOGIN RESPONSE
                 //==================================================
 
@@ -369,6 +341,28 @@ export function registerLoginRoutes(app, requireAuth = null) {
                 </body>
                 </html>
                 `);
+                // AJ_ZERODHA_ASYNC_MASTER_SYNC_V1
+                setImmediate(() => {
+                    void (async () => {
+                        try {
+                            console.log("[ZERODHA] Background master contract synchronization started.");
+                            setInstrumentRefreshScope(callbackScope);
+                            await refreshInstrumentCache(callbackScope);
+                            const count = synchronizeInstrumentMaster();
+                            console.log("[ZERODHA] Background master contract synchronized:", count);
+                        } catch (syncError) {
+                            writeZerodhaBackendLog(
+                                "error",
+                                "[ZERODHA] Background master contract synchronization failed: " +
+                                    (syncError?.message || String(syncError))
+                            );
+                            writeZerodhaBackendLog(
+                                "warn",
+                                "[ZERODHA] Login succeeded; background master synchronization did not complete."
+                            );
+                        }
+                    })();
+                });
             }
 
             catch (err) {

@@ -1,3 +1,4 @@
+// File : src/indicators/AJIndicator/options/OptionValidationResult.ts
 export interface OptionValidationResult {
 
     //--------------------------------------------------

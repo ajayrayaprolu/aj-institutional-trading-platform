@@ -4,7 +4,7 @@
 // Holds the Telegram bot token on the SERVER so it never ships in the
 // browser bundle (ajtrade.in is public - anything in src/ is readable).
 //
-// Mount it in your server entry file:
+// File : src/services/telegramRoute.js
 //
 //     import telegramRoute from "./telegram/telegramRoute.js";
 //     app.use(express.json());                       // if not already present

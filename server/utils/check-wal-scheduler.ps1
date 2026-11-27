@@ -1,6 +1,7 @@
+# File : server/utils/check-wal-scheduler.ps1
 param(
     [string]$ProjectRoot = 'C:\AI-Institutional',
-    [string]$Pattern = 'wal|compact|checkpoint|vacuum|sqlite|duckdb|maintenance|AI-Institutional|FIX'
+    [string]$Pattern = 'wal|compact|checkpoint|vacuum|sqlite|duckdb|maintenance|AI-Institutional|FIX|history'
 )
 
 $ErrorActionPreference = 'SilentlyContinue'

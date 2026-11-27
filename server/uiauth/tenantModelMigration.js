@@ -1,3 +1,4 @@
+// File : server/uiauth/tenantModelMigration.js
 /**
  * AJ Institutional tenant model — schema migration foundation.
  *

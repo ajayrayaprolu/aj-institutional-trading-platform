@@ -3,12 +3,18 @@
 // TradingView Style Indicator Menu
 // AJ Institutional
 // Global Theme Aware
+//
+// Built-in indicators (EMA, VWAP, ...) keep their existing toggles and
+// settings. Indicators auto-registered from src/indicators (Volume,
+// Breakout Box, ...) are listed beside them, grouped by tab:
+// All / Custom / Trend / Momentum / Volatility / Volume / Favorites.
 //======================================
 
 import {
   useState,
   useRef,
-  useEffect
+  useEffect,
+  useSyncExternalStore
 } from "react";
 
 import {
@@ -19,22 +25,24 @@ import type {
   ChartIndicators
 } from "../types/ChartConfig";
 
+import SettingsPopupFrame from "./SettingsPopupFrame";
+import { ActiveChartStore } from "../store/ActiveChartStore";
+
+import {
+  CATALOG_GROUPS,
+  CatalogEnabledStore,
+  CatalogNoticeStore,
+  CatalogParamsStore,
+  IndicatorFavoritesStore,
+  entriesForGroup,
+  entryLabel,
+  type CatalogGroup,
+  type ModuleEntry
+} from "../indicators/_catalog/IndicatorCatalog";
+
 //======================================
 // TYPES
 //======================================
-
-interface MenuItem {
-
-  key:
-    keyof ChartIndicators;
-
-  label:
-    string;
-
-  hasSettings:
-    boolean;
-
-}
 
 interface Props {
 
@@ -50,6 +58,143 @@ interface Props {
       keyof ChartIndicators
   ) => void;
 
+  /** Optional: which chart the auto-registered indicators belong to (defaults to the active chart). */
+  chartId?: string;
+
+}
+
+const MENU_WIDTH = 280;
+const MENU_HEIGHT = 380;
+
+//======================================
+// SETTINGS DIALOG FOR AUTO-REGISTERED INDICATORS
+// (generated from the indicator's meta.params)
+//======================================
+
+function CatalogSettingsDialog({
+  entry,
+  top,
+  onClose
+}: {
+  entry: ModuleEntry;
+  top: number;
+  onClose: () => void;
+}) {
+
+  const stored = useSyncExternalStore(
+    CatalogParamsStore.subscribe,
+    CatalogParamsStore.getSnapshot,
+    CatalogParamsStore.getSnapshot
+  )[entry.id];
+
+  const resolved = CatalogParamsStore.get(entry);
+
+  const field: React.CSSProperties = {
+    width: 84,
+    padding: "4px 6px",
+    fontSize: 12,
+    borderRadius: 5,
+    border: "1px solid var(--border-primary)",
+    background: "var(--bg-panel)",
+    color: "var(--text-primary)"
+  };
+
+  return (
+
+    <SettingsPopupFrame
+      title={`${entry.meta.name} settings`}
+      subtitle={entry.meta.description}
+      top={top}
+      width={520}
+      onClose={onClose}
+      onReset={() => CatalogParamsStore.reset(entry)}
+    >
+
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+          gap: "8px 18px"
+        }}
+      >
+
+        {
+          (entry.meta.params ?? []).map(p => {
+
+            const raw = stored?.[p.key];
+
+            return (
+
+              <label
+                key={p.key}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                  fontSize: 12
+                }}
+              >
+
+                <span>{p.label}</span>
+
+                {
+                  p.type === "boolean" ? (
+
+                    <input
+                      type="checkbox"
+                      checked={Boolean(resolved[p.key])}
+                      onChange={event =>
+                        CatalogParamsStore.update(entry, { [p.key]: event.target.checked })
+                      }
+                    />
+
+                  ) : p.type === "select" ? (
+
+                    <select
+                      style={field}
+                      value={String(resolved[p.key])}
+                      onChange={event =>
+                        CatalogParamsStore.update(entry, { [p.key]: event.target.value })
+                      }
+                    >
+                      {
+                        (p.options ?? []).map(option => (
+                          <option key={option} value={option}>{option}</option>
+                        ))
+                      }
+                    </select>
+
+                  ) : (
+
+                    <input
+                      style={field}
+                      type="number"
+                      min={p.min}
+                      max={p.max}
+                      step={p.step ?? 1}
+                      value={raw !== undefined ? String(raw) : String(resolved[p.key])}
+                      onChange={event =>
+                        CatalogParamsStore.update(entry, { [p.key]: event.target.value })
+                      }
+                    />
+
+                  )
+                }
+
+              </label>
+
+            );
+
+          })
+        }
+
+      </div>
+
+    </SettingsPopupFrame>
+
+  );
+
 }
 
 //======================================
@@ -62,7 +207,9 @@ export default function ChartIndicatorMenu({
 
   onChange,
 
-  onSettings
+  onSettings,
+
+  chartId
 
 }: Props) {
 
@@ -74,6 +221,50 @@ export default function ChartIndicatorMenu({
     open,
     setOpen
   ] = useState(false);
+
+  const [
+    group,
+    setGroup
+  ] = useState<CatalogGroup>("All");
+
+  const [
+    settingsFor,
+    setSettingsFor
+  ] = useState<ModuleEntry | null>(null);
+
+  // where the settings popup starts: just below the chart toolbar this menu sits in
+  const [
+    settingsTop,
+    setSettingsTop
+  ] = useState(166);
+
+  // Same id the chart uses (Workspace8 passes String(chart.id)). If the parent does not pass
+  // chartId, fall back to the active chart that Workspace8 keeps in ActiveChartStore, so the
+  // tick in this menu always lands on the chart that is actually being edited.
+  const chartKey =
+    chartId ??
+    (String(ActiveChartStore.getActiveChart() ?? "") || "default");
+
+  const favorites = useSyncExternalStore(
+    IndicatorFavoritesStore.subscribe,
+    IndicatorFavoritesStore.getSnapshot,
+    IndicatorFavoritesStore.getSnapshot
+  );
+
+  const enabledAll = useSyncExternalStore(
+    CatalogEnabledStore.subscribe,
+    CatalogEnabledStore.getSnapshot,
+    CatalogEnabledStore.getSnapshot
+  );
+
+  const noticesAll = useSyncExternalStore(
+    CatalogNoticeStore.subscribe,
+    CatalogNoticeStore.getSnapshot,
+    CatalogNoticeStore.getSnapshot
+  );
+
+  const enabledIds =
+    enabledAll[chartKey] ?? CatalogEnabledStore.idsFor(chartKey);
 
   //====================================
   // BUTTON REF
@@ -137,7 +328,15 @@ export default function ChartIndicatorMenu({
           buttonRect.bottom + 2,
 
         left:
-          buttonRect.left
+          Math.max(
+            5,
+            Math.min(
+              buttonRect.left,
+              window.innerWidth -
+              MENU_WIDTH -
+              5
+            )
+          )
 
       });
 
@@ -164,7 +363,15 @@ export default function ChartIndicatorMenu({
           buttonRect.bottom + 2,
 
         left:
-          buttonRect.left
+          Math.max(
+            5,
+            Math.min(
+              buttonRect.left,
+              window.innerWidth -
+              MENU_WIDTH -
+              5
+            )
+          )
 
       });
 
@@ -214,10 +421,10 @@ export default function ChartIndicatorMenu({
       ) / 2;
 
     const menuWidth =
-      150;
+      MENU_WIDTH;
 
     const menuHeight =
-      194;
+      MENU_HEIGHT;
 
     let menuLeft =
       targetRect.left +
@@ -354,96 +561,80 @@ export default function ChartIndicatorMenu({
   }
 
   //====================================
-  // ITEMS
+  // ROWS (built-in + auto-registered, filtered by tab)
   //====================================
 
-  const items:
-    MenuItem[] = [
+  const entries =
+    entriesForGroup(
+      group,
+      favorites
+    );
 
-      {
-        key:
-          "ema",
+  const starStyle = (
+    active: boolean
+  ): React.CSSProperties => ({
 
-        label:
-          "EMA 9/21",
+    width: 20,
 
-        hasSettings:
-          true
-      },
+    minWidth: 20,
 
-      {
-        key:
-          "vwap",
+    height: 22,
 
-        label:
-          "VWAP",
+    flexShrink: 0,
 
-        hasSettings:
-          true
-      },
+    border: "none",
 
-      {
-        key: "supertrend",
-        label: "SuperTrend",
-        hasSettings: true
-      },
+    background: "transparent",
 
-      {
-        key:
-          "rsi",
+    color:
+      active
+        ? "#f59e0b"
+        : "var(--text-secondary)",
 
-        label:
-          "RSI",
+    cursor: "pointer",
 
-        hasSettings:
-          true
-      },
+    fontSize: 14,
 
-      {
-        key:
-          "atr",
+    padding: 0
 
-        label:
-          "ATR",
+  });
 
-        hasSettings:
-          true
-      },
+  const gearStyle: React.CSSProperties = {
 
-      {
-        key:
-          "adx",
+    width: 22,
 
-        label:
-          "ADX",
+    minWidth: 22,
 
-        hasSettings:
-          true
-      },
+    height: 22,
 
-      {
-        key:
-          "ajindicator",
+    minHeight: 22,
 
-        label:
-          "AJ-IND",
+    flexShrink: 0,
 
-        hasSettings:
-          true
-      },
+    border:
+      "1px solid var(--border-primary)",
 
-      {
-        key:
-          "ajspotsniper",
+    borderRadius: 3,
 
-        label:
-          "AJ-SPOT+SNIPER",
+    background:
+      "var(--bg-panel-secondary)",
 
-        hasSettings:
-          true
-      }
+    color:
+      "var(--text-secondary)",
 
-    ];
+    cursor: "pointer",
+
+    display: "flex",
+
+    alignItems: "center",
+
+    justifyContent: "center",
+
+    fontSize: 12,
+
+    padding: 0
+
+  };
 
   //====================================
   // DROPDOWN
@@ -467,10 +658,10 @@ export default function ChartIndicatorMenu({
                 menuPosition.left,
 
               width:
-                150,
+                MENU_WIDTH,
 
               minWidth:
-                150,
+                MENU_WIDTH,
 
               background:
                 "var(--bg-dropdown)",
@@ -499,180 +690,216 @@ export default function ChartIndicatorMenu({
             }}
           >
 
-            {
-              items.map(
-                item => (
+            {/* GROUP TABS */}
 
-                  <div
+            <div
 
-                    key={
-                      item.key
-                    }
+              style={{
 
-                    style={{
+                display:
+                  "flex",
 
-                      display:
-                        "flex",
+                flexWrap:
+                  "wrap",
 
-                      alignItems:
-                        "center",
+                gap: 4,
 
-                      justifyContent:
-                        "space-between",
+                padding: 6,
 
-                      minHeight:
-                        32,
+                borderBottom:
+                  "1px solid var(--border-secondary)"
 
-                      padding:
-                        "0 8px",
+              }}
+            >
 
-                      borderBottom:
-                        "1px solid var(--border-secondary)",
+              {
+                CATALOG_GROUPS.map(
+                  name => (
 
-                      boxSizing:
-                        "border-box"
+                    <button
 
-                    }}
-                  >
+                      key={name}
 
-                    <div
+                      type="button"
 
                       onClick={() =>
-                        toggle(
-                          item.key
-                        )
+                        setGroup(name)
                       }
 
                       style={{
 
-                        flex: 1,
+                        padding:
+                          "2px 8px",
 
-                        minWidth: 0,
+                        fontSize: 11,
 
-                        display:
-                          "flex",
-
-                        alignItems:
-                          "center",
-
-                        gap: 6,
+                        borderRadius: 10,
 
                         cursor:
                           "pointer",
 
-                        userSelect:
-                          "none",
+                        border:
+                          "1px solid var(--border-primary)",
 
-                        overflow:
-                          "hidden"
+                        background:
+                          group === name
+                            ? "var(--bg-panel-secondary)"
+                            : "transparent",
+
+                        color:
+                          group === name
+                            ? "var(--text-primary)"
+                            : "var(--text-secondary)",
+
+                        fontWeight:
+                          group === name
+                            ? 700
+                            : 500
 
                       }}
                     >
 
-                      <input
+                      {
+                        name === "Favorites"
+                          ? "★ Favorites"
+                          : name
+                      }
 
-                        type="checkbox"
+                    </button>
 
-                        checked={
-                          Boolean(
-                            indicators[
-                              item.key
-                            ]
+                  )
+                )
+              }
+
+            </div>
+
+            {/* ROWS */}
+
+            <div
+
+              style={{
+
+                maxHeight:
+                  MENU_HEIGHT - 70,
+
+                overflowY:
+                  "auto"
+
+              }}
+            >
+
+              {
+                entries.length === 0 && (
+
+                  <div
+                    style={{
+                      padding: 12,
+                      fontSize: 12,
+                      color: "var(--text-secondary)"
+                    }}
+                  >
+                    {
+                      group === "Favorites"
+                        ? "No favorites yet. Click the star next to an indicator."
+                        : "No indicators in this group."
+                    }
+                  </div>
+
+                )
+              }
+
+              {
+                entries.map(
+                  entry => {
+
+                    const isLegacy =
+                      entry.kind === "legacy";
+
+                    const legacyKey =
+                      entry.id as keyof ChartIndicators;
+
+                    const checked =
+                      isLegacy
+                        ? Boolean(indicators[legacyKey])
+                        : enabledIds.includes(entry.id);
+
+                    const notice =
+                      isLegacy
+                        ? undefined
+                        : noticesAll[chartKey]?.[entry.id];
+
+                    const showGear =
+                      isLegacy
+                        ? (
+                            (
+                              entry.id !== "ajindicator" &&
+                              entry.id !== "ajspotsniper"
+                            ) ||
+                            Boolean(indicators[legacyKey])
                           )
+                        : (entry.meta.params ?? []).length > 0;
+
+                    const isFavorite =
+                      favorites.includes(entry.id);
+
+                    return (
+
+                      <div
+
+                        key={
+                          `${entry.kind}:${entry.id}`
                         }
-
-                        readOnly
-
-                      />
-
-                      <span
 
                         style={{
 
-                          color:
-                            "var(--text-primary)",
+                          display:
+                            "flex",
 
-                          fontSize:
-                            13,
+                          alignItems:
+                            "center",
 
-                          fontWeight:
-                            500,
+                          justifyContent:
+                            "space-between",
 
-                          whiteSpace:
-                            "nowrap",
+                          minHeight:
+                            32,
 
-                          overflow:
-                            "hidden",
+                          padding:
+                            "0 8px",
 
-                          textOverflow:
-                            "ellipsis"
+                          borderBottom:
+                            "1px solid var(--border-secondary)",
+
+                          boxSizing:
+                            "border-box"
 
                         }}
                       >
 
-                        {
-                          item.label
-                        }
+                        <div
 
-                      </span>
+                          onClick={() => {
 
-                    </div>
+                            if (entry.kind === "legacy") {
 
-                    {
-                      item.hasSettings &&
-                      ((item.key !== "ajindicator" && item.key !== "ajspotsniper") || indicators[item.key]) && (
+                              toggle(legacyKey);
 
-                        <button
+                            } else {
 
-                          type="button"
+                              CatalogEnabledStore.toggle(
+                                chartKey,
+                                entry.id
+                              );
 
-                          title="Indicator Settings"
-
-                          onClick={(
-                            event
-                          ) => {
-
-                            event.stopPropagation();
-
-                            closeMenu();
-
-                            onSettings?.(
-                              item.key
-                            );
+                            }
 
                           }}
 
                           style={{
 
-                            width:
-                              22,
+                            flex: 1,
 
-                            minWidth:
-                              22,
-
-                            height:
-                              22,
-
-                            minHeight:
-                              22,
-
-                            flexShrink:
-                              0,
-
-                            border:
-                              "1px solid var(--border-primary)",
-
-                            borderRadius:
-                              3,
-
-                            background:
-                              "var(--bg-panel-secondary)",
-
-                            color:
-                              "var(--text-secondary)",
-
-                            cursor:
-                              "pointer",
+                            minWidth: 0,
 
                             display:
                               "flex",
@@ -680,30 +907,190 @@ export default function ChartIndicatorMenu({
                             alignItems:
                               "center",
 
-                            justifyContent:
-                              "center",
+                            gap: 6,
 
-                            fontSize:
-                              12,
+                            cursor:
+                              "pointer",
 
-                            padding:
-                              0
+                            userSelect:
+                              "none",
+
+                            overflow:
+                              "hidden"
 
                           }}
                         >
 
-                          ⚙
+                          <input
+
+                            type="checkbox"
+
+                            checked={
+                              checked
+                            }
+
+                            readOnly
+
+                          />
+
+                          <span
+
+                            style={{
+
+                              color:
+                                "var(--text-primary)",
+
+                              fontSize:
+                                13,
+
+                              fontWeight:
+                                500,
+
+                              whiteSpace:
+                                "nowrap",
+
+                              overflow:
+                                "hidden",
+
+                              textOverflow:
+                                "ellipsis"
+
+                            }}
+                          >
+
+                            {
+                              entryLabel(entry)
+                            }
+
+                          </span>
+
+                          {
+                            checked && notice && (
+
+                              <span
+
+                                title={
+                                  notice
+                                }
+
+                                style={{
+
+                                  fontSize: 10,
+
+                                  color:
+                                    "#f59e0b",
+
+                                  whiteSpace:
+                                    "nowrap"
+
+                                }}
+                              >
+                                ⚠ {notice}
+                              </span>
+
+                            )
+                          }
+
+                        </div>
+
+                        <button
+
+                          type="button"
+
+                          title={
+                            isFavorite
+                              ? "Remove from favorites"
+                              : "Add to favorites"
+                          }
+
+                          onClick={(
+                            event
+                          ) => {
+
+                            event.stopPropagation();
+
+                            IndicatorFavoritesStore.toggle(
+                              entry.id
+                            );
+
+                          }}
+
+                          style={
+                            starStyle(
+                              isFavorite
+                            )
+                          }
+                        >
+
+                          {
+                            isFavorite
+                              ? "★"
+                              : "☆"
+                          }
 
                         </button>
 
-                      )
-                    }
+                        {
+                          showGear && (
 
-                  </div>
+                            <button
 
+                              type="button"
+
+                              title="Indicator Settings"
+
+                              onClick={(
+                                event
+                              ) => {
+
+                                event.stopPropagation();
+
+                                closeMenu();
+
+                                if (entry.kind === "legacy") {
+
+                                  onSettings?.(
+                                    legacyKey
+                                  );
+
+                                } else {
+
+                                  setSettingsTop(
+                                    (
+                                      buttonRef.current?.getBoundingClientRect().bottom ??
+                                      160
+                                    ) + 6
+                                  );
+
+                                  setSettingsFor(
+                                    entry
+                                  );
+
+                                }
+
+                              }}
+
+                              style={
+                                gearStyle
+                              }
+                            >
+
+                              ⚙
+
+                            </button>
+
+                          )
+                        }
+
+                      </div>
+
+                    );
+
+                  }
                 )
-              )
-            }
+              }
+
+            </div>
 
           </div>,
 
@@ -823,6 +1210,28 @@ export default function ChartIndicatorMenu({
 
       {
         dropdown
+      }
+
+      {
+        settingsFor && (
+
+          <CatalogSettingsDialog
+
+            entry={
+              settingsFor
+            }
+
+            top={
+              settingsTop
+            }
+
+            onClose={() =>
+              setSettingsFor(null)
+            }
+
+          />
+
+        )
       }
 
     </div>

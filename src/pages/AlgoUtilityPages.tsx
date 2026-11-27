@@ -1,3 +1,4 @@
+// File : src/pages/AlgoUtilityPages.tsx
 // AJ_UTILITY_PAGES_V1
 // Shared-theme prototypes for Brokers, Watch List and Indicators.
 // Uses existing WatchlistPanel / AlertsPanel. No new broker or candle engine.

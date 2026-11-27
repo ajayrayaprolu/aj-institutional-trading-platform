@@ -1,7 +1,7 @@
 Next Validation Prompt
 Step 14A — AJDecisionEngine Consumer Synchronization
 
-Provide the current file:
+# File : docs/TraceandLoggingEnablement.txt
 
 src/indicators/AJIndicator/AJDecisionEngine.ts
 Objective

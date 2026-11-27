@@ -1,3 +1,4 @@
+# File : docs/Symbolsearchimplementations.txt
 Phase 1 â†’ Phase 5 implementation plan
 
 We will do this as a controlled migration, not a rewrite.

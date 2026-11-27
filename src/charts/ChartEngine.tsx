@@ -1,7 +1,6 @@
 /**************************************************************************************************
 // 
-// - File:
-// - ChartEngine.tsx
+// - File: src\charts\ChartEngine.tsx
 // -
 // - Purpose:
 // - Pure rendering layer for the AJ v2 chart.
@@ -108,7 +107,8 @@ import {
     useEffect,
     useRef,
     useState,
-    useSyncExternalStore
+    useSyncExternalStore,
+    type PointerEvent as ReactPointerEvent
 } from "react";
 
 import {
@@ -149,8 +149,9 @@ import { AJLoggingGate } from "@/indicators/AJIndicator/debug/AJLoggingGate";
 import { RuntimeParameters } from "@/runtime/config/RuntimeParameters";
 import { useTheme } from "@/theme/ThemeContext";
 import ChartSettingsPanel from "../components/ChartSettingsPanel";
+import { useCatalogIndicators } from "./useCatalogIndicators";
 import { AlertStore } from "../store/AlertStore";
-import ChartQuickTradePanel from "../components/ChartQuickTradePanel";
+import ChartQuickTradePanel, { type ChartPriceOrderRequest } from "../components/ChartQuickTradePanel";
 import { TelegramNotifier } from "../services/TelegramNotifier";
 
 function chartSeriesForStyle(style: ChartStyle) {
@@ -262,7 +263,7 @@ const CHART_THEME_COLORS: Record<"dark" | "light", {
 };
 
 //======================================================
-// LIGHTWEIGHT CHART LINE-DATA NORMALIZER
+// CHART LINE-DATA NORMALIZER
 //
 // All LineSeries data must be:
 // - valid
@@ -458,11 +459,15 @@ export interface ChartEngineProps {
     chartTimezone?: string;
 
     onChartTimezoneChange?: (timezone: string) => void;
+    institutionalDashboardEnabled?: boolean;
+    onInstitutionalDashboardChange?: (enabled: boolean) => void;
     quickTrade?: {
         symbol: string; datasource: string; exchange?: string; underlying?: string; expiry?: string;
         brokerSymbol?: string; instrumentId?: string; lotSize?: number; tickSize?: number; accountKey?: string;
         tradeMode?: "quick" | "paper" | null; product?: string; tradable?: boolean;
         strike?: number; optionType?: string; isOptionChart: boolean; premiumPrice?: number;
+        signalPlan?: { direction: string; state: string; entry: number; stopLoss: number; tp1: number; tp2: number; tp3: number; timestamp: number; maxAgeMs: number } | null;
+        onPositionChange?: (position: { positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; stopLoss?: number | null; tp1?: number | null; tp2?: number | null; tp3?: number | null; stopLossArmed?: boolean; tp1Armed?: boolean; tp2Armed?: boolean; tp3Armed?: boolean; trailingDistance?: number | null } | null) => void;
     };
 }
 
@@ -486,7 +491,9 @@ export default function ChartEngine({
     onBackgroundReset,
     chartTimezone,
     onChartTimezoneChange,
-    symbol,
+    
+    institutionalDashboardEnabled = true,
+    onInstitutionalDashboardChange,symbol,
     marketSymbol,
     marketExchange,
     quickTrade
@@ -577,8 +584,31 @@ export default function ChartEngine({
     const alertLinesRef =
         useRef<Map<string, IPriceLine>>(new Map());
 
+    // AJ_PRICE_AXIS_ORDER_MENU_V1
+    const manualPriceLinesRef =
+        useRef<IPriceLine[]>([]);
+
+    const [priceActionMenu, setPriceActionMenu] =
+        useState<{ price: number; y: number } | null>(null);
+
+    const [priceOrderRequest, setPriceOrderRequest] =
+        useState<ChartPriceOrderRequest | null>(null);
+
     const fmtAlertPrice =
         (p: number) => p >= 100 ? p.toFixed(2) : p.toFixed(4);
+
+    const priceActionButtonStyle = {
+        width: "100%",
+        padding: "6px 8px",
+        border: "1px solid var(--border-primary)",
+        borderRadius: 4,
+        background: "var(--bg-panel-secondary)",
+        color: "var(--text-primary)",
+        textAlign: "left" as const,
+        fontSize: 11,
+        fontWeight: 650,
+        cursor: "pointer"
+    };
 
     const [alertCount, setAlertCount] =
         useState(0);
@@ -628,6 +658,356 @@ export default function ChartEngine({
 
     const candleSeries =
         useRef<ISeriesApi<any> | null>(null);
+
+    const [executionPosition, setExecutionPosition] = useState<{ positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; stopLoss?: number | null; tp1?: number | null; tp2?: number | null; tp3?: number | null; stopLossArmed?: boolean; tp1Armed?: boolean; tp2Armed?: boolean; tp3Armed?: boolean; trailingDistance?: number | null; tp1Lots?: number; tp2Lots?: number; tp3Lots?: number; targetAllocationMode?: "WEIGHTED" | "CUSTOM" } | null>(null);
+    const executionEntryLine = useRef<any>(null);
+    const executionRiskLines = useRef<Map<string, any>>(new Map());
+    const [executionRiskDrag, setExecutionRiskDrag] = useState<{ key: "stopLoss" | "tp1" | "tp2" | "tp3"; price: number } | null>(null);
+    const [executionRiskPending, setExecutionRiskPending] = useState<{ key: "stopLoss" | "tp1" | "tp2" | "tp3"; price: number } | null>(null);
+    const [executionRiskError, setExecutionRiskError] = useState("");
+    // Per-chart execution preferences. Defaults preserve current execution behaviour.
+    const [targetConfirmationEnabled, setTargetConfirmationEnabled] = useState(true);
+    const [slExecutionMode, setSlExecutionMode] = useState<"positional" | "mental">("positional");
+    const [, setRiskOverlayPulse] = useState(0);
+    const paperLotSize = Math.max(1, Math.trunc(Number(quickTrade?.lotSize) || 1));
+    const paperLotCount = Math.max(1, Math.ceil(Math.abs(Number(executionPosition?.netQuantity) || 0) / (quickTrade?.isOptionChart ? paperLotSize : 1)));
+    const completedPaperTargets = new Set((executionPosition?.hitTargets ?? []).map(Number));
+    // AJ_TP_ALLOCATION_MANUAL_PILL_CONTROLS_V1
+    const [targetAllocationWeights, setTargetAllocationWeights] = useState(() => {
+        try {
+            const saved = JSON.parse(window.localStorage.getItem("aj-paper-tp-allocation-weights") || "null");
+            return {
+                tp1: Number.isInteger(saved?.tp1) && saved.tp1 >= 1 ? saved.tp1 : 2,
+                tp2: Number.isInteger(saved?.tp2) && saved.tp2 >= 1 ? saved.tp2 : 1,
+                tp3: Number.isInteger(saved?.tp3) && saved.tp3 >= 1 ? saved.tp3 : 1,
+            };
+        } catch {
+            return { tp1: 2, tp2: 1, tp3: 1 };
+        }
+    });
+    useEffect(() => {
+        const apply = (event: Event) => {
+            const detail = (event as CustomEvent).detail;
+            if (!detail || [detail.tp1, detail.tp2, detail.tp3].some((value) => !Number.isInteger(value) || value < 1)) return;
+            setTargetAllocationWeights({ tp1: detail.tp1, tp2: detail.tp2, tp3: detail.tp3 });
+        };
+        window.addEventListener("aj:tp-allocation-preferences-updated", apply);
+        return () => window.removeEventListener("aj:tp-allocation-preferences-updated", apply);
+    }, []);
+    const defaultPaperAllocation = (total: number) => {
+        const active = [1, 2, 3].filter((target) => !completedPaperTargets.has(target));
+        const eligible = active.slice(0, Math.max(0, Math.min(active.length, total)));
+        const values = [0, 0, 0];
+        if (!eligible.length) return { tp1: 0, tp2: 0, tp3: 0 };
+        const weightValues = [targetAllocationWeights.tp1, targetAllocationWeights.tp2, targetAllocationWeights.tp3];
+        const weightTotal = eligible.reduce((sum, target) => sum + weightValues[target - 1], 0);
+        const exact = eligible.map((target) => (total * weightValues[target - 1]) / weightTotal);
+        const floors = exact.map(Math.floor);
+        eligible.forEach((target, index) => { values[target - 1] = floors[index]; });
+        let remaining = total - floors.reduce((sum, value) => sum + value, 0);
+        const order = eligible.map((target, index) => ({ target, remainder: exact[index] - floors[index] }))
+            .sort((a, b) => b.remainder - a.remainder || a.target - b.target);
+        for (let index = 0; remaining > 0; index++, remaining--) values[order[index % order.length].target - 1] += 1;
+        for (const target of eligible) {
+            if (values[target - 1] >= 1) continue;
+            const donor = eligible.slice().sort((a, b) => values[b - 1] - values[a - 1] || b - a).find((candidate) => values[candidate - 1] > 1);
+            if (donor !== undefined) { values[donor - 1] -= 1; values[target - 1] += 1; }
+        }
+        return { tp1: values[0], tp2: values[1], tp3: values[2] };
+    };
+    const fallbackTargetAllocation = defaultPaperAllocation(paperLotCount);
+    const [targetLotAllocation, setTargetLotAllocation] = useState(fallbackTargetAllocation);
+    useEffect(() => {
+        const fallback = defaultPaperAllocation(paperLotCount);
+        const persisted = {
+            tp1: Number.isInteger(executionPosition?.tp1Lots) ? Number(executionPosition?.tp1Lots) : fallback.tp1,
+            tp2: Number.isInteger(executionPosition?.tp2Lots) ? Number(executionPosition?.tp2Lots) : fallback.tp2,
+            tp3: Number.isInteger(executionPosition?.tp3Lots) ? Number(executionPosition?.tp3Lots) : fallback.tp3,
+        };
+        const completed = completedPaperTargets;
+        const sum = persisted.tp1 + persisted.tp2 + persisted.tp3;
+        setTargetLotAllocation(
+            [1,2,3].some((target) => completed.has(target) && persisted[`tp${target}` as "tp1"|"tp2"|"tp3"] !== 0) || sum !== paperLotCount
+                ? fallback : persisted
+        );
+    }, [executionPosition?.positionKey, executionPosition?.initialQuantity, executionPosition?.netQuantity, executionPosition?.tp1Lots, executionPosition?.tp2Lots, executionPosition?.tp3Lots, executionPosition?.hitTargets, paperLotSize, targetAllocationWeights.tp1, targetAllocationWeights.tp2, targetAllocationWeights.tp3]);
+
+
+    useEffect(() => {
+        const series = candleSeries.current;
+        if (!series) return;
+        if (executionEntryLine.current) {
+            try { series.removePriceLine(executionEntryLine.current); } catch { /* chart may be disposing */ }
+            executionEntryLine.current = null;
+        }
+        executionRiskLines.current.forEach((line) => { try { series.removePriceLine(line); } catch { /* chart may be disposing */ } });
+        executionRiskLines.current.clear();
+        const price = Number(executionPosition?.averagePrice);
+        // Paper fills use compact draggable tags below. Drawing another full
+        // entry/SL/TP set here duplicates indicator levels and obscures them.
+        // Keep the existing reference line for Quick mode, which has no Paper
+        // protection controls attached to it.
+        if (executionPosition?.mode === "quick" && Number.isFinite(price) && price > 0) {
+            const isLong = executionPosition.netQuantity > 0;
+            executionEntryLine.current = series.createPriceLine({
+                price,
+                color: isLong ? "#22c55e" : "#ef4444",
+                lineWidth: 2,
+                lineStyle: 0,
+                axisLabelVisible: true,
+                title: `${executionPosition.mode.toUpperCase()} ${isLong ? "BUY" : "SELL"} ENTRY`,
+            });
+        }
+        // Paper SL/TP are editable through their price tags, not duplicate
+        // chart-wide price lines. This leaves indicator target levels visible.
+        return () => {
+            if (executionEntryLine.current) {
+                try { candleSeries.current?.removePriceLine(executionEntryLine.current); } catch { /* chart may be disposing */ }
+                executionEntryLine.current = null;
+            }
+            executionRiskLines.current.forEach((line) => { try { candleSeries.current?.removePriceLine(line); } catch { /* chart may be disposing */ } });
+            executionRiskLines.current.clear();
+        };
+    }, [executionPosition, candles.length, symbol]);
+
+    useEffect(() => {
+        if (!executionPosition || executionPosition.mode !== "paper") return;
+        const timer = window.setInterval(() => setRiskOverlayPulse((value) => value + 1), 250);
+        return () => window.clearInterval(timer);
+    }, [executionPosition?.positionKey, executionPosition?.mode]);
+
+    const startExecutionRiskDrag = (event: ReactPointerEvent<HTMLButtonElement>, key: "stopLoss" | "tp1" | "tp2" | "tp3") => {
+        if (!quickTrade || executionPosition?.mode !== "paper" || !executionPosition.positionKey || !chartRef.current || !candleSeries.current) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setExecutionRiskPending(null);
+        const dragElement = event.currentTarget;
+        const pointerId = event.pointerId;
+        try { dragElement.setPointerCapture(pointerId); } catch { /* browser may already own capture */ }
+        let finished = false;
+        const updateFromPointer = (pointer: PointerEvent) => {
+            const bounds = chartRef.current?.getBoundingClientRect();
+            if (!bounds) return;
+            const next = Number(candleSeries.current?.coordinateToPrice(pointer.clientY - bounds.top));
+            if (Number.isFinite(next) && next > 0) setExecutionRiskDrag({ key, price: next });
+        };
+        const cleanup = () => {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onCancel);
+            try { if (dragElement.hasPointerCapture(pointerId)) dragElement.releasePointerCapture(pointerId); } catch { /* capture may already be released */ }
+        };
+        const onMove = (pointer: PointerEvent) => {
+            if (!finished) updateFromPointer(pointer);
+        };
+        const onCancel = () => {
+            if (finished) return;
+            finished = true;
+            cleanup();
+            setExecutionRiskDrag(null);
+        };
+        const onUp = (pointer: PointerEvent) => {
+            if (finished) return;
+            finished = true;
+            updateFromPointer(pointer);
+            cleanup();
+            const bounds = chartRef.current?.getBoundingClientRect();
+            const finalPrice = bounds ? Number(candleSeries.current?.coordinateToPrice(pointer.clientY - bounds.top)) : NaN;
+            setExecutionRiskDrag(null);
+            if (!Number.isFinite(finalPrice) || finalPrice <= 0) return;
+            const tick = Number(quickTrade.tickSize) > 0 ? Number(quickTrade.tickSize) : 0.05;
+            const snappedPrice = Math.round(finalPrice / tick) * tick;
+            if (!targetConfirmationEnabled) {
+                const armedField = `${key}Armed`;
+                void savePaperRisk({ [key]: snappedPrice, [armedField]: true });
+            } else {
+                setExecutionRiskPending({ key, price: snappedPrice });
+            }
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onCancel, { once: true });
+        updateFromPointer(event.nativeEvent);
+    };
+
+    const savePaperRisk = async (risk: Record<string, number | boolean | null | { tp1: number; tp2: number; tp3: number }>) => {
+        if (!quickTrade || executionPosition?.mode !== "paper" || !executionPosition.positionKey) return false;
+        try {
+            const response = await fetch(`/api/execution/paper/positions/${encodeURIComponent(executionPosition.positionKey)}/risk`, {
+                method: "PATCH", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" },
+                    body: JSON.stringify({ broker: quickTrade.datasource.toLowerCase(), accountKey: quickTrade.accountKey || "primary", risk: { ...risk, lotSize: paperLotSize } }),
+            });
+            const payload = await response.json().catch(() => null);
+            if (!response.ok || payload?.success !== true) throw new Error(payload?.message || "Paper protection could not be updated.");
+            setExecutionPosition((current) => current ? { ...current, ...(payload?.position ?? {}), ...risk } : current);
+            setExecutionRiskError("");
+            window.dispatchEvent(new CustomEvent("aj:execution-order-updated", { detail: { broker: quickTrade.datasource.toLowerCase(), mode: "paper" } }));
+            return true;
+        } catch (cause) {
+            setExecutionRiskError(cause instanceof Error ? cause.message : "Paper protection could not be updated.");
+            return false;
+        }
+    };
+
+    const confirmPaperRisk = async () => {
+        if (!executionRiskPending || !executionPosition) return;
+        const { key, price } = executionRiskPending;
+        const armedField = `${key}Armed`;
+        const ok = await savePaperRisk({ [key]: price, [armedField]: true });
+        if (ok) setExecutionRiskPending(null);
+    };
+
+    const resetPaperRisk = async (key: "stopLoss" | "tp1" | "tp2" | "tp3") => {
+        const entry = Number(executionPosition?.averagePrice);
+        if (!Number.isFinite(entry) || entry <= 0) return;
+        const armedField = `${key}Armed`;
+        const ok = await savePaperRisk({ [key]: entry, [armedField]: false });
+        if (ok) setExecutionRiskPending(null);
+    };
+
+// AJ_CHART_RISK_DRAG_TRAILING_V1
+// AJ_PAPER_TP_ALLOCATION_TRAILING_FIX_V1
+    // AJ_INDICATOR_TRAILING_SL_PAPER_V3
+    // AJ_INDICATOR_TRAILING_SL_TOGGLE_ALWAYS_V1
+    const [indicatorTrailingEnabled, setIndicatorTrailingEnabled] = useState(false);
+    const lastIndicatorTrailKey = useRef("");
+    const setPaperTrailing = (enabled: boolean) => {
+        // The setting is always user-controllable, even without an active position.
+        setIndicatorTrailingEnabled(enabled);
+        setExecutionRiskError("");
+        if (!enabled) {
+            lastIndicatorTrailKey.current = "";
+            if (executionPosition?.mode === "paper") {
+                void savePaperRisk({ trailingDistance: null });
+            }
+            return;
+        }
+        // If a Paper position exists, disable the legacy distance-based trail.
+        // The indicator-driven effect will wait until an SL is armed.
+        if (executionPosition?.mode === "paper") {
+            void savePaperRisk({ trailingDistance: null });
+        }
+    };
+
+    useEffect(() => {
+        if (!indicatorTrailingEnabled || !executionPosition || executionPosition.mode !== "paper") return;
+        if (executionPosition.stopLossArmed !== true) return;
+        const suggested = Number((hostResult?.runtimePanel as any)?.trailingStop);
+        const currentStop = Number(executionPosition.stopLoss);
+        const quantity = Number(executionPosition.netQuantity);
+        if (![suggested, currentStop, quantity].every(Number.isFinite) ||
+            suggested <= 0 || currentStop <= 0 || quantity === 0) return;
+
+        const isLong = quantity > 0;
+        const improves = isLong ? suggested > currentStop : suggested < currentStop;
+        if (!improves) return;
+
+        const positionKey = String(executionPosition.positionKey);
+        const applyKey = `${positionKey}:${suggested}`;
+        if (lastIndicatorTrailKey.current === applyKey) return;
+        lastIndicatorTrailKey.current = applyKey;
+
+        void savePaperRisk({
+            stopLoss: suggested,
+            stopLossArmed: true,
+            trailingDistance: null
+        }).then((ok) => {
+            if (!ok && lastIndicatorTrailKey.current === applyKey) lastIndicatorTrailKey.current = "";
+        });
+    }, [
+        indicatorTrailingEnabled,
+        executionPosition?.positionKey,
+        executionPosition?.mode,
+        executionPosition?.netQuantity,
+        executionPosition?.stopLoss,
+        executionPosition?.stopLossArmed,
+        (hostResult?.runtimePanel as any)?.trailingStop
+    ]);
+    const saveTargetLotAllocation = () => {
+        if (!executionPosition || executionPosition.mode !== "paper") return;
+        const values = [targetLotAllocation.tp1, targetLotAllocation.tp2, targetLotAllocation.tp3];
+        const completed = completedPaperTargets;
+        if (values.some((value) => !Number.isInteger(value) || value < 0) || values.reduce((a,b) => a+b,0) !== paperLotCount ||
+            [1,2,3].some((target) => completed.has(target) && values[target - 1] !== 0)) {
+            setExecutionRiskError(`Allocate exactly ${paperLotCount} remaining lot(s) to uncompleted targets only.`);
+            return;
+        }
+        void savePaperRisk({ tp1Lots: values[0], tp2Lots: values[1], tp3Lots: values[2] });
+    };
+    // AJ_TP_ALLOCATION_WEIGHTED_REFRESH_V2
+    const weightedAllocationAppliedRef = useRef<string>("");
+    useEffect(() => {
+        if (executionPosition?.mode !== "paper" || !executionPosition.positionKey) return;
+        // Existing integer tp*Lots values may be stale legacy defaults. Apply the
+        // saved ratio once for this position unless the user explicitly customized it.
+        if (executionPosition.targetAllocationMode === "CUSTOM") return;
+        const signature = `${executionPosition.positionKey}|${targetAllocationWeights.tp1}:${targetAllocationWeights.tp2}:${targetAllocationWeights.tp3}`;
+        if (weightedAllocationAppliedRef.current === signature) return;
+        let cancelled = false;
+        void savePaperRisk({ tpAllocationWeights: targetAllocationWeights }).then((ok) => {
+            if (ok && !cancelled) weightedAllocationAppliedRef.current = signature;
+        });
+        return () => { cancelled = true; };
+    }, [executionPosition?.positionKey, executionPosition?.mode, executionPosition?.targetAllocationMode, targetAllocationWeights.tp1, targetAllocationWeights.tp2, targetAllocationWeights.tp3]);
+
+    const adjustPaperTargetAllocation = async (key: "tp1" | "tp2" | "tp3", direction: -1 | 1) => {
+        if (!executionPosition || executionPosition.mode !== "paper" || completedPaperTargets.has(Number(key.slice(2)))) return;
+        const next = { ...targetLotAllocation };
+        const index = Number(key.slice(2)) - 1;
+        if (direction > 0) {
+            const donors = [0, 1, 2].filter((candidate) => candidate !== index && !completedPaperTargets.has(candidate + 1))
+                .sort((a, b) => next[b === 0 ? "tp1" : b === 1 ? "tp2" : "tp3"] - next[a === 0 ? "tp1" : a === 1 ? "tp2" : "tp3"] || b - a);
+            const donor = donors.find((candidate) => next[candidate === 0 ? "tp1" : candidate === 1 ? "tp2" : "tp3"] > 1);
+            if (donor === undefined) { setExecutionRiskError("No spare lot is available to increase this target."); return; }
+            const donorKey = (["tp1", "tp2", "tp3"] as const)[donor];
+            next[donorKey] -= 1;
+            next[key] += 1;
+        } else {
+            if (next[key] <= 1) { setExecutionRiskError("Each active target must retain at least one lot."); return; }
+            const receiver = ([1, 2, 3].map((target) => target - 1).find((candidate) => candidate !== index && !completedPaperTargets.has(candidate + 1) && candidate > index)
+                ?? [0, 1, 2].find((candidate) => candidate !== index && !completedPaperTargets.has(candidate + 1)));
+            if (receiver === undefined) return;
+            next[key] -= 1;
+            next[(["tp1", "tp2", "tp3"] as const)[receiver]] += 1;
+        }
+        const values = [next.tp1, next.tp2, next.tp3];
+        if (values.reduce((sum, value) => sum + value, 0) !== paperLotCount) return;
+        const ok = await savePaperRisk({ tp1Lots: values[0], tp2Lots: values[1], tp3Lots: values[2] });
+        if (ok) setTargetLotAllocation(next);
+    };
+
+    const paperRiskHandles = executionPosition?.mode === "paper" ? ([
+        { key: "stopLoss" as const, price: executionRiskDrag?.key === "stopLoss" ? executionRiskDrag.price : (Number(executionPosition.stopLoss) > 0 ? executionPosition.stopLoss : executionPosition.averagePrice), title: Number(executionPosition.trailingDistance) > 0 ? "TRAILING SL" : "STOP LOSS", color: "#fb3152" },
+        { key: "tp1" as const, price: executionRiskDrag?.key === "tp1" ? executionRiskDrag.price : (Number(executionPosition.tp1) > 0 ? executionPosition.tp1 : executionPosition.averagePrice), title: paperLotCount <= 1 ? "TAKE PROFIT" : "TARGET 1", color: "#22c55e" },
+        { key: "tp2" as const, price: executionRiskDrag?.key === "tp2" ? executionRiskDrag.price : (Number(executionPosition.tp2) > 0 ? executionPosition.tp2 : executionPosition.averagePrice), title: "TARGET 2", color: "#16a34a" },
+        { key: "tp3" as const, price: executionRiskDrag?.key === "tp3" ? executionRiskDrag.price : (Number(executionPosition.tp3) > 0 ? executionPosition.tp3 : executionPosition.averagePrice), title: "TARGET 3", color: "#15803d" },
+    ].map((level, index) => ({ ...level, lane: index, y: Number(candleSeries.current?.priceToCoordinate(Number(level.price))) }))
+      .filter((level) => {
+          if (level.key.startsWith("tp") && completedPaperTargets.has(Number(level.key.slice(2)))) return false;
+          if (completedPaperTargets.size === 0 && level.key === "tp2" && paperLotCount < 2) return false;
+          if (completedPaperTargets.size === 0 && level.key === "tp3" && paperLotCount < 3) return false;
+          if (level.key.startsWith("tp") && Number(targetLotAllocation[level.key as "tp1" | "tp2" | "tp3"] ?? 0) <= 0) return false;
+          return Number.isFinite(level.price) && Number(level.price) > 0 && Number.isFinite(level.y) && level.y >= 0 && level.y <= (chartRef.current?.clientHeight ?? 0);
+      })) : [];
+    const paperEntryY = executionPosition?.mode === "paper"
+        ? Number(candleSeries.current?.priceToCoordinate(Number(executionPosition.averagePrice)))
+        : NaN;
+    const paperEntry = Number(executionPosition?.averagePrice);
+    const paperMark = Number(quickTrade?.premiumPrice);
+    const paperQuantity = Math.abs(Number(executionPosition?.netQuantity) || 0);
+    const paperIsLong = Number(executionPosition?.netQuantity) >= 0;
+    const paperPositionProfitable = paperIsLong
+        ? paperMark >= paperEntry
+        : paperMark <= paperEntry;
+    const paperEntryBorderColor = Number.isFinite(paperMark) && paperMark > 0 && Number.isFinite(paperEntry) && paperEntry > 0
+        ? paperPositionProfitable ? "#22c55e" : "#ef4444"
+        : "#22c55e";
+    const paperCurrentDifference = paperIsLong ? paperMark - paperEntry : paperEntry - paperMark;
+    const paperUnrealizedPnl = paperCurrentDifference * paperQuantity;
+    const paperEntryTooltip = [
+        `${paperIsLong ? "BUY" : "SELL"} ENTRY: ₹${Number.isFinite(paperEntry) ? paperEntry.toFixed(2) : "—"}`,
+        `P&L: ${Number.isFinite(paperUnrealizedPnl) ? (paperUnrealizedPnl >= 0 ? "+" : "−") + "₹" + Math.abs(paperUnrealizedPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}`
+    ].join("\n");
 
     const markerPlugin =
         useRef<ISeriesMarkersPluginApi<any> | null>(null);
@@ -934,10 +1314,8 @@ export default function ChartEngine({
         orderBlockZones
     ]);
 
-    const runtimePanel =
-        (indicators.ajindicator || indicators.ajspotsniper)
-            ? hostResult?.runtimePanel
-            : null;
+    // Global dashboard data source: any compatible indicator/strategy may publish runtimePanel.
+    const runtimePanel = hostResult?.runtimePanel ?? null;
 
     const dashboardView =
         runtimePanel
@@ -1454,6 +1832,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
 
             rsiSeries.current = null;
 
+            manualPriceLinesRef.current = [];
             chart.current?.remove();
 
             chart.current = null;
@@ -1714,7 +2093,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
             showButton(
                 "add",
                 pt.y,
-                "+ Alert @ " + fmtAlertPrice(Number(price)),
+                "+ Actions @ " + fmtAlertPrice(Number(price)),
                 Number(price),
                 ""
             );
@@ -2080,7 +2459,6 @@ chart.current.subscribeCrosshairMove((param: any) => {
 	]);
 
     //--------------------------------------------------
-    //--------------------------------------------------
     // DRAW EMA 21
     //--------------------------------------------------
     useEffect(() => {
@@ -2093,6 +2471,8 @@ chart.current.subscribeCrosshairMove((param: any) => {
                 : []
         );
     }, [candles, indicators.ema, indicators.ema21, administrativeTerminal, activeEmaSettings.slowPeriod]);
+	
+    //--------------------------------------------------
     // DRAW VWAP
     //--------------------------------------------------
 
@@ -2130,7 +2510,6 @@ chart.current.subscribeCrosshairMove((param: any) => {
 	]);
 
     //--------------------------------------------------
-    //--------------------------------------------------
     // DRAW SUPERTREND
     //--------------------------------------------------
     useEffect(() => {
@@ -2146,6 +2525,8 @@ chart.current.subscribeCrosshairMove((param: any) => {
                 : []
         );
     }, [candles, indicators.supertrend, activeSupertrendSettings.period, activeSupertrendSettings.multiplier]);
+	
+	//--------------------------------------------------
     // DRAW RSI
     //--------------------------------------------------
     useEffect(() => {
@@ -2225,7 +2606,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
     }, [candles, indicators.rsi, activeRsiSettings.period, activeRsiSettings.overbought, activeRsiSettings.oversold, administrativeTerminal]);
 
     //--------------------------------------------------
-// DRAW ATR
+	// DRAW ATR
     //--------------------------------------------------
 
 	useEffect(() => {
@@ -2254,7 +2635,6 @@ chart.current.subscribeCrosshairMove((param: any) => {
 	
 	]);
 	
-    //--------------------------------------------------
     //--------------------------------------------------
     // DRAW ADX
     //--------------------------------------------------
@@ -2332,7 +2712,10 @@ chart.current.subscribeCrosshairMove((param: any) => {
             normalizeLineData(OverlayManager.buildADX(candles, activeAdxSettings.period))
         );
     }, [candles, indicators.adx, activeAdxSettings.period, activeAdxSettings.strongTrend, activeAdxSettings.weakTrend]);
+	
+	useCatalogIndicators(chart, candles, chartId, symbol, quickTrade?.datasource);
 
+    //--------------------------------------------------
     // APPLY MARKERS
     //--------------------------------------------------
     
@@ -3260,6 +3643,67 @@ chart.current.subscribeCrosshairMove((param: any) => {
                 >
                     {marketLabel ?? countdown}
                 </div>
+{executionRiskPending && executionPosition?.mode === "paper" && (
+                    <div style={{ position: "absolute", top: 38, left: 8, zIndex: 1003, display: "flex", alignItems: "center", gap: 5, padding: "4px 6px", borderRadius: 5, border: "1px solid #16a34a", background: "var(--bg-panel)", color: "var(--text-primary)", fontSize: 9 }}>
+                        <span>{executionRiskPending.key.toUpperCase()} ₹{executionRiskPending.price.toFixed(2)}</span>
+                        <button type="button" onClick={() => void confirmPaperRisk()} style={{ border: 0, borderRadius: 3, padding: "3px 6px", background: "#15803d", color: "#fff", fontWeight: 800, cursor: "pointer" }}>Confirm</button>
+                        <button type="button" onClick={() => setExecutionRiskPending(null)} style={{ border: "1px solid var(--border-primary)", borderRadius: 3, padding: "3px 6px", background: "var(--bg-panel)", color: "var(--text-primary)", cursor: "pointer" }}>Cancel</button>
+                    </div>
+                )}
+                {executionPosition?.mode === "paper" && Number.isFinite(paperEntryY) && paperEntryY >= 0 && paperEntryY <= (chartRef.current?.clientHeight ?? 0) && (
+                    <span title={paperEntryTooltip}
+                        style={{ position: "absolute", top: paperEntryY, right: 54 + 4 * 116, transform: "translateY(-50%)", zIndex: 1000, padding: "3px 7px", borderRadius: 5, border: `1px solid ${paperEntryBorderColor}`, background: "#052e16", color: "#86efac", fontSize: 10, lineHeight: "14px", fontWeight: 800, whiteSpace: "nowrap", pointerEvents: "auto", cursor: "default", boxShadow: "var(--shadow)" }}>
+                        {Number(executionPosition.netQuantity) >= 0 ? "BUY" : "SELL"}
+                    </span>
+                )}
+                {/* AJ_INDEPENDENT_TP_PRICE_ANCHOR_V1: each pill follows its own target price coordinate. */}
+                {paperRiskHandles.map((level) => {
+                    const isLong = Number(executionPosition?.netQuantity) > 0;
+                    const isStop = level.key === "stopLoss";
+                    const arrow = (isLong !== isStop) ? "↑" : "↓";
+                    const entryPremium = Number(executionPosition?.averagePrice);
+                    const exitPremium = Number(level.price);
+                    const quantity = Math.abs(Number(executionPosition?.netQuantity) || 0);
+                    const priceDifference = isLong ? exitPremium - entryPremium : entryPremium - exitPremium;
+                    const estimatedPnl = priceDifference * quantity;
+                    const riskLabel = isStop ? "SL" : `${level.key.toUpperCase()} +${Number(targetLotAllocation[level.key as "tp1" | "tp2" | "tp3"] ?? 0)}L`;
+                    const pnlLabel = estimatedPnl >= 0 ? "Profit" : "Loss";
+                    const riskTooltip = `${riskLabel}: ₹${Number(level.price).toFixed(2)}\n${pnlLabel}: ${estimatedPnl >= 0 ? "+" : "−"}₹${Math.abs(estimatedPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                    const armedField = `${level.key}Armed` as "stopLossArmed" | "tp1Armed" | "tp2Armed" | "tp3Armed";
+                    const armed = executionPosition?.[armedField] === true;
+                    const pendingPrice = executionRiskPending?.key === level.key ? executionRiskPending.price : null;
+                    const pillPrice = executionRiskDrag?.key === level.key ? executionRiskDrag.price : pendingPrice ?? Number(level.price);
+                    const pillY = Number(candleSeries.current?.priceToCoordinate(pillPrice));
+                    return <div key={level.key} style={{ position: "absolute", top: Number.isFinite(pillY) ? pillY : level.y, right: 54 + level.lane * 116, transform: "translateY(-50%)", zIndex: 1001, display: "flex", alignItems: "center", gap: 2 }}>
+                        <button type="button" onPointerDown={(event) => startExecutionRiskDrag(event, level.key)}
+                            title={riskTooltip}
+                            style={{ cursor: executionRiskDrag?.key === level.key ? "grabbing" : "grab", touchAction: "none", width: 74, minWidth: 74, boxSizing: "border-box", display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "3px 4px", borderRadius: 5, border: `1px solid ${level.color}`, background: "var(--bg-panel)", color: level.color, fontSize: 10, lineHeight: "14px", fontWeight: 800, whiteSpace: "nowrap", boxShadow: "var(--shadow)", opacity: executionRiskDrag?.key === level.key ? 1 : 0.96 }}>
+                            {riskLabel} {arrow}{armed ? " ✓" : ""}
+                        </button>
+                        {!isStop && <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                            <button type="button" aria-label={`Increase ${level.key} allocation`} title={`Add one lot to ${level.key.toUpperCase()}`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); void adjustPaperTargetAllocation(level.key as "tp1" | "tp2" | "tp3", 1); }} style={{ width: 16, height: 13, padding: 0, border: "1px solid #475569", borderRadius: 3, background: "var(--bg-panel)", color: "#cbd5e1", fontSize: 9, lineHeight: "11px", cursor: "pointer" }}>▲</button>
+                            <button type="button" aria-label={`Decrease ${level.key} allocation`} title={`Remove one lot from ${level.key.toUpperCase()}`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); void adjustPaperTargetAllocation(level.key as "tp1" | "tp2" | "tp3", -1); }} style={{ width: 16, height: 13, padding: 0, border: "1px solid #475569", borderRadius: 3, background: "var(--bg-panel)", color: "#cbd5e1", fontSize: 9, lineHeight: "11px", cursor: "pointer" }}>▼</button>
+                        </div>}
+                        <button type="button" aria-label={`Reset ${level.key} to entry`} title={`Reset ${level.key} to entry`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); void resetPaperRisk(level.key); }}
+                            style={{ padding: "1px 4px", borderRadius: 4, border: "1px solid #64748b", background: "var(--bg-panel)", color: "#cbd5e1", fontSize: 10, fontWeight: 800, cursor: "pointer" }}>×</button>
+                    </div>;
+                })}
+                {(executionRiskDrag || executionRiskPending) && (() => {
+                    const preview = executionRiskDrag ?? executionRiskPending;
+                    const previewY = preview ? candleSeries.current?.priceToCoordinate(preview.price) : null;
+                    if (!preview || previewY == null) return null;
+                    const previewColor = preview.key === "stopLoss" ? "#ef4444" : "#22c55e";
+                    return <div aria-live="polite" style={{ position: "absolute", left: 0, right: 0, top: previewY, zIndex: 1000, pointerEvents: "none", borderTop: `1px dashed ${previewColor}` }}>
+                        <span style={{ position: "absolute", right: 58, top: -19, padding: "2px 6px", borderRadius: 3, background: "var(--bg-panel)", border: `1px solid ${previewColor}`, color: previewColor, fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>
+                            {preview.key.toUpperCase()} ₹{preview.price.toFixed(2)} {executionRiskPending ? "— confirm" : "— release to set"}
+                        </span>
+                    </div>;
+                })()}
+                {executionRiskError && executionPosition?.mode === "paper" && (
+                    <div role="alert" style={{ position: "absolute", left: 8, bottom: 38, zIndex: 1002, maxWidth: "75%", padding: "5px 8px", borderRadius: 4, border: "1px solid #7f1d1d", background: "#450a0a", color: "#fecaca", fontSize: 10 }}>
+                        {executionRiskError}
+                    </div>
+                )}
 
 				{/*==================================================
                     CHART SETTINGS BUTTON
@@ -3301,6 +3745,21 @@ chart.current.subscribeCrosshairMove((param: any) => {
                         onTimezoneChange={(tz) => {
                             onChartTimezoneChange?.(tz);
                         }}
+                        targetConfirmationEnabled={targetConfirmationEnabled}
+                        onTargetConfirmationChange={setTargetConfirmationEnabled}
+                        slExecutionMode={slExecutionMode}
+                        onSlExecutionModeChange={setSlExecutionMode}
+                        trailingEnabled={indicatorTrailingEnabled}
+                        trailingAvailable={true}
+                        
+                        institutionalDashboardEnabled={institutionalDashboardEnabled}
+                        onInstitutionalDashboardChange={onInstitutionalDashboardChange}onTrailingChange={setPaperTrailing}
+                        targetLotCount={paperLotCount}
+                        targetLotAllocation={targetLotAllocation}
+                        onTargetLotAllocationChange={(key, value) => setTargetLotAllocation((current) => ({ ...current, [key]: value }))}
+                        onSaveTargetLotAllocation={saveTargetLotAllocation}
+                        targetLotAllocationLocked={false}
+                        completedTargetNumbers={executionPosition?.hitTargets ?? []}
                         onClose={() => setShowChartSettings(false)}
                     
                     backgroundColor={resolvedChartBackground}
@@ -3350,17 +3809,8 @@ chart.current.subscribeCrosshairMove((param: any) => {
                             return;
                         }
 
-                        AlertStore.add({
-                            symbol,
-                            chartId,
-                            timeframe,
-                            price,
-                            direction:
-                                latestClose != null && price < latestClose
-                                    ? "below"
-                                    : "above"
-                        });
-
+                        const y = Number.parseFloat(btn.style.top) || 8;
+                        setPriceActionMenu({ price, y });
                         btn.style.display = "none";
 
                     }}
@@ -3382,6 +3832,87 @@ chart.current.subscribeCrosshairMove((param: any) => {
                         whiteSpace: "nowrap"
                     }}
                 />
+
+                {/* AJ_PRICE_AXIS_ORDER_MENU_V1 */}
+                {priceActionMenu && (
+                    <div
+                        role="menu"
+                        aria-label={`Price actions at ${fmtAlertPrice(priceActionMenu.price)}`}
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={(event) => event.stopPropagation()}
+                        style={{
+                            position: "absolute",
+                            right: 76,
+                            top: Math.min(
+                                Math.max(8, priceActionMenu.y),
+                                Math.max(8, (chartRef.current?.clientHeight ?? 300) - 230)
+                            ),
+                            zIndex: 1005,
+                            minWidth: 190,
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 3,
+                            padding: 6,
+                            border: "1px solid var(--border-primary)",
+                            borderRadius: 6,
+                            background: "var(--bg-panel)",
+                            color: "var(--text-primary)",
+                            boxShadow: "var(--shadow)"
+                        }}
+                    >
+                        <div style={{ padding: "3px 6px 6px", fontSize: 10, fontWeight: 800, color: "var(--text-secondary)" }}>
+                            PRICE ₹{fmtAlertPrice(priceActionMenu.price)}
+                        </div>
+                        <button type="button" role="menuitem" disabled={!quickTrade || quickTrade.tradable === false} onClick={() => {
+                            if (!quickTrade || quickTrade.tradable === false) return;
+                            setPriceOrderRequest({ side: "SELL", orderType: "LIMIT", price: priceActionMenu.price, label: "Sell Limit" });
+                            setPriceActionMenu(null);
+                        }} style={priceActionButtonStyle}>Sell Limit</button>
+                        <button type="button" role="menuitem"
+                            disabled={!quickTrade || quickTrade.tradable === false || quickTrade?.tradeMode === "paper" || String(quickTrade?.datasource || "").toLowerCase() === "indstocks"}
+                            title={quickTrade?.tradeMode === "paper" ? "Paper mode does not currently simulate stop-trigger activation." : String(quickTrade?.datasource || "").toLowerCase() === "indstocks" ? "INDstocks adapter currently supports MARKET and LIMIT only." : "Submit a BUY stop-market order."}
+                            onClick={() => {
+                                if (!quickTrade || quickTrade.tradable === false || quickTrade?.tradeMode === "paper" || String(quickTrade?.datasource || "").toLowerCase() === "indstocks") return;
+                                setPriceOrderRequest({ side: "BUY", orderType: "SL-M", price: priceActionMenu.price, label: "Buy Stop" });
+                                setPriceActionMenu(null);
+                            }} style={priceActionButtonStyle}>Buy Stop (Stop Market)</button>
+                        <button type="button" role="menuitem"
+                            disabled={!quickTrade || quickTrade.tradable === false || quickTrade?.tradeMode === "paper" || String(quickTrade?.datasource || "").toLowerCase() === "indstocks"}
+                            title={quickTrade?.tradeMode === "paper" ? "Paper mode does not currently simulate stop-trigger activation." : String(quickTrade?.datasource || "").toLowerCase() === "indstocks" ? "INDstocks adapter currently supports MARKET and LIMIT only." : "Submit a BUY stop-limit order."}
+                            onClick={() => {
+                                if (!quickTrade || quickTrade.tradable === false || quickTrade?.tradeMode === "paper" || String(quickTrade?.datasource || "").toLowerCase() === "indstocks") return;
+                                setPriceOrderRequest({ side: "BUY", orderType: "SL", price: priceActionMenu.price, label: "Buy Stop Limit" });
+                                setPriceActionMenu(null);
+                            }} style={priceActionButtonStyle}>Buy Stop Limit</button>
+                        <div style={{ height: 1, margin: "3px 0", background: "var(--border-primary)" }} />
+                        <button type="button" role="menuitem" onClick={() => {
+                            const series = candleSeries.current;
+                            if (series) {
+                                const line = series.createPriceLine({
+                                    price: priceActionMenu.price,
+                                    color: "#60a5fa",
+                                    lineWidth: 1,
+                                    lineStyle: 2,
+                                    axisLabelVisible: true,
+                                    title: "Manual"
+                                });
+                                manualPriceLinesRef.current.push(line);
+                            }
+                            setPriceActionMenu(null);
+                        }} style={priceActionButtonStyle}>Draw horizontal line</button>
+                        <button type="button" role="menuitem" onClick={() => {
+                            AlertStore.add({
+                                symbol,
+                                chartId,
+                                timeframe,
+                                price: priceActionMenu.price,
+                                direction: latestClose != null && priceActionMenu.price < latestClose ? "below" : "above"
+                            });
+                            setPriceActionMenu(null);
+                        }} style={priceActionButtonStyle}>Create Alert</button>
+                        <button type="button" onClick={() => setPriceActionMenu(null)} style={{ ...priceActionButtonStyle, color: "var(--text-secondary)" }}>Close</button>
+                    </div>
+                )}
 
                 {alertCount > 0 && (
                     <button
@@ -3452,7 +3983,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
 
             </div>
 
-            {quickTrade && (
+            {quickTrade && quickTrade.tradable !== false && (
                 <ChartQuickTradePanel
                     symbol={quickTrade.symbol}
                     datasource={quickTrade.datasource}
@@ -3471,6 +4002,9 @@ chart.current.subscribeCrosshairMove((param: any) => {
                     optionType={quickTrade.optionType}
                     isOptionChart={quickTrade.isOptionChart}
                     premiumPrice={quickTrade.premiumPrice}
+                    priceOrderRequest={priceOrderRequest}
+                    onPriceOrderRequestHandled={() => setPriceOrderRequest(null)}
+                    onPositionChange={setExecutionPosition}
                 />
             )}
 
@@ -3478,8 +4012,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
                 RUNTIME PANEL
             ==================================================*/}
 
-            {
-                runtimePanel && (
+            {institutionalDashboardEnabled && runtimePanel && (
 
                     <div
                         style={{
@@ -3649,6 +4182,3 @@ chart.current.subscribeCrosshairMove((param: any) => {
     );
 
 }
-
-
-

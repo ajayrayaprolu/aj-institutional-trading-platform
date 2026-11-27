@@ -1,3 +1,4 @@
+// File : server/brokerexecution/skills/skillOrchestrator.js
 import path from 'node:path';
 import { createSkillWorkspace, writeJson } from './skillWorkspace.js';
 import { normalizeSymbol } from './skillValidation.js';
@@ -33,13 +34,13 @@ function safeConfig(input) {
   c.product = ['MIS','CNC'].includes(String(input.product || 'MIS').toUpperCase()) ? String(input.product || 'MIS').toUpperCase() : 'MIS';
   return c;
 }
-export async function generateTradeSetup({ req, broker, accountType, selectedSymbol, exchange, marketAnalysisResult, userConfig, instrument, marketDataProvider }) {
+export async function generateTradeSetup({ req, broker, accountType, selectedSymbol, exchange, marketAnalysisResult, userConfig, instrument, marketDataProvider, allowStaleOptionQuote = false, allowUnpricedOptionDraft = false }) {
   const scope = (await import('../scopedBrokerSessions.js')).resolveBrokerSessionScope(req, broker);
   const workspace = await createSkillWorkspace(ROOT, scope);
   const type = String(accountType || 'EQUITY').toUpperCase();
   const approvedConfig = safeConfig(userConfig);
   if (type === 'OPTION') {
-    const result = await generateOptionLong({ broker, accountKey: scope.accountKey, scope, instrument, config: approvedConfig });
+    const result = await generateOptionLong({ broker, accountKey: scope.accountKey, scope, instrument, config: approvedConfig, allowStaleQuote: allowStaleOptionQuote, allowUnpricedDraft: allowUnpricedOptionDraft });
     return { setupId: workspace.id, status: result.status, tradeSetup: result,
       scope: { tenantId: scope.tenantId, userId: scope.userId, accountKey: scope.accountKey } };
   }

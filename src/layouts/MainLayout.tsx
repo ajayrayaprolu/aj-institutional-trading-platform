@@ -1,3 +1,4 @@
+// File : src/layouts/MainLayout.tsx
 import type { ReactNode } from "react";
 
 export default function MainLayout(

@@ -1,3 +1,4 @@
+// File : src/indicators/AJIndicator/options/OptionRecommendationTypes.ts
 export interface OptionRecommendationInput {
 
     //--------------------------------------------------

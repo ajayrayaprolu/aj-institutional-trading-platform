@@ -1,3 +1,4 @@
+// File : src/backtest/EquityCurve.ts
 import type {
   Trade
 }

@@ -1,3 +1,4 @@
+// File : src/scanner/rules/OrderBlockRule.ts
 import type { Candle }
 from "../../types/Candle";
 

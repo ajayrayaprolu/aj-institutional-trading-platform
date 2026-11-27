@@ -1,3 +1,4 @@
+// File : src/pages/PositionsOrdersPage.tsx
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useTheme } from "../theme/ThemeContext";
 import { getClientMarketSession } from "../utils/MarketSession";
@@ -255,6 +256,16 @@ export default function PositionsOrdersPage() {
       setAccountError(e instanceof Error ? e.message : "Account balance unavailable.");
     }
   }, [broker]);
+
+  useEffect(() => {
+    const refreshAfterChartOrder = (event: Event) => {
+      const orderEvent = event as CustomEvent<{ broker?: string }>;
+      if (orderEvent.detail?.broker?.toLowerCase() !== broker) return;
+      void Promise.all([refreshBrokerSnapshot(), loadAccount(), loadPaperSnapshot()]);
+    };
+    window.addEventListener("aj:execution-order-updated", refreshAfterChartOrder);
+    return () => window.removeEventListener("aj:execution-order-updated", refreshAfterChartOrder);
+  }, [broker, refreshBrokerSnapshot, loadAccount, loadPaperSnapshot]);
 
 
   // The master header is the single broker selector. This page only follows ?feed=.

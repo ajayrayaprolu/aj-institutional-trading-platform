@@ -1,3 +1,4 @@
+# File : server/utils/Compact-AJ-SQLite-WAL-Online.ps1
 # Safe, schedulable WAL compaction. The backend can KEEP RUNNING.
 #
 # For each server\*\data\*.db / *.sqlite whose -wal file is at least $ThresholdMB, it opens a SECOND connection and runs

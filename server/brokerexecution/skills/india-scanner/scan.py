@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# File : server/brokerexecution/skills/india-scanner/scan.py
 """Chart Scanner for india-scanner: scan thousands of NSE charts for setups. Standard library only.
 
     python3 scan.py universe                          # NSE EQUITY_L.csv -> trader-in/universe.txt

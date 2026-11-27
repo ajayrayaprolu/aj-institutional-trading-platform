@@ -1,3 +1,7 @@
+//==================================================
+// File : src/alerts/AJAlertAdapter.ts
+//==================================================
+
 import { AlertDispatcher } from "./AlertDispatcher";
 
 import {

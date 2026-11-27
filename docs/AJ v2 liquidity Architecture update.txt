@@ -1,3 +1,4 @@
+# File : docs/AJ v2 liquidity Architecture update.txt
 this transcript is very useful for AJ v2, because it exposes several liquidity concepts that are more specific than simply having a liquidityScore and liquiditySweep.
 
 I compared the transcript against the architecture/state we have already built. My conclusion is:

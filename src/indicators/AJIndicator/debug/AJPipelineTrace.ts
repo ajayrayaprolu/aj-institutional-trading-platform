@@ -1,3 +1,4 @@
+// File : src/indicators/AJIndicator/debug/AJPipelineTrace.ts
 //validate Score Mode : Architecture.Make it a runtime cache.
 //Adding trading logic and build observability.
 //AJPipelineTrace should NOT be only a logger. It should become the canonical runtime telemetry object that every engine writes into.

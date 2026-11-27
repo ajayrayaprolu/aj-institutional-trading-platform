@@ -75,7 +75,8 @@ router.get("/search", (req, res) => {
             strike,
             optionType,
             exchange: req.query.exchange,
-            limit
+            limit,
+            spot: req.query.spot
         });
 
         const results = contracts.map(c => ({
@@ -92,7 +93,10 @@ router.get("/search", (req, res) => {
             optionType: c.optionType,
             expiry: indstocksExpiryIso(c),
             tradingSymbol: c.tradingSymbol,
-            displayName: formatOptionLabel(extractUnderlying(c), indstocksExpiryIso(c), c.strike, c.optionType)
+            displayName: formatOptionLabel(extractUnderlying(c), indstocksExpiryIso(c), c.strike, c.optionType),
+            lotSize: Number(c.lotSize) || undefined,
+            tickSize: Number(c.tickSize) || undefined,
+            type: "OPTION"
         }));
 
         res.json({ success: true, count: results.length, results });

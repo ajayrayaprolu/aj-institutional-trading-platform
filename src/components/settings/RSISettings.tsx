@@ -1,3 +1,4 @@
+// File : src/components/settings/RSISettings.tsx
 import { useSyncExternalStore } from "react";
 import { IndicatorSettingsStore } from "../../store/IndicatorSettingsStore";
 

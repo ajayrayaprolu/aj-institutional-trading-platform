@@ -1,3 +1,4 @@
+// File : src/components/strategyBots/StrategyLibrary.tsx
 import React, { useCallback, useEffect, useState } from 'react';
 import StrategyBotBuilder from './StrategyBotBuilder';
 import { listBots, startBot, stopBot, exitAll, deleteBot, botState } from '../../strategyBots/api';

@@ -1,3 +1,4 @@
+// File : server/uiauth/sqliteUserSettings.js
 // SQLite-backed, encrypted user/tenant settings. Requires AJ_CONFIG_ENCRYPTION_KEY
 // as 64 hex chars (32 bytes) or base64 encoding of exactly 32 bytes.
 import path from 'node:path';

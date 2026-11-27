@@ -1,3 +1,4 @@
+# File : docs/claudefixforajspotsnipercommands.txt
 npx tsx scripts\aj-fix5\tools\sniper-trace.ts --file aj-sniper-data.json --gate off --expect "09:39 248.2 188"
 powershell -ExecutionPolicy Bypass -File .\scripts\aj-fix5\apply-aj-fix5.ps1
 

@@ -1,3 +1,4 @@
+// File : src/strategyBots/templates.ts
 import type { StrategyBotConfig } from './types';
 
 const base = {

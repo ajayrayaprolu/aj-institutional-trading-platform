@@ -1,3 +1,4 @@
+// File : src/store/IndicatorSettingsStore.ts
 import { EMA_DEFAULT_SETTINGS } from "../indicators/EMA";
 
 export interface IndicatorSettings {

@@ -1,1 +1,10 @@
-npm run history:sync -- --date=2026-11-13
+# File : server/utils/historysyncommands.txt
+npm run history:sync -- --date=2026-11-16
+
+
+-NoProfile -ExecutionPolicy Bypass -File "C:\AI-Institutional\server\utils\npm run history:sync -- --date=2026-11-16" -Root "C:\AI-Institutional"
+
+-NoProfile -ExecutionPolicy Bypass -File "C:\AI-Institutional\server\utils\Sync-CandleHistory-Daily.ps1" -Root "C:\AI-Institutional"
+
+-NoProfile -ExecutionPolicy Bypass -File "C:\AI-Institutional\server\utils\Compact-AJ-SQLite-WAL-Online.ps1" -Root "C:\AI-Institutional"
+

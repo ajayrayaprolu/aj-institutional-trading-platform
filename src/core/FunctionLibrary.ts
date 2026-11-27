@@ -1,3 +1,4 @@
+// File : src/core/FunctionLibrary.ts
 export function pctChange(a: number, b: number): number {
     if (b === 0) return 0;
     return ((a - b) / b) * 100;

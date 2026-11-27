@@ -1,3 +1,4 @@
+// File : src/indicators/AJIndicator/AJConstants.ts
 export class AJConstants {
 
     //--------------------------------------------------

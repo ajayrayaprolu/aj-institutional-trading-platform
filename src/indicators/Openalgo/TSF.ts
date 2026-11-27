@@ -1,3 +1,4 @@
+// File : src/indicators/Openalgo/TSF.ts
 import { calc, type S } from "./_formulaKernel";
 /** TSF module. Formula is routed to the shared OpenAlgo formula kernel. */
 export function TSF(close:S, period=14, high:S=close, low:S=close, open:S=close, volume:S=close): any { return calc("TSF", close, period, high, low, open, volume); }

@@ -1,3 +1,4 @@
+// File : src/builder/StrategyFactory.ts
 import type {
   StrategyTemplate
 }

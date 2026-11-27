@@ -1,3 +1,4 @@
+// File : src/core/SyncEngine.ts
 export interface SyncState {
 
     attached: boolean;

@@ -110,7 +110,7 @@ export class AliceBlueExecutionAdapter extends BrokerExecutionAdapter {
     const raw=await this.request("order modification","/orders/modify",{method:"POST",body});
     return this._ack("order modification",raw,id);
   }
-  async getQuote(instrumentId, exchange = "NSE") {
+  async getQuote(instrumentId, exchange = "NSE", { allowStale = false } = {}) {
     const token=String(instrumentId ?? "").trim();
     const ex=String(exchange ?? "NSE").toUpperCase();
     if(!/^\\d+$/.test(token)) throw new BrokerAdapterError("AliceBlue market pricing requires the numeric instrument token from the selected contract.",{broker:"aliceblue",resource:"quotes",code:"ALICEBLUE_INSTRUMENT_ID_REQUIRED",httpStatus:400});
@@ -127,7 +127,7 @@ export class AliceBlueExecutionAdapter extends BrokerExecutionAdapter {
     const stamp=new Date(`${date.year}-${date.month}-${date.day}T${String(parts[0]).padStart(2,"0")}:${String(parts[1]).padStart(2,"0")}:00+05:30`);
     const timestamp=stamp.toISOString();
     const ageMs=Date.now()-stamp.getTime();
-    if(!Number.isFinite(ageMs) || ageMs < -60000 || ageMs > 60000) throw new BrokerAdapterError("AliceBlue market quote is stale.",{broker:"aliceblue",resource:"quotes",code:"INVALID_OR_STALE_QUOTE",httpStatus:502});
+    if(!Number.isFinite(ageMs) || (!allowStale && (ageMs < -60000 || ageMs > 60000))) throw new BrokerAdapterError("AliceBlue market quote is stale.",{broker:"aliceblue",resource:"quotes",code:"INVALID_OR_STALE_QUOTE",httpStatus:502});
     return {price,timestamp,symbol:token,source:"ALICEBLUE_CHART_OHLC",maxAgeMs:60000};
   }
   async getOrders(){ const rows=arr(await this.request("orders","/orders/book"),"orders"); return rows.map((r)=>{const qty=Math.max(0,Math.trunc(num(r.quantity,r.qty,r.orderQty)||0)),filled=Math.max(0,Math.trunc(num(r.filledQuantity,r.filledQty,r.tradedQty,r.fillshares)||0)),rawStatus=first(r.status,r.orderStatus,r.order_status); return {brokerOrderId:String(first(r.brokerOrderId,r.NOrdNo,r.orderid,r.orderId,r.orderNumber,r.order_no)||""),clientRequestId:first(r.clientRequestId,r.orderTag,r.tag)||null,symbol:String(first(r.Trsym,r.tradingsymbol,r.symbol,r.tradingSymbol)||""),brokerSymbol:String(first(r.Trsym,r.tradingsymbol,r.symbol)||""),exchange:String(first(r.Exchange,r.exchange)||""),product:String(first(r.Pcode,r.product,r.productType)||"UNKNOWN"),side:side(first(r.Trantype,r.transactionType,r.side)),orderType:(String(first(r.Prctype,r.orderType,r.type)||"UNKNOWN").toUpperCase()==="SLM"?"SL-M":String(first(r.Prctype,r.orderType,r.type)||"UNKNOWN").toUpperCase()),instrumentId:String(first(r.instrumentId,r.token,r.Token)||""),quantity:qty,limitPrice:num(r.Price,r.price,r.limitPrice),triggerPrice:num(r.TrigPrice,r.slTriggerPrice,r.triggerPrice,r.trigger_price),filledQuantity:filled,remainingQuantity:Math.max(0,qty-filled),averageFillPrice:num(r.Avgprc,r.averageTradedPrice,r.averagePrice,r.avgPrice,r.average_fill_price),status:status(rawStatus,filled,qty),rawStatus:rawStatus==null?null:String(rawStatus),statusMessage:first(r.RejReason,r.rejectionReason,r.reason,r.message)||null,orderTime:first(r.OrderedTime,r.orderTime,r.exchangeTimestamp,r.brokerUpdateTime,r.exchangeUpdateTime,r.timestamp,r.exchOrdId)||null,raw:r};}).filter(r=>r.brokerOrderId && r.symbol); }

@@ -1,4 +1,5 @@
-﻿//src\indicators\AJIndicator\core\StateMachine.ts
+﻿// File : src/indicators/AJIndicator/core/StateMachineTypes.ts
+//src\indicators\AJIndicator\core\StateMachine.ts
 //======================================================
 // StateMachineTypes.ts
 // Canonical State Machine Input Contract

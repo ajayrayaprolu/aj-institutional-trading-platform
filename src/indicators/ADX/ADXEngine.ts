@@ -1,3 +1,4 @@
+// File : src/indicators/ADX/ADXEngine.ts
 // src/indicators/AJIndicator/authority/ADXEngine.ts
 
 import type { ADXInput } from "./ADXTypes";

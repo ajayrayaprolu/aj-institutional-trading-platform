@@ -1,3 +1,4 @@
+// File : src/indicators/AJIndicator/core/EngineState.ts
 export const EngineState = {
 
     //--------------------------------------------------

@@ -1,3 +1,4 @@
+// File : server/utils/aj-tools/aj-e2e/tools/sniper-trace.ts
 // tools/sniper-trace.ts   READ-ONLY end-to-end trace of the AJ-SPOT+SNIPER engine on REAL candles.
 // Run from the project root (it imports your real src\indicators\AJSpotSniper code):
 //   npx tsx scripts\aj-e2e\tools\sniper-trace.ts --file aj-sniper-data.json

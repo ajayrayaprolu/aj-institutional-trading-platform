@@ -1,5 +1,5 @@
 ﻿/****************************************************************************************
- * File:
+// File : src/indicators/AJIndicator/AJDecisionEngine.ts
  * AJDecisionEngine.ts
  *
  * Purpose:

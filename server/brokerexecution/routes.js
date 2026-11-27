@@ -10,6 +10,7 @@ import { createExecutionGateStore } from "./executionGateStore.js";
 import { getExchangeSessionStatus, assertExchangeSessionOpen } from "./marketSession.js";
 import { getTokenStatus as getFyersTokenStatus } from "../fyers/token.js";
 import { getTokenStatus as getIndstocksTokenStatus } from "../indstocks/token.js";
+import { sizeLongOption } from "./skills/strategies/optionLongStrategy.js";
 import authRoutes from "../uiauth/authRoutes.js";
 
 const SUPPORTED_EXECUTION_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
@@ -139,8 +140,28 @@ export function createExecutionRouter({ service = null } = {}) {
       if(!p) throw Object.assign(new Error('Proposal not found.'),{code:'PROPOSAL_NOT_FOUND',httpStatus:404});
       if(!['AI_SKILLS','AJ_INDICATOR'].includes(p.source)) throw Object.assign(new Error('This proposal source cannot be approved.'),{code:'SIGNAL_NOT_VERIFIED',httpStatus:422});
       const proposal=p.proposal;
-      const suggestedOrder = proposal.orders?.[0] ?? {};
-      const order=validateOrderIntent({...suggestedOrder,...req.body?.order,clientRequestId:`${mode === "quick" ? "AJQT" : "AJPT"}-PROPOSAL-${p.id}`});
+      let suggestedOrder = proposal.orders?.[0] ?? {};
+      let approvalOptionQuote = null;
+      if (proposal.instrumentType === 'OPTION' && proposal.requiresFreshQuote === true && !suggestedOrder.symbol) {
+        const contract=proposal.contract||{};
+        if (!contract.symbol || !contract.instrumentId || !contract.quoteSymbol) throw Object.assign(new Error('The queued draft has no verified broker option identity.'),{code:'OPTION_CONTRACT_IDENTITY_REQUIRED',httpStatus:422});
+        const api=await resolveService();
+        const quote=await api.getQuoteFor(broker,{symbol:contract.quoteSymbol,exchange:contract.exchange,scope,accountKey:scope.accountKey});
+        approvalOptionQuote=quote;
+        const quoteAt=Date.parse(String(quote.timestamp||''));
+        const maxAgeMs=Number(quote.maxAgeMs||60_000);
+        if(!Number.isFinite(quoteAt)||Date.now()-quoteAt< -30_000||Date.now()-quoteAt>maxAgeMs)
+          throw Object.assign(new Error(!Number.isFinite(quoteAt)?'The broker returned no usable timestamp for this option.':`The option quote is ${Math.max(0,Math.round((Date.now()-quoteAt)/1000))} seconds old; limit is ${Math.round(maxAgeMs/1000)} seconds. The draft is still saved; retry approval when a fresh quote is available.`),{code:'OPTION_QUOTE_STALE_OR_INVALID',httpStatus:422});
+        const sizing=sizeLongOption({premium:quote.price,contract,config:proposal.userConfig||{}});
+        suggestedOrder={symbol:contract.symbol,brokerSymbol:contract.brokerSymbol,instrumentId:contract.instrumentId,exchange:contract.exchange,product:proposal.userConfig?.product||'MIS',side:'BUY',orderType:'LIMIT',quantity:sizing.quantity,limitPrice:sizing.entry,validity:'DAY'};
+        proposal.orders=[suggestedOrder];
+        proposal.quote={price:sizing.entry,timestamp:quote.timestamp,source:quote.source||'BROKER_QUOTES_API',maxAgeMs};
+        proposal.requiresFreshQuote=false;
+        proposal.quoteStatus='PRICED';
+        proposal.entry=sizing.entry; proposal.stopLoss=sizing.stopLoss; proposal.target=sizing.target;
+        proposal.quantity=sizing.quantity; proposal.notional=sizing.notional; proposal.risk=sizing.risk;
+      }
+      const order=validateOrderIntent({...suggestedOrder,...req.body?.order,clientRequestId:`AJPROPOSAL-${p.id}`});
       if(order.side!=='BUY'||order.symbol.toUpperCase()!==String(proposal.symbol).toUpperCase()||order.exchange!==proposal.exchange)
         throw Object.assign(new Error('BUY-only order must match the generated symbol and exchange.'),{code:'PROPOSAL_ORDER_MISMATCH',httpStatus:422});
       if(order.orderType!=='LIMIT') throw Object.assign(new Error('Proposal execution requires an explicit LIMIT price.'),{code:'LIMIT_REQUIRED',httpStatus:422});
@@ -158,13 +179,20 @@ export function createExecutionRouter({ service = null } = {}) {
         if(!tickAligned(order.limitPrice)||!tickAligned(stopLoss)||!tickAligned(target))
           throw Object.assign(new Error('Option entry, stop-loss and target must match the selected contract tick size.'),{code:'OPTION_PRICE_TICK_MISMATCH',httpStatus:422});
         const api=await resolveService();
-        const quote=await api.getQuoteFor(broker,{symbol:contract.quoteSymbol,exchange:contract.exchange,scope,accountKey:scope.accountKey});
+        const quote=approvalOptionQuote || await api.getQuoteFor(broker,{symbol:contract.quoteSymbol,exchange:contract.exchange,scope,accountKey:scope.accountKey});
         const quoteAt=Date.parse(String(quote.timestamp||''));
-        if(!Number.isFinite(quoteAt)||Date.now()-quoteAt< -30_000||Date.now()-quoteAt>Number(quote.maxAgeMs||15_000))
+        if(!Number.isFinite(quoteAt)||Date.now()-quoteAt< -30_000||Date.now()-quoteAt>Number(quote.maxAgeMs||60_000))
           throw Object.assign(new Error('The selected broker option quote is stale. Generate a fresh proposal before approval.'),{code:'OPTION_QUOTE_STALE',httpStatus:422});
-        const allowedDrift=Math.max(tickSize*2,Number(quote.price)*0.01);
-        if(Math.abs(Number(order.limitPrice)-Number(quote.price))>allowedDrift)
+        const currentPrice=Number(quote.price);
+        if(!Number.isFinite(currentPrice)||currentPrice<=0||!tickAligned(currentPrice))
+          throw Object.assign(new Error('The fresh option quote is invalid or does not match the contract tick size.'),{code:'OPTION_QUOTE_INVALID',httpStatus:422});
+        const allowedDrift=Math.max(tickSize*2,currentPrice*0.01);
+        if(Math.abs(Number(order.limitPrice)-currentPrice)>allowedDrift)
           throw Object.assign(new Error('The option premium has moved from this proposal. Generate a fresh proposal before approval.'),{code:'OPTION_PRICE_MOVED',httpStatus:409});
+        // Approval refreshes the LIMIT entry to the verified quote. Later risk
+        // checks below run against this execution price before the proposal can be
+        // approved, avoiding a newly approved order that can never cross its stale limit.
+        order.limitPrice=currentPrice;
       } else if (proposal.instrumentType === 'EQUITY') {
         const contract=proposal.contract||{};
         if(contract.broker!==broker||contract.exchange!==order.exchange||contract.symbol!==order.symbol||
@@ -181,7 +209,13 @@ export function createExecutionRouter({ service = null } = {}) {
         const allowedDrift=Math.max(Number(proposal.priceTickSize||contract.tickSize||0)*2,Number(quote.price)*0.01);
         if(Math.abs(Number(order.limitPrice)-Number(quote.price))>allowedDrift)
           throw Object.assign(new Error('The equity price has moved from this proposal. Generate a fresh setup before approval.'),{code:'EQUITY_PRICE_MOVED',httpStatus:409});
+        const currentPrice=Number(quote.price), tickSize=Number(proposal.priceTickSize||contract.tickSize);
+        if(!Number.isFinite(currentPrice)||currentPrice<=0||!Number.isFinite(tickSize)||tickSize<=0||Math.abs(currentPrice/tickSize-Math.round(currentPrice/tickSize))>=1e-6)
+          throw Object.assign(new Error('The fresh equity quote is invalid or does not match the contract tick size.'),{code:'EQUITY_QUOTE_INVALID',httpStatus:422});
+        order.limitPrice=currentPrice;
       }
+      if(!(Number.isFinite(order.limitPrice)&&stopLoss<order.limitPrice&&order.limitPrice<target))
+        throw Object.assign(new Error('The refreshed entry price no longer sits between the approved stop-loss and target. Generate a new proposal.'),{code:'PRICE_OUTSIDE_APPROVED_LEVELS',httpStatus:409});
       const risk=order.quantity*(order.limitPrice-stopLoss),notional=order.quantity*order.limitPrice;
       const c=proposal.userConfig||{};
       if(!(Number(c.max_loss_per_trade_inr)>0 && risk<=Number(c.max_loss_per_trade_inr) && Number(c.max_order_inr)>0 && notional<=Number(c.max_order_inr) && notional<=Number(c.budget)*(1-Number(c.cash_buffer_pct)/100)*Number(c.max_position_pct)/100))
@@ -197,16 +231,17 @@ export function createExecutionRouter({ service = null } = {}) {
     try {requireFeatureForMode(req,'trade');const {broker,scope}=proposalContext(req);
       const mode=String(req.body?.mode||'').toLowerCase();
       if(!['quick','paper'].includes(mode)) throw Object.assign(new Error('Select quick or paper mode.'),{code:'MODE_REQUIRED',httpStatus:400});
+      requireGate(scope,broker,mode,scope.accountKey);
       if(proposalStore.paused(scope,broker)) throw Object.assign(new Error('Auto Trade is paused; queued proposals are preserved.'),{code:'AUTO_TRADE_PAUSED',httpStatus:423});
       if(req.body?.confirmExecution!==true) throw Object.assign(new Error('Explicit execution confirmation required.'),{code:'EXECUTION_CONFIRMATION_REQUIRED',httpStatus:400});
       const p=proposalStore.get(scope,broker,req.params.id);
       if(!p||p.status!=='APPROVED'||!p.execution?.order) throw Object.assign(new Error('Only approved proposals can execute.'),{code:'PROPOSAL_NOT_APPROVED',httpStatus:409});
       const order={...p.execution.order,clientRequestId:`${mode === "quick" ? "AJQT" : "AJPT"}-PROPOSAL-${p.id}`,confirmLiveOrder:mode==='quick'};
+      assertExchangeSessionOpen(order?.exchange);
       // Claim before I/O; never automatically retry an unknown live outcome.
       proposalStore.transition(scope,broker,p.id,'APPROVED','EXECUTING');
       try {
         const api=await resolveService();
-        assertExchangeSessionOpen(order?.exchange);
         const result=mode==='paper'
           ? await api.createPaperOrder({broker,order,scope,accountKey:scope.accountKey})
           : await api.submitLiveOrder({broker,order,scope,accountKey:scope.accountKey,idempotencyKey:order.clientRequestId,liveGateEnabled:true});
@@ -224,6 +259,7 @@ export function createExecutionRouter({ service = null } = {}) {
       const {broker,scope}=proposalContext(req);
       const mode=String(req.body?.mode||'').toLowerCase();
       if(!['quick','paper'].includes(mode)) throw Object.assign(new Error('Select quick or paper mode.'),{code:'MODE_REQUIRED',httpStatus:400});
+      requireGate(scope,broker,mode,scope.accountKey);
       if(req.body?.confirmExecution!==true) throw Object.assign(new Error('Explicit confirmation is required to process the approved queue.'),{code:'EXECUTION_CONFIRMATION_REQUIRED',httpStatus:400});
       if(proposalStore.paused(scope,broker)) throw Object.assign(new Error('Auto Trade is paused; approved proposals remain queued.'),{code:'AUTO_TRADE_PAUSED',httpStatus:423});
       const api=await resolveService();
@@ -233,17 +269,22 @@ export function createExecutionRouter({ service = null } = {}) {
         if(proposalStore.paused(scope,broker)){results.push({proposalId:p.id,status:'HELD',code:'AUTO_TRADE_PAUSED'});continue;}
         const order={...p.execution?.order,clientRequestId:`${mode === "quick" ? "AJQT" : "AJPT"}-PROPOSAL-${p.id}`,confirmLiveOrder:mode==='quick'};
         if(!order.symbol||!Number.isInteger(Number(order.quantity))){results.push({proposalId:p.id,status:'REJECTED',code:'APPROVED_ORDER_INVALID'});continue;}
-        proposalStore.transition(scope,broker,p.id,'APPROVED','EXECUTING');
         try{
           assertExchangeSessionOpen(order?.exchange);
+          proposalStore.transition(scope,broker,p.id,'APPROVED','EXECUTING');
           const result=mode==='paper'
             ? await api.createPaperOrder({broker,order,scope,accountKey:scope.accountKey})
             : await api.submitLiveOrder({broker,order,scope,accountKey:scope.accountKey,idempotencyKey:order.clientRequestId,liveGateEnabled:true});
           proposalStore.transition(scope,broker,p.id,'EXECUTING','EXECUTED',{...p.execution,mode,result});
           results.push({proposalId:p.id,status:'EXECUTED',result});
         }catch(error){
-          proposalStore.transition(scope,broker,p.id,'EXECUTING','EXECUTION_UNKNOWN',{...p.execution,mode,errorCode:error?.code||'EXECUTION_ERROR'});
-          results.push({proposalId:p.id,status:'EXECUTION_UNKNOWN',code:error?.code||'EXECUTION_ERROR',message:error?.message||'Execution outcome requires reconciliation.'});
+          const latest=proposalStore.get(scope,broker,p.id);
+          if(latest?.status==='EXECUTING'){
+            proposalStore.transition(scope,broker,p.id,'EXECUTING','EXECUTION_UNKNOWN',{...p.execution,mode,errorCode:error?.code||'EXECUTION_ERROR'});
+            results.push({proposalId:p.id,status:'EXECUTION_UNKNOWN',code:error?.code||'EXECUTION_ERROR',message:error?.message||'Execution outcome requires reconciliation.'});
+          }else{
+            results.push({proposalId:p.id,status:'REJECTED',code:error?.code||'EXECUTION_ERROR',message:error?.message||'The order was not sent.'});
+          }
         }
       }
       return res.json({success:true,broker,accountKey:scope.accountKey,mode,results,orderSubmitted:results.some((r)=>r.status==='EXECUTED')});
@@ -273,6 +314,7 @@ export function createExecutionRouter({ service = null } = {}) {
     } catch (error) { return handleError(res, error); }
   });
   router.get("/gate", (req, res) => {
+    res.set("Cache-Control", "no-store");
     try {
       requireFeatureForMode(req, "trade");
       const broker = String(req.query?.broker || "").trim().toLowerCase();
@@ -328,6 +370,16 @@ export function createExecutionRouter({ service = null } = {}) {
     } catch (error) { return handleError(res,error); }
   });
 
+  router.put("/paper/account/capital", async (req,res) => {
+    const broker=String(req.body?.broker ?? req.query?.broker ?? "fyers").trim().toLowerCase();
+    try {
+      requireFeatureForMode(req,"trade");
+      if (!SUPPORTED_EXECUTION_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
+      const account=await (await resolveService()).setPaperStartingCapital({broker,startingCapital:req.body?.startingCapital,scope:{userId:req.executionScope.userId,tenantId:req.executionScope.tenantId},accountKey:req.body?.accountKey ?? "primary"});
+      return res.json({success:true,broker,mode:"paper",account});
+    } catch(error) { return handleError(res,error); }
+  });
+
   router.post("/paper/orders", async (req, res) => {
     const broker=String(req.body?.broker ?? "fyers").trim().toLowerCase();
     if (!SUPPORTED_EXECUTION_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
@@ -355,6 +407,17 @@ export function createExecutionRouter({ service = null } = {}) {
       if (!SUPPORTED_EXECUTION_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
       const result=(await resolveService()).modifyPaperOrder({broker,orderId:req.params.orderId,changes:req.body,scope:{userId:req.executionScope.userId,tenantId:req.executionScope.tenantId},accountKey:req.body?.accountKey ?? req.query?.accountKey ?? "primary"});
       return res.json({success:true,broker,mode:"paper",order:result});
+    } catch(error) { return handleError(res,error); }
+  });
+  router.patch("/paper/positions/:positionKey/risk", async (req,res) => {
+    const broker=String(req.body?.broker ?? req.query?.broker ?? "fyers").trim().toLowerCase();
+    const accountKey=req.body?.accountKey ?? req.query?.accountKey ?? "primary";
+    try {
+      requireFeatureForMode(req,"trade");
+      if (!SUPPORTED_EXECUTION_BROKERS.has(broker)) return res.status(400).json({success:false,code:"BROKER_NOT_SUPPORTED",message:"A supported broker name is required."});
+      requireGate(req.executionScope,broker,"paper",accountKey);
+      const position=await (await resolveService()).setPaperPositionRisk({broker,positionKey:req.params.positionKey,risk:req.body?.risk ?? {},scope:{userId:req.executionScope.userId,tenantId:req.executionScope.tenantId},accountKey});
+      return res.json({success:true,broker,mode:"paper",position});
     } catch(error) { return handleError(res,error); }
   });
 
@@ -438,6 +501,10 @@ export function createExecutionRouter({ service = null } = {}) {
       if (mode === "quick" && req.body?.confirmLiveOrder !== true) {
         throw Object.assign(new Error("Explicit confirmation is required for a live Quick Trade order."), { code: "LIVE_CONFIRMATION_REQUIRED", httpStatus: 400 });
       }
+      // AJ_PRICE_AXIS_ORDER_MENU_V1: reject stop orders until Paper trigger simulation exists.
+      if (mode === "paper" && ["SL", "SL-M"].includes(String(req.body?.orderType ?? "").trim().toUpperCase())) {
+        throw Object.assign(new Error("Paper mode currently simulates MARKET and LIMIT orders only; stop-trigger activation is not implemented."), { code: "PAPER_STOP_ORDERS_UNSUPPORTED", httpStatus: 501 });
+      }
       if (mode === "paper") {
         const result=await (await resolveService()).createPaperOrder({broker,order:req.body,scope,accountKey});
         return res.status(201).json(result);
@@ -512,11 +579,10 @@ export function createExecutionRouter({ service = null } = {}) {
 
   async function submitPositionExit(api, broker, scope, mode, position) {
     const order=makeExitIntent(broker,position,scope, mode);
-    assertExchangeSessionOpen(order.exchange);
     if(mode==='paper') {
-      return api.createPaperOrder({broker,order,scope,accountKey:scope.accountKey});
+      return api.closePaperPositionAtLastMark({broker,positionKey:position.positionKey,order,scope,accountKey:scope.accountKey});
     }
-    return api.submitLiveOrder({broker,order:{...order,confirmLiveOrder:true},scope,accountKey:scope.accountKey,idempotencyKey:order.clientRequestId,liveGateEnabled:true});
+    return api.submitLiveOrder({broker,order:{...order,confirmLiveOrder:true},scope,accountKey:scope.accountKey,idempotencyKey:order.clientRequestId,liveGateEnabled:true,positionExitReferencePrice:Number(position.lastPrice)||Number(position.averagePrice)||null});
   }
 
   function validateExitMode(req, broker, scope) {

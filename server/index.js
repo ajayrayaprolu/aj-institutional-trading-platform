@@ -60,7 +60,7 @@ import { timingSafeEqual } from "node:crypto";
 import { beginScopedBrokerLogin, requireScopedBrokerCallback, saveScopedBrokerSession, resolveBrokerSessionScope } from "./brokerexecution/scopedBrokerSessions.js";
 import { scopeForHistoryFallback } from "./utils/historyFallbackScope.js";
 import express from "express";
-import executionRouter from "./brokerexecution/routes.js";
+import createExecutionRouter from "./brokerexecution/routes.js";
 import authRoutes from "./uiauth/authRoutes.js";
 import brokerReadonlyRouter, { invalidateBrokerReadonlyCache } from "./brokerexecution/readonlyBrokerRoutes.js";
 import { createLivePortfolioRouter } from "./brokerexecution/livePortfolioRoutes.js"; // AJ_LIVE_PORTFOLIO_V1
@@ -68,6 +68,7 @@ import marketAnalysisRouter from "./brokerexecution/marketAnalysisRoutes.js";
 import generateTradeSetupRoute from "./brokerexecution/generateTradeSetupRoute.js";
 import brokerConfigRouter from "./brokerexecution/brokerConfigRoutes.js";
 import backendLogRouter from "./utils/backendLogRoutes.js";
+const executionRouter = createExecutionRouter();
 import marketDiagnosticRoutes from "./utils/marketDiagnosticRoutes.js";
 import { startCandleHistorySyncScheduler } from "./utils/candleHistorySyncScheduler.js";
 import { startGiftNiftyQuotePolling } from "./brokerexecution/giftNiftyQuote.js";
@@ -192,6 +193,7 @@ import {
 } from "./fyers/symbolMaster.js";
 
 import fyersOptionsRouter from "./fyers/optionsRoute.js";
+import { getFyersOiProfile } from "./fyers/optionChain.js";
 import fyersEquitySearchRouter from "./fyers/equitySearchRoute.js";
 
 import {
@@ -278,29 +280,46 @@ import telegramRoute from "./telegram/telegramRoute.js";
 const AJTRADE_FRONTEND_ORIGIN = "https://ajtrade.in";
 
 const app = express();
-// AJ_DIAG_PO_EDGE_V2 BEGIN -- TEMPORARY (v3, stage-aware): logs /api/execution requests and where a stalled one is stuck. Remove after diagnosis.
-{
-  const __edgeLog = path.join(process.cwd(), ".logs", "po-edge.log");
-  const __edgeW = (m) => { try { fs.appendFileSync(__edgeLog, new Date().toISOString() + " " + m + "\n"); } catch {} };
-  __edgeW("EDGE_LOGGER_ACTIVE v3 pid=" + process.pid + " cwd=" + process.cwd());
+// AJ_PO_TRACE_V1 BEGIN -- opt-in diagnostics; disabled unless AJ_PO_TRACE=1.
+const __poTraceEnabled = process.env.AJ_PO_TRACE === "1";
+const __poTraceLog = path.join(process.cwd(), ".logs", "po-diagnostics.log");
+const __poTraceWrite = (message) => {
+  if (!__poTraceEnabled) return;
+  try {
+    fs.mkdirSync(path.dirname(__poTraceLog), { recursive: true });
+    // Keep the diagnostic file bounded. Rotate once it grows beyond 5 MB.
+    try {
+      if (fs.existsSync(__poTraceLog) && fs.statSync(__poTraceLog).size > 5 * 1024 * 1024) {
+        const rotated = __poTraceLog + ".1";
+        try { fs.rmSync(rotated, { force: true }); } catch {}
+        fs.renameSync(__poTraceLog, rotated);
+      }
+    } catch {}
+    fs.appendFileSync(__poTraceLog, new Date().toISOString() + " " + message + "\\n", "utf8");
+  } catch {}
+};
+
+if (__poTraceEnabled) {
+  console.warn("[AJ PO TRACE] ENABLED; writing to .logs/po-diagnostics.log");
+  __poTraceWrite("TRACE_START pid=" + process.pid + " cwd=" + process.cwd());
   app.use((req, res, next) => {
-    const p = String(req.originalUrl || req.url || "").split("?")[0];
-    if (!p.startsWith("/api/execution")) return next();
-    const t0 = Date.now();
+    const requestPath = String(req.originalUrl || req.url || "").split("?")[0];
+    if (!requestPath.startsWith("/api/execution")) return next();
+    const startedAt = Date.now();
     const id = Math.random().toString(36).slice(2, 6);
-    __edgeW("ARRIVED " + id + " " + req.method + " " + p + " broker=" + String(req.query?.broker ?? "") + " cookie=" + Boolean(req.headers.cookie));
-    res.on("finish", () => __edgeW("DONE " + id + " " + p + " status=" + res.statusCode + " " + (Date.now() - t0) + "ms"));
-    res.on("close", () => { if (!res.writableFinished) __edgeW("ABORTED " + id + " " + p + " after " + (Date.now() - t0) + "ms"); });
+    __poTraceWrite("ARRIVED " + id + " " + req.method + " " + requestPath + " broker=" + String(req.query?.broker ?? "") + " cookie=" + Boolean(req.headers.cookie));
+    res.on("finish", () => __poTraceWrite("DONE " + id + " " + requestPath + " status=" + res.statusCode + " " + (Date.now() - startedAt) + "ms"));
+    res.on("close", () => { if (!res.writableFinished) __poTraceWrite("ABORTED " + id + " " + requestPath + " after " + (Date.now() - startedAt) + "ms"); });
     for (const ms of [1500, 7000]) {
       setTimeout(() => {
         if (res.writableEnded) return;
-        __edgeW("STALL " + id + " " + p + " at " + ms + "ms | ajUser=" + Boolean(req.ajUser) + " reqUser=" + Boolean(req.user) + " scope=" + Boolean(req.executionScope) + " route=" + String(req.route?.path ?? "-") + " baseUrl=" + String(req.baseUrl ?? "") + " headersSent=" + res.headersSent + " reqComplete=" + req.complete + " sockDestroyed=" + Boolean(req.socket?.destroyed));
+        __poTraceWrite("STALL " + id + " " + requestPath + " at " + ms + "ms | ajUser=" + Boolean(req.ajUser) + " reqUser=" + Boolean(req.user) + " scope=" + Boolean(req.executionScope) + " route=" + String(req.route?.path ?? "-") + " baseUrl=" + String(req.baseUrl ?? "") + " headersSent=" + res.headersSent + " reqComplete=" + req.complete + " sockDestroyed=" + Boolean(req.socket?.destroyed));
       }, ms).unref();
     }
     next();
   });
 }
-// AJ_DIAG_PO_EDGE_V2 END
+// AJ_PO_TRACE_V1 END
 
 // Telegram API routes are mounted before the shared middleware, as in the
 // current application. Review the route module if it needs parsed JSON bodies.
@@ -323,7 +342,9 @@ app.use(
 // AJ_LIVE_PORTFOLIO_V1 BEGIN -- per-user live portfolio route on the same middleware chain as /api/broker-readonly
 app.use("/api/live-portfolio",
   (req, _res, next) => {
-    console.info(`[LIVE PORTFOLIO HTTP] incoming ${req.method} ${req.path} broker=${String(req.query?.broker ?? req.body?.broker ?? "unknown").toLowerCase()}`);
+    if (process.env.AJ_HTTP_TRACE === "1") {
+      console.info(`[LIVE PORTFOLIO HTTP] incoming ${req.method} ${req.path} broker=${String(req.query?.broker ?? req.body?.broker ?? "unknown").toLowerCase()}`);
+    }
     next();
   },
   authRoutes.requireAuth,
@@ -413,43 +434,46 @@ app.use("/api/config/brokers", authRoutes.requireAuth, authRoutes.requireFeature
 // Execution router enforces read/trade feature permissions per endpoint and mode.
 // The outer mount authenticates the principal but must not require the positions
 // feature for a user who is authorized for strategy execution only.
-// AJ_DIAG_PO_TIMING_V1 -- TEMPORARY: per-request timing for /api/execution + event-loop lag log. Remove after diagnosis.
-{
-  const __poLog = path.join(process.cwd(), ".logs", "po-timing.log");
-  const __poW = (m) => { try { fs.appendFileSync(__poLog, new Date().toISOString() + " " + m + "\n"); } catch {} };
+// AJ_PO_TRACE_TIMING_V1 BEGIN -- timing/event-loop diagnostics are opt-in.
+if (__poTraceEnabled) {
   let __poLast = Date.now();
   let __poInflight = 0;
   setInterval(() => {
     const now = Date.now();
     const lag = now - __poLast - 250;
     __poLast = now;
-    if (lag > 400) __poW("EVENT_LOOP_LAG " + lag + "ms");
+    if (lag > 400) __poTraceWrite("EVENT_LOOP_LAG " + lag + "ms");
   }, 250).unref();
+
   app.use("/api", (req, res, next) => {
-    const t0 = Date.now();
-    const p = req.originalUrl.split("?")[0];
-    const isExec = p.startsWith("/api/execution");
+    const startedAt = Date.now();
+    const requestPath = String(req.originalUrl || "").split("?")[0];
+    const isExecutionRequest = requestPath.startsWith("/api/execution");
     __poInflight += 1;
-    if (isExec) __poW("START " + req.method + " " + p + " broker=" + String(req.query?.broker ?? "") + " inflight=" + __poInflight);
+    if (isExecutionRequest) __poTraceWrite("START " + req.method + " " + requestPath + " broker=" + String(req.query?.broker ?? "") + " inflight=" + __poInflight);
     res.on("finish", () => {
-      const ms = Date.now() - t0;
-      if (isExec) __poW("FINISH " + req.method + " " + p + " status=" + res.statusCode + " " + ms + "ms user=" + String(req.ajUser?.id ?? "").slice(0, 8));
-      else if (ms > 1500) __poW("SLOW_API " + req.method + " " + p + " status=" + res.statusCode + " " + ms + "ms");
+      const elapsed = Date.now() - startedAt;
+      if (isExecutionRequest) __poTraceWrite("FINISH " + req.method + " " + requestPath + " status=" + res.statusCode + " " + elapsed + "ms user=" + String(req.ajUser?.id ?? "").slice(0, 8));
+      else if (elapsed > 1500) __poTraceWrite("SLOW_API " + req.method + " " + requestPath + " status=" + res.statusCode + " " + elapsed + "ms");
     });
     res.on("close", () => {
       __poInflight -= 1;
-      if (!res.writableFinished && isExec) __poW("CLOSED_EARLY " + p + " after " + (Date.now() - t0) + "ms");
+      if (!res.writableFinished && isExecutionRequest) __poTraceWrite("CLOSED_EARLY " + requestPath + " after " + (Date.now() - startedAt) + "ms");
     });
     next();
   });
 }
-// AJ_DIAG_PO_MOUNT_V1 BEGIN -- TEMPORARY: same behaviour as the original mount, plus stage markers in .logs\po-edge.log
-const __poMark = (req, stage) => { try { fs.appendFileSync(path.join(process.cwd(), ".logs", "po-edge.log"), new Date().toISOString() + " MARK " + stage + " " + req.method + " " + String(req.originalUrl || "").split("?")[0] + "\n"); } catch {} };
+// AJ_PO_TRACE_TIMING_V1 END
+// AJ_PO_TRACE_EXECUTION_MOUNT_V1 BEGIN -- preserve the execution route; stage markers only when tracing.
+const __poMark = (req, stage) => {
+  if (!__poTraceEnabled) return;
+  __poTraceWrite("MARK " + stage + " " + req.method + " " + String(req.originalUrl || "").split("?")[0]);
+};
 app.use("/api/execution",
   (req, res, next) => { __poMark(req, "MOUNT_ENTER"); authRoutes.requireAuth(req, res, () => { __poMark(req, "AUTH_PASSED"); req.user = req.ajUser; next(); }); },
   (req, res, next) => { __poMark(req, "ROUTER_ENTER"); next(); },
   executionRouter);
-// AJ_DIAG_PO_MOUNT_V1 END
+// AJ_PO_TRACE_EXECUTION_MOUNT_V1 END
 
 // ===========================================================================
 // MARKET-DATA FEED REGISTRATION
@@ -477,6 +501,32 @@ console.log(
 // ROUTER MOUNTS
 // Each broker retains ownership of its specialized options and symbol APIs.
 // ===========================================================================
+
+// FYERS open-interest profile (feeds the OI Profile chart indicator)
+app.get("/api/fyers/options/oi-profile", async (req, res) => {
+    try {
+        const underlying = String(req.query.underlying ?? "").trim();
+        if (!underlying) {
+            return res.status(400).json({ success: false, error: "underlying is required." });
+        }
+        const profile = await getFyersOiProfile(
+            { underlying, strikeCount: req.query.strikes },
+            fyersSessionScope(req, "fyers")
+        );
+        return res.json({ success: true, ...profile });
+    } catch (error) {
+        const status = { SESSION_EXPIRED: 401, REQUEST_REJECTED: 422, UNSUPPORTED_UNDERLYING: 400 }[error?.fyersReason]
+            ?? error?.response?.status ?? 500;
+        if (error?.fyersReason !== "SESSION_EXPIRED") {
+            console.error("[FYERS OI PROFILE] FAILED", { reason: error?.fyersReason, message: error?.message });
+        }
+        return res.status(status).json({
+            success: false,
+            reason: error?.fyersReason ?? "UNKNOWN",
+            error: error?.message ?? "FYERS OI profile failed."
+        });
+    }
+});
 
 app.use("/api/fyers/options", fyersOptionsRouter);
 app.use("/api/fyers/symbols", fyersEquitySearchRouter);
@@ -507,7 +557,7 @@ await initializeInstrumentSynchronizer();
 startInstrumentSynchronization();
 
 registerLoginRoutes(app, authRoutes.requireAuth);
-registerTokenRoutes(app, authRoutes.requireAuth);
+registerTokenRoutes(app, authRoutes.requireAuth, feedManager);
 app.get("/api/ws/status", (req, res) => authRoutes.requireAuth(req, res, () => {
     // Per-user live-feed health: only brokers assigned to the caller, only the caller's own scope.
     const brokers = {};

@@ -1,3 +1,4 @@
+// File : src/components/settings/VWAPSettings.tsx
 import { useSyncExternalStore } from "react";
 import { IndicatorSettingsStore } from "../../store/IndicatorSettingsStore";
 

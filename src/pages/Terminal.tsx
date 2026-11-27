@@ -2,7 +2,7 @@
 // src/pages/Terminal.tsx
 //==================================
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Workspace8 from "../layouts/Workspace8";
 import AJInstitutionalMasterHeader, {
   type AJBrokerId,
@@ -10,6 +10,7 @@ import AJInstitutionalMasterHeader, {
   type AJWorkspacePage,
 } from "../components/AJInstitutionalMasterHeader";
 import { useTheme } from "../theme/ThemeContext";
+import { useExecutionModeStatus } from "../utils/useExecutionMode";
 
 const BROKERS: Array<{ id: AJBrokerId; label: string }> = [
   { id: "fyers", label: "FYERS" },
@@ -35,10 +36,43 @@ function navigateTo(page: Exclude<AJWorkspacePage, "home">) {
 
 export default function Terminal() {
   const { theme, toggleTheme } = useTheme();
+  const [brokerStatus, setBrokerStatus] = useState<Partial<Record<AJBrokerId, boolean | undefined>>>({});
 
   const feed = (
     new URLSearchParams(window.location.search).get("feed") || "fyers"
   ).toLowerCase() as AJBrokerId;
+  const executionModeStatus = useExecutionModeStatus(feed);
+
+  useEffect(() => {
+    let active = true;
+    let inFlight = false;
+    const refreshBrokerStatus = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const statuses = await Promise.all(BROKERS.map(async ({ id }) => {
+          try {
+            const response = await fetch(`/api/broker-readonly/${id}`, { credentials: "include", cache: "no-store" });
+            const data = await response.json().catch(() => null);
+            if (response.ok && data?.success === true && data.apiVerified === true && data.account) return [id, true] as const;
+            if (data?.configured === false || data?.status === "login_required" || data?.loggedIn === false || data?.hasToken === false || [401, 403].includes(response.status)) return [id, false] as const;
+            return [id, undefined] as const;
+          } catch {
+            return [id, undefined] as const;
+          }
+        }));
+        if (active) setBrokerStatus(Object.fromEntries(statuses));
+      } finally {
+        inFlight = false;
+      }
+    };
+    void refreshBrokerStatus();
+    const timer = window.setInterval(() => void refreshBrokerStatus(), 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const selectFeed = useCallback((id: AJBrokerId) => {
     const url = new URL(window.location.href);
@@ -49,7 +83,7 @@ export default function Terminal() {
   const brokers: AJBrokerState[] = BROKERS.map((broker) => ({
     ...broker,
     // Feed selection is not proof of an authenticated broker connection.
-    connected: undefined,
+    connected: brokerStatus[broker.id],
     selected: broker.id === feed,
     onSelect:
       broker.id === feed ? undefined : () => selectFeed(broker.id),
@@ -57,8 +91,10 @@ export default function Terminal() {
 
   const goHome = () => {
     const url = new URL(window.location.href);
+    url.pathname = "/";
     url.searchParams.delete("page");
     url.searchParams.delete("terminal");
+    url.searchParams.delete("terminals");
     url.searchParams.set("feed", url.searchParams.get("feed") || "fyers");
     window.location.assign(url.toString());
   };
@@ -117,7 +153,7 @@ export default function Terminal() {
           overflow: "hidden",
         }}
       >
-        <Workspace8 themeOverride={theme} settingsOverlayTop={126} />
+        <Workspace8 executionBroker={feed} executionMode={executionModeStatus.mode} executionModeStatus={executionModeStatus} themeOverride={theme} settingsOverlayTop={126} />
       </div>
     </div>
   );

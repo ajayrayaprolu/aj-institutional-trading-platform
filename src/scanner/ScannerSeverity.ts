@@ -1,3 +1,4 @@
+// File : src/scanner/ScannerSeverity.ts
 export type ScannerSeverity =
 
   | "LOW"

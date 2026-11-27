@@ -1,3 +1,4 @@
+# File : docs/AJ v2 — Intelligent Trading Mode Architecture & Implementation Plan.txt
 now I understand the actual requirement, and I think the previous idea of simply “consolidating thresholds” needs one important correction.
 
 Your problem is not really that you have too many threshold files. The real problem is that the application currently doesn't give you a clear answer to:

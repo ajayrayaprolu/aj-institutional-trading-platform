@@ -1,3 +1,4 @@
+// File : src/pages/StrategiesBuilderPage.tsx
 import { useEffect, useMemo, useState } from "react";
 import { useTheme } from "../theme/ThemeContext";
 import { strategyApi } from "../services/strategyApi";

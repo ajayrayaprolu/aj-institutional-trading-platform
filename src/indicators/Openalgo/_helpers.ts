@@ -1,3 +1,4 @@
+// File : src/indicators/Openalgo/_helpers.ts
 /**
  * Shared array helpers for OpenAlgo indicator ports.
  * Inputs are chronological (oldest -> newest). Undefined warm-up values are NaN.

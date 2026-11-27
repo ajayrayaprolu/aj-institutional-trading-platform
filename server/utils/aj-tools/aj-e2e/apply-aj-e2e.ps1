@@ -1,3 +1,4 @@
+# File : server/utils/aj-tools/aj-e2e/apply-aj-e2e.ps1
 <#
  apply-aj-e2e.ps1
  Adds a capture hook to useAJSpotSniper.ts (one extra effect, nothing else changes) so the app can export exactly what the

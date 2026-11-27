@@ -1,3 +1,4 @@
+// File : server/utils/candleAggregation.ts
 //======================================
 // server/utils/candleAggregations.ts
 //=====================================

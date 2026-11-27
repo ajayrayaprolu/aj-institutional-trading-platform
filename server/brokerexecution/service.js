@@ -9,6 +9,154 @@ import { assertReadAdapterContract, assertExecutionAdapterContract } from "./ada
 import { summarizePnl } from "./normalizers.js";
 import { validateOrderIntent } from "./validation.js";
 import { createHash } from "node:crypto";
+import feedManager from "../feeds/FeedManager.js";
+
+const scopedTickQuotes = new Map();
+const paperOrderTickSubscriptions = new Map();
+// AJ_PAPER_TP_ALLOCATION_TRAILING_FIX_V1
+const PAPER_POSITION_RISK_FIELDS = Object.freeze([
+  "stopLoss", "tp1", "tp2", "tp3", "trailingDistance", "highWatermark", "lotSize", "tp1Lots", "tp2Lots", "tp3Lots", "tpAllocationWeights",
+  "initialQuantity", "targetAllocationMode", "hitTargets", "targetEvents", "stopEvents", "exitEvents",
+  "stopLossArmed", "tp1Armed", "tp2Armed", "tp3Armed",
+]);
+function paperRiskFromPosition(position = {}) {
+  const risk = { ...(position.risk && typeof position.risk === "object" ? position.risk : {}) };
+  for (const field of PAPER_POSITION_RISK_FIELDS) {
+    if (position[field] !== undefined) risk[field] = position[field];
+  }
+  return risk;
+}
+// AJ_TP_ALLOCATION_WEIGHTED_BACKEND_V1
+function allocatePaperTargetLots(totalLots, completedTargets, weights) {
+  const active = [1, 2, 3].filter((target) => !completedTargets.has(target));
+  const eligible = active.slice(0, Math.max(0, Math.min(active.length, totalLots)));
+  const result = [0, 0, 0];
+  if (!eligible.length) return result;
+  const weightValues = [weights.tp1, weights.tp2, weights.tp3];
+  const weightTotal = eligible.reduce((sum, target) => sum + weightValues[target - 1], 0);
+  if (!(weightTotal > 0)) throw new ExecutionServiceError("At least one positive target allocation weight is required.", { code: "INVALID_PAPER_TARGET_WEIGHTS", httpStatus: 422 });
+  const exact = eligible.map((target) => totalLots * weightValues[target - 1] / weightTotal);
+  const floors = exact.map(Math.floor);
+  eligible.forEach((target, index) => { result[target - 1] = floors[index]; });
+  let remaining = totalLots - floors.reduce((sum, value) => sum + value, 0);
+  const order = eligible.map((target, index) => ({ target, remainder: exact[index] - floors[index] }))
+    .sort((a, b) => b.remainder - a.remainder || a.target - b.target);
+  for (let index = 0; remaining > 0; index++, remaining--) result[order[index % order.length].target - 1] += 1;
+  for (const target of eligible) {
+    if (result[target - 1] >= 1) continue;
+    const donor = eligible.slice().sort((a, b) => result[b - 1] - result[a - 1] || b - a).find((candidate) => result[candidate - 1] > 1);
+    if (donor !== undefined) { result[donor - 1] -= 1; result[target - 1] += 1; }
+  }
+  return result;
+}
+const normalizeTickIdentity = (value) => String(value ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+const timestampMs = (value) => {
+  const numeric = Number(value);
+  if (Number.isFinite(numeric) && numeric > 0) return numeric < 1e12 ? numeric * 1000 : numeric;
+  const parsed = Date.parse(String(value ?? ""));
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+feedManager.onTick((tick) => {
+  const provider = String(tick?.provider ?? tick?.feedSource ?? "").trim().toLowerCase();
+  const scopeKey = String(tick?.scopeKey ?? "");
+  const exchange = String(tick?.exchange ?? tick?.exchangeSegment ?? "").trim().toUpperCase();
+  const price = Number(tick?.ltp ?? tick?.lastPrice ?? tick?.price);
+  const at = timestampMs(tick?.timestamp ?? tick?.time);
+  if (!provider || !scopeKey || !exchange || !Number.isFinite(price) || price <= 0 || !at) return;
+  const identities = new Set([
+    tick?.symbol, tick?.providerSymbol, tick?.instrumentKey, tick?.key,
+    tick?.token && `${exchange}_${tick.token}`,
+    tick?.securityId && `${exchange}_${tick.securityId}`,
+  ].map(normalizeTickIdentity).filter(Boolean));
+  for (const identity of identities) {
+    scopedTickQuotes.set(`${provider}|${scopeKey}|${exchange}|${identity}`, { price, timestamp: new Date(at).toISOString(), maxAgeMs: 15_000, source: "SCOPED_BROKER_WEBSOCKET" });
+  }
+  if (scopedTickQuotes.size > 20_000) {
+    const cutoff = Date.now() - 15_000;
+    for (const [key, quote] of scopedTickQuotes) if (Date.parse(quote.timestamp) < cutoff) scopedTickQuotes.delete(key);
+  }
+});
+
+function recentScopedTickQuote(broker, scope, accountKey, symbol, exchange, instrumentId = "") {
+  const tenantId = String(scope?.tenantId ?? "").trim();
+  const userId = String(scope?.userId ?? "").trim();
+  if (!tenantId || !userId) return null;
+  const scopeKey = `${tenantId}:${userId}:${String(accountKey || "primary")}`;
+  const segment = String(exchange ?? "").trim().toUpperCase();
+  // INDstocks identifies BFO derivatives by BSE security ID on its WebSocket;
+  // the order contract itself correctly remains BFO. Match both segment names
+  // while keeping the lookup scoped to the same user/account and exact token.
+  const segments = segment === "BFO" ? ["BFO", "BSE"] : segment === "NFO" ? ["NFO", "NSE"] : [segment];
+  const identities = [symbol, instrumentId, ...segments.map((name) => instrumentId && `${name}_${instrumentId}`)]
+    .map(normalizeTickIdentity).filter(Boolean);
+  for (const quoteSegment of segments) for (const identity of identities) {
+    const quote = scopedTickQuotes.get(`${String(broker).toLowerCase()}|${scopeKey}|${quoteSegment}|${identity}`);
+    if (quote && Date.now() - Date.parse(quote.timestamp) >= 0 && Date.now() - Date.parse(quote.timestamp) <= quote.maxAgeMs) return quote;
+  }
+  return null;
+}
+
+function scopedOrderSubscriptionKey(broker, scope, accountKey, order) {
+  return `${String(broker).toLowerCase()}|${String(scope?.tenantId ?? "")}|${String(scope?.userId ?? "")}|${String(accountKey || "primary")}|${String(order?.recordKey ?? order?.clientRequestId ?? "")}`;
+}
+
+async function ensurePaperOrderTickSubscription(broker, order, scope, accountKey) {
+  const provider = String(broker).toLowerCase();
+  const exchange = String(order?.exchange ?? "").trim().toUpperCase();
+  if (provider === "indstocks" && exchange !== "BFO") return;
+  const key = scopedOrderSubscriptionKey(broker, scope, accountKey, order);
+  if (paperOrderTickSubscriptions.has(key)) return;
+  const scoped = { ...scope, accountKey: String(accountKey || "primary") };
+  const instrumentId = String(order?.instrumentId ?? "").trim();
+  const nativeSymbol = String(order?.brokerSymbol || order?.symbol || "").trim();
+  const exactFeedSymbol = provider === "indstocks"
+    ? (instrumentId ? `BSE_${instrumentId}` : order.symbol)
+    : provider === "aliceblue"
+      ? (instrumentId ? `${exchange}|${instrumentId}` : nativeSymbol)
+      : provider === "zerodha"
+        ? `${exchange}:${nativeSymbol.replace(/^(NSE|NFO|BSE|BFO|MCX):/i, "")}`
+        : provider === "fyers"
+          ? paperQuoteSymbol(provider, { ...order, brokerSymbol: nativeSymbol })
+          : nativeSymbol;
+  if (!exactFeedSymbol || exactFeedSymbol.endsWith(":")) return;
+  const result = await feedManager.subscribeProvider(broker, exactFeedSymbol, { scope: scoped });
+  const resolved = result?.resolved;
+  const unsubscribeSymbol = exactFeedSymbol;
+  paperOrderTickSubscriptions.set(key, {
+    provider,
+    unsubscribeSymbol,
+    instrumentId: String(typeof resolved === "object" ? resolved?.securityId ?? resolved?.token ?? resolved?.instrumentToken ?? resolved?.instrumentId ?? "" : instrumentId),
+    subscriptionKey: result.subscriptionKey,
+    context: { scope: scoped },
+  });
+}
+
+function paperOrderTickInstrumentId(broker, order, scope, accountKey) {
+  return paperOrderTickSubscriptions.get(scopedOrderSubscriptionKey(broker, scope, accountKey, order))?.instrumentId ?? "";
+}
+
+function releasePaperOrderTickSubscription(broker, order, scope, accountKey) {
+  const key = scopedOrderSubscriptionKey(broker, scope, accountKey, order);
+  const subscription = paperOrderTickSubscriptions.get(key);
+  if (!subscription) return;
+  paperOrderTickSubscriptions.delete(key);
+  void feedManager.unsubscribeProvider(subscription.provider, subscription.unsubscribeSymbol, subscription.subscriptionKey, subscription.context)
+    .catch((error) => console.warn(`[PAPER QUOTE] unsubscribe failed broker=${broker} code=${error?.code ?? "FEED_UNSUBSCRIBE_FAILED"}`));
+}
+
+function paperQuoteSymbol(broker, order = {}) {
+  const provider = String(broker).toLowerCase();
+  const exchange = String(order.exchange ?? "").trim().toUpperCase();
+  const native = String(order.brokerSymbol || order.symbol || "").trim();
+  const instrumentId = String(order.instrumentId ?? "").trim();
+  if (provider === "aliceblue") return instrumentId || native;
+  if (provider === "zerodha") return native.replace(/^(NSE|NFO|BSE|BFO|MCX):/i, "");
+  if (provider === "fyers") {
+    const fyersExchange = exchange === "BFO" ? "BSE" : exchange === "NFO" ? "NSE" : exchange;
+    return /^(NSE|NFO|BSE|BFO|MCX):/i.test(native) ? native : `${fyersExchange}:${native}`;
+  }
+  return native;
+}
 
 function positiveLimit(envName, fallback) {
   const parsed=Number(process.env[envName]);
@@ -271,6 +419,9 @@ export class ExecutionService {
     const store = this._store();
     const created = store.createPaperOrder(name, scopedAccountKey, validated);
     if (created.idempotentReplay) return { success: true, broker: name, mode: "paper", idempotentReplay: true, order: created.order, message: "Existing paper order returned; no duplicate created." };
+    let fillFailureMessage = "The order has not filled yet; it remains working until a verified executable price is available.";
+    try { await ensurePaperOrderTickSubscription(name, { ...created.order, instrumentId: validated.instrumentId }, scope, accountKey); }
+    catch (error) { fillFailureMessage = `The live option quote stream could not be started: ${String(error?.message ?? "unknown feed error")}`; }
 
     // A paper fill is only possible with a server-side, validated quote provider.
     // No client-supplied price is trusted and missing/stale prices leave the order open.
@@ -281,10 +432,21 @@ export class ExecutionService {
     };
     {
       try {
-        const quote = await resolvePrice({ broker: name, symbol: name === "aliceblue" ? (validated.instrumentId || validated.brokerSymbol || validated.symbol) : (validated.brokerSymbol || validated.symbol), exchange: validated.exchange, scope, accountKey });
+        let quote = null;
+        let restQuoteError = "";
+        try {
+          quote = await resolvePrice({ broker: name, symbol: paperQuoteSymbol(name, { ...validated, instrumentId: validated.instrumentId }), instrumentId: validated.instrumentId, exchange: validated.exchange, scope, accountKey });
+        } catch (error) { restQuoteError = String(error?.message ?? "Broker quote request failed."); }
+        let quoteAt = Date.parse(quote?.timestamp ?? "");
+        const quoteFresh = Number.isFinite(quoteAt) && this.clock() - quoteAt >= 0 && this.clock() - quoteAt <= Number(quote?.maxAgeMs ?? 60_000);
+        if (!quoteFresh || !(Number(quote?.price) > 0)) {
+          quote = recentScopedTickQuote(name, scope, accountKey, paperQuoteSymbol(name,{ ...validated, instrumentId: validated.instrumentId }), validated.exchange,
+            validated.instrumentId || paperOrderTickInstrumentId(name, { ...created.order, instrumentId: validated.instrumentId }, scope, accountKey));
+          quoteAt = Date.parse(quote?.timestamp ?? "");
+        }
+        if (!quote) throw new ExecutionServiceError(`No fresh verified quote is available for this exact contract; the Paper order remains unfilled.${restQuoteError ? ` Broker quote detail: ${restQuoteError}` : " The exact-contract stream has not delivered a fresh tick yet."}`, { code: "PAPER_QUOTE_UNAVAILABLE", httpStatus: 502 });
         const price = Number(quote?.price);
-        const quoteAt = Date.parse(quote?.timestamp ?? "");
-        const fresh = Number.isFinite(quoteAt) && this.clock() - quoteAt >= 0 && this.clock() - quoteAt <= Number(quote?.maxAgeMs ?? 15_000);
+        const fresh = Number.isFinite(quoteAt) && this.clock() - quoteAt >= 0 && this.clock() - quoteAt <= Number(quote?.maxAgeMs ?? 60_000);
         if (Number.isFinite(price) && price > 0 && fresh) {
           const marketable = validated.orderType === "MARKET" ||
             (validated.side === "BUY" && validated.orderType === "LIMIT" && validated.limitPrice >= price) ||
@@ -292,15 +454,60 @@ export class ExecutionService {
           if (marketable) {
             const perTick=positiveLimit("AJ_PAPER_MAX_FILL_QUANTITY_PER_TICK",1000);
             const fillQuantity = Math.min(validated.quantity, perTick, Math.max(0, Math.trunc(Number(quote.fillableQuantity ?? validated.quantity))));
-            if (fillQuantity > 0) store.applyPaperFill(name, scopedAccountKey, created.order.recordKey, fillQuantity, price, quote.timestamp);
+            if (fillQuantity > 0) {
+              const updatedOrder = store.applyPaperFill(name, scopedAccountKey, created.order.recordKey, fillQuantity, price, quote.timestamp);
+              if (["FILLED", "CANCELLED", "REJECTED", "EXPIRED"].includes(String(updatedOrder?.status).toUpperCase())) releasePaperOrderTickSubscription(name, created.order, scope, accountKey);
+            }
+            else fillFailureMessage = "The verified quote had no executable quantity; the order remains working without a fill.";
           }
         }
       } catch (error) {
         // Price feed errors do not reject or fabricate fills; the accepted paper order remains OPEN.
+        fillFailureMessage = String(error?.message ?? "A verified price was unavailable; the order remains working without a fill.");
         store.recordPaperEvent(name, scopedAccountKey, created.order.recordKey, "PRICE_SOURCE_UNAVAILABLE", { code: String(error?.code ?? "PAPER_PRICE_UNAVAILABLE") });
       }
     }
-    return { success: true, broker: name, mode: "paper", idempotentReplay: false, order: store.getPaperOrder(name, scopedAccountKey, created.order.recordKey), message: "Paper order accepted. It will fill only when a fresh server-side price source confirms execution." };
+    const orderResult = store.getPaperOrder(name, scopedAccountKey, created.order.recordKey);
+    const message = Number(orderResult?.filledQuantity) > 0
+      ? `Paper order filled ${orderResult.filledQuantity} units at ₹${Number(orderResult.averageFillPrice).toFixed(2)}.`
+      : String(orderResult?.status).toUpperCase() === "REJECTED"
+        ? String(orderResult?.statusMessage || "Paper order rejected by the simulated account checks.")
+        : `Paper order accepted but not executed: ${fillFailureMessage}`;
+    return { success: true, broker: name, mode: "paper", idempotentReplay: false, order: orderResult, message };
+  }
+
+  closePaperPositionAtLastMark({ broker = "fyers", positionKey, order = {}, scope, accountKey = "primary" } = {}) {
+    const name = this._checkBroker(broker);
+    const scopedAccountKey = `paper:${resolveScopedAccountKey(scope, accountKey)}`;
+    const store = this._store();
+    const position = store.getPaperSnapshot(name, scopedAccountKey).positions.find(row => String(row.positionKey) === String(positionKey));
+    if (!position || !Number(position.netQuantity)) {
+      throw new ExecutionServiceError("The Paper position is no longer open.", { code: "PAPER_POSITION_NOT_OPEN", httpStatus: 409 });
+    }
+    const mark = Number(position.lastPrice) > 0 ? Number(position.lastPrice) : Number(position.averagePrice);
+    if (!Number.isFinite(mark) || mark <= 0) {
+      throw new ExecutionServiceError("This Paper position has no recorded mark or entry price, so it cannot be closed safely after hours.", { code: "PAPER_EXIT_PRICE_UNAVAILABLE", httpStatus: 422 });
+    }
+    const validated = validateOrderIntent(order);
+    const created = store.createPaperOrder(name, scopedAccountKey, validated);
+    if (!created.idempotentReplay) {
+      const now = new Date(this.clock()).toISOString();
+      store.applyPaperFill(name, scopedAccountKey, created.order.recordKey, Math.abs(Number(position.netQuantity)), mark, now, now);
+      releasePaperOrderTickSubscription(name, created.order, scope, accountKey);
+      releasePaperOrderTickSubscription(name, { recordKey: position.positionKey }, scope, accountKey);
+      store.recordPaperEvent(name, scopedAccountKey, created.order.recordKey, "PAPER_AFTER_HOURS_MARK_EXIT", {
+        positionKey: position.positionKey,
+        price: mark,
+        priceSource: Number(position.lastPrice) > 0 ? "LAST_STORED_MARK" : "AVERAGE_ENTRY_FALLBACK",
+      }, "OPEN", "FILLED", now);
+    }
+    return {
+      success: true,
+      broker: name,
+      mode: "paper",
+      order: store.getPaperOrder(name, scopedAccountKey, created.order.recordKey),
+      message: `Paper position closed at the last stored mark ₹${mark.toFixed(2)}; this is a simulated after-hours mark, not a live market fill.`,
+    };
   }
 
   /**
@@ -338,6 +545,7 @@ export class ExecutionService {
         data: {
           orders: paperData.orders,
           trades: paperData.trades,
+          account: paperData.account,
           positions: paperData.positions.map((position) => ({
             ...position,
             isOpen: Number(position.netQuantity) !== 0,
@@ -365,7 +573,7 @@ export class ExecutionService {
   }
 
   /** Server-side quote for the chart widget's order-value display. */
-  async getQuoteFor(broker = "fyers", { symbol, exchange = "NSE", scope, accountKey = "primary" } = {}) {
+  async getQuoteFor(broker = "fyers", { symbol, exchange = "NSE", scope, accountKey = "primary", allowStale = false } = {}) {
     const name = this._checkBroker(broker);
     const clean = String(symbol ?? "").trim();
     if (!clean) throw new ExecutionServiceError("A symbol is required.", { code: "SYMBOL_REQUIRED", httpStatus: 400 });
@@ -373,10 +581,13 @@ export class ExecutionService {
     if (typeof adapter?.getQuote !== "function") {
       throw new ExecutionServiceError("This broker adapter cannot supply quotes.", { code: "BROKER_QUOTE_UNAVAILABLE", httpStatus: 501 });
     }
-    const quote = await readWithDeadline(() => adapter.getQuote(clean, exchange), "quote", positiveLimit("AJ_EXECUTION_QUOTE_TIMEOUT_MS", 6_000));
+    const quote = await readWithDeadline(() => adapter.getQuote(clean, exchange, { allowStale: allowStale === true }), "quote", positiveLimit("AJ_EXECUTION_QUOTE_TIMEOUT_MS", 6_000));
     const price = Number(quote?.price);
     if (!Number.isFinite(price) || price <= 0) throw new ExecutionServiceError("No valid price was returned for this instrument.", { code: "QUOTE_UNAVAILABLE", httpStatus: 502 });
-    return { success: true, broker: name, symbol: clean, exchange, price, timestamp: quote?.timestamp ?? null, source: quote?.source ?? "BROKER_QUOTES_API", maxAgeMs: quote?.maxAgeMs ?? 15_000 };
+    // A listed option may have no trade every few seconds even while its market is
+    // open. Keep proposal valuation fresh to one minute by default; paper/live fill
+    // paths apply their stricter execution-time freshness checks separately.
+    return { success: true, broker: name, symbol: clean, exchange, price, timestamp: quote?.timestamp ?? null, source: quote?.source ?? "BROKER_QUOTES_API", maxAgeMs: quote?.maxAgeMs ?? 60_000 };
   }
 
   getStoredPaperSnapshot(broker = "fyers", { scope, accountKey = "primary" } = {}) {
@@ -394,13 +605,21 @@ export class ExecutionService {
     };
   }
 
+  setPaperStartingCapital({ broker = "fyers", startingCapital, scope, accountKey = "primary" } = {}) {
+    const name=this._checkBroker(broker);
+    const scopedAccountKey=`paper:${resolveScopedAccountKey(scope,accountKey)}`;
+    const value=Number(startingCapital);
+    if(!Number.isFinite(value)||value<1||value>100_000_000) throw new ExecutionServiceError("Paper starting capital must be between ₹1 and ₹10 crore.",{code:"INVALID_PAPER_CAPITAL",httpStatus:400});
+    return this._store().setPaperStartingCapital(name,scopedAccountKey,value);
+  }
+
   queuePaperSnapshotRefresh(broker = "fyers", { scope, accountKey = "primary" } = {}) {
     const name = this._checkBroker(broker);
     const scopedAccountKey = resolveScopedAccountKey(scope, accountKey);
     const key = `${name}:${scopedAccountKey}`;
     if (this.inFlightPaperRefresh.has(key)) return false;
     const now = this.clock();
-    const cooldownMs = positiveLimit("AJ_PAPER_REFRESH_INTERVAL_MS", 60_000);
+    const cooldownMs = positiveLimit("AJ_PAPER_REFRESH_INTERVAL_MS", 5_000);
     const lastAt = this.lastPaperRefreshAt.get(key) ?? 0;
     if (now - lastAt < cooldownMs) return false;
     this.lastPaperRefreshAt.set(key, now);
@@ -435,27 +654,37 @@ export class ExecutionService {
     const store=this._store();
     const before=store.getPaperSnapshot(name,scopedAccountKey);
     const openOrders=before.orders.filter((item)=>["OPEN","PARTIALLY_FILLED"].includes(String(item.status).toUpperCase()));
-    const symbols=[...new Set([...openOrders.map((item)=>item.brokerSymbol || item.symbol),...before.positions.map((item)=>item.brokerSymbol || item.symbol)].filter(Boolean))];
+    const positionSubscriptions = before.positions.map((position) => ({
+      recordKey: position.positionKey,
+      symbol: position.symbol,
+      brokerSymbol: position.brokerSymbol,
+      instrumentId: position.instrumentId,
+      exchange: position.exchange,
+    }));
+    await Promise.allSettled([...openOrders, ...positionSubscriptions].map((item) => ensurePaperOrderTickSubscription(name, item, scope, accountKey)));
+    const quoteTargets=[...openOrders,...before.positions.map((position)=>({ ...position, recordKey: position.positionKey }))];
+    const quoteSymbols=[...new Set(quoteTargets.map((item)=>paperQuoteSymbol(name,item)).filter(Boolean))];
     let quotes = new Map();
-    if (symbols.length) {
+    if (quoteSymbols.length) {
       try {
         const adapter = this.adapterFactory(name, { ...scope, accountKey: String(accountKey ?? "primary") });
         if (typeof adapter?.getQuotes === "function") {
           const result = await readWithDeadline(
-            () => adapter.getQuotes(symbols.slice(0, 50)),
+            () => adapter.getQuotes(quoteSymbols.slice(0, 50)),
             "paper bulk quotes",
             positiveLimit("AJ_PAPER_BULK_QUOTE_TIMEOUT_MS", 5_000),
           );
           if (result instanceof Map) quotes = result;
         } else if (typeof adapter?.getQuote === "function") {
           // Bounded parallel reads replace the old serial loop (up to 50 * 7.5s).
-          const targets = symbols.slice(0, 50);
+          const targets = quoteTargets.slice(0, 50);
           const concurrency = 10;
           for (let offset = 0; offset < targets.length; offset += concurrency) {
             const batch = targets.slice(offset, offset + concurrency);
-            const results = await Promise.allSettled(batch.map(async (symbol) => {
+            const results = await Promise.allSettled(batch.map(async (target) => {
+              const symbol = paperQuoteSymbol(name,target);
               const quote = await readWithDeadline(
-                () => adapter.getQuote(symbol),
+                () => name === "indstocks" ? adapter.getQuote(symbol) : adapter.getQuote(symbol,target.exchange),
                 "paper quote",
                 positiveLimit("AJ_PAPER_SINGLE_QUOTE_TIMEOUT_MS", 2_500),
               );
@@ -469,21 +698,88 @@ export class ExecutionService {
       } catch { /* quote/session failures keep orders open and marks unchanged */ }
     }
     for(const order of openOrders){
-      const quote=quotes.get(String(order.brokerSymbol || order.symbol).toUpperCase());
+      const quoteSymbol=paperQuoteSymbol(name,order);
+      let quote=quotes.get(String(quoteSymbol).toUpperCase());
+      const restQuoteAt=Date.parse(quote?.timestamp ?? "");
+      const quoteFresh=Number.isFinite(restQuoteAt)&&this.clock()-restQuoteAt>=0&&this.clock()-restQuoteAt<=Number(quote?.maxAgeMs ?? 60_000);
+      if(!quoteFresh || !(Number(quote?.price)>0)) quote=recentScopedTickQuote(name,scope,accountKey,quoteSymbol,order.exchange,order.instrumentId || paperOrderTickInstrumentId(name,order,scope,accountKey));
       const price=Number(quote?.price), quoteAt=Date.parse(quote?.timestamp ?? "");
-      const fresh=Number.isFinite(quoteAt) && this.clock()-quoteAt>=0 && this.clock()-quoteAt<=15_000;
+      const fresh=Number.isFinite(quoteAt) && this.clock()-quoteAt>=0 && this.clock()-quoteAt<=Number(quote?.maxAgeMs ?? 60_000);
       if(!fresh || !Number.isFinite(price) || price<=0) continue;
       const marketable=order.orderType==="MARKET" || (order.side==="BUY" && order.orderType==="LIMIT" && Number(order.limitPrice)>=price) || (order.side==="SELL" && order.orderType==="LIMIT" && Number(order.limitPrice)<=price);
       if(marketable){
         const perTick=positiveLimit("AJ_PAPER_MAX_FILL_QUANTITY_PER_TICK",1000);
-        store.applyPaperFill(name,scopedAccountKey,order.recordKey,Math.min(order.remainingQuantity,perTick),price,quote.timestamp);
+        const updatedOrder=store.applyPaperFill(name,scopedAccountKey,order.recordKey,Math.min(order.remainingQuantity,perTick),price,quote.timestamp);
+        if(["FILLED","CANCELLED","REJECTED","EXPIRED"].includes(String(updatedOrder?.status).toUpperCase())) releasePaperOrderTickSubscription(name,order,scope,accountKey);
       }
       store.markPaperPosition(name,scopedAccountKey,[order.symbol,order.exchange,order.product].join("|"),price);
     }
     for(const position of before.positions){
-      const quote=quotes.get(String(position.brokerSymbol || position.symbol).toUpperCase());
+      const quoteSymbol=paperQuoteSymbol(name,position);
+      let quote=quotes.get(String(quoteSymbol).toUpperCase());
+      const restQuoteAt=Date.parse(quote?.timestamp ?? "");
+      const quoteFresh=Number.isFinite(restQuoteAt)&&this.clock()-restQuoteAt>=0&&this.clock()-restQuoteAt<=Number(quote?.maxAgeMs ?? 60_000);
+      if(!quoteFresh || !(Number(quote?.price)>0)) quote=recentScopedTickQuote(name,scope,accountKey,quoteSymbol,position.exchange,position.instrumentId || paperOrderTickInstrumentId(name,{recordKey:position.positionKey,instrumentId:position.instrumentId},scope,accountKey));
       const price=Number(quote?.price), quoteAt=Date.parse(quote?.timestamp ?? "");
-      if(Number.isFinite(price) && price>0 && Number.isFinite(quoteAt) && this.clock()-quoteAt>=0 && this.clock()-quoteAt<=15_000) store.markPaperPosition(name,scopedAccountKey,position.positionKey,price);
+      const fresh=Number.isFinite(price) && price>0 && Number.isFinite(quoteAt) && this.clock()-quoteAt>=0 && this.clock()-quoteAt<=Number(quote?.maxAgeMs ?? 60_000);
+      if(!fresh) continue;
+      store.markPaperPosition(name,scopedAccountKey,position.positionKey,price);
+      const current=store.getPaperSnapshot(name,scopedAccountKey).positions.find((item)=>item.positionKey===position.positionKey);
+      if(!current) continue;
+      // Paper ledger snapshots flatten risk_json onto each position. Read both
+      // supported shapes so monitoring sees the persisted stop/target fields.
+      const risk=paperRiskFromPosition(current);
+      const qty=Number(current.netQuantity), isLong=qty>0;
+      const distance=Number(risk.trailingDistance);
+      if(distance>0 && risk.stopLossArmed === true){
+        const watermark=Number(risk.highWatermark);
+        const nextWatermark=isLong?Math.max(Number.isFinite(watermark)?watermark:Number(current.averagePrice),price):Math.min(Number.isFinite(watermark)?watermark:Number(current.averagePrice),price);
+        const oldStop=Number(risk.stopLoss);
+        const nextStop=isLong?Math.max(Number.isFinite(oldStop)?oldStop:0,nextWatermark-distance):Math.min(Number.isFinite(oldStop)?oldStop:Number.POSITIVE_INFINITY,nextWatermark+distance);
+        if(nextWatermark!==watermark || nextStop!==oldStop){risk.highWatermark=nextWatermark;risk.stopLoss=nextStop;store.setPaperPositionRisk(name,scopedAccountKey,position.positionKey,risk);}
+      }
+      const stop=Number(risk.stopLoss);
+      const stopHit=risk.stopLossArmed === true && Number.isFinite(stop)&&stop>0&&(isLong?price<=stop:price>=stop);
+      const hitTargets=(Array.isArray(risk.hitTargets)?risk.hitTargets:[]).map(Number);
+      const targetLevels=[1,2,3].map((n)=>({n,price:Number(risk[`tp${n}`]),lots:Number(risk[`tp${n}Lots`]),armed:risk[`tp${n}Armed`]===true})).filter((level)=>level.armed&&Number.isFinite(level.price)&&level.price>0&&Number.isInteger(level.lots)&&level.lots>0&&!hitTargets.includes(level.n));
+      const reached=targetLevels.filter((level)=>isLong?price>=level.price:price<=level.price).sort((a,b)=>isLong?a.price-b.price:b.price-a.price)[0];
+      if(!stopHit&&!reached) continue;
+      const exiting=Math.abs(Number(current.netQuantity));
+      const initial=Math.max(1,Math.trunc(Number(risk.initialQuantity)||exiting));
+      const lotSize=Math.max(1,Math.trunc(Number(risk.lotSize)||1));
+      const initialLots=Math.max(1,Math.ceil(initial/lotSize));
+      const remainingLots=Math.max(1,Math.ceil(exiting/lotSize));
+      const configuredTargetLots=Number(risk[`tp${reached?.n}Lots`]);
+      const targetLots=stopHit
+        ? remainingLots
+        : Number.isInteger(configuredTargetLots) && configuredTargetLots>=0
+          ? configuredTargetLots
+          : (initialLots<=1||reached.n===3 ? remainingLots : Math.max(1,Math.ceil(remainingLots/(4-reached.n))));
+      if(!stopHit && targetLots===0){
+        risk.hitTargets=[...hitTargets,reached.n];risk[`tp${reached.n}Lots`]=0;
+        store.setPaperPositionRisk(name,scopedAccountKey,position.positionKey,risk);
+        continue;
+      }
+      const exitQuantity=stopHit?exiting:Math.min(exiting,targetLots*lotSize);
+      const exitOrder=validateOrderIntent({
+        symbol:current.symbol,brokerSymbol:current.brokerSymbol,instrumentId:current.instrumentId,
+        exchange:current.exchange,product:current.product,side:isLong?"SELL":"BUY",orderType:"MARKET",quantity:exitQuantity,
+        lotSize,
+        clientRequestId:`AJPR-${name.toUpperCase()}-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
+      });
+      const created=store.createPaperOrder(name,scopedAccountKey,exitOrder);
+      store.applyPaperFill(name,scopedAccountKey,created.order.recordKey,exitQuantity,price,quote.timestamp);
+      if(stopHit){
+        risk.stopEvents=[...(Array.isArray(risk.stopEvents)?risk.stopEvents:[]),{price,quantity:exitQuantity,time:quote.timestamp||new Date(this.clock()).toISOString()}];
+      }else{
+        risk.hitTargets=[...hitTargets,reached.n];risk[`tp${reached.n}Lots`]=0;
+        risk.targetEvents=[...(Array.isArray(risk.targetEvents)?risk.targetEvents:[]),{target:reached.n,targetPrice:reached.price,price,quantity:exitQuantity,time:quote.timestamp||new Date(this.clock()).toISOString()}];
+      }
+      store.setPaperPositionRisk(name,scopedAccountKey,position.positionKey,risk);
+      store.recordPaperEvent(name,scopedAccountKey,created.order.recordKey,stopHit?"PAPER_STOP_EXIT":"PAPER_TARGET_EXIT",{positionKey:position.positionKey,price,level:stopHit?"SL":`TP${reached.n}`},"OPEN","FILLED",new Date(this.clock()).toISOString());
+      if (!store.getPaperSnapshot(name,scopedAccountKey).positions.some((item) => item.positionKey === position.positionKey)) {
+        releasePaperOrderTickSubscription(name,{recordKey:position.positionKey},scope,accountKey);
+      }
     }
     return { success:true, broker:name, mode:"PAPER_SIMULATION", readOnly:true, accountKey:String(accountKey ?? "primary"), data:store.getPaperSnapshot(name,scopedAccountKey), source:"PAPER_SIMULATION_LEDGER", returnedAt:new Date(this.clock()).toISOString() };
   }
@@ -491,7 +787,11 @@ export class ExecutionService {
   cancelPaperOrder({ broker = "fyers", orderId, scope, accountKey = "primary" } = {}) {
     const name = this._checkBroker(broker);
     const scopedAccountKey = `paper:${resolveScopedAccountKey(scope, accountKey)}`;
-    return this._store().cancelPaperOrder(name, scopedAccountKey, String(orderId ?? ""));
+    const store = this._store();
+    const current = store.getPaperOrder(name, scopedAccountKey, String(orderId ?? ""));
+    const cancelled = store.cancelPaperOrder(name, scopedAccountKey, String(orderId ?? ""));
+    if (cancelled) releasePaperOrderTickSubscription(name, current, scope, accountKey);
+    return cancelled;
   }
 
   modifyPaperOrder({ broker = "fyers", orderId, changes = {}, scope, accountKey = "primary" } = {}) {
@@ -512,7 +812,83 @@ export class ExecutionService {
     return store.modifyPaperOrder(name, scopedAccountKey, String(orderId ?? ""), {quantity:nextQuantity,orderType:nextType,limitPrice:nextLimit,triggerPrice:nextTrigger});
   }
 
-  async submitLiveOrder({ broker = "fyers", order = {}, scope, accountKey = "primary", idempotencyKey, liveGateEnabled = false } = {}) {
+  setPaperPositionRisk({ broker = "fyers", positionKey, risk = {}, scope, accountKey = "primary" } = {}) {
+    const name=this._checkBroker(broker);
+    const scopedAccountKey=`paper:${resolveScopedAccountKey(scope,accountKey)}`;
+    const position=this._store().getPaperSnapshot(name,scopedAccountKey).positions.find((item)=>item.positionKey===String(positionKey ?? ""));
+    if(!position) throw new ExecutionServiceError("The paper position is no longer open.",{code:"PAPER_POSITION_NOT_OPEN",httpStatus:409});
+    const signedQty=Number(position.netQuantity),entry=Number(position.averagePrice),isLong=signedQty>0;
+    const clean=paperRiskFromPosition(position);
+    for(const field of ["stopLoss","tp1","tp2","tp3","trailingDistance","lotSize"]){
+      if(risk[field]===undefined) continue;
+      if(risk[field]===null||risk[field]===""){delete clean[field];continue;}
+      const value=Number(risk[field]);
+      if(!Number.isFinite(value)||value<=0) throw new ExecutionServiceError(`${field} must be a positive number.`,{code:"INVALID_PAPER_RISK_LEVEL",httpStatus:400});
+      if(field==="lotSize"&&!Number.isInteger(value)) throw new ExecutionServiceError("lotSize must be a whole number.",{code:"INVALID_PAPER_LOT_SIZE",httpStatus:400});
+      clean[field]=value;
+    }
+    for (const field of ["stopLossArmed","tp1Armed","tp2Armed","tp3Armed"]) {
+      if (risk[field] !== undefined) {
+        if (typeof risk[field] !== "boolean") throw new ExecutionServiceError(`${field} must be a boolean.`,{code:"INVALID_PAPER_RISK_ARMED",httpStatus:400});
+        clean[field] = risk[field];
+      }
+    }
+    const currentMarketPrice=Number(position.lastPrice)||entry;
+    if(clean.stopLossArmed === true && clean.stopLoss!==undefined && (isLong?clean.stopLoss>=currentMarketPrice:clean.stopLoss<=currentMarketPrice)) throw new ExecutionServiceError("The armed stop loss must remain on the protective side of the current market price. A profit-locking stop may be beyond average entry.",{code:"INVALID_PAPER_STOP",httpStatus:422});
+    const targets=[1,2,3].filter(n=>clean[`tp${n}Armed`]===true).map(n=>Number(clean[`tp${n}`])).filter(Number.isFinite);
+    if(targets.some((value)=>isLong?value<=entry:value>=entry)) throw new ExecutionServiceError("Armed profit targets must be beyond average entry in the position direction.",{code:"INVALID_PAPER_TARGET",httpStatus:422});
+    // AJ_INDEPENDENT_TP_PRICE_ORDER_V1: TP1/TP2/TP3 are independent partial exits.
+    // Each must remain on the profitable side of entry, but their prices need not
+    // be numerically ordered by target number. Quantity protection remains below.
+    const allocationFields=["tp1Lots","tp2Lots","tp3Lots"];
+    if (risk.tpAllocationWeights !== undefined) {
+      const weights = risk.tpAllocationWeights;
+      if (!weights || !["tp1", "tp2", "tp3"].every((key) => Number.isInteger(Number(weights[key])) && Number(weights[key]) >= 1 && Number(weights[key]) <= 100)) {
+        throw new ExecutionServiceError("Target allocation weights must be whole numbers from 1 to 100.", { code: "INVALID_PAPER_TARGET_WEIGHTS", httpStatus: 422 });
+      }
+      clean.tpAllocationWeights = { tp1: Number(weights.tp1), tp2: Number(weights.tp2), tp3: Number(weights.tp3) };
+    }
+    if(allocationFields.some((field)=>risk[field]!==undefined) || risk.tpAllocationWeights !== undefined){
+      const lotSize=Math.max(1,Math.trunc(Number(clean.lotSize)||1));
+      const remainingLots=Math.max(1,Math.ceil(Math.abs(signedQty)/lotSize));
+      const completedTargets=new Set((Array.isArray(clean.hitTargets)?clean.hitTargets:[]).map(Number));
+      if (risk.tpAllocationWeights !== undefined && !allocationFields.some((field) => risk[field] !== undefined)) {
+        const allocated = allocatePaperTargetLots(remainingLots, completedTargets, clean.tpAllocationWeights);
+        clean.tp1Lots = allocated[0]; clean.tp2Lots = allocated[1]; clean.tp3Lots = allocated[2];
+        clean.targetAllocationMode = "WEIGHTED";
+      }
+      for(const field of allocationFields){
+        const value=Number(risk[field] !== undefined ? risk[field] : clean[field]);
+        if(!Number.isInteger(value)||value<0) throw new ExecutionServiceError(`${field} must be a non-negative whole number.`,{code:"INVALID_PAPER_TARGET_ALLOCATION",httpStatus:400});
+        clean[field]=value;
+      }
+      const allocation=[clean.tp1Lots,clean.tp2Lots,clean.tp3Lots];
+      const activeTargets=[1,2,3].filter((target)=>!completedTargets.has(target));
+      const requiredTargets=activeTargets.slice(0,Math.min(activeTargets.length,remainingLots));
+      if (allocationFields.some((field) => risk[field] !== undefined)) clean.targetAllocationMode = "CUSTOM";
+      if(allocation.reduce((sum,value)=>sum+value,0)!==remainingLots ||
+         allocation.some((value,index)=>completedTargets.has(index+1) ? value!==0 :
+           (requiredTargets.includes(index+1) ? value<1 : value!==0))){
+        throw new ExecutionServiceError(`Allocate exactly ${remainingLots} remaining lot(s) across uncompleted targets only.`,{code:"INVALID_PAPER_TARGET_ALLOCATION",httpStatus:422});
+      }
+    }
+    clean.initialQuantity=Math.max(1,Math.trunc(Number(clean.initialQuantity)||Math.abs(signedQty)));
+    clean.hitTargets=Array.isArray(clean.hitTargets)?clean.hitTargets:[];
+    // Preserve the best favorable price watermark while trailing remains enabled.
+    // Re-saving an unrelated TP/SL field must never reset the trailing reference.
+    if (clean.trailingDistance > 0) {
+      const wasTrailingEnabled = Number(position.trailingDistance) > 0;
+      const existingWatermark = Number(clean.highWatermark);
+      if (!wasTrailingEnabled || !Number.isFinite(existingWatermark) || existingWatermark <= 0) {
+        clean.highWatermark = Number(position.lastPrice) > 0 ? Number(position.lastPrice) : entry;
+      }
+    } else {
+      delete clean.highWatermark;
+    }
+    return this._store().setPaperPositionRisk(name,scopedAccountKey,String(positionKey),clean);
+  }
+
+  async submitLiveOrder({ broker = "fyers", order = {}, scope, accountKey = "primary", idempotencyKey, liveGateEnabled = false, positionExitReferencePrice = null } = {}) {
     const name = this._checkBroker(broker);
     if (!liveGateEnabled) throw new ExecutionServiceError("Quick Trade is disabled for this user, tenant and broker.", { code: "EXECUTION_GATE_DISABLED", httpStatus: 423 });
     if (order?.confirmLiveOrder !== true) throw new ExecutionServiceError("Explicit live-order confirmation is required.", { code: "LIVE_CONFIRMATION_REQUIRED", httpStatus: 400 });
@@ -529,13 +905,23 @@ export class ExecutionService {
     catch (error) { throw new ExecutionServiceError(error.message, {code:error.code ?? "INVALID_ADAPTER_CONTRACT",httpStatus:error.httpStatus ?? 503}); }
     let referencePrice = validated.limitPrice ?? validated.triggerPrice;
     if (validated.orderType === "MARKET") {
-      if (typeof adapter?.getQuote !== "function") throw new ExecutionServiceError("This broker adapter cannot verify a live reference price; market orders are unavailable.", { code:"LIVE_PRICE_CHECK_UNAVAILABLE", httpStatus:501 });
-      let quote;
-      try { quote=await adapter.getQuote(name === "aliceblue" ? (validated.instrumentId || validated.brokerSymbol || validated.symbol) : (validated.brokerSymbol || validated.symbol),validated.exchange); }
-      catch { throw new ExecutionServiceError("A fresh broker quote is required before a market order can pass risk checks.", { code:"LIVE_PRICE_UNAVAILABLE", httpStatus:422 }); }
-      const quoteAt=Date.parse(quote?.timestamp ?? "");
-      if (!Number.isFinite(Number(quote?.price)) || Number(quote.price)<=0 || !Number.isFinite(quoteAt) || this.clock()-quoteAt<0 || this.clock()-quoteAt>Number(quote?.maxAgeMs ?? 15_000)) throw new ExecutionServiceError("The broker quote is missing, invalid or stale; market order was not submitted.", { code:"LIVE_PRICE_STALE", httpStatus:422 });
-      referencePrice=Number(quote.price);
+      if (Number.isFinite(Number(positionExitReferencePrice)) && Number(positionExitReferencePrice) > 0) {
+        referencePrice = Number(positionExitReferencePrice);
+      } else {
+        if (typeof adapter?.getQuote !== "function") throw new ExecutionServiceError("This broker adapter cannot verify a live reference price; market orders are unavailable.", { code:"LIVE_PRICE_CHECK_UNAVAILABLE", httpStatus:501 });
+        let quote;
+        try { quote=await adapter.getQuote(name === "aliceblue" ? (validated.instrumentId || validated.brokerSymbol || validated.symbol) : (validated.brokerSymbol || validated.symbol),validated.exchange); }
+        catch { /* use the same authenticated broker's scoped market stream below */ }
+        const brokerQuoteAt=Date.parse(quote?.timestamp ?? "");
+        const brokerQuoteFresh=Number.isFinite(Number(quote?.price)) && Number(quote.price)>0 && Number.isFinite(brokerQuoteAt) && this.clock()-brokerQuoteAt>=0 && this.clock()-brokerQuoteAt<=Number(quote?.maxAgeMs ?? 15_000);
+        if (!brokerQuoteFresh) {
+          quote=recentScopedTickQuote(name,scope,accountKey,validated.brokerSymbol || validated.symbol,validated.exchange,validated.instrumentId);
+        }
+        if (!quote) throw new ExecutionServiceError("A fresh broker quote is required before a market order can pass risk checks.", { code:"LIVE_PRICE_UNAVAILABLE", httpStatus:422 });
+        const quoteAt=Date.parse(quote?.timestamp ?? "");
+        if (!Number.isFinite(Number(quote?.price)) || Number(quote.price)<=0 || !Number.isFinite(quoteAt) || this.clock()-quoteAt<0 || this.clock()-quoteAt>Number(quote?.maxAgeMs ?? 15_000)) throw new ExecutionServiceError("The broker quote is missing, invalid or stale; market order was not submitted.", { code:"LIVE_PRICE_STALE", httpStatus:422 });
+        referencePrice=Number(quote.price);
+      }
     }
     if (referencePrice === null || referencePrice === undefined || !Number.isFinite(Number(referencePrice)) || Number(referencePrice)<=0) throw new ExecutionServiceError("A verified reference price is required for the configured notional risk check.", { code:"LIVE_REFERENCE_PRICE_REQUIRED", httpStatus:422 });
     // Persist intent before network I/O. A timeout remains SUBMISSION_UNKNOWN and is never blindly retried.

@@ -1,3 +1,4 @@
+// File : src/scanner/rules/MitigationRule.ts
 import type { Candle }
 from "../../types/Candle";
 

@@ -102,7 +102,7 @@
 *            Debug        Dashboard       Chart
 *            Panel
 *****************************************************************************/
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ActiveChartStore } from "../store/ActiveChartStore";
 import { AJDashboardAdapter } from "@/dashboard/AJDashboardAdapter";
 import IndicatorSettingsPanel from "../components/IndicatorSettingsPanel";
@@ -116,6 +116,8 @@ import ChartStyleSelector, {type ChartStyle} from "../components/ChartStyleSelec
 import AIActionsMenu from "../components/AIActionsMenu";
 import ThemeToggle from "../components/ThemeToggle";
 import ChartWindow from "../components/ChartWindow";
+import ChartExecutionPanel from "../components/ChartExecutionPanel";
+import type { ExecutionModeStatus } from "../utils/useExecutionMode";
 import OptionChainPanel from "../components/OptionChainPanel";
 import ScannerPanel from "../components/ScannerPanel";
 import WatchlistPanel from "../components/WatchlistPanel";
@@ -303,6 +305,7 @@ interface Workspace8Props {
   lockedDatasource?: string;
   executionBroker?: string;
   executionMode?: "quick" | "paper" | null;
+  executionModeStatus?: ExecutionModeStatus;
   executionAccountKey?: string;
   themeOverride?: "dark" | "light";
   settingsOverlayTop?: number;
@@ -312,6 +315,7 @@ export default function Workspace8({
   lockedDatasource,
   executionBroker,
   executionMode,
+  executionModeStatus,
   executionAccountKey = "primary",
   themeOverride,
   settingsOverlayTop
@@ -410,7 +414,90 @@ const defaultCharts: ChartConfig[] = [
       : 6;
   });
 
+  // AJ_RESIZABLE_CHARTS_V1: proportions are isolated by layout preset and persisted in AJ_WORKSPACE.
+  const [chartLayoutSizes, setChartLayoutSizes] = useState<Record<number, { columns: number[]; rows: number[] }>>(
+    () => savedWorkspace?.chartLayoutSizes ?? {}
+  );
+  const chartGridRef = useRef<HTMLDivElement | null>(null);
+  const resizeDragRef = useRef<{
+    axis: "columns" | "rows";
+    boundary: number;
+    startCoordinate: number;
+    startSizes: number[];
+    availablePixels: number;
+  } | null>(null);
+
+  function beginChartTrackResize(
+    event: React.PointerEvent<HTMLDivElement>,
+    axis: "columns" | "rows",
+    boundary: number,
+    trackCount: number
+  ) {
+    if (expandedChartId !== null || trackCount < 2) return;
+    const grid = chartGridRef.current;
+    if (!grid) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = grid.getBoundingClientRect();
+    const availablePixels = axis === "columns" ? rect.width : rect.height;
+    if (availablePixels <= 0) return;
+    const current = chartLayoutSizes[layout] ?? {
+      columns: Array(gridColumns).fill(1 / gridColumns),
+      rows: Array(gridRows).fill(1 / gridRows)
+    };
+    const startSizes = (axis === "columns" ? current.columns : current.rows).slice(0, trackCount);
+    const normalized = startSizes.length === trackCount && startSizes.every(value => Number.isFinite(value) && value > 0)
+      ? startSizes.map(value => value / startSizes.reduce((sum, item) => sum + item, 0))
+      : Array(trackCount).fill(1 / trackCount);
+    resizeDragRef.current = {
+      axis,
+      boundary,
+      startCoordinate: axis === "columns" ? event.clientX : event.clientY,
+      startSizes: normalized,
+      availablePixels
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveChartTrackResize(event: React.PointerEvent<HTMLDivElement>) {
+    const drag = resizeDragRef.current;
+    if (!drag) return;
+    event.preventDefault();
+    const coordinate = drag.axis === "columns" ? event.clientX : event.clientY;
+    const delta = (coordinate - drag.startCoordinate) / drag.availablePixels;
+    const leftStart = drag.startSizes.slice(0, drag.boundary).reduce((sum, value) => sum + value, 0);
+    const rightStart = drag.startSizes.slice(drag.boundary).reduce((sum, value) => sum + value, 0);
+    const minTrack = 0.12;
+    const nextLeft = Math.max(minTrack, Math.min(1 - minTrack, leftStart + delta));
+    const leftScale = nextLeft / leftStart;
+    const rightScale = (1 - nextLeft) / rightStart;
+    const next = drag.startSizes.map((value, index) =>
+      index < drag.boundary ? value * leftScale : value * rightScale
+    );
+    setChartLayoutSizes(previous => {
+      const current = previous[layout] ?? {
+        columns: Array(gridColumns).fill(1 / gridColumns),
+        rows: Array(gridRows).fill(1 / gridRows)
+      };
+      return {
+        ...previous,
+        [layout]: {
+          ...current,
+          [drag.axis]: next
+        }
+      };
+    });
+  }
+
+  function endChartTrackResize(event: React.PointerEvent<HTMLDivElement>) {
+    if (!resizeDragRef.current) return;
+    resizeDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
   const [showLayoutPicker, setShowLayoutPicker] = useState(false);
+  const [executionPanelOpen, setExecutionPanelOpen] = useState(false);
 
   const [charts, setCharts] = useState<ChartConfig[]>(() => {
     const initialCharts =
@@ -431,6 +518,23 @@ const defaultCharts: ChartConfig[] = [
           ? undefined
           : chart.backgroundColor
     }));
+    // AJ_ALGOHOME_DASHBOARD_PREFERENCE_V2: restore this feed's dashboard visibility only.
+    if (lockedDatasource) {
+      try {
+        const feedKey = `AJ_ALGOHOME_DASHBOARD_${String(lockedDatasource).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_")}`;
+        const savedDashboard = JSON.parse(window.localStorage.getItem(feedKey) || "null");
+        if (savedDashboard && typeof savedDashboard === "object" && !Array.isArray(savedDashboard)) {
+          themeAwareCharts.forEach(chart => {
+            const savedValue = savedDashboard[String(chart.id)];
+            if (typeof savedValue === "boolean") {
+              chart.institutionalDashboardEnabled = savedValue;
+            }
+          });
+        }
+      } catch {
+        // Ignore malformed or unavailable optional presentation preferences.
+      }
+    }
 
     if (!lockedDatasource) {
       return themeAwareCharts;
@@ -595,9 +699,10 @@ const defaultCharts: ChartConfig[] = [
 
     WorkspaceStore.save({
       layout,
-      charts
+      charts,
+      chartLayoutSizes
     });
-  }, [layout, charts, lockedDatasource]);
+  }, [layout, charts, chartLayoutSizes, lockedDatasource]);
 
   useEffect(() => {
     function onWatchlistUpdate(event: Event) {
@@ -786,8 +891,32 @@ const defaultCharts: ChartConfig[] = [
 // UPDATE CANDLE COLORS
 //======================================
 
-  // AJ_WORKSPACE_PER_CHART_BACKGROUND_V1
-  function updateChartBackground(id: number, backgroundColor: string | undefined) {
+  // AJ_ALGOHOME_DASHBOARD_PREFERENCE_V3
+  // AlgoHome uses lockedDatasource and must not write the shared AJ_WORKSPACE.
+  // Keep this preference feed-local and keep React state updater functions pure.
+  function updateInstitutionalDashboard(id: number, enabled: boolean) {
+    const next = charts.map(chart =>
+      chart.id === id ? { ...chart, institutionalDashboardEnabled: enabled } : chart
+    );
+
+    setCharts(next);
+
+    if (lockedDatasource) {
+      try {
+        const feedKey = `AJ_ALGOHOME_DASHBOARD_${String(lockedDatasource).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_")}`;
+        const saved: Record<string, boolean> = {};
+        next.forEach(chart => {
+          if (typeof chart.institutionalDashboardEnabled === "boolean") {
+            saved[String(chart.id)] = chart.institutionalDashboardEnabled;
+          }
+        });
+        window.localStorage.setItem(feedKey, JSON.stringify(saved));
+      } catch {
+        // The live checkbox remains functional if browser storage is unavailable.
+      }
+    }
+  }
+function updateChartBackground(id: number, backgroundColor: string | undefined) {
     setCharts(prev =>
       prev.map(chart =>
         chart.id === id
@@ -1350,6 +1479,40 @@ const defaultCharts: ChartConfig[] = [
             )}
           </div>
 
+          {executionBroker && (
+            <IconButton
+              lightTheme={themeOverride === "light"}
+              icon="▤"
+              title={executionPanelOpen ? "Close positions, orders, and history" : "Open positions, orders, and history"}
+              active={executionPanelOpen}
+              onClick={() => {
+                setExecutionPanelOpen(value => !value);
+                setRightPanelCollapsed(false);
+              }}
+            />
+          )}
+
+          {executionBroker && (
+            <div
+              role="status"
+              aria-label="Trade mode status"
+              title={executionModeStatus?.available === false
+                ? "Trade mode status unavailable. Check the connection to the trade mode service."
+                : `Paper Trade ${executionModeStatus?.paperEnabled ? "ON" : "OFF"}; Quick Trade ${executionModeStatus?.quickEnabled ? "ON" : "OFF"}. Change these controls on AlgoHome.`}
+              style={{
+                flexShrink: 0, marginLeft: 8, padding: "5px 8px", borderRadius: 7,
+                border: "1px solid var(--border-primary, #35445a)",
+                background: "var(--bg-panel-secondary, #101a2b)",
+                color: executionModeStatus?.available === false ? "#f59e0b" : executionMode ? "#22c55e" : "var(--text-secondary, #94a3b8)",
+                fontSize: 10, fontWeight: 700, whiteSpace: "nowrap",
+              }}
+            >
+              {executionModeStatus?.loading ? "Trade modes …" : executionModeStatus?.available === false
+                ? "Trade modes unavailable"
+                : `Paper ${executionModeStatus?.paperEnabled ? "ON" : "OFF"} · Quick ${executionModeStatus?.quickEnabled ? "ON" : "OFF"}`}
+            </div>
+          )}
+
           <IconButton
             lightTheme={themeOverride === "light"}
             icon="⛓"
@@ -1533,19 +1696,25 @@ const defaultCharts: ChartConfig[] = [
 		================================================*/}
 
         <div
+          ref={chartGridRef}
           style={{
             flex: 1,
             minWidth: 0,
             minHeight: 0,
             width: 0,
+            position: "relative",
             display: "grid",
             gridTemplateColumns:
               expandedChartId === null
-                ? `repeat(${gridColumns}, minmax(0,1fr))`
+                ? (chartLayoutSizes[layout]?.columns?.length === gridColumns
+                    ? chartLayoutSizes[layout].columns.map(value => `${value}fr`).join(" ")
+                    : `repeat(${gridColumns}, minmax(0,1fr))`)
                 : "1fr",
             gridTemplateRows:
               expandedChartId === null
-                ? `repeat(${gridRows}, minmax(0,1fr))`
+                ? (chartLayoutSizes[layout]?.rows?.length === gridRows
+                    ? chartLayoutSizes[layout].rows.map(value => `${value}fr`).join(" ")
+                    : `repeat(${gridRows}, minmax(0,1fr))`)
                 : "1fr",
             gap: 3,
             overflow: "hidden",
@@ -1582,7 +1751,7 @@ const defaultCharts: ChartConfig[] = [
 			  strike={chart.strike}
 			  optionType={chart.optionType}
 			  signalPublisher={executionBroker ? {
-				  broker: executionBroker,
+				  broker: String(chart.datasource || executionBroker).trim().toLowerCase(),
 				  accountKey: executionAccountKey,
 				  exchange: orderExchange(chart.exchange, Boolean(chart.optionType), chart.underlying),
 				  brokerSymbol: chart.brokerSymbol || chart.symbol,
@@ -1614,9 +1783,66 @@ const defaultCharts: ChartConfig[] = [
 
                     onBackgroundColorChange={color => updateChartBackground(chart.id, color)}
                     onBackgroundReset={() => updateChartBackground(chart.id, undefined)}
+                    institutionalDashboardEnabled={chart.institutionalDashboardEnabled !== false}
+                    onInstitutionalDashboardChange={enabled => updateInstitutionalDashboard(chart.id, enabled)}
             />
             </div>
           ))}
+          {/* AJ_RESIZABLE_CHARTS_V1: draggable track splitters; no chart/trading handlers are modified. */}
+          {expandedChartId === null && Array.from({ length: Math.max(0, gridColumns - 1) }, (_, index) => {
+            const sizes = chartLayoutSizes[layout]?.columns;
+            const normalized = sizes?.length === gridColumns
+              ? sizes.map(value => value / sizes.reduce((sum, item) => sum + item, 0))
+              : Array(gridColumns).fill(1 / gridColumns);
+            const position = normalized.slice(0, index + 1).reduce((sum, value) => sum + value, 0) * 100;
+            return (
+              <div
+                key={`column-splitter-${layout}-${index}`}
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={`Resize chart columns ${index + 1} and ${index + 2}`}
+                onPointerDown={event => beginChartTrackResize(event, "columns", index + 1, gridColumns)}
+                onPointerMove={moveChartTrackResize}
+                onPointerUp={endChartTrackResize}
+                onPointerCancel={endChartTrackResize}
+                style={{
+                  position: "absolute", zIndex: 50, top: 0, bottom: 0,
+                  left: `calc(${position}% - 5px)`, width: 10,
+                  cursor: "col-resize", touchAction: "none",
+                  background: "transparent"
+                }}
+              >
+                <div style={{ position: "absolute", left: 4, top: "35%", bottom: "35%", width: 2, borderRadius: 2, background: "var(--border-color, rgba(130,150,180,.55))" }} />
+              </div>
+            );
+          })}
+          {expandedChartId === null && Array.from({ length: Math.max(0, gridRows - 1) }, (_, index) => {
+            const sizes = chartLayoutSizes[layout]?.rows;
+            const normalized = sizes?.length === gridRows
+              ? sizes.map(value => value / sizes.reduce((sum, item) => sum + item, 0))
+              : Array(gridRows).fill(1 / gridRows);
+            const position = normalized.slice(0, index + 1).reduce((sum, value) => sum + value, 0) * 100;
+            return (
+              <div
+                key={`row-splitter-${layout}-${index}`}
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label={`Resize chart rows ${index + 1} and ${index + 2}`}
+                onPointerDown={event => beginChartTrackResize(event, "rows", index + 1, gridRows)}
+                onPointerMove={moveChartTrackResize}
+                onPointerUp={endChartTrackResize}
+                onPointerCancel={endChartTrackResize}
+                style={{
+                  position: "absolute", zIndex: 50, left: 0, right: 0,
+                  top: `calc(${position}% - 5px)`, height: 10,
+                  cursor: "row-resize", touchAction: "none",
+                  background: "transparent"
+                }}
+              >
+                <div style={{ position: "absolute", top: 4, left: "35%", right: "35%", height: 2, borderRadius: 2, background: "var(--border-color, rgba(130,150,180,.55))" }} />
+              </div>
+            );
+          })}
         </div>
 
         {activeChart && showIndicatorSettings && (
@@ -1640,21 +1866,20 @@ const defaultCharts: ChartConfig[] = [
 				RIGHT INFORMATION PANEL
 		================================================*/}
 
-        {(scannerEnabled ||
+        {(executionPanelOpen || scannerEnabled ||
           debugEnabled ||
           watchlistEnabled ||
           alertsEnabled ||
           mentorVisible) && (
           <div
             style={{
-              width: rightPanelCollapsed ? 28 : 380,
-              minWidth: rightPanelCollapsed ? 28 : 380,
+              width: rightPanelCollapsed ? 28 : executionPanelOpen ? "min(350px, 52vw)" : 380,
+              minWidth: rightPanelCollapsed ? 28 : executionPanelOpen ? "min(350px, 52vw)" : 380,
               flexShrink: 0,
               height: "100%",
               maxHeight: "100%",
               minHeight: 0,
-              overflowY: rightPanelCollapsed ? "hidden" : "auto",
-              overflowX: "hidden",
+              overflow: "hidden",
               display: "flex",
               flexDirection: "column",
               borderLeft: "1px solid var(--border-primary)",
@@ -1685,33 +1910,42 @@ const defaultCharts: ChartConfig[] = [
             </button>
 
             {!rightPanelCollapsed && (
-              <>
+              <div style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", alignItems: "stretch", gap: 8 }}>
                 {debugEnabled && (
-                  <>
+                  <div style={{ flex: "0 0 auto", minWidth: 0 }}>
                     <AJDebugOverlay />
                     <AJAdvisoryPanel
                       onOptionFocus={optionFocusOpenSymbol}
                     />
-                  </>
+                  </div>
                 )}
 
-                {mentorVisible && (
-                  <AJSpotMentorDock
-                    activeChartId={String(activeChartId)}
-                  />
-                )}
-
-                {scannerEnabled && (
-                  <ScannerPanel
-                    onSelectSymbol={scannerOpenSymbol}
-                  />
+                {executionPanelOpen && (
+                  <div
+                    style={{
+                      // Fixed flex basis allows the shared right-panel scroller
+                      // to calculate combined height when other panels are open.
+                      flex: "0 0 min(42vh, 400px)",
+                      minHeight: 260,
+                      minWidth: 0
+                    }}
+                  >
+                    <ChartExecutionPanel
+                      broker={String(activeChart?.datasource || executionBroker || "").trim().toLowerCase()}
+                      accountKey={executionAccountKey}
+                      onClose={() => setExecutionPanelOpen(false)}
+                    />
+                  </div>
                 )}
 
                 {alertsEnabled && (
                   <div
                     style={{
-                      flex: 1,
-                      minHeight: 0,
+                      // Keep Alerts directly below Positions and prevent it
+                      // from collapsing; the parent owns vertical scrolling.
+                      flex: "0 0 min(38vh, 340px)",
+                      minHeight: 220,
+                      minWidth: 0,
                       overflow: "hidden"
                     }}
                   >
@@ -1719,12 +1953,31 @@ const defaultCharts: ChartConfig[] = [
                   </div>
                 )}
 
-                {watchlistEnabled && (
-                  <WatchlistPanel
-                    onSelectSymbol={watchlistOpenSymbol}
-                  />
+                {mentorVisible && (
+                  <div style={{ flex: "0 0 auto", minWidth: 0 }}>
+                    <AJSpotMentorDock
+                      activeChartId={String(activeChartId)}
+                    />
+                  </div>
                 )}
-              </>
+
+                {scannerEnabled && (
+                  <div style={{ flex: "0 0 auto", minWidth: 0 }}>
+                    <ScannerPanel
+                      onSelectSymbol={scannerOpenSymbol}
+                    />
+                  </div>
+                )}
+
+                {watchlistEnabled && (
+                  <div style={{ flex: "0 0 auto", minWidth: 0 }}>
+                    <WatchlistPanel
+                      onSelectSymbol={watchlistOpenSymbol}
+                    />
+                  </div>
+                )}
+
+              </div>
             )}
           </div>
         )}

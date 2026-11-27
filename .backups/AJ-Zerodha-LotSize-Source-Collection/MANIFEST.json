@@ -1,0 +1,79 @@
+{
+  "projectRoot": "C:\\AI-Institutional",
+  "generatedAt": "2026-11-25T08:34:24.445Z",
+  "copiedFiles": 10,
+  "missingFiles": 0,
+  "files": [
+    {
+      "path": "src/components/ChartQuickTradePanel.tsx",
+      "status": "INCLUDED",
+      "reason": "Frontend option contract lookup and Buy blocking logic",
+      "bytes": 27418,
+      "sha256": "45991f9fddcf3e9e42abb9c73efe913820ef24e0c56cc47a552dea0c3d46913b"
+    },
+    {
+      "path": "src/components/ChartWindow.tsx",
+      "status": "INCLUDED",
+      "reason": "Confirmed chart orchestration path and contract props",
+      "bytes": 117866,
+      "sha256": "b8224b7dc243e8b7f5179ca399d9293b04a6e97a377c04110405e98f799e6080"
+    },
+    {
+      "path": "server/index.js",
+      "status": "INCLUDED",
+      "reason": "API route mounting and Zerodha service imports",
+      "bytes": 120866,
+      "sha256": "435ddff449c2e600150a5d81256a068121ec0d3c2ea12de9c1b1e172edb570b2"
+    },
+    {
+      "path": "server/zerodha/optionsRoute.js",
+      "status": "INCLUDED",
+      "reason": "Zerodha option expiries/search API",
+      "bytes": 8620,
+      "sha256": "941a650dff4909e90f8190db8ebb14b99c1a59dc02f510f670a13274d2d73250"
+    },
+    {
+      "path": "server/zerodha/symbolMaster.js",
+      "status": "INCLUDED",
+      "reason": "Zerodha symbol/option master lookup",
+      "bytes": 11180,
+      "sha256": "fb97d95b06df546aca9a67d2e17d068a92ba54396de39aa5345ff1a85abe54be"
+    },
+    {
+      "path": "server/zerodha/instruments/InstrumentDatabase.js",
+      "status": "INCLUDED",
+      "reason": "Zerodha instrument database schema and access",
+      "bytes": 9300,
+      "sha256": "88cd33fd3f61b093928a1f96ec296fd58ec455ed4714026b5bba1b1701d7b59c"
+    },
+    {
+      "path": "server/zerodha/instruments/InstrumentSynchronizer.js",
+      "status": "INCLUDED",
+      "reason": "Instrument master download/synchronization",
+      "bytes": 10942,
+      "sha256": "999ddbec109d3b65708222fe39f3fada85cfddc5ecce52d9a228f841c0f9a6ca"
+    },
+    {
+      "path": "server/zerodha/instruments/instruments.js",
+      "status": "INCLUDED",
+      "reason": "Instrument lookup and normalization",
+      "bytes": 12762,
+      "sha256": "dca6af9d1c1b578718cba8a09e736a5d9c49e10b7139fabb91e8876c07eac23c"
+    },
+    {
+      "path": "server/zerodha/token.js",
+      "status": "INCLUDED",
+      "reason": "Zerodha authenticated API access (source only)",
+      "bytes": 7151,
+      "sha256": "c54add80577d67d6ea63bb03dd6089a1c78f3b3ed02e3a23450ac6400629e3f2"
+    },
+    {
+      "path": "server/zerodha/login.js",
+      "status": "INCLUDED",
+      "reason": "Zerodha login status wiring (source only)",
+      "bytes": 17276,
+      "sha256": "32e2c94c062fa4d6e64804fdcb5f31b3d7fa135e8a86ed3342d05dd26fa157a1"
+    }
+  ],
+  "safety": "No database files, tokens, cookies, .env files, or credentials were copied."
+}

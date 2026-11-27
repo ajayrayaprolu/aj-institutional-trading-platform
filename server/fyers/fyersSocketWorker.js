@@ -1,3 +1,4 @@
+// File : server/fyers/fyersSocketWorker.js
 // One FYERS SDK module instance per worker thread / authenticated account.
 // Do not import this module from the main server thread.
 import { parentPort, workerData } from "node:worker_threads";

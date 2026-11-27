@@ -595,6 +595,12 @@ export function searchIndstocksSymbols(query = "", limit = 50) {
     }
 
     const results = contracts.filter(c => {
+        // Options have their own broker-native search route. Mixing every
+        // option contract into ordinary symbol search makes broad queries
+        // such as "NIFTY" sort a huge derivative catalogue on every keypress.
+        // Keep this route focused on indices/equities; exact strike searches
+        // still use searchIndstocksStrike above.
+        if (c.optionType === "CE" || c.optionType === "PE") return false;
         const ts = clean(c.tradingSymbol);
         const cs = clean(c.customSymbol);
         const sn = clean(c.symbolName);
@@ -651,7 +657,8 @@ export function searchIndstocksOptions(options = {}) {
         strike,
         optionType = "",
         exchange = "",
-        limit = 100
+        limit = 100,
+        spot
     } = options;
 
     const wantedUnderlying = clean(underlying);
@@ -1030,6 +1037,34 @@ function expiryMatches(contract) {
 
         return true;
     });
+
+    // Trade setup discovery asks for the live chain around a verified spot
+    // quote. Sort to the nearest listed expiry and strikes before applying the
+    // response cap, so master-file row order cannot hide the actual ATM area.
+    const requestedSpot = Number(spot);
+    if (!wantedExpiry && Number.isFinite(requestedSpot) && requestedSpot > 0) {
+        const today = indiaTodayUtc();
+        const liveContracts = result
+            .map((contract, index) => ({
+                contract,
+                index,
+                strike: Number(contract.strike),
+                expiryTime: indstocksExpiryTime(contract),
+            }))
+            .filter(item => Number.isFinite(item.strike) && item.strike > 0 && item.expiryTime >= today);
+        const nearestExpiry = liveContracts.reduce(
+            (earliest, item) => Math.min(earliest, item.expiryTime),
+            Number.MAX_SAFE_INTEGER
+        );
+        if (nearestExpiry !== Number.MAX_SAFE_INTEGER) {
+            return liveContracts
+                .filter(item => item.expiryTime === nearestExpiry)
+                .sort((a, b) => Math.abs(a.strike - requestedSpot) - Math.abs(b.strike - requestedSpot) || a.index - b.index)
+                .slice(0, max)
+                .map(item => item.contract);
+        }
+        return [];
+    }
 
     // MCX option searches default to live/upcoming contracts. Keep explicit
     // expiry lookups (including historical dates) intact for chart/history use.

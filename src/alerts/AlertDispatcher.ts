@@ -1,3 +1,7 @@
+//============================================
+// File : src\alerts\AlertDispatcher.ts
+//============================================
+
 import { AlertService } from "./AlertService";
 import type {
   AlertCategory,

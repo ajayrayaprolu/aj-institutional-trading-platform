@@ -21,11 +21,13 @@ import ChartStyleSelector, { type ChartStyle } from "../components/ChartStyleSel
 import Workspace8 from "../layouts/Workspace8";
 import AJSettingsPanel from "../indicators/AJIndicator/config/AJIndicatorSettingsPanel";
 import { useAJSpotMentorEntries } from "../indicators/AJSpotSniper/AJSpotMentorStore";
+import { mentorOptionStrikes } from "../indicators/AJSpotSniper/SpotMentorEngine";
 import IndicatorSettingsPanel from "../components/IndicatorSettingsPanel";
 import type { ChartIndicators } from "../types/ChartConfig";
 import { puterChat } from "../services/puterAI";
 import { getClientMarketSession } from "../utils/MarketSession";
 import { canonicalizeOptionInstrument, filterOptionResults, parseDerivativeSearchQuery as parseOptionSearchQuery } from "../utils/optionSearch";
+import StrategyLibrary from "../components/strategyBots/StrategyLibrary";
 
 import {
   Activity,
@@ -36,7 +38,6 @@ import {
   BriefcaseBusiness,
   ChartNoAxesCombined,
   CheckCircle2,
-  ChevronRight,
   Circle,
   CircleUserRound,
   Clock3,
@@ -76,13 +77,11 @@ type TradeSetupFormState = {
 };
 
 const TRADE_SETUP_RISK_FIELDS = [
-  ["budget", "Approved trading budget (INR)", "Total capital you approve this setup to use. Example: 10,000 means all risk limits are calculated from ₹10,000."],
   ["max_loss_per_trade_inr", "Maximum loss per trade (INR)", "The most this one trade may lose if its stop is reached. Example: 1,000 caps the planned loss at ₹1,000."],
   ["cash_buffer_pct", "Cash buffer (%)", "The share of your budget kept unused. Example: 5% of ₹10,000 keeps ₹500 in cash and leaves ₹9,500 available for sizing."],
   ["max_position_pct", "Maximum position size (% of budget)", "The largest share of the budget allowed for this position after the cash buffer. Example: 50% with a ₹10,000 budget and 5% buffer caps it at ₹4,750."],
   ["max_order_inr", "Maximum order value (INR)", "A hard ceiling for the order's total value. Example: ₹5,000 prevents a larger order even when other limits allow it."],
   ["min_order_inr", "Minimum order value (INR)", "The smallest order value allowed for a proposal. Example: ₹500 rejects a proposal smaller than ₹500."],
-  ["min_reward_risk", "Minimum reward / risk ratio", "The minimum potential profit compared with the amount at risk. Example: 1.5 requires at least ₹1.50 potential reward for each ₹1 risked."],
 ] as const;
 
 const TRADE_SETUP_OPTION_STOP_HELP = "Stop distance measured from the option premium. Example: 20% with a ₹100 entry premium places the stop near ₹80.";
@@ -213,6 +212,7 @@ function rankBrokerOptionContracts(
   contracts: Instrument[],
   spotPrice: number | null,
   feed: Feed,
+  underlying: string,
 ): { expiry: string | null; ranks: Record<OptionSide, Record<OptionMoneyness, Instrument | null>> } {
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
@@ -233,6 +233,7 @@ function rankBrokerOptionContracts(
   if (!spotPrice || !Number.isFinite(spotPrice) || spotPrice <= 0) {
     return { expiry: expiryContracts[0]?.expiry ? String(expiryContracts[0].expiry) : null, ranks };
   }
+  const mentorStrikes = mentorOptionStrikes(spotPrice, underlying);
   for (const side of ["CE", "PE"] as const) {
     const sideContracts = expiryContracts.filter((contract) => String(contract.optionType).toUpperCase() === side);
     const strikeOf = (contract: Instrument) => Number(contract.strike);
@@ -240,7 +241,9 @@ function rankBrokerOptionContracts(
     const above = sideContracts.filter((contract) => strikeOf(contract) > spotPrice).sort((a, b) => strikeOf(a) - strikeOf(b));
     const atMoney = [...sideContracts].sort((a, b) => Math.abs(strikeOf(a) - spotPrice) - Math.abs(strikeOf(b) - spotPrice));
     ranks[side].ATM = atMoney[0] ?? null;
-    ranks[side].ITM = side === "CE" ? below[0] ?? null : above[0] ?? null;
+    const mentorStrike = side === "CE" ? mentorStrikes.bestCE : mentorStrikes.bestPE;
+    const mentorContract = mentorStrike === null ? null : sideContracts.find((contract) => strikeOf(contract) === mentorStrike) ?? null;
+    ranks[side].ITM = mentorContract ?? (side === "CE" ? below[0] ?? null : above[0] ?? null);
     ranks[side].OTM = side === "CE" ? above[0] ?? null : below[0] ?? null;
   }
   return { expiry: expiryContracts[0]?.expiry ? String(expiryContracts[0].expiry) : null, ranks };
@@ -351,6 +354,7 @@ type ExecutionSnapshot = {
     trades: ExecutionTradeRecord[];
     positions: ExecutionPositionRecord[];
     pnl: ExecutionPnlSummary;
+    account?: { currency?: string; startingCapital?: number; cashBalance?: number; availableBalance?: number; equity?: number; reservedForShortPositions?: number; reservedForWorkingOrders?: number; source?: string };
   };
   sync: ExecutionSyncResource[];
   returnedAt: string;
@@ -1097,17 +1101,36 @@ function readStoredTradeRiskConfig(): Record<string, unknown> | null {
 function readTradeSetupForm(): TradeSetupFormState {
   const saved = readStoredTradeRiskConfig() ?? {};
   const value = (key: string) => saved[key] === undefined || saved[key] === null ? "" : String(saved[key]);
+  const budget = value("budget");
+  const ratio = value("min_reward_risk") === "3" ? "3" : "2";
+  const defaults = deriveTradeSetupRiskValues(budget, ratio);
   return {
     source: "AI_SKILLS",
-    budget: value("budget"),
-    max_loss_per_trade_inr: value("max_loss_per_trade_inr"),
-    cash_buffer_pct: value("cash_buffer_pct"),
-    max_position_pct: value("max_position_pct"),
-    max_order_inr: value("max_order_inr"),
-    min_order_inr: value("min_order_inr"),
-    min_reward_risk: value("min_reward_risk"),
-    option_stop_loss_pct: value("option_stop_loss_pct"),
+    budget,
+    max_loss_per_trade_inr: value("max_loss_per_trade_inr") || defaults.max_loss_per_trade_inr,
+    cash_buffer_pct: value("cash_buffer_pct") || defaults.cash_buffer_pct,
+    max_position_pct: value("max_position_pct") || defaults.max_position_pct,
+    max_order_inr: value("max_order_inr") || defaults.max_order_inr,
+    min_order_inr: value("min_order_inr") || defaults.min_order_inr,
+    min_reward_risk: ratio,
+    option_stop_loss_pct: value("option_stop_loss_pct") || "25",
     product: saved.product === "CNC" ? "CNC" : "MIS",
+  };
+}
+
+function deriveTradeSetupRiskValues(budgetValue: string, rewardRiskValue: string) {
+  const budget = Number(budgetValue);
+  const validBudget = Number.isFinite(budget) && budget > 0 ? budget : 0;
+  const cashBufferPct = 5;
+  const maxPositionPct = 50;
+  const maxOrder = validBudget * (1 - cashBufferPct / 100) * maxPositionPct / 100;
+  return {
+    max_loss_per_trade_inr: String(Math.max(0.01, Math.min(validBudget, Math.round(validBudget * 0.01 * 100) / 100))),
+    cash_buffer_pct: String(cashBufferPct),
+    max_position_pct: String(maxPositionPct),
+    max_order_inr: String(Math.max(0.01, Math.round(maxOrder * 100) / 100)),
+    min_order_inr: String(Math.max(0.01, Math.min(500, Math.round(maxOrder * 100) / 100))),
+    min_reward_risk: rewardRiskValue === "3" ? "3" : "2",
   };
 }
 
@@ -1673,6 +1696,8 @@ function TradeModePanel({
 }) {
   const [marketSession, setMarketSession] = useState(() => getClientMarketSession(exchange));
   const [message, setMessage] = useState(() => getClientMarketSession(exchange).message);
+  const [gateError, setGateError] = useState("");
+  const [savingMode, setSavingMode] = useState<"quick" | "paper" | null>(null);
 
   const applyPair = useCallback((quick: boolean, paper: boolean) => {
     const safeQuick = quick && !paper;
@@ -1681,39 +1706,87 @@ function TradeModePanel({
     onPaperTradingChange(safePaper);
   }, [onQuickTradeChange, onPaperTradingChange]);
 
-  // Mode switches are local AJ UI state only. They are deliberately not loaded
-  // from or written to broker APIs, persistent gate storage or any broker.
-  // Reloading AlgoHome starts both switches OFF.
+  // Trade modes are scoped to the signed-in user, broker and account on the server.
+  useEffect(() => {
+    let active = true;
+    const loadGate = async () => {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 8_000);
+      try {
+        const response = await fetch(`/api/execution/gate?broker=${encodeURIComponent(broker)}&accountKey=primary`, { credentials: "include", cache: "no-store", signal: controller.signal });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload?.success === false) throw new Error(payload?.message || `HTTP ${response.status}`);
+        if (active) {
+          applyPair(payload.quickEnabled === true, payload.paperEnabled === true);
+          setGateError("");
+        }
+      } catch (error) {
+        if (active) setGateError(controller.signal.aborted
+          ? "Trade mode service did not respond. Check the backend, then retry."
+          : error instanceof Error ? `Could not load saved trade mode: ${error.message}` : "Could not load saved trade mode.");
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    };
+    void loadGate();
+    const timer = window.setInterval(() => void loadGate(), 30_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [broker, applyPair]);
+
   useEffect(() => {
     const refreshSession = () => {
       const status = getClientMarketSession(exchange);
       setMarketSession(status);
       setMessage(status.message);
-      if (!status.isOpen) applyPair(false, false);
     };
     refreshSession();
     const timer = window.setInterval(refreshSession, 30_000);
     return () => window.clearInterval(timer);
   }, [exchange, applyPair]);
 
-  const setMode = (mode: "quick" | "paper") => {
+  const setMode = async (mode: "quick" | "paper") => {
     const status = getClientMarketSession(exchange);
     setMarketSession(status);
-    if (!status.isOpen) {
-      applyPair(false, false);
+    const quick = mode === "quick" ? !quickEnabled : false;
+    const paper = mode === "paper" ? !paperEnabled : false;
+    const turningOn = mode === "quick" ? quick : paper;
+    if (!status.isOpen && turningOn) {
       setMessage(status.message);
       return;
     }
-    const quick = mode === "quick" ? !quickEnabled : false;
-    const paper = mode === "paper" ? !paperEnabled : false;
-    applyPair(quick, paper);
-    setMessage(quick ? "Quick Trade ON · live orders require explicit confirmation." :
-      paper ? "Paper Trade ON · orders are simulated locally." : "Quick Trade and Paper Trade are OFF");
+    setMessage("Saving trade mode…");
+    setGateError("");
+    setSavingMode(mode);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8_000);
+    try {
+      const response = await fetch("/api/execution/gate", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ broker, accountKey: "primary", mode, enabled: mode === "quick" ? quick : paper }),
+        signal: controller.signal,
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.success === false) throw new Error(payload?.message || `HTTP ${response.status}`);
+      applyPair(payload.quickEnabled === true, payload.paperEnabled === true);
+      setMessage(quick ? "Quick Trade ON · live orders require explicit confirmation." :
+        paper ? "Paper Trade ON · orders are simulated locally." : "Quick Trade and Paper Trade are OFF");
+    } catch (error) {
+      const detail = controller.signal.aborted
+        ? "Trade mode service did not respond. Check the backend, then retry."
+        : error instanceof Error ? error.message : "Could not save trade mode.";
+      setGateError(detail);
+      setMessage(detail);
+    } finally {
+      window.clearTimeout(timeout);
+      setSavingMode(null);
+    }
   };
 
   const renderToggle = (mode: "quick" | "paper", value: boolean) => {
     const accent = mode === "quick" ? "#16a34a" : "#0891b2";
-    const disabled = !marketSession.isOpen;
+    const disabled = savingMode !== null || (!marketSession.isOpen && !value);
     return (
       <button
         type="button"
@@ -1721,8 +1794,8 @@ function TradeModePanel({
         aria-checked={value}
         aria-label={`${broker.toUpperCase()} ${mode === "quick" ? "Quick Trade live execution" : "Paper Trade simulation"}`}
         disabled={disabled}
-        onClick={() => setMode(mode)}
-        title={disabled ? marketSession.message : message}
+        onClick={() => void setMode(mode)}
+        title={disabled ? (savingMode ? "Saving trade mode…" : marketSession.message) : !marketSession.isOpen && value ? "Turn this mode OFF. Turning it ON is blocked outside market hours." : message}
         style={{ display: "inline-flex", alignItems: "center", gap: 7, width: 82, minWidth: 82, justifyContent: "center", padding: "4px 7px", border: "1px solid rgba(148,163,184,.25)", borderRadius: 8, background: value ? `${accent}22` : "rgba(100,116,139,.12)", color: value ? accent : theme === "light" ? "#102A56" : "#cbd5e1", fontSize: 9, lineHeight: "14px", fontWeight: 850, cursor: !disabled ? "pointer" : "not-allowed", opacity: disabled ? .55 : 1, whiteSpace: "nowrap" }}
       >
         <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", width: 26, height: 15, padding: 2, borderRadius: 999, background: value ? accent : "#64748b", boxSizing: "border-box" }}>
@@ -1736,7 +1809,7 @@ function TradeModePanel({
   return (
     <div className="aj-trade-gates-panel" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "repeat(2, 34px)", alignContent: "center", gap: 4, width: 300, minWidth: 300, maxWidth: "100%", boxSizing: "border-box", padding: "9px 12px", border: "1px solid rgba(148,163,184,.22)", borderRadius: 11, background: theme === "light" ? "#EFF6FF" : "rgba(2,6,23,.38)" }}>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 82px", alignItems: "center", columnGap: 8, minWidth: 0, minHeight: 30 }}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 800, whiteSpace: "nowrap" }}><Plus size={14} /> Quick Trade</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 900, color: quickEnabled ? "#22c55e" : (theme === "light" ? "#102A56" : "#cbd5e1"), whiteSpace: "nowrap" }}><Plus size={14} /> Quick Trade</span>
         {renderToggle("quick", quickEnabled)}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 82px", alignItems: "center", columnGap: 8, minWidth: 0, minHeight: 30 }}>
@@ -1744,8 +1817,9 @@ function TradeModePanel({
         {renderToggle("paper", paperEnabled)}
       </div>
       <span role="status" aria-live="polite" style={{ gridColumn: "1 / -1", fontSize: 10, color: marketSession.isOpen ? (theme === "light" ? "#475569" : "#94a3b8") : "#f59e0b" }}>
-        {marketSession.message}
+        {gateError || marketSession.message}
       </span>
+      {gateError && <span role="alert" style={{ gridColumn: "1 / -1", fontSize: 10, color: "#f87171" }}>{gateError}</span>}
     </div>
   );
 }
@@ -1933,6 +2007,11 @@ function BrokerStatusIndicator({ broker, compact = false }: {
 }
 
 export default function AlgoHome() {
+  // AJ_ALGOHOME_INSTITUTIONAL_DASHBOARD_TOGGLE_V1
+  const [
+    algoInstitutionalDashboardEnabled,
+    setAlgoInstitutionalDashboardEnabled
+  ] = useState(true);
 // AJ_MARKET_ANALYSIS_STATE_V1
   const [marketAnalysisBusy, setMarketAnalysisBusy] = useState(false);
   const [marketAnalysisResult, setMarketAnalysisResult] = useState<MarketAnalysisPayload | null>(null);
@@ -1962,6 +2041,7 @@ export default function AlgoHome() {
   const [proposalQueuePaused, setProposalQueuePaused] = useState(false);
   const [proposalQueueBusy, setProposalQueueBusy] = useState(false);
   const [proposalQueueMessage, setProposalQueueMessage] = useState("");
+  const activeProposalSlots = proposalRows.filter((item) => ["PENDING_APPROVAL", "APPROVED", "EXECUTING", "EXECUTION_UNKNOWN"].includes(item.status)).length;
 
 
   const { theme: algoHomeTheme, toggleTheme: toggleAlgoHomeTheme } = useTheme();
@@ -2316,6 +2396,17 @@ export default function AlgoHome() {
     setExecutionGateEnabled(enabled);
   }, []);
   const priorExecutionFeed = useRef<Feed>(feed);
+
+  useEffect(() => {
+    const refreshAfterChartOrder = (event: Event) => {
+      const orderEvent = event as CustomEvent<{ broker?: string }>;
+      if (!orderEvent.detail?.broker || orderEvent.detail.broker.toLowerCase() === feed) {
+        setExecutionRefreshVersion((value) => value + 1);
+      }
+    };
+    window.addEventListener("aj:execution-order-updated", refreshAfterChartOrder);
+    return () => window.removeEventListener("aj:execution-order-updated", refreshAfterChartOrder);
+  }, [feed]);
 
   // Reports are independent of the execution switches. Broker records and the
   // Paper Trade ledger are fetched and displayed side by side at all times.
@@ -2837,8 +2928,14 @@ export default function AlgoHome() {
 
         const fetchCatalogPayload = async (url: string, label: string) => {
           const catalogController = new AbortController();
+          let timedOut = false;
+          const timeout = window.setTimeout(() => {
+            timedOut = true;
+            catalogController.abort();
+          }, 8_000);
           const abortFromSearch = () => catalogController.abort();
-          controller.signal.addEventListener("abort", abortFromSearch, { once: true });
+          if (controller.signal.aborted) catalogController.abort();
+          else controller.signal.addEventListener("abort", abortFromSearch, { once: true });
           try {
             const response = await fetch(url, {
               method: "GET",
@@ -2852,7 +2949,13 @@ export default function AlgoHome() {
               throw new Error(payload?.error || payload?.message || `${label} failed (${response.status}).`);
             }
             return payload;
+          } catch (error) {
+            if (timedOut && !controller.signal.aborted) {
+              throw new Error(`${label} timed out after 8 seconds. Check the broker catalogue service and retry.`);
+            }
+            throw error;
           } finally {
+            window.clearTimeout(timeout);
             controller.signal.removeEventListener("abort", abortFromSearch);
           }
         };
@@ -3332,8 +3435,9 @@ results.sort((a, b) => {
 
     const controller = tradeSetupDiscoveryAbortRef.current ?? new AbortController();
     tradeSetupDiscoveryAbortRef.current = controller;
-    const loadContracts = async (root: string): Promise<Instrument[]> => {
-      const params = new URLSearchParams({ underlying: root, limit: "200" });
+    const loadContracts = async (root: string, spot: number | null): Promise<Instrument[]> => {
+      const params = new URLSearchParams({ underlying: root, limit: "500" });
+      if (spot !== null && Number.isFinite(spot) && spot > 0) params.set("spot", String(spot));
       const response = await fetch(`${FEED_OPTION_SEARCH_ENDPOINTS[request.feed]}?${params.toString()}`, {
         credentials: "include", cache: "no-store", headers: { Accept: "application/json" }, signal: controller.signal,
       });
@@ -3381,11 +3485,11 @@ results.sort((a, b) => {
         spotPrice !== null && spotAgeMinutes !== null && spotAgeMinutes >= 0 && spotAgeMinutes <= 15;
       let contracts: Instrument[] = [];
       try {
-        contracts = await loadContracts(spec.root);
+        contracts = await loadContracts(spec.root, spotPrice);
       } catch (error) {
         if (controller.signal.aborted) throw error;
       }
-      const ranked = rankBrokerOptionContracts(contracts, spotFresh ? spotPrice : null, request.feed);
+      const ranked = rankBrokerOptionContracts(contracts, spotFresh ? spotPrice : null, request.feed, spec.root);
       return {
         ...spec,
         spotPrice,
@@ -3505,7 +3609,7 @@ results.sort((a, b) => {
       const entry = Number(panel?.entryPrice);
       const stopLoss = Number(panel?.stopLoss);
       const target = Number(panel?.tp1);
-      if (!panel || !["EXECUTED", "MANAGE"].includes(state) || !isFresh(timestamp) ||
+      if (!panel || !["CONFIRMED", "EXECUTED", "MANAGE"].includes(state) || String(panel.direction ?? "").toUpperCase() !== "LONG" || !isFresh(timestamp) ||
           ![entry, stopLoss, target].every((value) => Number.isFinite(value) && value > 0) ||
           !(stopLoss < entry && entry < target) || (isOption && !instrumentId)) return null;
       return {
@@ -3570,11 +3674,29 @@ results.sort((a, b) => {
       clean(selectedInstrument.exchange) === clean(selectedProposalInstrument.exchange);
   })();
   const indicatorSetupSignal = selectedChartMatchesProposal ? buildIndicatorSetupSignal(tradeSetupForm.source) : null;
+  const indicatorSetupStatus = indicatorSetupSignal
+    ? `Fresh ${String(indicatorSetupSignal.indicator)} BUY · Entry ${money(Number(indicatorSetupSignal.entry))} · SL ${money(Number(indicatorSetupSignal.stopLoss))} · Target ${money(Number(indicatorSetupSignal.target))}.`
+    : !selectedChartMatchesProposal
+      ? "To use indicator entry, stop-loss and target values, select that exact broker contract on the chart. An index signal cannot supply option-premium levels."
+      : tradeSetupForm.source === "AJ_INDICATOR"
+        ? "AJIndicator needs a fresh confirmed LONG/BUY setup with entry, stop-loss and target values."
+        : "AJSpotSniper needs a fresh open option BUY trade with premium entry, stop-loss and target values.";
 
   // All risk and source inputs are collected in one form before this request.
   const handleGenerateTradeSetup = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (generateSetupBusy || !selectedTradeSetupCandidate) return;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const submitAction = submitter?.value === "direct" ? "direct" : "queue";
+    const executionMode = paperTradingEnabled ? "paper" : quickTradeEnabled ? "quick" : "";
+    if (submitAction === "direct") {
+      if (!executionMode) {
+        setGenerateSetupError("Turn on Paper Trade or Quick Trade for this broker before placing an order. You can still save a proposal to the queue.");
+        return;
+      }
+      const modeLabel = executionMode === "quick" ? "Quick Trade live" : "Paper Trade simulation";
+      if (!window.confirm(`Place this ${selectedProposalInstrument ? instrumentLabel(selectedProposalInstrument) : "trade"} order using ${modeLabel}? The server will verify the trade mode, fresh broker quote, risk limits and market session before sending it.`)) return;
+    }
     setGenerateSetupBusy(true);
     setGenerateSetupError("");
     setGenerateSetupResult(null);
@@ -3631,6 +3753,9 @@ results.sort((a, b) => {
           exchange: selectedExchange,
           instrument: selectedProposalInstrument,
           userConfig,
+          // Generation stores a proposal first. The direct path immediately
+          // follows with approval, which fetches a fresh quote before execution.
+          queueDraft: true,
           marketAnalysisResult: marketAnalysisResult || undefined,
           ...(indicatorSetupSignal ? { indicatorSignal: indicatorSetupSignal } : {}),
         }),
@@ -3640,7 +3765,58 @@ results.sort((a, b) => {
       if (!response.ok || !payload?.success) {
         throw new Error(payload?.error || payload?.message || "Failed to generate trade setup.");
       }
-      setGenerateSetupResult(payload as TradeSetupResult);
+      let finalResult = payload as TradeSetupResult;
+      if (payload.status !== "PENDING_APPROVAL" || !payload.setupId) {
+        if (submitAction === "direct") throw new Error("This setup is waiting for more valid market data, so no order was placed.");
+        setGenerateSetupResult(finalResult);
+        setShowTradeSetupForm(false);
+        return;
+      }
+
+      if (submitAction === "direct") {
+        const actionOptions = {
+          method: "POST",
+          credentials: "include" as const,
+          cache: "no-store" as const,
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+        };
+        const approvalResponse = await fetch(`/api/execution/proposals/${encodeURIComponent(payload.setupId)}/approve`, {
+          ...actionOptions,
+          body: JSON.stringify({ broker: feed, accountKey: "primary", confirmApproval: true }),
+        });
+        const approval = await approvalResponse.json().catch(() => null);
+        if (!approvalResponse.ok || approval?.success !== true) {
+          await refreshProposalQueue().catch(() => undefined);
+          throw new Error(approval?.message || approval?.error || "Proposal was created, but its final checks did not pass; it remains in the queue for review.");
+        }
+        const executionResponse = await fetch(`/api/execution/proposals/${encodeURIComponent(payload.setupId)}/execute`, {
+          ...actionOptions,
+          body: JSON.stringify({ broker: feed, accountKey: "primary", confirmExecution: true, mode: executionMode }),
+        });
+        const execution = await executionResponse.json().catch(() => null);
+        if (!executionResponse.ok || execution?.success !== true) {
+          await refreshProposalQueue().catch(() => undefined);
+          throw new Error(execution?.message || execution?.error || "The order was not confirmed. Check the proposal status before trying again.");
+        }
+        const submittedOrder = execution?.result?.order as Record<string, unknown> | undefined;
+        const orderStatus = String(submittedOrder?.status ?? "ACCEPTED").toUpperCase();
+        const filledQuantity = Number(submittedOrder?.filledQuantity ?? 0);
+        const orderQuantity = Number(submittedOrder?.quantity ?? 0);
+        setProposalQueueMessage(executionMode === "paper"
+          ? orderStatus === "FILLED"
+            ? `Paper order FILLED · ${filledQuantity}/${orderQuantity} units. Check Positions & Orders for details.`
+            : `Paper order accepted · ${orderStatus}, filled ${filledQuantity}/${orderQuantity}. It will remain open until a fresh price makes it executable. Check Positions & Orders.`
+          : `Quick Trade order submitted · ${orderStatus}. Check Positions & Orders for its broker status.`);
+        finalResult = { ...finalResult, status: "EXECUTED", approval: { status: "EXECUTED", orderSubmitted: true } };
+        if (executionMode === "paper") setExecutionRefreshVersion((value) => value + 1);
+        else await refreshBrokerData().catch(() => undefined);
+      } else if ((payload.tradeSetup as Record<string, unknown> | undefined)?.requiresFreshQuote === true) {
+        setProposalQueueMessage("Proposal saved. The broker has no usable option quote right now; Review & approve will reprice and size it only after a fresh quote is available.");
+      } else if (submitAction === "queue") {
+        setProposalQueueMessage("Proposal saved to the review queue.");
+      }
+      setGenerateSetupResult(finalResult);
+      await refreshProposalQueue().catch(() => undefined);
       setShowTradeSetupForm(false);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Trade setup generation failed.";
@@ -5176,16 +5352,14 @@ results.sort((a, b) => {
         }
 
         .aj-bottom-grid {
-          display: grid;
-          grid-template-columns: .8fr 1.2fr;
-          gap: 18px;
           margin-bottom: 30px;
         }
 
         .aj-performance {
           display: grid;
-          grid-template-columns: 1fr 1fr;
+          grid-template-columns: repeat(6, minmax(125px, 1fr));
           gap: 9px;
+          overflow-x: auto;
         }
 
         .aj-metric {
@@ -8309,7 +8483,9 @@ results.sort((a, b) => {
           }}
         >
           {[
-            ["Available Balance", brokerReadonlyAccount.apiVerified ? brokerReadonlyAccount.availableBalance : null, "Broker funds"],
+            paperTradingEnabled
+              ? ["Paper Available", paperExecutionSnapshot?.data?.account?.availableBalance ?? null, paperExecutionSnapshot?.data?.account ? `Simulated · start ${money(Number(paperExecutionSnapshot.data.account.startingCapital ?? 0))}` : "Paper account loading"]
+              : ["Available Balance", brokerReadonlyAccount.apiVerified ? brokerReadonlyAccount.availableBalance : null, "Broker funds"],
             ["Collateral", brokerReadonlyAccount.apiVerified ? brokerReadonlyAccount.collateral : null, "Broker-reported funds"],
             ["Unrealized P&L", unrealized ?? (brokerReadonlyAccount.apiVerified ? brokerReadonlyAccount.unrealizedPnl : null), "Open positions"],
             ["Realized P&L", brokerReadonlyAccount.apiVerified ? (brokerReadonlyAccount.realizedPnl ?? realizedPnl) : null, "Broker-reported / tradebook"],
@@ -8320,7 +8496,32 @@ results.sort((a, b) => {
               <div style={{ color: value === null || value === undefined || !Number.isFinite(Number(value)) ? (algoHomeTheme === "light" ? "#102A56" : "#cbd5e1") : Number(value) < 0 ? (algoHomeTheme === "light" ? "#DC2626" : "#f87171") : (algoHomeTheme === "light" ? "#102A56" : "#f8fafc"), fontSize: 20, fontWeight: 800, overflowWrap: "anywhere" }}>
                 {value === null || value === undefined || !Number.isFinite(Number(value)) ? "—" : money(Number(value))}
               </div>
-              <div style={{ color: algoHomeTheme === "light" ? "#102A56" : "#64748b", fontSize: 10, fontWeight: 700, marginTop: 7 }}>{String(hint)}</div>
+              <div style={{ color: algoHomeTheme === "light" ? "#102A56" : "#64748b", fontSize: 10, fontWeight: 700, marginTop: 7 }}>
+                {String(hint)}
+                {String(label) === "Paper Available" && (
+                  <button type="button" onClick={async () => {
+                    const current = Number(paperExecutionSnapshot?.data?.account?.startingCapital ?? 50_000);
+                    const entered = window.prompt("Simulated Paper starting capital (INR). This is virtual money, separate from broker funds.", String(current));
+                    if (entered === null) return;
+                    const startingCapital = Number(entered.replace(/,/g, "").trim());
+                    if (!Number.isFinite(startingCapital) || startingCapital < 1) { setPaperSnapshotError("Enter a valid Paper starting capital greater than ₹0."); return; }
+                    try {
+                      const response = await fetch("/api/execution/paper/account/capital", {
+                        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" },
+                        body: JSON.stringify({ broker: feed, accountKey: "primary", startingCapital }),
+                      });
+                      const payload = await response.json().catch(() => null);
+                      if (!response.ok || payload?.success !== true) throw new Error(payload?.message || "Paper capital could not be changed.");
+                      setPaperSnapshotError("");
+                      setExecutionRefreshVersion((version) => version + 1);
+                    } catch (error) {
+                      setPaperSnapshotError(error instanceof Error ? error.message : "Paper capital could not be changed.");
+                    }
+                  }} title="Change simulated Paper starting funds when there are no open Paper positions or working orders" style={{ marginLeft: 7, border: 0, padding: 0, color: "#60a5fa", background: "transparent", fontSize: 10, fontWeight: 800, cursor: "pointer" }}>
+                    Change
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </section>
@@ -8644,7 +8845,11 @@ results.sort((a, b) => {
                     }}
                     isActive={true}
                     onActivate={() => {}}
-                  
+
+                    // AJ_ALGOHOME_INSTITUTIONAL_DASHBOARD_TOGGLE_V1
+                    institutionalDashboardEnabled={algoInstitutionalDashboardEnabled}
+                    onInstitutionalDashboardChange={setAlgoInstitutionalDashboardEnabled}
+
                     candleColors={algoCandleColors}
 
                     onCandleColorsChange={handleAlgoCandleColorsChange}
@@ -9303,7 +9508,7 @@ results.sort((a, b) => {
               </div>
 
               <p style={{ margin: "0 0 12px", fontSize: 12, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", lineHeight: 1.5 }}>
-                Choose one proposal source and enter the risk limits in a single form. The setup is queued for review; this does not place an order.
+                Enter your capital, choose a reward/risk target, then save a proposal or place an order using the enabled trade mode.
               </p>
 
               <div role="group" aria-label="Trade setup broker context" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap", fontSize: 11 }}>
@@ -9441,8 +9646,14 @@ results.sort((a, b) => {
                           </small>}
                           {selectedTradeSetupCandidate.expiry && <span>Nearest expiry: {formatExpiry(selectedTradeSetupCandidate.expiry, feed) || selectedTradeSetupCandidate.expiry}</span>}
                         </div>
-                        <p style={{ margin: "8px 0 0", fontSize: 10, lineHeight: 1.45, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
-                          AI market view: <strong>{tradeSetupDiscovery?.sentiment}</strong> · {tradeSetupDiscovery?.reason || "Market snapshot analysis completed."} {selectedTradeSetupCandidate.isIndex ? "The recommendation uses verified index quotes and this broker’s listed contracts." : "This sentiment is broad-market context; the selected stock price comes from its chart."}
+                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 9 }}>
+                          <span style={{ fontSize: 10, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>Market status</span>
+                          <strong style={{ display: "inline-flex", alignItems: "center", minHeight: 25, padding: "2px 9px", borderRadius: 999, fontSize: 13, letterSpacing: ".04em", color: tradeSetupDiscovery?.sentiment === "POSITIVE" ? "#22c55e" : tradeSetupDiscovery?.sentiment === "NEGATIVE" ? "#fb7185" : "#fbbf24", background: tradeSetupDiscovery?.sentiment === "POSITIVE" ? "rgba(34,197,94,.12)" : tradeSetupDiscovery?.sentiment === "NEGATIVE" ? "rgba(244,63,94,.12)" : "rgba(245,158,11,.13)", border: `1px solid ${tradeSetupDiscovery?.sentiment === "POSITIVE" ? "rgba(34,197,94,.32)" : tradeSetupDiscovery?.sentiment === "NEGATIVE" ? "rgba(244,63,94,.32)" : "rgba(245,158,11,.32)"}` }}>
+                            {tradeSetupDiscovery?.sentiment === "POSITIVE" ? "BULLISH" : tradeSetupDiscovery?.sentiment === "NEGATIVE" ? "BEARISH" : "NEUTRAL"}
+                          </strong>
+                        </div>
+                        <p style={{ margin: "5px 0 0", fontSize: 10, lineHeight: 1.45, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
+                          {tradeSetupDiscovery?.reason || "Market snapshot analysis completed."} {selectedTradeSetupCandidate.isIndex ? "The recommendation uses verified index quotes and this broker’s listed contracts." : "This sentiment is broad-market context; the selected stock price comes from its chart."}
                         </p>
 
                         {!selectedTradeSetupCandidate.isIndex && selectedTradeSetupCandidate.expiry && (
@@ -9512,37 +9723,77 @@ results.sort((a, b) => {
                         ))}
                       </div>
                       {tradeSetupForm.source !== "AI_SKILLS" && <p role="status" style={{ margin: "8px 0 0", fontSize: 10, color: indicatorSetupSignal ? "#16a34a" : (algoHomeTheme === "light" ? "#b45309" : "#fbbf24") }}>
-                        {indicatorSetupSignal ? "Fresh, complete indicator signal matches this proposal instrument." : "Waiting for a fresh BUY signal. Indicator proposals require the exact chart instrument and broker contract selected above."}
+                        {indicatorSetupStatus}
                       </p>}
                     </fieldset>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-                      {TRADE_SETUP_RISK_FIELDS.map(([key, label, help]) => (
-                        <label key={key} style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
-                          <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                            {label}
-                            <span title={help} aria-label={help} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span>
-                          </span>
-                          <input title={help} aria-label={`${label}. ${help}`} required type="number" min="0.01" step="any" value={tradeSetupForm[key]} onChange={(event) => setTradeSetupForm((current) => ({ ...current, [key]: event.target.value }))} style={{ height: 36, boxSizing: "border-box", padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
-                        </label>
-                      ))}
-                      {tradeSetupInstrumentType === "OPTION" && <label style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
-                        <span style={{ display: "flex", alignItems: "center", gap: 5 }}>Option premium stop-loss (%)<span title={TRADE_SETUP_OPTION_STOP_HELP} aria-label={TRADE_SETUP_OPTION_STOP_HELP} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
-                        <input title={TRADE_SETUP_OPTION_STOP_HELP} aria-label={`Option premium stop-loss (%). ${TRADE_SETUP_OPTION_STOP_HELP}`} required type="number" min="0.01" max="99.99" step="any" value={tradeSetupForm.option_stop_loss_pct} onChange={(event) => setTradeSetupForm((current) => ({ ...current, option_stop_loss_pct: event.target.value }))} style={{ height: 36, boxSizing: "border-box", padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
-                      </label>}
-                      <label style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
-                        <span style={{ display: "flex", alignItems: "center", gap: 5 }}>Product<span title={TRADE_SETUP_PRODUCT_HELP} aria-label={TRADE_SETUP_PRODUCT_HELP} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
-                        <select title={TRADE_SETUP_PRODUCT_HELP} aria-label={`Product. ${TRADE_SETUP_PRODUCT_HELP}`} value={tradeSetupForm.product} onChange={(event) => setTradeSetupForm((current) => ({ ...current, product: event.target.value === "CNC" ? "CNC" : "MIS" }))} style={{ height: 36, padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }}>
-                          <option value="MIS">Intraday (MIS)</option><option value="CNC">Delivery (CNC)</option>
-                        </select>
-                      </label>
+                    <label style={{ display: "grid", gap: 6, marginBottom: 12, fontSize: 11, fontWeight: 800 }}>
+                      Trading budget / capital (INR)
+                      <input
+                        required type="number" min="1" step="any" inputMode="decimal"
+                        value={tradeSetupForm.budget}
+                        onChange={(event) => {
+                          const budget = event.target.value;
+                          setTradeSetupForm((current) => ({ ...current, budget, ...deriveTradeSetupRiskValues(budget, current.min_reward_risk) }));
+                        }}
+                        placeholder="Example: 10000"
+                        aria-label="Trading budget or capital in Indian rupees"
+                        style={{ height: 42, boxSizing: "border-box", padding: "0 10px", border: "1px solid var(--border-primary)", borderRadius: 7, background: "var(--bg-panel-secondary)", color: "var(--text-primary)", fontSize: 14 }}
+                      />
+                    </label>
+
+                    <fieldset style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
+                      <legend style={{ marginBottom: 7, fontSize: 11, fontWeight: 800 }}>Minimum reward for each ₹1 at risk</legend>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+                        {([ ["2", "1 : 2", "Balanced target"], ["3", "1 : 3", "Higher target" ] ] as const).map(([ratio, title, description]) => (
+                          <label key={ratio} style={{ display: "flex", alignItems: "center", gap: 9, minHeight: 46, padding: "7px 10px", borderRadius: 8, border: `1px solid ${tradeSetupForm.min_reward_risk === ratio ? "#3b82f6" : (algoHomeTheme === "light" ? "#dbe3ee" : "rgba(148,163,184,.24)")}`, background: tradeSetupForm.min_reward_risk === ratio ? (algoHomeTheme === "light" ? "#eff6ff" : "rgba(59,130,246,.13)") : "transparent", cursor: "pointer" }}>
+                            <input
+                              type="radio" name="tradeSetupRewardRisk" value={ratio}
+                              checked={tradeSetupForm.min_reward_risk === ratio}
+                              onChange={() => setTradeSetupForm((current) => ({ ...current, ...deriveTradeSetupRiskValues(current.budget, ratio) }))}
+                              style={{ accentColor: "#3b82f6" }}
+                            />
+                            <span><strong style={{ fontSize: 12 }}>{title}</strong><small style={{ display: "block", marginTop: 2, opacity: .75, fontSize: 9 }}>{description}</small></span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                    <div role="status" style={{ marginBottom: 12, padding: "8px 10px", borderRadius: 7, background: algoHomeTheme === "light" ? "#f8fafc" : "rgba(15,23,42,.55)", fontSize: 10, lineHeight: 1.5 }}>
+                      Defaults from your capital: risk cap {money(Number(tradeSetupForm.max_loss_per_trade_inr))} per trade · cash reserve {tradeSetupForm.cash_buffer_pct}% · order cap {money(Number(tradeSetupForm.max_order_inr))} · target at least 1:{tradeSetupForm.min_reward_risk}.
+                      <span style={{ display: "block", marginTop: 3, opacity: .75 }}>These are editable starting limits, not a return promise. A broker’s minimum lot or fresh quote may make a trade too large for this budget.</span>
                     </div>
 
+                    <details style={{ marginBottom: 14, border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ee" : "rgba(148,163,184,.2)"}`, borderRadius: 8, padding: "9px 10px" }}>
+                      <summary style={{ cursor: "pointer", fontSize: 11, fontWeight: 800 }}>Adjust risk limits and order settings</summary>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10, marginTop: 10 }}>
+                        {TRADE_SETUP_RISK_FIELDS.map(([key, label, help]) => (
+                          <label key={key} style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
+                            <span style={{ display: "flex", alignItems: "center", gap: 5 }}>{label}<span title={help} aria-label={help} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
+                            <input title={help} aria-label={`${label}. ${help}`} required type="number" min="0.01" step="any" value={tradeSetupForm[key]} onChange={(event) => setTradeSetupForm((current) => ({ ...current, [key]: event.target.value }))} style={{ height: 36, boxSizing: "border-box", padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
+                          </label>
+                        ))}
+                        {tradeSetupInstrumentType === "OPTION" && <label style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
+                          <span style={{ display: "flex", alignItems: "center", gap: 5 }}>Option premium stop-loss (%)<span title={TRADE_SETUP_OPTION_STOP_HELP} aria-label={TRADE_SETUP_OPTION_STOP_HELP} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
+                          <input title={TRADE_SETUP_OPTION_STOP_HELP} aria-label={`Option premium stop-loss (%). ${TRADE_SETUP_OPTION_STOP_HELP}`} required type="number" min="0.01" max="99.99" step="any" value={tradeSetupForm.option_stop_loss_pct} onChange={(event) => setTradeSetupForm((current) => ({ ...current, option_stop_loss_pct: event.target.value }))} style={{ height: 36, boxSizing: "border-box", padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
+                        </label>}
+                        <label style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
+                          <span style={{ display: "flex", alignItems: "center", gap: 5 }}>Product<span title={TRADE_SETUP_PRODUCT_HELP} aria-label={TRADE_SETUP_PRODUCT_HELP} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
+                          <select title={TRADE_SETUP_PRODUCT_HELP} aria-label={`Product. ${TRADE_SETUP_PRODUCT_HELP}`} value={tradeSetupForm.product} onChange={(event) => setTradeSetupForm((current) => ({ ...current, product: event.target.value === "CNC" ? "CNC" : "MIS" }))} style={{ height: 36, padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }}>
+                            <option value="MIS">Intraday (MIS)</option><option value="CNC">Delivery (CNC)</option>
+                          </select>
+                        </label>
+                      </div>
+                    </details>
+
+                    {activeProposalSlots >= 2 && <p role="status" style={{ margin: "12px 0 0", color: "#f59e0b", fontSize: 10 }}>Both proposal slots are in use. Cancel or finish a queued proposal before creating another one.</p>}
                     {generateSetupError && <p role="alert" style={{ margin: "12px 0 0", color: "#ef4444", fontSize: 11 }}>{generateSetupError}</p>}
                     <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
                       <button type="button" className="aj-secondary" onClick={() => setShowTradeSetupForm(false)} disabled={generateSetupBusy} style={{ minHeight: 38, padding: "0 14px" }}>Cancel</button>
-                      <button type="submit" className="aj-primary" disabled={generateSetupBusy || !selectedProposalInstrument || (tradeSetupInstrumentType === "OPTION" && ((!selectedTradeSetupCandidate?.spotFresh && !selectedChartMatchesProposal) || !tradeSetupOptionSide)) || (tradeSetupForm.source !== "AI_SKILLS" && !indicatorSetupSignal)} aria-busy={generateSetupBusy} style={{ minHeight: 38, padding: "0 16px" }}>
-                        {generateSetupBusy ? "Generating…" : "Submit and Generate Proposal"}
+                      <button type="submit" name="tradeSetupAction" value="queue" className="aj-secondary" disabled={generateSetupBusy || activeProposalSlots >= 2 || !selectedProposalInstrument || (tradeSetupInstrumentType === "OPTION" && ((!selectedTradeSetupCandidate?.spotFresh && !selectedChartMatchesProposal) || !tradeSetupOptionSide)) || (tradeSetupForm.source !== "AI_SKILLS" && !indicatorSetupSignal)} aria-busy={generateSetupBusy} style={{ minHeight: 38, padding: "0 14px" }}>
+                        {generateSetupBusy ? "Working…" : "Save proposal to queue"}
+                      </button>
+                      <button type="submit" name="tradeSetupAction" value="direct" className="aj-primary" disabled={generateSetupBusy || activeProposalSlots >= 2 || (!paperTradingEnabled && !quickTradeEnabled) || !selectedProposalInstrument || (tradeSetupInstrumentType === "OPTION" && ((!selectedTradeSetupCandidate?.spotFresh && !selectedChartMatchesProposal) || !tradeSetupOptionSide)) || (tradeSetupForm.source !== "AI_SKILLS" && !indicatorSetupSignal)} aria-busy={generateSetupBusy} title={!paperTradingEnabled && !quickTradeEnabled ? "Turn on Paper Trade or Quick Trade to place an order. Saving to the proposal queue remains available." : "The server checks the enabled trade mode, fresh broker quote, risk limits and market session before placing the order."} style={{ minHeight: 38, padding: "0 16px" }}>
+                        {generateSetupBusy ? "Working…" : paperTradingEnabled ? "Place order · Paper" : quickTradeEnabled ? "Place order · Quick Trade" : "Place order"}
                       </button>
                     </div>
                   </form>
@@ -9593,7 +9844,7 @@ results.sort((a, b) => {
                   {proposalRows.map((row) => <div key={row.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: "9px 10px", borderRadius: 7, background: algoHomeTheme === "light" ? "#f8fafc" : "rgba(15,23,42,.7)" }}>
                     <div style={{ minWidth: 150, flex: "1 1 240px" }}>
                       <strong style={{ fontSize: 11 }}>{String(row.proposal.symbol || "Signal")}</strong>
-                      <div style={{ fontSize: 10, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{row.source} · {row.status.replace(/_/g, " ")}</div>
+                      <div style={{ fontSize: 10, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{row.source} · {row.status.replace(/_/g, " ")}{row.status === "PENDING_APPROVAL" && (row.proposal as Record<string, unknown>)?.requiresFreshQuote === true ? " · FRESH QUOTE NEEDED BEFORE APPROVAL" : ""}</div>
                     </div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                       {row.status === "PENDING_APPROVAL" && <>
@@ -9611,6 +9862,23 @@ results.sort((a, b) => {
 
         {/* Duplicate Trade Setup Generator removed; primary generator remains below Market Analysis Direction. */}
 
+        {/* ====================================================
+            PERFORMANCE SUMMARY
+            ==================================================== */}
+        <section className="aj-panel aj-card" style={{ marginBottom: 18 }}>
+          <div className="aj-card-header" style={{ marginBottom: 12 }}>
+            <div><h2 className="aj-card-title">Performance</h2><div className="aj-card-subtitle">Broker account figures · paper bot activity is shown in Bot Status</div></div>
+            <TrendingUp size={18} color="#60a5fa" />
+          </div>
+          <div className="aj-performance">
+            <div className="aj-metric"><span>Realized P&amp;L</span><strong className={realizedPnl === null ? "" : realizedPnl >= 0 ? "aj-positive" : "aj-negative"} title={executionPnl?.brokerReportedRealizedPnlTotal !== null && executionPnl?.brokerReportedRealizedPnlTotal !== undefined ? "Broker-reported realized P&L" : "Gross FIFO estimate from available trade-book rows; charges excluded; history may be intraday-only"}>{displayMoney(realizedPnl)}</strong></div>
+            <div className="aj-metric"><span>Unrealized P&amp;L</span><strong className={unrealized === null ? "" : unrealized >= 0 ? "aj-positive" : "aj-negative"}>{displayMoney(unrealized)}</strong></div>
+            <div className="aj-metric"><span>Active Positions</span><strong>{executionSnapshot || paperExecutionSnapshot ? openPositions.length : "—"}</strong></div>
+            <div className="aj-metric"><span>Available Trades</span><strong>{executionSnapshot || paperExecutionSnapshot ? executionTrades.length : "—"}</strong></div>
+            <div className="aj-metric"><span>Working Orders</span><strong>{executionSnapshot || paperExecutionSnapshot ? openOrderRows.length : "—"}</strong></div>
+            <div className="aj-metric"><span>Account</span><strong style={{ fontSize: 13 }}>{feed.toUpperCase()} · primary</strong></div>
+          </div>
+        </section>
         {/* ====================================================
             POSITIONS / ORDERS / HISTORY
             ==================================================== */}
@@ -9883,174 +10151,10 @@ results.sort((a, b) => {
         </section>
 
         {/* ====================================================
-            PERFORMANCE / STRATEGY LIBRARY
+            FULL-WIDTH STRATEGY LIBRARY
             ==================================================== */}
-
-        <section className="aj-bottom-grid">
-
-          <div className="aj-panel aj-card">
-
-            <div className="aj-card-header">
-
-              <div>
-                <h2 className="aj-card-title">
-                  Performance
-                </h2>
-
-                <div className="aj-card-subtitle">
-                  "Broker-reported P&L · Paper Trade records are identified separately in account reports"
-                </div>
-              </div>
-
-              <TrendingUp
-                size={18}
-                color="#60a5fa"
-              />
-
-            </div>
-
-            <div className="aj-performance">
-
-              <div className="aj-metric">
-                <span>
-                  Realized P&L
-                </span>
-
-                <strong className={realizedPnl === null ? "" : realizedPnl >= 0 ? "aj-positive" : "aj-negative"} title={executionPnl?.brokerReportedRealizedPnlTotal !== null && executionPnl?.brokerReportedRealizedPnlTotal !== undefined ? "Broker-reported realized P&L" : "Gross FIFO estimate from available trade-book rows; charges excluded; history may be intraday-only"}>
-                  {displayMoney(realizedPnl)}
-                </strong>
-              </div>
-
-              <div className="aj-metric">
-                <span>
-                  Unrealized P&L
-                </span>
-
-                <strong className={unrealized === null ? "" : unrealized >= 0 ? "aj-positive" : "aj-negative"}>
-                  {displayMoney(unrealized)}
-                </strong>
-              </div>
-
-              <div className="aj-metric">
-                <span>
-                  Win Rate
-                </span>
-
-                <strong>
-                  68%
-                </strong>
-              </div>
-
-              <div className="aj-metric">
-                <span>
-                  Profit Factor
-                </span>
-
-                <strong>
-                  1.92
-                </strong>
-              </div>
-
-              <div className="aj-metric">
-                <span>
-                  Active Positions
-                </span>
-
-                <strong>
-                  {executionSnapshot || paperExecutionSnapshot ? openPositions.length : "—"}
-                </strong>
-              </div>
-
-              <div className="aj-metric">
-                <span>
-                  Available Trades
-                </span>
-
-                <strong>
-                  {executionSnapshot || paperExecutionSnapshot ? executionTrades.length : "—"}
-                </strong>
-              </div>
-
-            </div>
-
-          </div>
-
-          <div className="aj-panel aj-card">
-
-            <div className="aj-card-header">
-
-              <div>
-                <h2 className="aj-card-title">
-                  Strategy Library
-                </h2>
-
-                <div className="aj-card-subtitle">
-                  Your native AJ strategies will
-                  live here
-                </div>
-              </div>
-
-              <Layers3
-                size={18}
-                color="#60a5fa"
-              />
-
-            </div>
-
-            <div className="aj-strategy-list">
-
-              {[
-                [
-                  "NIFTY Momentum",
-                  "5m · Option Buy · 68% win rate",
-                ],
-                [
-                  "BankNifty Breakout",
-                  "5m · Option Buy · 61% win rate",
-                ],
-                [
-                  "Stock Option Buy",
-                  "15m · Signal driven · 64% win rate",
-                ],
-              ].map(
-                ([name, meta]) => (
-                  <div
-                    className="aj-strategy"
-                    key={name}
-                  >
-                    <div className="aj-strategy-name">
-                      {name}
-                    </div>
-
-                    <div className="aj-strategy-meta">
-                      {meta}
-                    </div>
-
-                    <div
-                      style={{
-                        marginTop: 13,
-                        color: "#60a5fa",
-                        fontSize: 10,
-                        fontWeight: 850,
-                      }}
-                    >
-                      Configure strategy{" "}
-                      <ChevronRight
-                        size={12}
-                        style={{
-                          verticalAlign:
-                            "middle",
-                        }}
-                      />
-                    </div>
-                  </div>
-                ),
-              )}
-
-            </div>
-
-          </div>
-
+        <section style={{ marginBottom: 30 }}>
+          <StrategyLibrary masterBrokers={[feed]} />
         </section>
 
         {showOffSessionAnalysisPrompt && (

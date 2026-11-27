@@ -1,3 +1,4 @@
+# File : server/utils/AJ-Institutional-User-Tenant-Session-Manager.ps1
 [CmdletBinding()]
 param([string]$ProjectRoot = "C:\AI-Institutional")
 $ErrorActionPreference = "Stop"

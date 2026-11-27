@@ -1,3 +1,4 @@
+// File : server/utils/aj-tools/tools/aj-entry-check.ts
 // tools/aj-entry-check.ts   READ-ONLY. Looks up ONE strike + CE/PE's captured chart and reports
 // every entry AJSpotSniper currently detects on it today - for side-by-side comparison against
 // the live SARMA entries you read off the chart yourself.

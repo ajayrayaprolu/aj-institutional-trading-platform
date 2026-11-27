@@ -1,3 +1,4 @@
+# File : docs/AJInstitutional-OpenAlgo architecture-MultiAlgo.txt
 we have a again one more project running of migrating old nodejs based indicator to openalgo platform based indicator, where destination also got frontend services and nodejs is running however while migration destination services still created one dependency single file called register.ts files which is responsible for indicator to run and register which i don't want i mean moving from monolithic to multiple files architecture so you need to check why this single file is created instead of moving all source files of original nodejs frontend files /src to destination frontend /src foloder and integrate the indicator..with this reason destination application is running slow and not able to get candles/charts and delayed in mouse movement also.PS C:\AJMultiAlgo\fyersopenalgo\frontend> dir
 
 
