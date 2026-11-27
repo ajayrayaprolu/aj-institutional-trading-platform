@@ -1,3 +1,0 @@
-Created=20261127-152816
-Patch=AJ-Paper-Independent-TP-Drag-Sync
-Files=src\charts\ChartEngine.tsx;server\brokerexecution\service.js;server\brokerexecution\store.js;src\components\ChartWindow.tsx

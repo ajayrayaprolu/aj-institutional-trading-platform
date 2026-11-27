@@ -1,4 +1,4 @@
-﻿//======================================================
+//======================================================
 // server/indstocks/websocket.js
 //
 // IndStocks Price Feed WebSocket (live LTP/quote streaming)
@@ -17,7 +17,7 @@
 
 import WebSocket from "ws";
 import { getAccessToken, getSessionPath, tokenEvents } from "./token.js";
-
+import { logMarketDataEvent } from "../utils/AJMarketDataLogger.js";
 const WS_URL =
     "wss://ws-prices.indstocks.com/api/v1/ws/prices";
 
@@ -242,7 +242,11 @@ async function connectIndstocksWebSocket() {
                 nextSocket.close();
                 return;
             }
-
+			
+			logMarketDataEvent("INDSTOCKS", "connected", {
+				transport: "websocket"
+			}, normalizedScope);
+			
             console.log("[INDSTOCKS WS] Connected.");
             connecting = false;
             reconnectAttempts = 0;
@@ -305,7 +309,12 @@ async function connectIndstocksWebSocket() {
             // An old socket may close after a replacement is already active.
             // It must never clear the new socket or schedule a duplicate reconnect.
             if (socket !== nextSocket || generation !== connectionGeneration) return;
-
+			
+			logMarketDataEvent("INDSTOCKS", "disconnected", {
+				transport: "websocket",
+				intentional: Boolean(intentionalClose)
+			}, normalizedScope);
+			
             console.log("[INDSTOCKS WS] Disconnected.");
             socket = null;
             connecting = false;
@@ -324,6 +333,19 @@ async function connectIndstocksWebSocket() {
                 if (handshakeRejectionsLogged < 10) {
                     handshakeRejectionsLogged += 1;
                     const header = name => response.headers?.[name] ?? null;
+					
+					logMarketDataEvent("INDSTOCKS", "handshake_rejected", {
+						status: response.statusCode ?? null,
+						message: response.statusMessage ?? null,
+						server: header("server"),
+						retryAfter: header("retry-after"),
+						cfRay: header("cf-ray")
+					}, normalizedScope);
+					
+					logMarketDataEvent("INDSTOCKS", "socket_error", {
+						message: String(error?.message ?? error).slice(0, 240)
+					}, normalizedScope);
+					
                     console.error("[INDSTOCKS WS] Handshake rejected:", JSON.stringify({
                         status: response.statusCode,
                         message: response.statusMessage ?? null,
@@ -348,6 +370,12 @@ async function connectIndstocksWebSocket() {
 
         if (generation !== connectionGeneration || intentionalClose) return;
         connecting = false;
+		
+		logMarketDataEvent("INDSTOCKS", "connection_failed", {
+			message: String(error?.message ?? error).slice(0, 240),
+			reason: error?.indstocksReason ?? null
+		}, normalizedScope);
+		
         console.error("[INDSTOCKS WS] Connection failed:", error?.message ?? error);
 
         // Bad credentials will never fix themselves by retrying.
@@ -375,6 +403,11 @@ function scheduleReconnect(retryAfterMs) {
     );
 
     const delay = Math.max(backoff, (retryAfterMs ?? 0) + 1000);
+	
+	logMarketDataEvent("INDSTOCKS", "reconnect_scheduled", {
+		attempt: reconnectAttempts,
+		delayMs: delay
+	}, normalizedScope);
 
     console.log(
         `[INDSTOCKS WS] Reconnect attempt ${reconnectAttempts} in ${Math.round(delay / 1000)}s.`

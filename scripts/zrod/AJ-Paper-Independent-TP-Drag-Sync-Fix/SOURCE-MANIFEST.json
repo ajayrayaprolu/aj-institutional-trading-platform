@@ -1,9 +1,0 @@
-{
-  "source_hashes": {
-    "src\\charts\\ChartEngine.tsx": "b9118cbfad46704efa3e6d040b2a0cdd36cb9f3cc9034c712a4195625e25b87d",
-    "server\\brokerexecution\\service.js": "afc15ae7eb4270a0f6673f362cbeaa0da88d829cd542e5116993719e70158920",
-    "server\\brokerexecution\\store.js": "7567b7022727e877f4dcaf3f6b9c6fd3f031b8f819d7ecc4b6585f57d52cedd7",
-    "src\\components\\ChartWindow.tsx": "6d972514abc87a34115139e5924489e03fc1a848379adb1870800b5f4083094b"
-  },
-  "patch": "AJ-Paper-Independent-TP-Drag-Sync-Fix"
-}

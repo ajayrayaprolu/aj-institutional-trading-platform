@@ -1,0 +1,6 @@
+﻿{
+    "backup":  "C:\\AI-Institutional\\backups\\AJ-Paper-TrailingSL-Hardening\\service.js.20261126-153606.bak",
+    "patch":  "AJ_PAPER_TRAILING_WATERMARK_PRESERVE_V1",
+    "target":  "C:\\AI-Institutional\\server\\brokerexecution\\service.js",
+    "appliedAt":  "2026-11-26T15:36:06.0877237+05:30"
+}

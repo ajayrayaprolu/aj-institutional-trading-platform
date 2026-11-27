@@ -1,10 +1,11 @@
-﻿//===========================================================
+//===========================================================
 // server/zerodha/ZerodhaFeed.js
 // Account-scoped feed orchestration and instrument resolution.
 //===========================================================
 import { ZerodhaWebSocketTransport } from "./WebSocket.js";
 import { getScopedApiKey, getScopedAccessToken, isScopedLoggedIn } from "./token.js";
 import { getAllInstruments, getByTradingSymbol, getInstrument } from "./instruments/instruments.js";
+import { logMarketDataEvent, logMarketDataTick } from "../utils/AJMarketDataLogger.js";
 
 const ROOTS = {
   "NIFTY 50": "NIFTY",
@@ -84,11 +85,12 @@ export class ZerodhaFeed {
     }
 
     const state = {
-      id, scope, apiKey, accessToken, onTick,
+      id, scope, apiKey, accessToken, onTick: tick => { logMarketDataTick("ZERODHA", tick, scope); onTick?.(tick); },
       ws: null, tokens: new Map(), closed: false,
       retry: 0, reconnectTimer: null
     };
     this.sessions.set(id, state);
+    logMarketDataEvent("ZERODHA", "connecting", { transport: "native-websocket" }, scope);
     this.connect(state);
   }
 
@@ -108,6 +110,7 @@ export class ZerodhaFeed {
     }
     state.tokens.set(token, { ...row, instrument_token: token });
     this.transport.subscribe(state, token);
+    logMarketDataEvent("ZERODHA", "subscribe", { symbol: row.tradingsymbol || row.symbol, token }, state.scope);
     return { ...row, token, instrumentToken: token };
   }
 
@@ -120,6 +123,7 @@ export class ZerodhaFeed {
     if (token) {
       state.tokens.delete(token);
       this.transport.unsubscribe(state, token);
+      logMarketDataEvent("ZERODHA", "unsubscribe", { token }, state.scope);
     }
     // Keep this account-scoped session alive when its last symbol is removed.
     // FeedManager closes it through stop(context) on logout.
@@ -132,6 +136,7 @@ export class ZerodhaFeed {
     if (!state) return;
     state.closed = true;
     this.transport.close(state);
+    logMarketDataEvent("ZERODHA", "disconnected", {}, state.scope);
     this.sessions.delete(id);
   }
 }

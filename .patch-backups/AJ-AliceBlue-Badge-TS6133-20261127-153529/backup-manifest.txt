@@ -1,2 +1,0 @@
-Created=20261127-153529
-File=src\components\ChartWindow.tsx

@@ -1,0 +1,2 @@
+{"type":"header","schema":"aj.market-data-log.v1","broker":"FYERS","date":"2026-11-27","timezone":"Asia/Kolkata","createdAt":"2026-11-27T11:12:02.889Z","scopeType":"account","scopeId":"658ac9afce73d250"}
+{"type":"event","timestamp":"2026-11-27T11:12:02.889Z","broker":"FYERS","event":"verification_test","scopeType":"account","scopeId":"658ac9afce73d250","source":"manual_test"}

@@ -18,6 +18,7 @@
 //======================================================
 
 import { createAliceBlueWebSocket } from "./websocket.js";
+import { logMarketDataEvent, logMarketDataTick } from "../utils/AJMarketDataLogger.js";
 
 import {
 	getAliceBlueHistory,
@@ -140,8 +141,9 @@ export function createAliceBlueFeed() {
         const userId = getUserId(scope);
         if (!sessionId || !userId) throw new Error("[ALICEBLUE] Login required for selected account.");
         const socket = socketFor({ scope });
-        if (typeof tickHandler === "function") socket.setTickHandler(tickHandler);
+        if (typeof tickHandler === "function") socket.setTickHandler(tick => { logMarketDataTick("ALICEBLUE", tick, scope); tickHandler(tick); });
         await socket.connectAliceBlue();
+        logMarketDataEvent("ALICEBLUE", "connected", { transport: "websocket" }, scope);
         running = true;
         console.log("[ALICEBLUE FEED] Started scoped feed:", socket.scopeKey);
         return true;
@@ -154,7 +156,7 @@ export function createAliceBlueFeed() {
     async function stop(context = {}) {
         const identity = scopeIdentity(context);
         const socket = sockets.get(identity.key);
-        if (socket) { await socket.disconnect(); sockets.delete(identity.key); }
+        if (socket) { await socket.disconnect(); logMarketDataEvent("ALICEBLUE", "disconnected", {}, identity.scope); sockets.delete(identity.key); }
         running = sockets.size > 0;
         console.log("[ALICEBLUE FEED] Stopped scoped feed:", identity.key);
         return true;
@@ -314,6 +316,7 @@ export function createAliceBlueFeed() {
 //            }
 //        );
 
+        logMarketDataEvent("ALICEBLUE", "subscribe", { symbol: instrument.key }, context?.scope || context || {});
         return socketFor(context).subscribe(instrument.key);
     }
 
@@ -346,6 +349,7 @@ export function createAliceBlueFeed() {
 //            }
 //        );
 
+        logMarketDataEvent("ALICEBLUE", "unsubscribe", { symbol: instrument.key }, context?.scope || context || {});
         return socketFor(context).unsubscribe(instrument.key);
     }
 

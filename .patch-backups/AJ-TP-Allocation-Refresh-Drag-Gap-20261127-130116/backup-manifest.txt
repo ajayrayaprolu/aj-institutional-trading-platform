@@ -1,4 +1,0 @@
-Created=20261127-130116
-File=src\charts\ChartEngine.tsx
-OriginalSHA256=da707f9ab11a702167b3af710a8294f95bdd731282b003354991326a22bc774f
-Patch=AJ-TP-Allocation-Refresh-Drag-Gap

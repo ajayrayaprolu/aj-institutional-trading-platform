@@ -18,6 +18,7 @@ import {
 } from "../feeds/OptionContractResolver.ts";
 
 import { createIndstocksWebSocket } from "./websocket.js";
+import { logMarketDataEvent, logMarketDataTick } from "../utils/AJMarketDataLogger.js";
 
 function normalizeSymbol(symbol) {
 
@@ -230,8 +231,9 @@ export function createIndstocksFeed() {
 
     async function start(tickHandler, context = {}) {
         const socket = socketFor(context);
-        if (typeof tickHandler === "function") socket.setIndstocksTickHandler(tickHandler);
+        if (typeof tickHandler === "function") socket.setIndstocksTickHandler(tick => { logMarketDataTick("INDSTOCKS", tick, context?.scope || context || {}); tickHandler(tick); });
         await socket.connectIndstocksWebSocket();
+        logMarketDataEvent("INDSTOCKS", "connection_started", { transport: "websocket" }, context?.scope || context || {});
         running = true;
         console.log("[INDSTOCKS FEED] Started scoped feed:", socket.scopeKey);
         return true;
@@ -240,7 +242,7 @@ export function createIndstocksFeed() {
     async function stop(context = {}) {
         const identity = scopeIdentity(context);
         const socket = sockets.get(identity.key);
-        if (socket) { socket.disconnectIndstocksWebSocket(); sockets.delete(identity.key); }
+        if (socket) { socket.disconnectIndstocksWebSocket(); logMarketDataEvent("INDSTOCKS", "disconnected", {}, identity.scope); sockets.delete(identity.key); }
         running = sockets.size > 0;
         console.log("[INDSTOCKS FEED] Stopped scoped feed:", identity.key);
     }
@@ -261,6 +263,7 @@ export function createIndstocksFeed() {
             tradingSymbol: contract?.tradingSymbol ?? contract?.symbolName ?? contract?.customSymbol ?? ""
         });
 
+        logMarketDataEvent("INDSTOCKS", "subscribe", { symbol: instrument.key, exchange: instrument.exchange }, context?.scope || context || {});
         console.log("[INDSTOCKS FEED] Subscribe:", instrument, "->", wsInstrument);
 
         return instrument;
@@ -287,6 +290,7 @@ export function createIndstocksFeed() {
             tradingSymbol: contract?.tradingSymbol ?? contract?.symbolName ?? contract?.customSymbol ?? ""
         });
 
+        logMarketDataEvent("INDSTOCKS", "unsubscribe", { symbol: instrument.key, exchange: instrument.exchange }, context?.scope || context || {});
         console.log("[INDSTOCKS FEED] Unsubscribe:", instrument);
 
     }

@@ -1,4 +1,4 @@
-﻿//======================================================
+//======================================================
 // server/fyers/FyersFeed.js
 // Scoped FYERS market-data feed adapter.
 //======================================================
@@ -6,6 +6,7 @@ import { getHistory as getFyersHistory } from "./history.js";
 import { resolveFyersSymbol } from "./symbolMaster.js";
 import { getAppId, getAccessToken, isLoggedIn } from "./token.js";
 import { createScopedFyersWebSocket } from "./websocket.js";
+import { logMarketDataEvent, logMarketDataTick } from "../utils/AJMarketDataLogger.js";
 
 function scopeIdentity(context = {}) {
     const scope = context?.scope || null;
@@ -53,14 +54,34 @@ export class FyersFeed {
             subscriptions: new Set(),
             context: { ...context, scope }
         };
-        state.client = createScopedFyersWebSocket(scope, tick => {
-            if (typeof state.tickCallback === "function") state.tickCallback(tick);
-        });
+		state.client = createScopedFyersWebSocket(scope, tick => {
+			logMarketDataTick("FYERS", tick, scope || {});
+			if (typeof state.tickCallback === "function") state.tickCallback(tick);
+		}, {
+			onStatus: ({ status, detail }) => {
+				const eventName = ({
+					connected: "connected",
+					disconnected: "disconnected",
+					"socket-error": "socket_error",
+					error: "worker_start_error",
+					"worker-error": "worker_error",
+					"worker-exit": "worker_exit",
+					"restart-failed": "restart_failed"
+				})[status] || "transport_status";
+		
+				logMarketDataEvent("FYERS", eventName, {
+					transport: "worker",
+					status,
+					detail: String(detail || "").slice(0, 240)
+				}, scope || {});
+			}
+		});
         this.scopeStates.set(key, state);
         try {
             await state.client.connect();
             this.running = true;
             this.tickCallback = onTick;
+            logMarketDataEvent("FYERS", "connection_started", { transport: "worker" }, scope || {});
             console.log(`[FYERS] Scoped feed started (${scope ? "authenticated account" : "legacy"}).`);
         } catch (error) {
             this.scopeStates.delete(key);
@@ -99,6 +120,7 @@ export class FyersFeed {
         state.subscriptions.add(fyersSymbol);
         if (key === "legacy") this.subscriptions.add(fyersSymbol);
         state.client.subscribe(fyersSymbol);
+        logMarketDataEvent("FYERS", "subscribe", { symbol: fyersSymbol }, context?.scope || {});
         console.log("[FYERS] Scoped subscription registered:", fyersSymbol);
         return fyersSymbol;
     }
@@ -111,6 +133,7 @@ export class FyersFeed {
         state.subscriptions.delete(fyersSymbol);
         if (key === "legacy") this.subscriptions.delete(fyersSymbol);
         state.client.unsubscribe(fyersSymbol);
+        logMarketDataEvent("FYERS", "unsubscribe", { symbol: fyersSymbol }, context?.scope || {});
         console.log("[FYERS] Scoped subscription removed:", fyersSymbol);
         return fyersSymbol;
     }

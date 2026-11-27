@@ -1,0 +1,6 @@
+{"type":"header","schema":"aj.market-data-log.v1","broker":"ALICEBLUE","date":"2026-11-27","timezone":"Asia/Kolkata","createdAt":"2026-11-27T11:05:33.106Z","scopeType":"account","scopeId":"66d4d7467abe2569"}
+{"type":"event","timestamp":"2026-11-27T11:05:33.106Z","broker":"ALICEBLUE","event":"connected","scopeType":"account","scopeId":"66d4d7467abe2569","transport":"websocket"}
+{"type":"event","timestamp":"2026-11-27T11:05:33.128Z","broker":"ALICEBLUE","event":"subscribe","scopeType":"account","scopeId":"66d4d7467abe2569","symbol":"NSE|26000"}
+{"type":"event","timestamp":"2026-11-27T11:05:33.262Z","broker":"ALICEBLUE","event":"first_tick","scopeType":"account","scopeId":"66d4d7467abe2569","symbol":"26000","ltp":25607.2}
+{"type":"event","timestamp":"2026-11-27T11:05:33.265Z","broker":"ALICEBLUE","event":"health_summary","scopeType":"account","scopeId":"66d4d7467abe2569","intervalMs":60000,"ticksReceived":1,"instrumentsWithFirstTick":1}
+{"type":"event","timestamp":"2026-11-27T11:06:07.128Z","broker":"ALICEBLUE","event":"unsubscribe","scopeType":"account","scopeId":"66d4d7467abe2569","symbol":"NSE|26000"}
