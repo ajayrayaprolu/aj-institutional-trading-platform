@@ -1,2 +1,0 @@
-{"type":"header","schema":"aj.market-data-log.v1","broker":"INDSTOCKS","date":"2026-11-28","timezone":"Asia/Kolkata","createdAt":"2026-11-28T03:01:38.287Z","scopeType":"account","scopeId":"66d4d7467abe2569"}
-{"type":"event","timestamp":"2026-11-28T03:01:38.287Z","localReceiveTimestamp":"2026-11-28T03:01:38.287Z","broker":"INDSTOCKS","event":"disconnected","connectionUptimeMs":0,"reconnectCount":0,"heartbeatFailures":0,"consecutiveHeartbeatFailures":0,"scopeType":"account","scopeId":"66d4d7467abe2569"}

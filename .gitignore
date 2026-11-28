@@ -141,3 +141,8 @@ Thumbs.db
 
 # Local agent worktrees
 .claude/worktrees/
+
+# Upload ignore folders
+.backups/
+**.logs/
+**.patch-backups/
