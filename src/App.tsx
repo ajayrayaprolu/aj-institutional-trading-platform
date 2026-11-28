@@ -2,20 +2,28 @@
 //  src/App.tsx
 //=============================
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import AlgoHome from "./pages/AlgoHome";
-import Terminal from "./pages/Terminal";
-import LiveChartsSignals from "./pages/LiveChartsSignals";
-import AlgoUtilityPages from "./pages/AlgoUtilityPages";
-import BrokersIntegrations from "./pages/BrokersIntegrations";
-import Messagingwatchlist from "./pages/Messagingwatchlist";
-import AlgoMonitorPage from "./pages/AlgoMonitorPage";
-import PositionsOrdersPage from "./pages/PositionsOrdersPage";
-import StrategiesBuilderPage from "./pages/StrategiesBuilderPage";
-import BacktestLabPage from "./pages/BacktestLabPage";
-import AJLocalLogin from "./auth/AJLocalLogin";
-import AdminAccessPage from "./pages/AdminAccessPage";
-import OpenAlgoChartTestPage from "./pages/OpenAlgoChartTestPage";
+
+// AJ_LAZY_ROUTES_V1 — keep the default AlgoHome route eager; defer other pages.
+const Terminal = lazy(() => import("./pages/Terminal"));
+const LiveChartsSignals = lazy(() => import("./pages/LiveChartsSignals"));
+const AlgoUtilityPages = lazy(() => import("./pages/AlgoUtilityPages"));
+const BrokersIntegrations = lazy(() => import("./pages/BrokersIntegrations"));
+const Messagingwatchlist = lazy(() => import("./pages/Messagingwatchlist"));
+const AlgoMonitorPage = lazy(() => import("./pages/AlgoMonitorPage"));
+const PositionsOrdersPage = lazy(() => import("./pages/PositionsOrdersPage"));
+const StrategiesBuilderPage = lazy(() => import("./pages/StrategiesBuilderPage"));
+const BacktestLabPage = lazy(() => import("./pages/BacktestLabPage"));
+const AJLocalLogin = lazy(() => import("./auth/AJLocalLogin"));
+const AdminAccessPage = lazy(() => import("./pages/AdminAccessPage"));
+const OpenAlgoChartTestPage = lazy(() => import("./pages/OpenAlgoChartTestPage"));
+
+const AJPageLoading = () => (
+  <main role="status" aria-live="polite" style={{ minHeight: "45vh", display: "grid", placeItems: "center", color: "inherit" }}>
+    Loading workspace…
+  </main>
+);
 import { UserRound, LogOut } from "lucide-react";
 import AJInstitutionalMasterHeader, { type AJBrokerState, type AJWorkspacePage } from "./components/AJInstitutionalMasterHeader";
 import { useTheme } from "./theme/ThemeContext";
@@ -442,7 +450,7 @@ function App() {
   if (authState === "signed-out") {
     return (
       <div className="aj-workspace-shell">
-        <AJLocalLogin onAuthenticated={() => void checkSession()} welcomeBack={ajWelcomeBack} />
+        <Suspense fallback={<AJPageLoading />}><AJLocalLogin onAuthenticated={() => void checkSession()} welcomeBack={ajWelcomeBack} /></Suspense>
       </div>
     );
   }
@@ -461,7 +469,7 @@ function App() {
         </main>
       );
     }
-    return <AdminAccessPage isPlatformAdmin={authRole === "admin"} isAIOpsUser={authPlatformRole === "aiops_user"} />;
+    return <Suspense fallback={<AJPageLoading />}><AdminAccessPage isPlatformAdmin={authRole === "admin"} isAIOpsUser={authPlatformRole === "aiops_user"} /></Suspense>;
   }
 
   const openAlgoTestParams = new URLSearchParams(window.location.search);
@@ -477,7 +485,7 @@ function App() {
         </main>
       );
     }
-    return <OpenAlgoChartTestPage />;
+    return <Suspense fallback={<AJPageLoading />}><OpenAlgoChartTestPage /></Suspense>;
   }
 
   const params = new URLSearchParams(window.location.search);
@@ -515,7 +523,7 @@ function App() {
       );
     }
 
-    return <Terminal />;
+    return <Suspense fallback={<AJPageLoading />}><Terminal /></Suspense>;
   }
 
   const validBroker = BROKERS.some((broker) => broker.id === feed);
@@ -1003,7 +1011,7 @@ function App() {
           profileLabel="Account"
         />
         <style>{`.aj-algohome-shared-header .aj-topbar { display: none !important; }`}</style>
-        {page}
+        <Suspense fallback={<AJPageLoading />}>{page}</Suspense>
       </div>
     );
   }
@@ -1022,7 +1030,7 @@ function App() {
         onSignOut={() => void logout()}
         profileLabel="Account"
       />
-      {page}
+      <Suspense fallback={<AJPageLoading />}>{page}</Suspense>
     </div>
   );
 }

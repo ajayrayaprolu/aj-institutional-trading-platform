@@ -13,21 +13,23 @@
 // - Existing Terminal / ChartWindow remain untouched.
 // ============================================================
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "../theme/ThemeContext";
-import ChartWindow from "../components/ChartWindow";
 import ChartStyleSelector, { type ChartStyle } from "../components/ChartStyleSelector";
-import Workspace8 from "../layouts/Workspace8";
-import AJSettingsPanel from "../indicators/AJIndicator/config/AJIndicatorSettingsPanel";
 import { useAJSpotMentorEntries } from "../indicators/AJSpotSniper/AJSpotMentorStore";
 import { mentorOptionStrikes } from "../indicators/AJSpotSniper/SpotMentorEngine";
-import IndicatorSettingsPanel from "../components/IndicatorSettingsPanel";
 import type { ChartIndicators } from "../types/ChartConfig";
 import { puterChat } from "../services/puterAI";
 import { getClientMarketSession } from "../utils/MarketSession";
 import { canonicalizeOptionInstrument, filterOptionResults, parseDerivativeSearchQuery as parseOptionSearchQuery } from "../utils/optionSearch";
 import StrategyLibrary from "../components/strategyBots/StrategyLibrary";
+
+// AJ_LAZY_COMPONENTS_V1 — defer chart/workspace/settings code until rendered.
+const LazyChartWindow = lazy(() => import("../components/ChartWindow"));
+const LazyWorkspace8 = lazy(() => import("../layouts/Workspace8"));
+const LazyAJSettingsPanel = lazy(() => import("../indicators/AJIndicator/config/AJIndicatorSettingsPanel"));
+const LazyIndicatorSettingsPanel = lazy(() => import("../components/IndicatorSettingsPanel"));
 
 import {
   Activity,
@@ -3980,15 +3982,19 @@ results.sort((a, b) => {
   return (
     <main className={`aj-home aj-theme-${algoHomeTheme}`}>
       {showAJSettings && (
-        <AJSettingsPanel
-          chartId="aj-algo-home-chart"
-          onClose={() => setShowAJSettings(false)}
-        />
+        <Suspense fallback={<div role="status" style={{ padding: 16 }}>Loading indicator settings…</div>}>
+          <LazyAJSettingsPanel
+            chartId="aj-algo-home-chart"
+            onClose={() => setShowAJSettings(false)}
+          />
+        </Suspense>
       )}
       {showIndicatorSettings && (
         <div style={{ position: "fixed", inset: 0, zIndex: 2147483000, display: "grid", placeItems: "center", background: "rgba(2,6,23,.68)" }} onMouseDown={event => { if (event.target === event.currentTarget) setShowIndicatorSettings(null); }}>
           <div style={{ maxWidth: "min(92vw, 520px)", border: "1px solid var(--border-primary)", borderRadius: 12, background: "var(--bg-panel)", boxShadow: "0 24px 70px rgba(0,0,0,.45)" }}>
-            <IndicatorSettingsPanel chartId="aj-algo-home-chart" indicator={showIndicatorSettings} onClose={() => setShowIndicatorSettings(null)} />
+            <Suspense fallback={<div role="status" style={{ padding: 16 }}>Loading settings…</div>}>
+              <LazyIndicatorSettingsPanel chartId="aj-algo-home-chart" indicator={showIndicatorSettings} onClose={() => setShowIndicatorSettings(null)} />
+            </Suspense>
           </div>
         </div>
       )}
@@ -8415,14 +8421,16 @@ results.sort((a, b) => {
                   overflow: "hidden",
                 }}
               >
-                <Workspace8
-                  key={feed}
-                  lockedDatasource={FEED_DATASOURCES[feed]}
-                  executionBroker={feed}
-                  executionMode={paperTradingEnabled ? "paper" : quickTradeEnabled ? "quick" : null}
-                  executionAccountKey="primary"
-                  themeOverride={algoHomeTheme}
-                />
+                <Suspense fallback={<div role="status" style={{ width: "100%", height: "100%", display: "grid", placeItems: "center" }}>Loading terminal workspace…</div>}>
+                  <LazyWorkspace8
+                    key={feed}
+                    lockedDatasource={FEED_DATASOURCES[feed]}
+                    executionBroker={feed}
+                    executionMode={paperTradingEnabled ? "paper" : quickTradeEnabled ? "quick" : null}
+                    executionAccountKey="primary"
+                    themeOverride={algoHomeTheme}
+                  />
+                </Suspense>
               </div>
             </div>
           </section>
@@ -8795,7 +8803,8 @@ results.sort((a, b) => {
                     borderRadius: 9,
                   }}
                 >
-                  <ChartWindow
+                  <Suspense fallback={<div role="status" style={{ width: "100%", height: 520, display: "grid", placeItems: "center" }}>Loading chart…</div>}>
+                    <LazyChartWindow
                     chartId="aj-algo-home-chart"
                     themeOverride={algoHomeTheme}
                     symbol={
@@ -8858,7 +8867,8 @@ results.sort((a, b) => {
 
                     onBackgroundColorChange={handleAlgoChartBackgroundChange}
                     onIndicatorSnapshot={setIndicatorSnapshots}
-/>
+                    />
+                  </Suspense>
                 </div>
               ) : (
                 <div

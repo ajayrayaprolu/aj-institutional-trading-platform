@@ -582,11 +582,10 @@ app.get("/health", (req, res) => {
     });
 });
 
+// AJ_PRODUCTION_STATIC_RUNTIME_V1
+// Production frontend entry point. API and health routes retain their own handlers.
 app.get("/", (req, res) => {
-    res.json({
-        application: "AJ Institutional Terminal",
-        version: "2.0.0"
-    });
+    res.sendFile(path.resolve(process.cwd(), "dist", "index.html"));
 });
 
 // ===========================================================================
@@ -2824,6 +2823,37 @@ try {
     );
 }
 
+// AJ_PRODUCTION_STATIC_RUNTIME_V1
+// Serve Vite's compiled assets from dist. index:false keeps SPA fallback explicit.
+const PRODUCTION_DIST_DIR = path.resolve(process.cwd(), "dist");
+if (!fs.existsSync(path.join(PRODUCTION_DIST_DIR, "index.html"))) {
+    throw new Error(`[PRODUCTION] dist/index.html not found. Run npm run build first.`);
+}
+app.use(express.static(PRODUCTION_DIST_DIR, {
+    index: false,
+    fallthrough: true,
+    immutable: true,
+    maxAge: "1y"
+}));
+
+// Client-side route fallback. API, WebSocket, health, and diagnostic paths
+// must never receive the React application document.
+app.use((req, res, next) => {
+    if (req.method !== "GET") return next();
+    const requestPath = String(req.path || "/");
+    if (
+        requestPath === "/health" ||
+        requestPath === "/debug" ||
+        requestPath === "/ws/market" ||
+        requestPath === "/api" ||
+        requestPath.startsWith("/api/") ||
+        requestPath.startsWith("/ws/") ||
+        requestPath.startsWith("/.well-known/")
+    ) return next();
+
+    if (!req.accepts("html")) return next();
+    return res.sendFile(path.join(PRODUCTION_DIST_DIR, "index.html"));
+});
 // ===========================================================================
 // HTTPS CONFIGURATION
 // Require the AJ Trade TLS key and certificate before starting the server.

@@ -8,6 +8,8 @@
     "backend": "nodemon --config nodemon.json server/index.js",
     "proxy": "node proxy-server.js",
     "server": "node start-server.js",
+    "start:production": "node start-production.js",
+    "start:production:build": "npm run build && npm run start:production",
     "build": "tsc -b && vite build",
     "history:sync": "node --experimental-strip-types --env-file=.env server/utils/Sync-CandleHistory.mjs",
     "lint": "eslint .",

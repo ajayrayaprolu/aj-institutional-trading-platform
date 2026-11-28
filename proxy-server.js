@@ -22,7 +22,9 @@ const TLS_CERT = path.resolve(
 );
 
 const TARGET_HOST = "127.0.0.1";
-const TARGET_PORT = 5173;
+// AJ_PRODUCTION_PROXY_V1
+// Production upstream: Express serves dist and APIs on HTTPS port 3001.
+const TARGET_PORT = 3001;
 
 const server = https.createServer(
     {
@@ -48,7 +50,7 @@ const server = https.createServer(
 	
 			headers: {
 				...req.headers,
-				host: "localhost:5173"
+				host: "localhost:3001"
 			}
 		};
 	
@@ -108,6 +110,11 @@ server.on("upgrade", (req, socket, head) => {
     try { requestPath = new URL(req.url || "/", "https://" + (req.headers.host || "localhost")).pathname; }
     catch { socket.destroy(); return; }
     const isMarketWebSocket = requestPath === "/ws/market";
+    if (!isMarketWebSocket) {
+        socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+        socket.destroy();
+        return;
+    }
     const upstreamPort = isMarketWebSocket ? 3001 : TARGET_PORT;
     console.log("[PROXY WS] Routing " + requestPath + " to " + TARGET_HOST + ":" + upstreamPort);
 
