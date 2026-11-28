@@ -193,7 +193,8 @@ import {
 } from "./fyers/symbolMaster.js";
 
 import fyersOptionsRouter from "./fyers/optionsRoute.js";
-import { getFyersOiProfile } from "./fyers/optionChain.js";
+import { createOiProfileHandler } from "./oiProfile/oiProfileRoute.js";
+import { OI_PROVIDERS } from "./oiProfile/providers.js";
 import fyersEquitySearchRouter from "./fyers/equitySearchRoute.js";
 
 import {
@@ -502,31 +503,18 @@ console.log(
 // Each broker retains ownership of its specialized options and symbol APIs.
 // ===========================================================================
 
-// FYERS open-interest profile (feeds the OI Profile chart indicator)
-app.get("/api/fyers/options/oi-profile", async (req, res) => {
-    try {
-        const underlying = String(req.query.underlying ?? "").trim();
-        if (!underlying) {
-            return res.status(400).json({ success: false, error: "underlying is required." });
-        }
-        const profile = await getFyersOiProfile(
-            { underlying, strikeCount: req.query.strikes },
-            fyersSessionScope(req, "fyers")
-        );
-        return res.json({ success: true, ...profile });
-    } catch (error) {
-        const status = { SESSION_EXPIRED: 401, REQUEST_REJECTED: 422, UNSUPPORTED_UNDERLYING: 400 }[error?.fyersReason]
-            ?? error?.response?.status ?? 500;
-        if (error?.fyersReason !== "SESSION_EXPIRED") {
-            console.error("[FYERS OI PROFILE] FAILED", { reason: error?.fyersReason, message: error?.message });
-        }
-        return res.status(status).json({
-            success: false,
-            reason: error?.fyersReason ?? "UNKNOWN",
-            error: error?.message ?? "FYERS OI profile failed."
-        });
-    }
-});
+// OI-PROFILE-ROUTE-V3
+// OI profile for the OI Profile chart indicator - ONE route for every broker.
+// Each chart shows only its own broker. The chart's broker is the only one used, with no
+// cross-broker fallback. Only this user's own broker session is ever used.
+app.get(
+    "/api/:broker/options/oi-profile",
+    authRoutes.requireAuth,
+    createOiProfileHandler({
+        providers: OI_PROVIDERS,
+        resolveScope: (req, broker) => resolveBrokerSessionScope(req, broker)
+    })
+);
 
 app.use("/api/fyers/options", fyersOptionsRouter);
 app.use("/api/fyers/symbols", fyersEquitySearchRouter);

@@ -14,7 +14,7 @@
 //======================================================
 import type { IndicatorContext, OIProfileSnapshot, OIStrikeRow } from "./IndicatorMeta";
 import { IndicatorDataBus } from "./IndicatorDataBus";
-import { fetchOIProfile } from "./OIProfileProvider";
+import { canonicalIndexUnderlying, fetchOIProfile } from "./OIProfileProvider";
 
 export type OIProvider = (ctx: IndicatorContext) => Promise<OIProfileSnapshot | null>;
 
@@ -79,7 +79,8 @@ export const OIProfileSource = {
 
     /** Latest snapshot for the chart's symbol (null while loading) plus the last error, if any. Never blocks. */
     getStatus(ctx: IndicatorContext): { snapshot: OIProfileSnapshot | null; error: string | null } {
-        const key = `${(ctx.datasource ?? "").toLowerCase()}|${ctx.symbol.toUpperCase()}`;
+        // OI is read per broker (each user's own session), so the broker is part of the cache key
+        const key = `${String(ctx.datasource ?? "").toLowerCase()}|${canonicalIndexUnderlying(ctx.symbol) ?? ctx.symbol.toUpperCase()}`;
         let entry = cache.get(key);
         if (!entry) {
             entry = { snapshot: null, error: null, fetchedAt: 0, pending: false };
