@@ -66,7 +66,9 @@ export class FyersFeed {
 					error: "worker_start_error",
 					"worker-error": "worker_error",
 					"worker-exit": "worker_exit",
-					"restart-failed": "restart_failed"
+					"restart-failed": "restart_failed",
+                    "reconnect-scheduled": "reconnect_scheduled",
+                    "subscriptions-applied": "subscribe_sent"
 				})[status] || "transport_status";
 		
 				logMarketDataEvent("FYERS", eventName, {
@@ -120,7 +122,7 @@ export class FyersFeed {
         state.subscriptions.add(fyersSymbol);
         if (key === "legacy") this.subscriptions.add(fyersSymbol);
         state.client.subscribe(fyersSymbol);
-        logMarketDataEvent("FYERS", "subscribe", { symbol: fyersSymbol }, context?.scope || {});
+        logMarketDataEvent("FYERS", "subscribe_requested", { symbol: fyersSymbol }, context?.scope || {});
         console.log("[FYERS] Scoped subscription registered:", fyersSymbol);
         return fyersSymbol;
     }
@@ -146,6 +148,9 @@ export class FyersFeed {
                 name: this.name,
                 running: true,
                 connected: state.client.connected,
+                connecting: Boolean(state.client.worker && !state.client.connected),
+                reconnecting: Boolean(state.client.restartTimer),
+                workerReady: Boolean(state.client.ready),
                 subscriptions: state.subscriptions.size,
                 subscribedSymbols: [...state.subscriptions],
                 scope: key === "legacy" ? "legacy" : "authenticated"

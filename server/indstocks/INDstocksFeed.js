@@ -263,7 +263,7 @@ export function createIndstocksFeed() {
             tradingSymbol: contract?.tradingSymbol ?? contract?.symbolName ?? contract?.customSymbol ?? ""
         });
 
-        logMarketDataEvent("INDSTOCKS", "subscribe", { symbol: instrument.key, exchange: instrument.exchange }, context?.scope || context || {});
+        logMarketDataEvent("INDSTOCKS", "subscribe_requested", { symbol: instrument.key, exchange: instrument.exchange }, context?.scope || context || {});
         console.log("[INDSTOCKS FEED] Subscribe:", instrument, "->", wsInstrument);
 
         return instrument;

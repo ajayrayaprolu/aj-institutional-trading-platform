@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 # ------------------------- Configuration -------------------------
 $root = "C:\AI-Institutional"
 
-$appDir = "C:\Users\Ajay Rayaprolu\Downloads\FreeLLMAPI-0.16.37-win"
+$appDir = "C:\Users\Ajay Rayaprolu\AppData\Local\Programs\freellmapi-desktop"
 $appExe = Join-Path $appDir "FreeLLMAPI.exe"
 
 $tunnelExe = Join-Path $root "src\utils\tunnel-client-v0.0.21\tunnel-client.exe"

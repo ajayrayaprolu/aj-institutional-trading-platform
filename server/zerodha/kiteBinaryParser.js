@@ -39,16 +39,39 @@ function divisorFor(segment) {
 //======================================================
 
 function splitPackets(buf) {
+    if (!Buffer.isBuffer(buf) || buf.length < 2) {
+        throw new Error("Malformed Kite binary frame: missing packet-count header.");
+    }
+
     const count = buf.readUInt16BE(0);
     const packets = [];
     let offset = 2;
 
+    // Every packet needs at least a two-byte length header. Reject impossible
+    // counts before reading any packet length from an untrusted frame.
+    if (count > Math.floor((buf.length - offset) / 2)) {
+        throw new Error("Malformed Kite binary frame: packet count exceeds frame bounds.");
+    }
+
     for (let i = 0; i < count; i++) {
+        if (offset + 2 > buf.length) {
+            throw new Error("Malformed Kite binary frame: truncated packet-length header.");
+        }
+
         const size = buf.readUInt16BE(offset);
         const start = offset + 2;
         const end = start + size;
+
+        if (size < 4 || end > buf.length) {
+            throw new Error("Malformed Kite binary frame: packet length is outside frame bounds.");
+        }
+
         packets.push(buf.subarray(start, end));
         offset = end;
+    }
+
+    if (offset !== buf.length) {
+        throw new Error("Malformed Kite binary frame: unexpected trailing bytes.");
     }
 
     return packets;
@@ -59,6 +82,8 @@ function splitPackets(buf) {
 //======================================================
 
 function parsePacket(bin) {
+
+    if (!Buffer.isBuffer(bin) || bin.length < 4) return null;
 
     const instrumentToken = bin.readUInt32BE(0);
     const segment = segmentOf(instrumentToken);

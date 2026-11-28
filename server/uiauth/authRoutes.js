@@ -182,7 +182,7 @@ const SESSION_COOKIE = "aj_session";
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const production = process.env.NODE_ENV === "production";
 const attempts = new Map();
-
+const websocketTickets = new Map();
 function jsonError(res, status, message) {
   return res.status(status).json({ success: false, message });
 }
@@ -1084,6 +1084,33 @@ router.requireBrokerFromPath = function requireBrokerFromPath(req, res, next) {
   if (!valid.has(broker)) return jsonError(res, 404, "Unknown broker resource.");
   return router.requireBroker(broker)(req, res, next);
 };
+router.post("/ws-ticket", requireSameOrigin, (req, res) => {
+  const user = currentUser(req);
+  const sessionToken = getCookie(req, SESSION_COOKIE);
+  if (!user || !sessionToken) {
+    return jsonError(res, 401, "An authenticated AJ session is required.");
+  }
+
+  const now = Date.now();
+  for (const [key, ticket] of websocketTickets) {
+    if (!ticket || ticket.expiresAt <= now) websocketTickets.delete(key);
+  }
+  while (websocketTickets.size >= 5000) {
+    const oldest = websocketTickets.keys().next().value;
+    if (oldest === undefined) break;
+    websocketTickets.delete(oldest);
+  }
+
+  const ticket = crypto.randomBytes(32).toString("base64url");
+  websocketTickets.set(hashToken(ticket), {
+    userId: user.id,
+    sessionTokenHash: hashToken(sessionToken),
+    expiresAt: now + 30_000
+  });
+
+  res.set("Cache-Control", "no-store");
+  return res.json({ success: true, ticket, expiresInMs: 30_000 });
+});
 // AJ_MARKET_WS_SESSION_AUTH_V1
 // Reuse the exact aj_session cookie + SQLite session validation used by HTTP routes.
 router.authenticateWebSocket = function authenticateWebSocket(req) {
@@ -1099,6 +1126,34 @@ router.authenticateWebSocket = function authenticateWebSocket(req) {
       if (!(allowedPublic || allowedLocal || sameHost)) return null;
     } catch { return null; }
   }
+
+  // Browser WebSocket subprotocols carry only a short-lived, one-use ticket.
+  // Never log this header or the ticket value.
+  const offeredProtocols = String(req.headers?.["sec-websocket-protocol"] || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  const ticketProtocol = offeredProtocols.find(value => value.startsWith("aj-ticket."));
+  if (ticketProtocol) {
+    const ticketValue = ticketProtocol.slice("aj-ticket.".length);
+    if (!/^[A-Za-z0-9_-]{40,60}$/.test(ticketValue)) return null;
+
+    const ticketKey = hashToken(ticketValue);
+    const ticket = websocketTickets.get(ticketKey);
+    websocketTickets.delete(ticketKey);
+    const now = Date.now();
+    if (!ticket || ticket.expiresAt <= now) return null;
+
+    // Re-check the original SQLite session at consumption time. A logout,
+    // expiry, or disabled user invalidates an already-issued ticket.
+    const row = db.prepare(`
+      SELECT u.id, u.email, u.role
+      FROM aj_sessions s
+      JOIN aj_users u ON u.id = s.user_id
+      WHERE s.token_hash = ? AND s.user_id = ? AND s.expires_at > ? AND u.disabled = 0
+    `).get(ticket.sessionTokenHash, ticket.userId, now);
+    return row || null;
+  }
+
+  // Compatibility path for existing clients that still send aj_session.
   return currentUser(req);
 };
 

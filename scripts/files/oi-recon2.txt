@@ -1,0 +1,428 @@
+
+=== server\zerodha\history.js lines 1-60 ===
+//======================================================
+// server/zerodha/history.js
+//======================================================
+// Zerodha Historical Data
+//
+// Flow:
+//
+// AJ Terminal
+//      ↓
+// Instrument Resolution
+//      ↓
+// SQLite Candle Cache
+//      ↓
+// Cache Miss
+//      ↓
+// Fall back Historical API
+//      ↓
+// Candle Conversion
+//      ↓
+// SQLite Upsert
+//      ↓
+// AJ Candle[]
+//======================================================
+
+import axios from "axios";
+
+import {
+    getScopedSession
+} from "./token.js";
+
+import {
+    getByInstrumentToken,
+    getByTradingSymbol,
+    getInstrument
+} from "./instruments/instruments.js";
+
+import {
+    getCandles as getCachedCandles,
+    getCandleCacheStats,
+    upsertCandles
+} from "./ZerodhaCandleDatabase.js";
+
+//======================================================
+// KITE API
+//======================================================
+
+const BASE_URL =
+    "https://api.kite.trade";
+
+//======================================================
+// TIMEFRAME MAP
+//======================================================
+
+const intervalMap = {
+
+    "1m": "minute",
+    "3m": "3minute",
+    "5m": "5minute",
+    "10m": "10minute",
+    "15m": "15minute",
+
+=== server\zerodha\history.js lines 195-300 ===
+
+//======================================================
+// BUILD REQUEST
+//======================================================
+
+function buildRequest(
+    symbol,
+    timeframe,
+    scope,
+    options = {}
+) {
+
+    const interval =
+        intervalMap[
+            timeframe
+        ] || "minute";
+
+    const instrument = resolveInstrument(symbol, options?.exchange);
+
+    const range = getDateRange(interval, options?.from, options?.to);
+
+    if (!scope?.tenantId || !scope?.userId) {
+        throw new Error("Authorized Zerodha session scope is required.");
+    }
+
+    // Keep the API key and access token bound to the same scoped session.
+    const session = getScopedSession(scope);
+    const apiKey = String(session?.apiKey || "");
+    const accessToken = String(session?.accessToken || "");
+
+    if (!apiKey || !accessToken) {
+        throw new Error("Scoped Zerodha API key or access token missing.");
+    }
+
+    const instrumentToken =
+        instrument.instrument_token;
+
+    const url =
+        `${BASE_URL}/instruments/historical/${instrumentToken}/${interval}`;
+
+    const config = {
+        headers: {
+            Authorization:
+                `token ${apiKey}:${accessToken}`,
+            "X-Kite-Version":
+                "3"
+        },
+        params: {
+            from:
+                range.from,
+            to:
+                range.to,
+            continuous:
+                0,
+            oi:
+                1
+        },
+
+        timeout:
+            20000
+    };
+
+    return {
+
+        url,
+        config,
+        instrument,
+        interval,
+        range
+    };
+}
+
+//======================================================
+// CACHE FRESHNESS
+//
+// For a request ending at "now", the latest completed
+// candle naturally ends slightly before the current time.
+//
+// Therefore the cache is considered fresh when its latest
+// candle is within one interval of the requested end.
+//======================================================
+
+function isCacheFresh(
+    cacheMaxTime,
+    requestedTo,
+    interval
+) {
+
+    if (
+        !Number.isFinite(
+            cacheMaxTime
+        )
+    ) {
+        return false;
+    }
+
+    const tolerance =
+        intervalSeconds[
+            interval
+        ] || 60;
+
+    return (
+        cacheMaxTime >=
+        requestedTo -
+        tolerance * 2
+    );
+
+=== server\indstocks\history.js lines 1-40 ===
+//======================================================
+// server/indstocks/history.js
+//
+// IndStocks historical candle data.
+//
+// Confirmed working endpoint:
+//   GET /market/historical/{interval}?scrip-codes=EXCH_SECURITYID&start_time=..&end_time=..
+//   Auth header: Authorization: <access_token>  (raw token, no "Bearer " prefix)
+//   Response: { success:true, data: { "EXCH_SECID": { candles: [{ts,o,h,l,c,v}, ...] } } }
+//======================================================
+
+import axios from "axios";
+import { getAccessToken, refreshToken } from "./token.js";
+
+import {
+    getCandles,
+    upsertCandles
+} from "./IndstocksCandleDatabase.js";
+
+const INDSTOCKS_BASE =
+    "https://api.indstocks.com";
+
+function readCache(exchange, securityId, resolution) {
+
+    try {
+
+        const candles =
+            getCandles(
+                exchange,
+                securityId,
+                resolution,
+                0,
+                Number.MAX_SAFE_INTEGER
+            );
+
+        return Array.isArray(candles) && candles.length > 0
+            ? candles
+            : null;
+
+    } catch {
+
+=== server\indstocks\history.js lines 95-135 ===
+//======================================================
+// LIVE FETCH
+//======================================================
+
+async function fetchLiveCandles({ exchange, securityId, resolution, fromMs, toMs, scope }) {
+
+    const token = await getAccessToken(scope);
+
+    const url =
+        `${INDSTOCKS_BASE}/market/historical/${resolution}` +
+        `?scrip-codes=${exchange}_${securityId}` +
+        `&start_time=${fromMs}&end_time=${toMs}`;
+
+    console.log("[INDSTOCKS HISTORY] LIVE REQUEST", { exchange, securityId, resolution, fromMs, toMs });
+
+    let response;
+
+    try {
+
+        response = await axios.get(url, {
+            headers: { Authorization: token },
+            timeout: 20000
+        });
+
+    } catch (error) {
+
+
+        const httpStatus = error?.response?.status;
+        const providerData = error?.response?.data;
+        const providerErrorType = String(
+            providerData?.error_type ?? providerData?.errorType ?? providerData?.type ?? ""
+        );
+        const providerMessage = [
+            providerData?.message,
+            providerData?.error,
+            providerData?.details,
+            error?.message
+        ].filter(value => typeof value === "string").join(" ");
+        const tokenRejectedMessage =
+            /access[_\s-]?token/i.test(providerMessage) &&
+            /(incorrect|invalid|expired|revoked|re-authenticate)/i.test(providerMessage);
+
+=== server\aliceblue\history.js lines 1-40 ===
+//================================
+// server/aliceblue/history.js
+//=================================
+// Alice Blue historical market data.
+//
+// API:
+//
+// POST
+// https://a3.aliceblueonline.com/open-api/od/ChartAPIService/api/chart/history
+//
+// STRATEGY (v2 � store-first):
+//
+//   The read path (getAliceBlueHistory) NEVER makes a
+//   synchronous broker call on a symbol it has already
+//   seen. It reads the local candle-cache and returns
+//   instantly. Freshness is the background sync worker's
+//   job (see syncWorker.js), not the request path's.
+//
+//   1. Known key (cache file exists, even if stale/empty
+//      after market-hours) -> serve straight from disk.
+//      Instant, never blocked on AliceBlue being up.
+//   2. Unknown key (first time this symbol+resolution has
+//      ever been requested) -> one-time "cold start" live
+//      fetch, so the user isn't staring at nothing. Once
+//      that succeeds, the key is written to disk and from
+//      then on it's case 1 forever, and the sync worker
+//      picks it up automatically (it just scans the cache
+//      directory � see listTrackedKeys()).
+//   3. Cold start fails too (broker down, or genuinely no
+//      data yet) -> return empty. Nothing to show yet.
+//
+//   Session expiry (401/403) and the two hard platform
+//   limits (BSE/BCD/BFO not supported at all; index
+//   symbols, which AliceBlue's chart API cannot resolve)
+//   are real, permanent errors, so they still throw
+//   immediately instead of attempting anything.
+//
+//   fetchAndCacheLive() is the shared low-level "hit
+//   AliceBlue, normalize, write to disk" primitive used by
+//   both the cold-start path here AND the background sync
+
+=== server\aliceblue\history.js lines 325-380 ===
+// Throws on real errors (session expiry, broker rejection).
+// Returns [] (not an error) when AliceBlue answers "ok"
+// with zero rows � that case is handled by the caller as
+// a cache-fallback trigger, not an exception.
+//======================================================
+
+async function fetchLiveCandles({ exch, instrumentToken, resolution, fromMs, toMs, scope }) {
+
+    const sessionId =
+        getSessionId(scope);
+
+    if (!sessionId) {
+        throw new Error(
+            "[ALICEBLUE HISTORY] Alice Blue session unavailable. Login required."
+        );
+    }
+
+    let response;
+
+    try {
+
+        response =
+            await axios.post(
+
+                `${ALICEBLUE_BASE}/open-api/od/ChartAPIService/api/chart/history`,
+
+                {
+                    token: instrumentToken,
+                    resolution,
+                    from: String(fromMs),
+                    to: String(toMs),
+                    exchange: exch
+                },
+
+                {
+                    headers: {
+                        Authorization: `Bearer ${sessionId}`,
+                        "Content-Type": "application/json"
+                    },
+
+                    timeout: 20000
+                }
+            );
+
+    } catch (error) {
+
+        const httpStatus = error?.response?.status;
+
+        if (httpStatus === 401 || httpStatus === 403) {
+
+            // Genuinely worth a loud log - this is the one AliceBlue
+            // outcome that's actually actionable (log in again), and
+            // it doesn't fire on every poll like the routine "no
+            // data" case does, so it won't flood the console.
+            console.warn(
+                "[ALICEBLUE HISTORY] Session expired or invalid - log in again via /api/aliceblue/login."
+
+=== aliceblue REST endpoints used ===
+AliceBlueFeed.js:21: import { logMarketDataEvent, logMarketDataTick } from "../utils/AJMarketDataLogger.js";
+AliceBlueFeed.js:144: if (typeof tickHandler === "function") socket.setTickHandler(tick => { logMarketDataTick("ALICEBLUE", tick, scope); tickHandler(tick); });
+AliceBlueFeed.js:147: logMarketDataEvent("ALICEBLUE", "connection_started", { transport: "websocket" }, scope);
+AliceBlueFeed.js:149: logMarketDataEvent("ALICEBLUE", "connection_failed", { message: String(error?.message ?? error).slice(0, 240) }, scope);
+AliceBlueFeed.js:164: if (socket) { await socket.disconnect(); logMarketDataEvent("ALICEBLUE", "disconnected", {}, identity.scope); sockets.delete(identity.key); }
+AliceBlueFeed.js:324: logMarketDataEvent("ALICEBLUE", "subscribe_requested", { symbol: instrument.key }, context?.scope || context || {});
+AliceBlueFeed.js:357: logMarketDataEvent("ALICEBLUE", "unsubscribe", { symbol: instrument.key }, context?.scope || context || {});
+equitySearchRoute.js:4: // GET /api/aliceblue/symbols/search?q=RELIANCE
+equitySearchRoute.js:12: //   app.use("/api/aliceblue/symbols", aliceBlueEquitySearchRouter);
+history.js:9: // https://a3.aliceblueonline.com/open-api/od/ChartAPIService/api/chart/history
+history.js:60: "https://a3.aliceblueonline.com";
+history.js:349: `${ALICEBLUE_BASE}/open-api/od/ChartAPIService/api/chart/history`,
+history.js:380: "[ALICEBLUE HISTORY] Session expired or invalid - log in again via /api/aliceblue/login."
+history.js:385: "[ALICEBLUE HISTORY] Alice Blue session has expired or is invalid. Log in again via /api/aliceblue/login, then retry."
+login.js:10: // /api/aliceblue/login
+login.js:14: // /api/aliceblue/callback?authCode=...&userId=...
+login.js:45: "https://a3.aliceblueonline.com";
+login.js:78: "https://ant.aliceblueonline.com/" +
+optionsRoute.js:4: // GET /api/aliceblue/options/search
+optionsRoute.js:7: // GET /api/aliceblue/options/resolve
+optionsRoute.js:10: // GET /api/aliceblue/options/status
+optionsRoute.js:14: //   app.use("/api/aliceblue/options", aliceBlueOptionsRouter);
+optionsRoute.js:116: // the authoritative identifier /api/aliceblue/history
+symbolMaster.js:59: "https://v2api.aliceblueonline.com/restpy/contract_master";
+symbolMaster.js:871: "https://v2api.aliceblueonline.com/restpy/contract_master",
+websocket.js:37: import { logMarketDataEvent } from "../utils/AJMarketDataLogger.js";
+websocket.js:53: "https://a3.aliceblueonline.com/open-api/od/v1/profile/createWsSess";
+websocket.js:388: logMarketDataEvent("ALICEBLUE", "socket_open", { transport: "websocket" }, scope);
+websocket.js:441: logMarketDataEvent("ALICEBLUE", "disconnected", { transport: "websocket", code, reason: String(reason?.toString?.() ?? "").slice(0, 160) }, scope);
+websocket.js:457: logMarketDataEvent("ALICEBLUE", "socket_error", { message: String(error?.message ?? error).slice(0, 240) }, scope);
+websocket.js:558: logMarketDataEvent("ALICEBLUE", "connected", { transport: "websocket" }, scope);
+websocket.js:559: logMarketDataEvent("ALICEBLUE", "authenticated", { protocolAck: "cf/ck OK" }, scope);
+websocket.js:574: logMarketDataEvent("ALICEBLUE", "authentication_rejected", { result: String(result || "UNKNOWN").slice(0, 80) }, scope);
+websocket.js:730: logMarketDataEvent("ALICEBLUE", "subscribe_sent", { subscription: payload?.k ?? null, mode: payload?.t ?? null }, scope);
+websocket.js:880: logMarketDataEvent("ALICEBLUE", "heartbeat_sent", {}, scope);
+websocket.js:887: logMarketDataEvent("ALICEBLUE", "heartbeat_failed", { message: String(error?.message ?? error).slice(0, 200) }, scope);
+websocket.js:994: logMarketDataEvent("ALICEBLUE", "reconnect_scheduled", {
+
+=== feeds folder ===
+server\feeds\FeedManager.js (21070 bytes)
+server\feeds\FeedRegistry.js (5784 bytes)
+server\feeds\normalizeTick.js (1244 bytes)
+
+=== feed manager subscribe / status functions ===
+FeedManager.js:12: // 4. Subscribe / unsubscribe symbols
+FeedManager.js:358: // SUBSCRIBE
+FeedManager.js:361: async subscribe(symbol) {
+FeedManager.js:372: typeof this.activeFeed.subscribe !==
+FeedManager.js:377: `[FEED MANAGER] Feed "${this.activeFeedName}" does not support subscribe().`
+FeedManager.js:382: return await this.activeFeed.subscribe(
+FeedManager.js:389: // UNSUBSCRIBE
+FeedManager.js:392: async unsubscribe(symbol) {
+FeedManager.js:403: typeof this.activeFeed.unsubscribe !==
+FeedManager.js:408: `[FEED MANAGER] Feed "${this.activeFeedName}" does not support unsubscribe().`
+FeedManager.js:413: return await this.activeFeed.unsubscribe(
+FeedManager.js:423: async subscribeProvider(providerName, symbol, context = {}) {
+FeedManager.js:426: if (!feed || typeof feed.subscribe !== "function") throw new Error(`[FEED MANAGER] Provider ${provider} does not support subscriptions.`);
+FeedManager.js:466: const resolved = await feed.subscribe(providerSymbol, { ...feedContext, instrument });
+FeedManager.js:482: async unsubscribeProvider(providerName, symbol, subscriptionKey, context = {}) {
+FeedManager.js:485: if (!feed || typeof feed.unsubscribe !== "function") return false;
+FeedManager.js:489: throw new Error(`[${provider.toUpperCase()} FEED] Authenticated tenant/user scope is required for unsubscribe.`);
+FeedManager.js:498: await feed.unsubscribe(symbol, { ...context, scope, scopeKey });
+FeedManager.js:718: const stats = this.scopedTickStats.get(key) || { ticks: 0, lastTickAt: 0, lastSymbol: "" };
+FeedManager.js:720: stats.lastTickAt = Date.now();
+FeedManager.js:725: getScopedStatus(provider, scopeKey) {
+FeedManager.js:734: const lastTickAgeSec = stats?.lastTickAt ? Math.round((Date.now() - stats.lastTickAt) / 1000) : null;
+FeedManager.js:737: if (!stats) state = "subscribed_no_ticks";
+FeedManager.js:738: else state = lastTickAgeSec !== null && lastTickAgeSec <= 30 ? "streaming" : "stale";
+FeedManager.js:740: return { feedStarted, subscriptions, ticks: stats?.ticks ?? 0, lastTickAgeSec, lastSymbol: stats?.lastSymbol ?? null, state };
+FeedRegistry.js:71: //     subscribe
+FeedRegistry.js:72: //     unsubscribe

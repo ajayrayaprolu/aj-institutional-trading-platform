@@ -2912,7 +2912,16 @@ feedManager.onTick(tick => {
     const p = String(tick?.provider || tick?.feedSource || "").toLowerCase();
     const n = (mwsProviderTicks.get(p) || 0) + 1;
     mwsProviderTicks.set(p, n);
-    if (n === 1) mwsLog("BROKER_FIRST_TICK", { provider: p, symbol: String(tick?.symbol ?? ""), exchange: String(tick?.exchange ?? ""), token: String(tick?.token ?? tick?.securityId ?? ""), ltp: tick?.ltp });
+    if (n === 1) mwsLog("BROKER_FIRST_TICK", {
+        stage: "provider_tick_received", provider: p,
+        symbol: String(tick?.symbol ?? ""), exchange: String(tick?.exchange ?? ""),
+        token: String(tick?.token ?? tick?.securityId ?? ""),
+        ltp: tick?.ltp,
+        localReceiveTimestamp: new Date().toISOString(),
+        providerTimestamp: tick?.timestamp ?? tick?.time ?? null,
+        exchangeTimestamp: tick?.exchangeTimestamp ?? tick?.exchange_timestamp ?? null,
+        quoteSequence: tick?.sequence ?? tick?.seq ?? null
+    });
 });
 
 // Normalize provider exchange labels without changing native instrument IDs.
@@ -3039,7 +3048,11 @@ wss.on("connection", socket => {
             const watched = subscriptions.get(requestId);
             if (watched) {
                 watched.quoteCount = 0; watched.rejectedCount = 0;
-                mwsLog("MARKET_WS_SUBSCRIBE_SUCCESS", { requestId, provider, requested: symbol, identity: watched.identity, exchange: watched.exchange, nativeToken: watched.nativeToken });
+                mwsLog("MARKET_WS_SUBSCRIBE_SUCCESS", {
+                    stage: "application_registered_not_broker_ack", brokerAcknowledged: false,
+                    requestId, provider, requested: symbol, identity: watched.identity,
+                    exchange: watched.exchange, nativeToken: watched.nativeToken
+                });
                 setTimeout(() => {
                     if (subscriptions.get(requestId) === watched && !watched.quoteCount) mwsLog("MARKET_NO_QUOTE_15S", { requestId, provider, requested: symbol, identity: watched.identity, exchange: watched.exchange, nativeToken: watched.nativeToken, rejectedTicks: watched.rejectedCount, providerTicksSeen: mwsProviderTicks.get(provider) || 0 });
                 }, 15000);

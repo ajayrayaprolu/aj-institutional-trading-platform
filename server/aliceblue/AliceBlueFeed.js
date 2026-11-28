@@ -142,8 +142,13 @@ export function createAliceBlueFeed() {
         if (!sessionId || !userId) throw new Error("[ALICEBLUE] Login required for selected account.");
         const socket = socketFor({ scope });
         if (typeof tickHandler === "function") socket.setTickHandler(tick => { logMarketDataTick("ALICEBLUE", tick, scope); tickHandler(tick); });
-        await socket.connectAliceBlue();
-        logMarketDataEvent("ALICEBLUE", "connected", { transport: "websocket" }, scope);
+        try {
+            await socket.connectAliceBlue();
+            logMarketDataEvent("ALICEBLUE", "connection_started", { transport: "websocket" }, scope);
+        } catch (error) {
+            logMarketDataEvent("ALICEBLUE", "connection_failed", { message: String(error?.message ?? error).slice(0, 240) }, scope);
+            throw error;
+        }
         running = true;
         console.log("[ALICEBLUE FEED] Started scoped feed:", socket.scopeKey);
         return true;
@@ -316,7 +321,7 @@ export function createAliceBlueFeed() {
 //            }
 //        );
 
-        logMarketDataEvent("ALICEBLUE", "subscribe", { symbol: instrument.key }, context?.scope || context || {});
+        logMarketDataEvent("ALICEBLUE", "subscribe_requested", { symbol: instrument.key }, context?.scope || context || {});
         return socketFor(context).subscribe(instrument.key);
     }
 

@@ -144,22 +144,7 @@ function toWsInstrument({ exchange, securityId, instrumentType, optionType, trad
 // the REST/instrument-master id (BIDX:40000006) and the exchange token (BIDX:1). The REST form comes first.
 function toWsInstrumentVariants(contractInfo) {
     const providerInstrument = toWsInstrument(contractInfo);
-    const isIndex = String(contractInfo?.instrumentType ?? "").toUpperCase() === "INDEX";
-
-    // Probe both documented/observed index identity forms:
-    //   REST master security ID: NIDX:40000001
-    //   Provider index token:    NIDX:26000
-    // Both are mapped back to the same REST identity by wsToRest below.
-    // Non-index instruments retain their existing single-subscription path.
-    if (!isIndex) return [providerInstrument];
-
-    const exchange = String(contractInfo?.exchange ?? "").toUpperCase();
-    const restSecurityId = String(contractInfo?.securityId ?? "").trim();
-    const restInstrument = `${exchange === "BSE" ? "BIDX" : "NIDX"}:${restSecurityId}`;
-
-    return [...new Set([restInstrument, providerInstrument].filter(value =>
-        /^(NIDX|BIDX):\d+$/.test(value)
-    ))];
+    return providerInstrument ? [providerInstrument] : [];
 }
 function normalizeIndstocksTick(message) {
     const rawInstrument = String(message?.instrument ?? "").trim().toUpperCase();
@@ -202,7 +187,9 @@ function normalizeIndstocksTick(message) {
         securityId: token,
         ltp,
         lastPrice: ltp,
-        timestamp: timestamp ?? Date.now(),
+        timestamp,
+        providerTimestamp: timestamp,
+        exchangeTimestamp: null,
         open: numberOrNull(data.open),
         high: numberOrNull(data.high),
         low: numberOrNull(data.low),
@@ -284,6 +271,17 @@ async function connectIndstocksWebSocket() {
                 if (process.env.AJ_DEBUG_INDSTOCKS === "1" && framesReceived <= 60) console.log("[INDSTOCKS WS] RAW frame:", String(raw).slice(0, 300));
                 if (Date.now() - lastSummaryAt > 60000) { lastSummaryAt = Date.now(); console.log(`[INDSTOCKS WS] Summary: frames=${framesReceived} ticks=${ticksEmitted} dropped=${framesDropped} subscriptions=${subscribedInstruments.size}`); }
                 logProviderMessage(message);
+                if (framesReceived <= 5) {
+                    const frameData = message?.data && typeof message.data === "object" ? message.data : {};
+                    logMarketDataEvent("INDSTOCKS", "provider_frame_sample", {
+                        mode: message?.mode ?? null,
+                        instrument: message?.instrument ?? null,
+                        providerTimestamp: message?.timestamp ?? null,
+                        hasLtp: frameData.ltp !== undefined || message?.ltp !== undefined,
+                        topLevelKeys: Object.keys(message ?? {}).slice(0, 16),
+                        dataKeys: Object.keys(frameData).slice(0, 16)
+                    }, normalizedScope);
+                }
                 }
 
                 if (message?.mode === "ltp" || message?.mode === "quote") {
@@ -342,9 +340,6 @@ async function connectIndstocksWebSocket() {
 						cfRay: header("cf-ray")
 					}, normalizedScope);
 					
-					logMarketDataEvent("INDSTOCKS", "socket_error", {
-						message: String(error?.message ?? error).slice(0, 240)
-					}, normalizedScope);
 					
                     console.error("[INDSTOCKS WS] Handshake rejected:", JSON.stringify({
                         status: response.statusCode,
@@ -362,7 +357,8 @@ async function connectIndstocksWebSocket() {
         nextSocket.on("error", error => {
 
             if (socket !== nextSocket || generation !== connectionGeneration) return;
-            console.error("[INDSTOCKS WS] Error:", error?.message ?? error);
+logMarketDataEvent("INDSTOCKS", "socket_error", { message: String(error?.message ?? error).slice(0, 240) }, normalizedScope);
+console.error("[INDSTOCKS WS] Error:", error?.message ?? error);
 
         });
 
@@ -498,6 +494,9 @@ function sendSubscription(action, instruments, mode = "ltp") {
         mode,
         instruments
     }));
+    logMarketDataEvent("INDSTOCKS", action === "subscribe" ? "subscribe_sent" : "unsubscribe_sent", {
+        mode, instruments: instruments.map(value => String(value).slice(0, 80)), count: instruments.length
+    }, normalizedScope);
 
     return true;
 
@@ -511,7 +510,14 @@ function subscribeIndstocksInstrument(contractInfo) {
     }
     const sent = sendSubscription("subscribe", wsInstruments);
     console.log("[INDSTOCKS WS] Subscribe:", wsInstruments.join(", "), sent ? "(sent)" : "(queued - not connected yet)");
-    setTimeout(() => { if (framesReceived === 0) console.log("[INDSTOCKS WS] No frames received 15s after subscribing to", wsInstruments.join(", "), "- the provider sent nothing."); }, 15000).unref?.();
+    setTimeout(() => {
+        if (framesReceived === 0) {
+            logMarketDataEvent("INDSTOCKS", "no_frames_after_subscribe", {
+                mode: "ltp", instruments: wsInstruments, framesReceived, framesDropped, ticksEmitted
+            }, normalizedScope);
+            console.log("[INDSTOCKS WS] No frames received 15s after subscribing to", wsInstruments.join(", "), "- the provider sent nothing.");
+        }
+    }, 15000).unref?.();
     return wsInstruments[0];
 }
 
@@ -535,6 +541,8 @@ function getIndstocksWsStatus() {
     return {
         connected: Boolean(socket && socket.readyState === WebSocket.OPEN),
         connecting,
+        reconnecting: Boolean(reconnectTimer),
+        reconnectAttempts,
         subscriptions: subscribedInstruments.size,
         subscribedInstruments: [...subscribedInstruments]
     };
@@ -555,5 +563,6 @@ export const subscribeIndstocksInstrument = (...args) => defaultIndstocksSocket.
 export const unsubscribeIndstocksInstrument = (...args) => defaultIndstocksSocket.unsubscribeIndstocksInstrument(...args);
 export const getIndstocksWsStatus = (...args) => defaultIndstocksSocket.getIndstocksWsStatus(...args);
 export default defaultIndstocksSocket;
+
 
 

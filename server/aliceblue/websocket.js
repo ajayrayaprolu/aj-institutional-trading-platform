@@ -34,6 +34,7 @@
 
 import crypto from "crypto";
 import WebSocket from "ws";
+import { logMarketDataEvent } from "../utils/AJMarketDataLogger.js";
 
 import {
     loadSession,
@@ -384,6 +385,7 @@ async function connectAliceBlue() {
                 console.log(
                     "[ALICEBLUE WS] Socket opened."
                 );
+                logMarketDataEvent("ALICEBLUE", "socket_open", { transport: "websocket" }, scope);
 
                 connecting =
                     false;
@@ -433,6 +435,11 @@ async function connectAliceBlue() {
                 ws =
                     null;
 
+                // Preserve active subscriptions for the next authenticated socket.
+                for (const symbol of subscriptions) pendingSubscriptions.add(symbol);
+                subscriptions.clear();
+                logMarketDataEvent("ALICEBLUE", "disconnected", { transport: "websocket", code, reason: String(reason?.toString?.() ?? "").slice(0, 160) }, scope);
+
                 console.warn(
                     "[ALICEBLUE WS] Closed:",
                     code,
@@ -447,6 +454,7 @@ async function connectAliceBlue() {
         ws.on(
             "error",
             error => {
+                logMarketDataEvent("ALICEBLUE", "socket_error", { message: String(error?.message ?? error).slice(0, 240) }, scope);
 
                 console.error(
                     "[ALICEBLUE WS] Error:",
@@ -547,6 +555,8 @@ function handleMessage(data) {
 
             connected =
                 true;
+            logMarketDataEvent("ALICEBLUE", "connected", { transport: "websocket" }, scope);
+            logMarketDataEvent("ALICEBLUE", "authenticated", { protocolAck: "cf/ck OK" }, scope);
 
             console.log(
                 "[ALICEBLUE WS] Authentication successful."
@@ -561,6 +571,7 @@ function handleMessage(data) {
 
             authenticated =
                 false;
+            logMarketDataEvent("ALICEBLUE", "authentication_rejected", { result: String(result || "UNKNOWN").slice(0, 80) }, scope);
 
             console.error(
                 "[ALICEBLUE WS] Authentication FAILED:",
@@ -716,6 +727,7 @@ function sendSubscription(symbol) {
             payload
         )
     );
+    logMarketDataEvent("ALICEBLUE", "subscribe_sent", { subscription: payload?.k ?? null, mode: payload?.t ?? null }, scope);
 
     subscriptions.add(
         symbol
@@ -865,12 +877,14 @@ function startHeartbeat() {
                         )
                     );
 
+                    logMarketDataEvent("ALICEBLUE", "heartbeat_sent", {}, scope);
                     console.log(
                         "[ALICEBLUE WS] Heartbeat sent."
                     );
 
                 }
                 catch (error) {
+                    logMarketDataEvent("ALICEBLUE", "heartbeat_failed", { message: String(error?.message ?? error).slice(0, 200) }, scope);
 
                     console.error(
                         "[ALICEBLUE WS] Heartbeat failed:",
@@ -970,14 +984,16 @@ function scheduleReconnect() {
 
     if (
         reconnectTimer ||
-        pendingSubscriptions.size ===
-        0
+        (pendingSubscriptions.size === 0 && subscriptions.size === 0)
     ) {
 
         return;
 
     }
 
+    logMarketDataEvent("ALICEBLUE", "reconnect_scheduled", {
+        delayMs: RECONNECT_DELAY, pendingSubscriptions: pendingSubscriptions.size
+    }, scope);
     reconnectTimer =
         setTimeout(
             async () => {
@@ -1193,6 +1209,8 @@ function getStatus() {
         connecting,
 
         authenticated,
+        reconnecting: Boolean(reconnectTimer),
+        reconnectDelayMs: reconnectTimer ? RECONNECT_DELAY : null,
 
         subscriptions:
             subscriptions.size,

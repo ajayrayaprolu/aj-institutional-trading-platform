@@ -1,0 +1,307 @@
+{
+  "schema": "aj.four-broker-ws-audit.v1",
+  "createdAt": "2026-11-27T16:38:03.937Z",
+  "observationMs": 25000,
+  "accountRole": "primary_admin",
+  "accountKey": "primary",
+  "noOrdersPlaced": true,
+  "existingEncryptedSessionsUsed": true,
+  "credentialsPrinted": false,
+  "brokerTokensRefreshed": false,
+  "results": {
+    "fyers": {
+      "broker": "fyers",
+      "scopeResolved": true,
+      "sessionValid": true,
+      "started": true,
+      "subscribeRequested": true,
+      "tickReceived": true,
+      "state": "CONNECTED_FIRST_TICK_RECEIVED",
+      "resolvedSymbol": "NSE:NIFTY50-INDEX",
+      "nativeStatus": {
+        "connected": true,
+        "authenticated": null,
+        "connecting": false,
+        "reconnecting": false,
+        "workerReady": true,
+        "running": true,
+        "subscriptions": 1,
+        "subscribedSymbols": [
+          "NSE:NIFTY50-INDEX"
+        ],
+        "reconnectAttempts": 0,
+        "lastTickAt": null
+      },
+      "firstTick": {
+        "symbol": "NSE:NIFTY50-INDEX",
+        "exchange": "NSE",
+        "token": "",
+        "ltp": 25607.2,
+        "providerTimestamp": 1795797459510,
+        "exchangeTimestamp": null
+      },
+      "logEvidence": {
+        "scopeMatched": true,
+        "eventCounts": {
+          "connection_started": 1,
+          "connecting": 0,
+          "socket_open": 0,
+          "connected": 1,
+          "authenticated": 0,
+          "subscribe_requested": 1,
+          "subscribe_sent": 1,
+          "first_tick": 1,
+          "health_summary": 1,
+          "socket_error": 0,
+          "handshake_rejected": 0,
+          "authentication_rejected": 0,
+          "connection_failed": 0,
+          "reconnect_scheduled": 0,
+          "heartbeat_sent": 0,
+          "heartbeat_received": 0,
+          "heartbeat_failed": 0
+        },
+        "latestEvent": {
+          "event": "health_summary",
+          "timestamp": "2026-11-27T16:37:39.512Z"
+        },
+        "firstTickRecord": {
+          "type": "event",
+          "timestamp": "2026-11-27T16:37:39.511Z",
+          "localReceiveTimestamp": "2026-11-27T16:37:39.510Z",
+          "broker": "FYERS",
+          "event": "first_tick",
+          "connectionUptimeMs": 809,
+          "reconnectCount": 0,
+          "heartbeatFailures": 0,
+          "consecutiveHeartbeatFailures": 0,
+          "scopeType": "account",
+          "scopeId": "66d4d7467abe2569",
+          "symbol": "NSE:NIFTY50-INDEX",
+          "exchange": "NSE",
+          "instrumentToken": null,
+          "ltp": 25607.2,
+          "providerTimestamp": "2026-11-27T16:37:39.510Z",
+          "exchangeTimestamp": null,
+          "quoteSequence": null,
+          "timeSinceLastTickMs": null
+        }
+      }
+    },
+    "indstocks": {
+      "broker": "indstocks",
+      "scopeResolved": true,
+      "sessionValid": true,
+      "started": true,
+      "subscribeRequested": true,
+      "tickReceived": false,
+      "state": "CONNECTED_NO_TICK_MARKET_CLOSED_OR_NO_PROVIDER_DATA",
+      "resolvedSymbol": "NSE_40000001",
+      "nativeStatus": {
+        "connected": true,
+        "authenticated": true,
+        "connecting": false,
+        "reconnecting": false,
+        "workerReady": null,
+        "running": true,
+        "subscriptions": 2,
+        "subscribedSymbols": [
+          "NIDX:40000001",
+          "NIDX:26000"
+        ],
+        "reconnectAttempts": 0,
+        "lastTickAt": null
+      },
+      "logEvidence": {
+        "scopeMatched": true,
+        "eventCounts": {
+          "connection_started": 1,
+          "connecting": 0,
+          "socket_open": 0,
+          "connected": 1,
+          "authenticated": 0,
+          "subscribe_requested": 1,
+          "subscribe_sent": 1,
+          "first_tick": 0,
+          "health_summary": 0,
+          "socket_error": 0,
+          "handshake_rejected": 0,
+          "authentication_rejected": 0,
+          "connection_failed": 0,
+          "reconnect_scheduled": 0,
+          "heartbeat_sent": 0,
+          "heartbeat_received": 0,
+          "heartbeat_failed": 0
+        },
+        "latestEvent": {
+          "event": "disconnected",
+          "timestamp": "2026-11-27T16:38:03.898Z"
+        },
+        "firstTickRecord": null
+      }
+    },
+    "aliceblue": {
+      "broker": "aliceblue",
+      "scopeResolved": true,
+      "sessionValid": true,
+      "started": true,
+      "subscribeRequested": true,
+      "tickReceived": true,
+      "state": "CONNECTED_FIRST_TICK_RECEIVED",
+      "resolvedSymbol": "NSE|26000",
+      "nativeStatus": {
+        "connected": true,
+        "authenticated": true,
+        "connecting": false,
+        "reconnecting": false,
+        "workerReady": null,
+        "running": true,
+        "subscriptions": 1,
+        "subscribedSymbols": [
+          "NSE|26000"
+        ],
+        "reconnectAttempts": 0,
+        "lastTickAt": null
+      },
+      "firstTick": {
+        "symbol": "",
+        "exchange": "NSE",
+        "token": "26000",
+        "ltp": 25607.2,
+        "providerTimestamp": 1795782340000,
+        "exchangeTimestamp": null
+      },
+      "logEvidence": {
+        "scopeMatched": true,
+        "eventCounts": {
+          "connection_started": 1,
+          "connecting": 0,
+          "socket_open": 1,
+          "connected": 1,
+          "authenticated": 1,
+          "subscribe_requested": 1,
+          "subscribe_sent": 1,
+          "first_tick": 1,
+          "health_summary": 1,
+          "socket_error": 0,
+          "handshake_rejected": 0,
+          "authentication_rejected": 0,
+          "connection_failed": 0,
+          "reconnect_scheduled": 0,
+          "heartbeat_sent": 0,
+          "heartbeat_received": 0,
+          "heartbeat_failed": 0
+        },
+        "latestEvent": {
+          "event": "disconnected",
+          "timestamp": "2026-11-27T16:38:03.902Z"
+        },
+        "firstTickRecord": {
+          "type": "event",
+          "timestamp": "2026-11-27T16:37:39.059Z",
+          "localReceiveTimestamp": "2026-11-27T16:37:39.058Z",
+          "broker": "ALICEBLUE",
+          "event": "first_tick",
+          "connectionUptimeMs": 36,
+          "reconnectCount": 0,
+          "heartbeatFailures": 0,
+          "consecutiveHeartbeatFailures": 0,
+          "scopeType": "account",
+          "scopeId": "66d4d7467abe2569",
+          "symbol": "26000",
+          "exchange": "NSE",
+          "instrumentToken": "26000",
+          "ltp": 25607.2,
+          "providerTimestamp": "2026-11-27T12:25:40.000Z",
+          "exchangeTimestamp": null,
+          "quoteSequence": null,
+          "timeSinceLastTickMs": null
+        }
+      }
+    },
+    "zerodha": {
+      "broker": "zerodha",
+      "scopeResolved": true,
+      "sessionValid": true,
+      "started": true,
+      "subscribeRequested": true,
+      "tickReceived": true,
+      "state": "CONNECTED_FIRST_TICK_RECEIVED",
+      "instrument": {
+        "exchange": "NSE",
+        "token": "256265",
+        "symbol": "NIFTY 50"
+      },
+      "resolvedSymbol": "NIFTY 50",
+      "nativeStatus": {
+        "connected": true,
+        "authenticated": null,
+        "connecting": false,
+        "reconnecting": false,
+        "workerReady": null,
+        "running": true,
+        "subscriptions": 1,
+        "subscribedSymbols": [
+          "NIFTY 50"
+        ],
+        "reconnectAttempts": 0,
+        "lastTickAt": "2026-11-27T16:37:39.052Z"
+      },
+      "firstTick": {
+        "symbol": "NIFTY 50",
+        "exchange": "NSE",
+        "token": "256265",
+        "ltp": 25607.2,
+        "providerTimestamp": 1795781105000,
+        "exchangeTimestamp": null
+      },
+      "logEvidence": {
+        "scopeMatched": true,
+        "eventCounts": {
+          "connection_started": 0,
+          "connecting": 1,
+          "socket_open": 0,
+          "connected": 1,
+          "authenticated": 0,
+          "subscribe_requested": 1,
+          "subscribe_sent": 1,
+          "first_tick": 1,
+          "health_summary": 1,
+          "socket_error": 0,
+          "handshake_rejected": 0,
+          "authentication_rejected": 0,
+          "connection_failed": 0,
+          "reconnect_scheduled": 0,
+          "heartbeat_sent": 0,
+          "heartbeat_received": 1,
+          "heartbeat_failed": 0
+        },
+        "latestEvent": {
+          "event": "disconnected",
+          "timestamp": "2026-11-27T16:38:03.905Z"
+        },
+        "firstTickRecord": {
+          "type": "event",
+          "timestamp": "2026-11-27T16:37:39.054Z",
+          "localReceiveTimestamp": "2026-11-27T16:37:39.053Z",
+          "broker": "ZERODHA",
+          "event": "first_tick",
+          "connectionUptimeMs": 226,
+          "reconnectCount": 0,
+          "heartbeatFailures": 0,
+          "consecutiveHeartbeatFailures": 0,
+          "scopeType": "account",
+          "scopeId": "66d4d7467abe2569",
+          "symbol": "NIFTY 50",
+          "exchange": "NSE",
+          "instrumentToken": "256265",
+          "ltp": 25607.2,
+          "providerTimestamp": "2026-11-27T12:05:05.000Z",
+          "exchangeTimestamp": null,
+          "quoteSequence": null,
+          "timeSinceLastTickMs": null
+        }
+      }
+    }
+  }
+}

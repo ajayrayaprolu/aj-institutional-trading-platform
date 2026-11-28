@@ -193,6 +193,10 @@ export class ScopedFyersWebSocket {
           this.notifyStatus("connected");
           return;
         }
+        if (payload.type === "subscriptions-applied") {
+          this.notifyStatus("subscriptions-applied", String(payload.count ?? 0));
+          return;
+        }
         if (payload.type === "disconnected") {
           this.connected = false;
           this.notifyStatus("disconnected", payload.message || "");
@@ -241,6 +245,7 @@ export class ScopedFyersWebSocket {
     if (this.closed || this.restartTimer) return;
     this.restartAttempts += 1;
     const delay = Math.min(30000, 1000 * (2 ** Math.min(this.restartAttempts - 1, 5)));
+    this.notifyStatus("reconnect-scheduled", String(delay));
     this.restartTimer = setTimeout(() => {
       this.restartTimer = null;
       if (this.closed || this.worker) return;

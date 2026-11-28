@@ -85,7 +85,8 @@ export class ZerodhaFeed {
     }
 
     const state = {
-      id, scope, apiKey, accessToken, onTick: tick => { logMarketDataTick("ZERODHA", tick, scope); onTick?.(tick); },
+      id, scope, apiKey, accessToken, lastTickAt: 0,
+      onTick: tick => { state.lastTickAt = Date.now(); logMarketDataTick("ZERODHA", tick, scope); onTick?.(tick); },
       ws: null, tokens: new Map(), closed: false,
       retry: 0, reconnectTimer: null
     };
@@ -110,7 +111,7 @@ export class ZerodhaFeed {
     }
     state.tokens.set(token, { ...row, instrument_token: token });
     this.transport.subscribe(state, token);
-    logMarketDataEvent("ZERODHA", "subscribe", { symbol: row.tradingsymbol || row.symbol, token }, state.scope);
+    logMarketDataEvent("ZERODHA", "subscribe_requested", { symbol: row.tradingsymbol || row.symbol, token }, state.scope);
     return { ...row, token, instrumentToken: token };
   }
 
@@ -128,6 +129,21 @@ export class ZerodhaFeed {
     // Keep this account-scoped session alive when its last symbol is removed.
     // FeedManager closes it through stop(context) on logout.
     return true;
+  }
+
+  getStatus(context = {}) {
+    const id = context.scopeKey || scopeId(context.scope);
+    const state = this.sessions.get(id);
+    if (!state) return { provider: "zerodha", running: false, connected: false, connecting: false, subscriptions: 0, reconnectAttempts: 0 };
+    return {
+      provider: "zerodha", running: !state.closed,
+      connected: Boolean(state.ws && state.ws.readyState === 1),
+      connecting: Boolean(state.ws && state.ws.readyState === 0),
+      reconnecting: Boolean(state.reconnectTimer),
+      subscriptions: state.tokens.size,
+      subscribedSymbols: [...state.tokens.values()].map(row => row.tradingsymbol || row.symbol || String(row.instrument_token)),
+      reconnectAttempts: state.retry, lastTickAt: state.lastTickAt ? new Date(state.lastTickAt).toISOString() : null
+    };
   }
 
   async stop(context = {}) {

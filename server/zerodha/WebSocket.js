@@ -1,7 +1,8 @@
-﻿import WebSocket from "ws";
+import WebSocket from "ws";
 import { createHash } from "node:crypto";
 import { getApiKey, getAccessToken, isLoggedIn } from "./token.js";
 import { parseTicks } from "./kiteBinaryParser.js";
+import { logMarketDataEvent } from "../utils/AJMarketDataLogger.js";
 
 const WS_BASE_URL = "wss://ws.kite.trade/";
 const diagnosticSockets = new Map();
@@ -16,17 +17,33 @@ export class ZerodhaWebSocketTransport {
 
     ws.on("open", () => {
       state.retry = 0;
+      state.connectedAt = Date.now();
+      logMarketDataEvent("ZERODHA", "connected", { transport: "native-websocket" }, state.scope);
       if (state.tokens.size) {
         ws.send(JSON.stringify({ a: "subscribe", v: [...state.tokens.keys()] }));
         ws.send(JSON.stringify({ a: "mode", v: ["full", [...state.tokens.keys()]] }));
+        logMarketDataEvent("ZERODHA", "subscribe_sent", {
+          tokenCount: state.tokens.size, tokens: [...state.tokens.keys()].map(String)
+        }, state.scope);
       }
     });
 
-    ws.on("message", data => {
-      if (!Buffer.isBuffer(data)) {
-        const message = String(data);
+    ws.on("message", (data, isBinary) => {
+      // The ws package may deliver text frames as Buffers too. Only Kite
+      // binary frames use the packet-count/packet-length wire format.
+      if (!isBinary) {
+        const message = Buffer.isBuffer(data) ? data.toString("utf8") : String(data);
         if (/error|unauthorized|invalid/i.test(message)) {
           console.warn("[ZERODHA FEED] Kite message rejected for scoped session.");
+        }
+        return;
+      }
+      if (!Buffer.isBuffer(data)) data = Buffer.from(data);
+      if (data.length <= 2) {
+        const now = Date.now();
+        if (now - (state.lastHeartbeatLogAt || 0) >= 60000) {
+          state.lastHeartbeatLogAt = now;
+          logMarketDataEvent("ZERODHA", "heartbeat_received", { frameBytes: data.length }, state.scope);
         }
         return;
       }
@@ -67,13 +84,17 @@ export class ZerodhaWebSocketTransport {
     ws.on("close", () => {
       if (state.closed) return;
       if (state.ws === ws) state.ws = null;
+      logMarketDataEvent("ZERODHA", "disconnected", { transport: "native-websocket" }, state.scope);
+      const attempt = state.retry + 1;
       const delay = Math.min(30000, 1000 * Math.pow(2, state.retry++));
+      logMarketDataEvent("ZERODHA", "reconnect_scheduled", { attempt, delayMs: delay }, state.scope);
       state.reconnectTimer = setTimeout(() => {
         state.reconnectTimer = null;
         if (!state.closed) reconnect();
       }, delay);
     });
     ws.on("error", error => {
+      logMarketDataEvent("ZERODHA", "socket_error", { message: String(error?.message || error).slice(0, 240) }, state.scope);
       console.warn("[ZERODHA FEED] WebSocket error:", error?.message || error);
     });
     return ws;
@@ -83,6 +104,7 @@ export class ZerodhaWebSocketTransport {
     if (state.ws?.readyState !== WebSocket.OPEN) return false;
     state.ws.send(JSON.stringify({ a: "subscribe", v: [token] }));
     state.ws.send(JSON.stringify({ a: "mode", v: ["full", [token]] }));
+    logMarketDataEvent("ZERODHA", "subscribe_sent", { token: String(token) }, state.scope);
     return true;
   }
 
