@@ -25,8 +25,8 @@ function dayStamp(date = new Date()) {
 }
 function newState() {
   return {
-    ticks: 0, firstTicks: new Set(), lastSummary: 0, headerWritten: false,
-    connectedAt: 0, lastTickAt: 0, reconnectCount: 0, heartbeatFailures: 0,
+    ticks: 0, firstTicks: new Set(), firstPackets: new Set(), freshTicks: new Set(), staleTicks: new Set(),
+    lastSummary: 0, lastTickAt: 0, reconnectCount: 0, heartbeatFailures: 0,
     consecutiveHeartbeatFailures: 0, lastConnectionUptimeMs: 0
   };
 }
@@ -119,7 +119,7 @@ export function logMarketDataEvent(broker, event, details = {}, scope = {}) {
 export function logMarketDataTick(broker, tick, scope = {}) {
   const normalized = String(broker || "unknown").toUpperCase();
   if (!["FYERS", "ZERODHA", "ALICEBLUE", "INDSTOCKS"].includes(normalized)) return;
-  const symbol = String(tick?.symbol || tick?.tradingsymbol || tick?.tradingSymbol || tick?.key || tick?.token || tick?.instrumentToken || "unknown").slice(0, 100);
+  const symbol = String(tick?.symbol || tick?.tradingsymbol || tick?.tradingSymbol || tick?.key || tick?.instrumentToken || "unknown").slice(0, 100);
   const key = `${normalized}:${safeScope(scope).scopeId}`;
   let state = states.get(key);
   if (!state) { state = newState(); states.set(key, state); }
@@ -127,31 +127,97 @@ export function logMarketDataTick(broker, tick, scope = {}) {
   const previousTickAt = state.lastTickAt || 0;
   state.lastTickAt = receivedAt;
   state.ticks += 1;
-  const exchangeTimestamp = toIso(tick?.exchangeTimestamp ?? tick?.exchange_timestamp ?? tick?.exchange_time);
-  const providerTimestamp = toIso(tick?.providerTimestamp ?? tick?.timestamp ?? tick?.time);
-  const token = tick?.token ?? tick?.instrumentToken ?? tick?.securityId ?? tick?.securityID ?? null;
-  const exchange = tick?.exchange ?? tick?.exchangeSegment ?? null;
-  const quoteSequence = tick?.sequence ?? tick?.seq ?? tick?.sequenceNumber ?? null;
-  const metadata = {
-    symbol, exchange: exchange == null ? null : String(exchange),
-    instrumentToken: token == null ? null : String(token),
-    ltp: Number.isFinite(Number(tick?.ltp ?? tick?.lastPrice ?? tick?.price)) ? Number(tick?.ltp ?? tick?.lastPrice ?? tick?.price) : null,
-    localReceiveTimestamp: new Date(receivedAt).toISOString(),
-    providerTimestamp, exchangeTimestamp, quoteSequence,
-    timeSinceLastTickMs: previousTickAt ? receivedAt - previousTickAt : null,
-    connectionUptimeMs: state.connectedAt ? receivedAt - state.connectedAt : null,
-    reconnectCount: state.reconnectCount,
-    heartbeatFailures: state.heartbeatFailures,
-    consecutiveHeartbeatFailures: state.consecutiveHeartbeatFailures
-  };
+
+  // Parse timestamps from tick, distinguishing source vs receipt
+  const rawExchangeTimestamp = tick?.exchangeTimestamp ?? tick?.exchange_timestamp ?? tick?.exchange_time ?? null;
+  const rawProviderTimestamp = tick?.providerTimestamp ?? tick?.timestamp ?? tick?.time ?? null;
+  const exchangeTimestampIso = toIso(rawExchangeTimestamp);
+  const providerTimestampIso = toIso(rawProviderTimestamp);
+
+  // first_packet_received: first time we see any tick from this broker+symbol combo
+  if (!state.firstPackets.has(symbol)) {
+    state.firstPackets.add(symbol);
+    write(normalized, "first_packet_received", {
+      symbol, exchange: tick?.exchange ?? tick?.exchangeSegment ?? null,
+      rawExchangeTimestamp: String(rawExchangeTimestamp).slice(0, 80),
+      rawProviderTimestamp: String(rawProviderTimestamp).slice(0, 80),
+      receivedAtIso: new Date(receivedAt).toISOString()
+    }, scope);
+  }
+
+  // first_tick_received: first tick with valid LTP for this symbol
   if (!state.firstTicks.has(symbol)) {
     state.firstTicks.add(symbol);
-    write(normalized, "first_tick", metadata, scope);
+    write(normalized, "first_tick", {
+      symbol,
+      exchange: exchange == null ? null : String(exchange),
+      instrumentToken: token == null ? null : String(token),
+      ltp: Number.isFinite(Number(tick?.ltp ?? tick?.lastPrice ?? tick?.price)) ? Number(tick?.ltp ?? tick?.lastPrice ?? tick?.price) : null,
+      localReceiveTimestamp: new Date(receivedAt).toISOString(),
+      providerTimestamp: providerTimestampIso,
+      exchangeTimestamp: exchangeTimestampIso,
+      timeSinceLastTickMs: previousTickAt ? receivedAt - previousTickAt : null,
+      connectionUptimeMs: state.connectedAt ? receivedAt - state.connectedAt : null,
+      reconnectCount: state.reconnectCount,
+      heartbeatFailures: state.heartbeatFailures,
+      consecutiveHeartbeatFailures: state.consecutiveHeartbeatFailures
+    }, scope);
   }
+
+  // fresh_tick_verified: exchange timestamp is within valid age window (±5s of receipt)
+  const exchangeTimestampAgeMs = rawExchangeTimestamp != null ? receivedAt - Number(rawExchangeTimestamp) : null;
+  const isFreshTick = exchangeTimestampAgeMs != null && Math.abs(exchangeTimestampAgeMs) <= 5000;
+
+  if (isFreshTick && !state.freshTicks.has(symbol)) {
+    state.freshTicks.add(symbol);
+    write(normalized, "fresh_tick_verified", {
+      symbol, exchange: exchange == null ? null : String(exchange),
+      instrumentToken: token == null ? null : String(token),
+      ltp: Number.isFinite(Number(tick?.ltp ?? tick?.lastPrice ?? tick?.price)) ? Number(tick?.ltp ?? tick?.lastPrice ?? tick?.price) : null,
+      exchangeTimestamp: exchangeTimestampIso,
+      exchangeTimestampAgeMs,
+      freshness: "verified",
+      localReceiveTimestamp: new Date(receivedAt).toISOString(),
+      providerTimestamp: providerTimestampIso
+    }, scope);
+  }
+
+  // stale_tick_detected: exchange timestamp is stale (>5s old or invalid)
+  const isStaleTick = exchangeTimestampAgeMs != null && Math.abs(exchangeTimestampAgeMs) > 5000;
+  if (isStaleTick && !state.staleTicks.has(symbol)) {
+    state.staleTicks.add(symbol);
+    write(normalized, "stale_tick_detected", {
+      symbol, exchange: exchange == null ? null : String(exchange),
+      instrumentToken: token == null ? null : String(token),
+      ltp: Number.isFinite(Number(tick?.ltp ?? tick?.lastPrice ?? tick?.price)) ? Number(tick?.ltp ?? tick?.lastPrice ?? tick?.price) : null,
+      exchangeTimestamp: exchangeTimestampIso,
+      exchangeTimestampAgeMs,
+      staleAgeMs: Math.abs(exchangeTimestampAgeMs),
+      freshness: "stale",
+      localReceiveTimestamp: new Date(receivedAt).toISOString(),
+      providerTimestamp: providerTimestampIso
+    }, scope);
+  }
+
+  // Regular tick sample every 5 seconds
   if (!state.lastTickSampleAt || receivedAt - state.lastTickSampleAt >= 5000) {
     state.lastTickSampleAt = receivedAt;
-    write(normalized, "tick_sample", metadata, scope);
+    write(normalized, "tick_sample", {
+      symbol, exchange: exchange == null ? null : String(exchange),
+      instrumentToken: token == null ? null : String(token),
+      ltp: Number.isFinite(Number(tick?.ltp ?? tick?.lastPrice ?? tick?.price)) ? Number(tick?.ltp ?? tick?.lastPrice ?? tick?.price) : null,
+      localReceiveTimestamp: new Date(receivedAt).toISOString(),
+      providerTimestamp: providerTimestampIso,
+      exchangeTimestamp: exchangeTimestampIso,
+      timeSinceLastTickMs: previousTickAt ? receivedAt - previousTickAt : null,
+      connectionUptimeMs: state.connectedAt ? receivedAt - state.connectedAt : null,
+      reconnectCount: state.reconnectCount,
+      heartbeatFailures: state.heartbeatFailures,
+      consecutiveHeartbeatFailures: state.consecutiveHeartbeatFailures
+    }, scope);
   }
+
+  // Health summary every 60 seconds
   if (receivedAt - state.lastSummary >= SUMMARY_INTERVAL_MS) {
     const count = state.ticks;
     state.ticks = 0;
@@ -160,12 +226,15 @@ export function logMarketDataTick(broker, tick, scope = {}) {
       intervalMs: SUMMARY_INTERVAL_MS, ticksReceived: count,
       instrumentsWithFirstTick: state.firstTicks.size,
       lastTickAgeMs: 0, lastSymbol: symbol,
-      providerTimestamp, exchangeTimestamp, instrumentToken: token == null ? null : String(token),
-      exchange: exchange == null ? null : String(exchange),
+      providerTimestamp: providerTimestampIso,
+      exchangeTimestamp: exchangeTimestampIso,
+      exchangeTimestampAgeMs,
+      freshTickCount: state.freshTicks.size,
+      staleTickCount: state.staleTicks.size,
+      firstPacketCount: state.firstPackets.size,
       connectionUptimeMs: state.connectedAt ? receivedAt - state.connectedAt : null,
       reconnectCount: state.reconnectCount, heartbeatFailures: state.heartbeatFailures,
       consecutiveHeartbeatFailures: state.consecutiveHeartbeatFailures
     }, scope);
   }
 }
-export default { logMarketDataEvent, logMarketDataTick };

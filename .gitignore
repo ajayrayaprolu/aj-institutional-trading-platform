@@ -35,6 +35,8 @@ build/
 **/secrets/
 **/private/
 **/credentials/
+**/scripts
+**/*patch-backups
 
 # Private keys and certificates
 certs/
@@ -89,11 +91,14 @@ server/fyers/data/
 *diagnostic*.txt
 *execution-scope*.txt
 *.har
+**.md
 
 # Backups and editor swap files
 /backups/
 **/backups/
 **/backup/
+**/patch-backups
+**/scripts
 **/.backup/
 **/backup-*/
 *.bak
