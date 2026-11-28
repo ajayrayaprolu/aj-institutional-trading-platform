@@ -189,7 +189,7 @@ function normalizeIndstocksTick(message) {
         lastPrice: ltp,
         timestamp,
         providerTimestamp: timestamp,
-        exchangeTimestamp: null,
+        exchangeTimestamp: timestamp,
         open: numberOrNull(data.open),
         high: numberOrNull(data.high),
         low: numberOrNull(data.low),

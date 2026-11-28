@@ -168,7 +168,7 @@ function saveMembership(userId, tenantId, membershipRole, actorId, brokers, feat
     metadata: { changedFields: ["role", "status", "brokers", "features"] }
   });
 }
-const VALID_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+const VALID_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
 const VALID_FEATURES = new Set([
   "algohome", "terminal", "strategies", "positions", "monitor", "broker-config", "messaging-config"
 ]);

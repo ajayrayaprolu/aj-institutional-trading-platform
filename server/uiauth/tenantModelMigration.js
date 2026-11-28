@@ -10,7 +10,7 @@
  */
 import crypto from "node:crypto";
 
-const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
 const FEATURES = new Set(["algohome", "terminal", "strategies", "positions", "monitor", "broker-config", "messaging-config"]);
 const TENANT_ROLES = new Set(["tenant_admin", "tenant_user"]);
 const PLATFORM_ROLES = new Set(["primary_admin", "secondary_admin", "aiops_user"]);

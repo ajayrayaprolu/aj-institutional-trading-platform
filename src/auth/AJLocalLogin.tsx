@@ -1,79 +1,109 @@
 // File : src/auth/AJLocalLogin.tsx
 import { useEffect, useState, type FormEvent } from "react";
+import logoImg from "../visuals/AJ_Institutional_AlgoHomes_Logo_706x91.png";
 
-type Props = { onAuthenticated: () => void; welcomeBack?: boolean }; // AJ_WELCOME_BACK_CONTEXT_V4
+type Props = { onAuthenticated: () => void; welcomeBack?: boolean };
+type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 type Mode = "login" | "register";
+
+const validPassword = (pw: string) => pw.length >= 8 && /[A-Za-z]/.test(pw) && /\d/.test(pw);
+
+const BROKERS: Broker[] = ["fyers", "indstocks", "aliceblue", "zerodha", "dhan"];
+const BROKER_LABELS: Record<Broker, string> = {
+  fyers: "Fyers",
+  indstocks: "Indstocks",
+  aliceblue: "Aliceblue",
+  zerodha: "Zerodha",
+  dhan: "Dhan"
+};
 
 export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: Props) {
   const [mode, setMode] = useState<Mode>("login");
-  const [registrationRequired, setRegistrationRequired] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [, setRegistrationRequired] = useState(false);
+  const [form, setForm] = useState({
+    fullName: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+    companyName: "",
+    selectedBrokers: ["fyers", "indstocks", "aliceblue", "zerodha", "dhan"] as Broker[]
+  });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
     let active = true;
     fetch("/api/auth/status", { cache: "no-store", credentials: "include" })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok || !data.success) throw new Error("Could not check setup status.");
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok || !data.success) return;
         if (!active) return;
         setRegistrationRequired(Boolean(data.registrationRequired));
         if (data.registrationRequired) setMode("register");
       })
-      .catch(() => {
-        if (active) setMessage("Cannot reach the AJ authentication service. Check the backend.");
-      });
+      .catch(() => {});
     return () => { active = false; };
   }, []);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setForm(prev => ({ ...prev, [e.target.name]: e.target.value }));
+  };
+
+  const toggleBroker = (broker: Broker) => {
+    setForm(prev => ({
+      ...prev,
+      selectedBrokers: prev.selectedBrokers.includes(broker)
+        ? prev.selectedBrokers.filter(b => b !== broker)
+        : [...prev.selectedBrokers, broker]
+    }));
+  };
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setMessage("");
 
+    if (mode === "register") {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) { setMessage("Enter a valid email address."); setBusy(false); return; }
+      if (!validPassword(form.password)) { setMessage("Password must be 8+ chars with letter and number."); setBusy(false); return; }
+      if (form.password !== form.confirmPassword) { setMessage("Passwords do not match."); setBusy(false); return; }
+      if (form.selectedBrokers.length === 0) { setMessage("Select at least one broker."); setBusy(false); return; }
+    }
+
     try {
-      const endpoint = mode === "register"
-        ? "/api/auth/register-first"
-        : "/api/auth/login";
+      const endpoint = mode === "register" ? "/api/auth/register-request" : "/api/auth/login";
+      const body = mode === "register" ? {
+        fullName: form.fullName.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        confirmPassword: form.confirmPassword,
+        companyName: form.companyName.trim() || null,
+        selectedBrokers: form.selectedBrokers
+      } : { email: form.email.trim(), password: form.password };
 
-      const body = mode === "register"
-        ? { email: email.trim(), password, confirmPassword }
-        : { email: email.trim(), password };
-
-      const response = await fetch(endpoint, {
+      const res = await fetch(endpoint, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        cache: "no-store",
         body: JSON.stringify(body)
       });
 
-      const result = await response.json();
-      if (!response.ok || !result.success) {
-        setMessage(result.message || "Request failed. Please try again.");
-        if (response.status === 409 && mode === "register") {
-          setRegistrationRequired(false);
-          setMode("login");
-        }
+      const result = await res.json();
+      if (!res.ok || !result.success) {
+        setMessage(result.message || "Request failed.");
+        setBusy(false);
         return;
       }
 
-      const sessionResponse = await fetch("/api/auth/me", {
-        credentials: "include",
-        cache: "no-store"
-      });
-      const session = await sessionResponse.json();
-      if (!sessionResponse.ok || !session.authenticated) {
-        setMessage("The server did not confirm your authenticated session.");
+      if (mode === "register") {
+        setMessage("Request submitted. Awaiting approval.");
+        setBusy(false);
         return;
       }
 
       onAuthenticated();
     } catch {
-      setMessage("Authentication service is unavailable. Check that the AJ backend is running.");
+      setMessage("Service unavailable.");
     } finally {
       setBusy(false);
     }
@@ -81,169 +111,136 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
 
   return (
     <main className="aj-auth-shell">
-      <section className="aj-auth-card" aria-labelledby="aj-auth-title">
+      <section className="aj-auth-card">
         <header className="aj-auth-brand">
-          <div className="aj-auth-logo" aria-hidden="true">AJ</div>
-          <div>
-            <strong>AJ Institutional</strong>
-            <span>Multi-broker trading workspace</span>
-          </div>
+          <img src={logoImg} alt="AJ Institutional" className="aj-brand-logo" />
         </header>
 
-        <div className="aj-auth-heading">
-          <p className="aj-auth-eyebrow">SECURE WORKSPACE</p>
-          <h1 id="aj-auth-title">
-            {mode === "register" ? "Create administrator account" : welcomeBack ? "Welcome back" : "Welcome"}
-          </h1>
-          <p>
-            {mode === "register"
-              ? "Set up the first AJ administrator with your email and a secure password."
-              : "Sign in to manage your connected trading accounts."}
-          </p>
+        <div className="aj-auth-tabs">
+          <button type="button" className={`aj-auth-tab ${mode === "login" ? "active" : ""}`} onClick={() => setMode("login")}>Log in</button>
+          <button type="button" className={`aj-auth-tab ${mode === "register" ? "active" : ""}`} onClick={() => setMode("register")}>Register</button>
         </div>
 
-        <form onSubmit={submit}>
-          <label htmlFor="aj-auth-email">Email address</label>
-          <input
-            id="aj-auth-email"
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
-            required
-            maxLength={254}
-          />
+        <div className="aj-auth-heading">
+          <p className="aj-auth-eyebrow">Your multi-broker trading secure workspace</p>
+          <h1>{mode === "register" ? "Create your account" : welcomeBack ? "Welcome back" : "Welcome"}</h1>
+          <p>{mode === "register" ? "Register for approval by an administrator." : "Sign in to manage your trading accounts."}</p>
+        </div>
 
-          <label htmlFor="aj-auth-password">Password</label>
-          <input
-            id="aj-auth-password"
-            type="password"
-            autoComplete={mode === "register" ? "new-password" : "current-password"}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder={mode === "register" ? "At least 12 characters" : "Enter your password"}
-            required
-            minLength={mode === "register" ? 12 : 1}
-            maxLength={1024}
-          />
+        <form onSubmit={submit} className="aj-auth-form">
+          {mode === "register" ? (
+            <div className="register-grid">
+              <div className="field">
+                <label>Name (optional)</label>
+                <input name="fullName" value={form.fullName} onChange={handleChange} placeholder="Full name" />
+              </div>
+              <div className="field">
+                <label>Email address</label>
+                <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="Email" required />
+              </div>
+              <div className="field full-width">
+                <label>Company Name (optional)</label>
+                <input name="companyName" value={form.companyName} onChange={handleChange} placeholder="Company / Tenant Name" />
+              </div>
+              <div className="field">
+                <label>Password</label>
+                <input name="password" type="password" value={form.password} onChange={handleChange} placeholder="Password" required />
+              </div>
+              <div className="field">
+                <label>Confirm</label>
+                <input name="confirmPassword" type="password" value={form.confirmPassword} onChange={handleChange} placeholder="Confirm" required />
+              </div>
 
-          {mode === "register" && (
+              <div className="field full-width">
+                <label className="section-label">Broker Access Required:</label>
+                <div className="broker-row">
+                  {BROKERS.map(b => (
+                    <div key={b} className={`broker-tile ${form.selectedBrokers.includes(b) ? 'active' : ''}`} onClick={() => toggleBroker(b)}>
+                      <div className="broker-checkbox">
+                        {form.selectedBrokers.includes(b) && <span className="check">✓</span>}
+                      </div>
+                      <span className="broker-name">{BROKER_LABELS[b]}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
             <>
-              <label htmlFor="aj-auth-confirm">Re-enter password</label>
-              <input
-                id="aj-auth-confirm"
-                type="password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                placeholder="Confirm your password"
-                required
-                minLength={12}
-                maxLength={1024}
-              />
+              <div className="field">
+                <label>Email address</label>
+                <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="you@example.com" required />
+              </div>
+              <div className="field">
+                <label>Password</label>
+                <input name="password" type="password" value={form.password} onChange={handleChange} placeholder="Enter your password" required />
+              </div>
             </>
           )}
 
-          {message && <div className="aj-auth-message" role="status" aria-live="polite">{message}</div>}
+          {message && <div className="aj-auth-message">{message}</div>}
 
-          <button type="submit" disabled={busy}>
-            {busy ? "Please wait…" : mode === "register" ? "Create administrator" : "Sign in securely"}
+          <button type="submit" disabled={busy} className="submit-btn">
+            {busy ? "Please wait..." : mode === "register" ? "Request access" : "Sign in securely"}
           </button>
         </form>
-        {!registrationRequired && mode === "login" && (
-          <button
-            /* AJ_LOGIN_FORGOT_PASSWORD_V1 */
-            type="button"
-            disabled={busy}
-            style={{ display: "block", width: "100%", marginTop: 10, padding: 8, border: 0, background: "transparent", color: "#93c5fd", cursor: "pointer", textDecoration: "underline", fontSize: 13 }}
-            onClick={async () => {
-              setBusy(true);
-              setMessage("");
-              try {
-                const response = await fetch("/api/auth/password-reset/request", {
-                  method: "POST",
-                  credentials: "include",
-                  headers: { "Content-Type": "application/json", Accept: "application/json" },
-                  body: JSON.stringify({ email: email.trim() })
-                });
-                const result = await response.json().catch(() => ({}));
-                if (response.status === 503) {
-                  setMessage(result.message || "Password reset is not configured yet. Contact your AJ administrator.");
-                } else if (!response.ok) {
-                  setMessage(result.message || "Password recovery is currently unavailable. Contact your AJ administrator.");
-                } else {
-                  setMessage(result.message || "If password recovery is configured for this account, instructions will be sent to the registered email.");
-                }
-              } catch {
-                setMessage("Password recovery is currently unavailable. Contact your AJ administrator.");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            Forgot password?
-          </button>
-        )}
 
-        <footer>
-          Your AJ password is separate from your broker credentials.
-          Additional administrators must be created by an authenticated administrator.
-        </footer>
+        <div className="footer-links">
+          {mode === "login" && (
+            <p><button type="button" className="link" onClick={() => setMessage("Contact admin for password reset.")}>Forgot password?</button></p>
+          )}
+          {mode === "login" ? (
+            <p>New here? <button type="button" className="link" onClick={() => setMode("register")}>Register for an account</button></p>
+          ) : (
+            <p>Already have an account? <button type="button" className="link" onClick={() => setMode("login")}>Log in</button></p>
+          )}
+          <p className="footer-warning">Your AJ password is separate from your broker credentials. | AJ Institutional © 2026</p>
+        </div>
       </section>
 
       <style>{`
-        .aj-auth-shell {
-          min-height:100vh; display:grid; place-items:center; padding:24px;
-          box-sizing:border-box; background:var(--background,#0b1020);
-          color:var(--foreground,#eef2ff); font-family:inherit;
-        }
-        .aj-auth-card {
-          box-sizing:border-box; width:min(100%,440px); padding:32px;
-          border:1px solid var(--border,#29344a); border-radius:18px;
-          background:var(--card,#111a2b); box-shadow:0 24px 70px #0003;
-        }
-        .aj-auth-brand {display:flex; align-items:center; gap:12px}
-        .aj-auth-logo {
-          display:grid; place-items:center; width:46px; height:46px;
-          border-radius:12px; background:#3349a8; color:white;
-          font-size:20px; font-weight:800;
-        }
-        .aj-auth-brand strong,.aj-auth-brand span {display:block}
-        .aj-auth-brand span {margin-top:4px; color:#94a3b8; font-size:12px}
-        .aj-auth-heading {margin:30px 0 22px}
-        .aj-auth-eyebrow {color:#8196ff; font-size:11px; letter-spacing:2px; font-weight:700}
-        .aj-auth-heading h1 {margin:8px 0; font-size:25px; letter-spacing:-.5px}
-        .aj-auth-heading p:last-child {color:#94a3b8; font-size:14px; line-height:1.6}
-        .aj-auth-card form {display:grid; gap:10px}
-        .aj-auth-card label {margin-top:8px; font-size:13px; font-weight:600}
-        .aj-auth-card input {
-          box-sizing:border-box; width:100%; min-height:46px; padding:12px;
-          border:1px solid var(--border,#354158); border-radius:9px;
-          background:var(--background,#0b1020); color:inherit; font:inherit;
-        }
-        .aj-auth-card input:focus {outline:2px solid #6278e8; outline-offset:1px}
-        .aj-auth-card form button {
-          min-height:46px; margin-top:12px; border:0; border-radius:9px;
-          background:#4059c7; color:white; font-weight:700; cursor:pointer;
-        }
-        .aj-auth-card button:disabled {opacity:.6; cursor:wait}
-        .aj-auth-link {
-          display:block; margin:18px auto 0; padding:4px; border:0;
-          background:transparent; color:#9eafff; cursor:pointer;
-        }
-        .aj-auth-message {
-          padding:11px; border:1px solid #8b6c35; border-radius:8px;
-          color:#f5d38b; font-size:13px; line-height:1.5;
-        }
-        .aj-auth-card footer {
-          margin-top:24px; padding-top:16px; border-top:1px solid var(--border,#29344a);
-          color:#94a3b8; font-size:11px; line-height:1.6; text-align:center;
-        }
-        @media(max-width:480px) {.aj-auth-card {padding:24px}}
+        .aj-auth-shell { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0b1020; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #eef2ff; padding: 32px 16px; box-sizing: border-box; }
+        .aj-auth-card { width: 100%; max-width: 480px; padding: 24px 28px; background: #111a2b; border-radius: 14px; border: 1px solid #29344a; box-shadow: 0 20px 50px rgba(0,0,0,0.5); box-sizing: border-box; }
+
+        .aj-auth-brand { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 16px; }
+        .aj-brand-logo { height: 52px; width: auto; object-fit: contain; }
+
+        .aj-auth-tabs { display: flex; border-bottom: 1px solid #243044; margin-bottom: 16px; }
+        .aj-auth-tab { flex: 1; text-align: center; padding: 10px 0; border: none; background: transparent; color: #94a3b8; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent; font-size: 13px; }
+        .aj-auth-tab.active { color: white; border-bottom-color: #3b82f6; }
+
+        .aj-auth-heading h1 { font-size: 18px; margin: 4px 0; }
+        .aj-auth-heading p { font-size: 11px; color: #94a3b8; margin: 0; line-height: 1.4; }
+        .aj-auth-eyebrow { font-size: 9px; color: #60a5fa; font-weight: 700; letter-spacing: 1px; margin: 0; }
+
+        .aj-auth-form { margin-top: 12px; }
+        .register-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .full-width { grid-column: span 2; }
+
+        .field { margin-bottom: 8px; }
+        .field label { display: block; font-size: 11px; font-weight: 600; color: #d1d5db; margin-bottom: 4px; }
+        .field input { width: 100%; height: 34px; background: #0d1527; border: 1px solid #27354a; border-radius: 6px; padding: 0 10px; color: white; font-size: 12px; box-sizing: border-box; outline: none; }
+        .field input:focus { border-color: #3b82f6; box-shadow: 0 0 0 1px #3b82f6; }
+
+        .section-label { margin-top: 8px !important; }
+        .broker-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 4px; }
+        .broker-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 0; border: 1px solid #243044; border-radius: 6px; background: #0d1527; cursor: pointer; user-select: none; transition: 0.1s; }
+        .broker-tile:hover { border-color: #3b82f6; }
+        .broker-tile.active { border-color: #3b82f6; background: #112240; }
+
+        .broker-checkbox { width: 24px; height: 24px; background: #1e293b; border: 1px solid #334155; border-radius: 4px; display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
+        .broker-tile.active .broker-checkbox { background: #2563eb; border-color: #2563eb; }
+        .check { color: white; font-size: 14px; font-weight: bold; }
+        .broker-name { font-size: 9px; font-weight: 600; color: #e2e8f0; }
+
+        .submit-btn { width: 100%; height: 36px; background: #2563eb; border: none; border-radius: 6px; color: white; font-weight: 600; font-size: 13px; cursor: pointer; margin-top: 8px; }
+        .submit-btn:hover { background: #1d4ed8; }
+
+        .aj-auth-message { margin-top: 6px; padding: 6px; border: 1px solid #8b6c35; border-radius: 4px; color: #f5d38b; font-size: 10px; text-align: center; }
+        .footer-links { text-align: center; margin-top: 8px; font-size: 10px; }
+        .footer-warning { font-size: 8px; color: #64748b; margin-top: 8px; }
+        .link { background: none; border: none; color: #60a5fa; cursor: pointer; text-decoration: underline; font: inherit; padding: 0; }
       `}</style>
     </main>
   );
 }
-
-

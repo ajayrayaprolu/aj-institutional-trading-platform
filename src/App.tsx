@@ -441,16 +441,7 @@ function App() {
 
   if (authState === "signed-out") {
     return (
-      <div className="aj-workspace-shell aj-auth-shared-header">
-        <AJInstitutionalMasterHeader
-          activePage="home"
-          brokers={[]}
-          onNavigate={() => {}}
-          onHome={() => {}}
-          onToggleTheme={toggleTheme}
-          theme={theme}
-          profileLabel="Account"
-        />
+      <div className="aj-workspace-shell">
         <AJLocalLogin onAuthenticated={() => void checkSession()} welcomeBack={ajWelcomeBack} />
       </div>
     );
