@@ -386,7 +386,7 @@ export class StateMachine {
         // undefined, never on 0. That numeric 0 then fails every
         // `engineState === EngineState.SCAN` check below (a number can
         // never strictly-equal a string), so SCAN -> ARMED could never
-        // fire even with stateScanReady true every cycle â€” and the bad
+        // fire even with stateScanReady true every cycle — and the bad
         // value re-caches itself forever.
         //--------------------------------------------------
 

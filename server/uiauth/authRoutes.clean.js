@@ -171,7 +171,7 @@ function saveMembership(userId, tenantId, membershipRole, actorId, brokers, feat
 const VALID_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
 const VALID_FEATURES = new Set([
   "algohome", "terminal", "strategies", "positions", "monitor", "broker-config", "messaging-config"
-];
+]);
 
 function normalizeAccessList(input, allowed) {
   if (!Array.isArray(input)) return null;

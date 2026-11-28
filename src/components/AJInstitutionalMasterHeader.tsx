@@ -227,7 +227,7 @@ export default function AJInstitutionalMasterHeader({
           <img
             className="aj-master-brand-image"
             src={ajInstitutionalLogo}
-            alt="AJ Institutional AlgoHomes â€” Trading Control Center"
+            alt="AJ Institutional AlgoHomes — Trading Control Center"
             width={706}
             height={91}
             draggable={false}

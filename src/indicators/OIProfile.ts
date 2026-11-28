@@ -16,6 +16,7 @@
 import type { Candle } from "../types/Candle";
 import type { IndicatorContext, IndicatorMeta, IndicatorParams, IndicatorPlot } from "./_catalog/IndicatorMeta";
 import { OIProfileSource } from "./_catalog/OIProfileSource";
+import { canonicalIndexUnderlying } from "./_catalog/OIProfileProvider";
 
 export const meta: IndicatorMeta = {
     id: "OIPROFILE",
@@ -29,9 +30,22 @@ export const meta: IndicatorMeta = {
     ]
 };
 
+// symbols already reported once in the console (not an index chart)
+const skippedSymbols = new Set<string>();
+
 export function plot(candles: readonly Candle[], params: IndicatorParams, ctx?: IndicatorContext): IndicatorPlot {
     if (!ctx || !candles.length) {
         return { series: [], notice: "Waiting for chart data" };
+    }
+
+    // OI Profile is for index charts only. On an option, future or stock chart it draws nothing,
+    // shows no warning and does not call the server.
+    if (canonicalIndexUnderlying(ctx.symbol) === null) {
+        if (!skippedSymbols.has(ctx.symbol)) {
+            skippedSymbols.add(ctx.symbol);
+            console.info("[OIProfile] skipped, not an index chart:", ctx.symbol);
+        }
+        return { series: [] };
     }
     const { snapshot, error } = OIProfileSource.getStatus(ctx);
     if (!snapshot) {

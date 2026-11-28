@@ -447,7 +447,7 @@ function App() {
     );
   }
 
-  // AJ_ADMIN_ACCESS_ROUTE_V1 â€” actual account-management UI; adminaccess.html remains documentation.
+  // AJ_ADMIN_ACCESS_ROUTE_V1 — actual account-management UI; adminaccess.html remains documentation.
   const adminPath = window.location.pathname.replace(/\/+$/, "") || "/";
   if (adminPath === "/admin" || adminPath === "/admin/manage") {
     if (authRole !== "admin" && authTenantRole !== "tenant_admin" && authPlatformRole !== "aiops_user") {

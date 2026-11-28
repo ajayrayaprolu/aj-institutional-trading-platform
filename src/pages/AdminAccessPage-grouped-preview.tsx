@@ -305,7 +305,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false }: { isPlatfor
           </section>}
         </div>}
         {(role === "admin" || editing?.platform_role === "secondary_admin") && <p>{editing?.platform_role === "secondary_admin" ? "Update the Secondary Admin profile email. Platform access is managed by the server." : "Administrator accounts receive all brokers and features automatically."}</p>}
-        <button style={button} disabled={busy} type="submit">{busy ? "Savingâ€¦" : editing ? "Save Access" : "Create Account"}</button>
+        <button style={button} disabled={busy} type="submit">{busy ? "Saving…" : editing ? "Save Access" : "Create Account"}</button>
         {editing && <button style={{ ...button, background: "#334155" }} type="button" onClick={resetForm}>Cancel</button>}
       </form>
     </section>

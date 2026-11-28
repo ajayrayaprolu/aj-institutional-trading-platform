@@ -11,17 +11,17 @@
  * 
  * Responsibilities
  * ---------------------------------------------------------------------------------------
- * â€¢ Centralized runtime thresholds
- * â€¢ Runtime tuning without modifying engine code
- * â€¢ Test / Optimization / Production support
- * â€¢ Single source of truth for all engine thresholds
+ * • Centralized runtime thresholds
+ * • Runtime tuning without modifying engine code
+ * • Test / Optimization / Production support
+ * • Single source of truth for all engine thresholds
  *
  * This class DOES NOT
  * ---------------------------------------------------------------------------------------
- * â€¢ Execute trades
- * â€¢ Make trading decisions
- * â€¢ Calculate indicators
- * â€¢ Store strategy state
+ * • Execute trades
+ * • Make trading decisions
+ * • Calculate indicators
+ * • Store strategy state
  *
  * Every AJ Engine should read its configurable thresholds
  * from this class instead of hardcoding values.

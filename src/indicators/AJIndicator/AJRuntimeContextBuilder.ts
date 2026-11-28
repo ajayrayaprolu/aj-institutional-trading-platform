@@ -735,7 +735,7 @@ export class AJRuntimeContextBuilder {
 		// one entry, only when bos.bullish/liquidity.sweepLow etc.
 		// were true on that exact candle. Since build() runs fresh
 		// each update (not incrementally), a zone existed for ~1
-		// tick before the array was emptied again â€” effectively
+		// tick before the array was emptied again — effectively
 		// never visible on chart. Replaced with a persistent
 		// per-symbol cache: new zones are appended, old ones are
 		// pruned when price closes through them (mitigation) or
@@ -759,7 +759,7 @@ export class AJRuntimeContextBuilder {
 		const MAX_ZONE_AGE_BARS = 50;
 
 		// RV-30
-		// Was 10 â€” stacking up to 10 overlapping historical zones per
+		// Was 10 — stacking up to 10 overlapping historical zones per
 		// type (worse after the RV-29 backfill scanned 100 candles)
 		// produced the cluttered stacked-band look. Pine's version
 		// only ever shows the single latest BUYER/SELLER zone. Match
@@ -923,7 +923,7 @@ const hObCandle =
 		//
 		// RV-25
 		// Zones previously used startTime/endTime/type:"DEMAND"
-		// (uppercase) with no id/color â€” InstitutionalZonePrimitive
+		// (uppercase) with no id/color — InstitutionalZonePrimitive
 		// requires id, from, to (not startTime/endTime), color, and
 		// a lowercase type ("demand"/"supply"/"fvg"/"liquidity").
 		// Every field below now matches that contract exactly.
@@ -1484,7 +1484,7 @@ const hObCandle =
 		// RV-27
 		// RV-26 fixed timeToCoordinate() returning null for
 		// unresolvable future timestamps by setting `to` equal to
-		// `from` â€” but that made from === to on every zone, i.e.
+		// `from` — but that made from === to on every zone, i.e.
 		// zero width, invisible. Fix: extend every still-active
 		// zone's `to` to the current bar on every tick, so the
 		// rectangle visually stretches from its origin candle to

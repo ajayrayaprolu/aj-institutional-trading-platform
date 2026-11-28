@@ -702,7 +702,7 @@ function buildIndexes() {
 }
 
 //======================================================
-// INDEX DETECTION (module-level — shared by
+// INDEX DETECTION (module-level â€” shared by
 // getAliceBlueContractBySymbol and toUISymbol so both
 // use the same, more reliable text-based heuristic
 // instead of just checking exchangeSegment for "idx".)

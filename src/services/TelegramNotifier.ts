@@ -220,8 +220,8 @@ class TelegramNotifierImpl {
                     : "n/a";
 
                 const line = tick.executionAllowed
-                    ? `Signal active Â· Entry ${tick.entry} Â· SL ${tick.stopLoss} Â· TP1 ${tick.tp1} Â· LTP ${priceText}`
-                    : `Watching Â· LTP ${priceText}`;
+                    ? `Signal active · Entry ${tick.entry} · SL ${tick.stopLoss} · TP1 ${tick.tp1} · LTP ${priceText}`
+                    : `Watching · LTP ${priceText}`;
 
                 result.push({ source, symbol, line });
             });

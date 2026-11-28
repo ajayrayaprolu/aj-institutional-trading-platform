@@ -8,9 +8,9 @@
  *
  * Responsibilities:
  * -----------------
- * â€¢ Consumes the outputs of every upstream engine.
- * â€¢ Performs the final execution authorization.
- * â€¢ Produces only:
+ * • Consumes the outputs of every upstream engine.
+ * • Performs the final execution authorization.
+ * • Produces only:
  *
  *      BUY
  *      SELL
@@ -18,10 +18,10 @@
  *
  * This engine DOES NOT:
  * ---------------------
- * â€¢ Calculate Stop Loss
- * â€¢ Calculate Take Profit
- * â€¢ Calculate Position Size
- * â€¢ Execute Trades
+ * • Calculate Stop Loss
+ * • Calculate Take Profit
+ * • Calculate Position Size
+ * • Execute Trades
  *
  * AJ Architecture
  *
@@ -70,7 +70,7 @@ export class ExecutionAuthority {
 	// threshold (MIN_CONFIDENCE_SCORE = 10) so the two
 	// engines agree on what "qualified" means.
 	// MIN_RISK_SCORE only affects diagnostics/approvalRatio
-	// display, not the actual gate below â€” lowered for
+	// display, not the actual gate below — lowered for
 	// consistency, not required for trades to flow.
 	//--------------------------------------------------
 	private static get minConfidence(): number {
@@ -915,7 +915,7 @@ export class ExecutionAuthority {
 		//
 		// executionAllowed has been false in every RV-10-logged
 		// cycle, but nothing in this file has ever printed to
-		// console. Same approach that found the engineState bug â€”
+		// console. Same approach that found the engineState bug —
 		// direct dump instead of guessing further.
 		//--------------------------------------------------
 

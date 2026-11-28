@@ -1,0 +1,17 @@
+REVIEW: C:\AI-Institutional\docs\fyersendtoend.txt | Markers: 1
+REVIEW: C:\AI-Institutional\docs\Symbolsearchimplementations.txt | Markers: 2
+REVIEW: C:\AI-Institutional\server\aliceblue\history.js | Markers: 1
+INVALID UTF8: C:\AI-Institutional\server\aliceblue\symbolMaster.js
+REVIEW: C:\AI-Institutional\server\zerodha\ZerodhaLiveFeed.ts | Markers: 1
+REVIEW: C:\AI-Institutional\src\App.tsx | Markers: 1
+REVIEW: C:\AI-Institutional\src\charts\ChartEngine.tsx | Markers: 1
+REVIEW: C:\AI-Institutional\src\components\AJInstitutionalMasterHeader.tsx | Markers: 1
+REVIEW: C:\AI-Institutional\src\indicators\AJIndicator\AJDecisionEngine.ts | Markers: 1
+INVALID UTF8: C:\AI-Institutional\src\indicators\AJIndicator\AJRuntimeContext.ts
+REVIEW: C:\AI-Institutional\src\indicators\AJIndicator\AJRuntimeContextBuilder.ts | Markers: 1
+REVIEW: C:\AI-Institutional\src\indicators\AJIndicator\config\AJRuntimeParameters.ts | Markers: 1
+REVIEW: C:\AI-Institutional\src\indicators\AJIndicator\core\StateMachine.ts | Markers: 1
+REVIEW: C:\AI-Institutional\src\indicators\AJIndicator\engines\Authority\ExecutionAuthority.ts | Markers: 1
+REVIEW: C:\AI-Institutional\src\indicators\AJIndicator\engines\Authority\ExecutionAuthorityTypes.ts | Markers: 1
+REVIEW: C:\AI-Institutional\src\pages\AdminAccessPage-grouped-preview.tsx | Markers: 1
+REVIEW: C:\AI-Institutional\src\services\TelegramNotifier.ts | Markers: 1

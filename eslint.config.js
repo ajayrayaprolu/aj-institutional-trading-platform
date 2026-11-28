@@ -10,7 +10,25 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores([
+  'dist/**',
+  '**/dist/**',
+  'node_modules/**',
+  '**/node_modules/**',
+
+  // Backups and archived patch copies
+  '.backups/**',
+  '**/.backups/**',
+  'backups/**',
+  '**/backups/**',
+
+  // Generated and temporary files
+  'coverage/**',
+  '**/coverage/**',
+  '.vite/**',
+  '**/*.bak',
+  '**/*.backup',
+]),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

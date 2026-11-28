@@ -12,11 +12,11 @@
 //
 // Responsibilities
 //
-// â€¢ IDataFeed implementation
-// â€¢ WebSocket connection
-// â€¢ Subscription management
-// â€¢ Symbol registration
-// â€¢ Connection lifecycle
+// • IDataFeed implementation
+// • WebSocket connection
+// • Subscription management
+// • Symbol registration
+// • Connection lifecycle
 //
 //======================================================
 
@@ -335,7 +335,7 @@ implements IDataFeed {
     // LAST TICK
 	//src/feeds/ZerodhaLiveFeed.ts - Part 2 Includes:
 	//Tick buffering
-	//Tick â†’ Candle conversion
+	//Tick → Candle conversion
 	//Runtime callback
 	//Heartbeat
 	//Auto reconnect

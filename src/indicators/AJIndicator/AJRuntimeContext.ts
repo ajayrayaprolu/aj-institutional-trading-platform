@@ -19,47 +19,47 @@
  * AJ v2 Frozen Architecture
  *
  * Raw Market Data
- *        �
- *        ?
+ *        │
+ *        ▼
  * Market State Engine
- *        �
- *        ?
+ *        │
+ *        ▼
  * Order Flow Engine
- *        �
- *        ?
+ *        │
+ *        ▼
  * Market Structure Engine
- *        �
- *        ?
+ *        │
+ *        ▼
  * Liquidity Engine
- *        �
- *        ?
+ *        │
+ *        ▼
  * Order Block Engine
- *        �
- *        ?
+ *        │
+ *        ▼
  * Trend Engine
- *        �
- *        ?
+ *        │
+ *        ▼
  * Price Action Engine
- *        �
- *        ?
+ *        │
+ *        ▼
  * Momentum Engine
- *        �
- *        ?
+ *        │
+ *        ▼
  * Volatility Engine
- *        �
- *        ?
+ *        │
+ *        ▼
  * Multi-Timeframe Engine
- *        �
- *        ?
+ *        │
+ *        ▼
  * Risk Qualification Engine
- *        �
- *        ?
+ *        │
+ *        ▼
  * Confidence Engine
- *        �
- *        ?
+ *        │
+ *        ▼
  * Trade Authority
- *        �
- *        ?
+ *        │
+ *        ▼
  * Execution Engine
  *
  * Notes
@@ -714,9 +714,9 @@ extends RuntimeContext {
 	//
 	// Canonical ownership now belongs to:
 	//
-	// • ContextEngine
-	// • AIConfidenceEngine
-	// • ExecutionAuthority
+	// â€¢ ContextEngine
+	// â€¢ AIConfidenceEngine
+	// â€¢ ExecutionAuthority
 	//
 	// Remove only after every consumer has migrated.
 	//--------------------------------------------------

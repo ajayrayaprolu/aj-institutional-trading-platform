@@ -9,7 +9,7 @@
 // - Render candles, selected overlays, AJ markers, price lines, institutional zones, and dashboard.
 // -
 // - AJ v2 Flow:
-// - ChartWindow â†’ RuntimeEngine â†’ AJHost â†’ hostResult â†’ ChartEngine.
+// - ChartWindow → RuntimeEngine → AJHost → hostResult → ChartEngine.
 // -
 // - ChartEngine receives:
 // - candles, indicators, chartId, timeframe, and hostResult.
@@ -24,82 +24,82 @@
 // - Execute AJHost, RuntimeEngine, AJIndicator, trading logic, state machine, or business decisions.
 // -
 // - Final Rule:
-// - AJ Engines decide â†’ RuntimeEngine processes â†’ AJHost adapts â†’ ChartWindow orchestrates â†’ ChartEngine renders.
+// - AJ Engines decide → RuntimeEngine processes → AJHost adapts → ChartWindow orchestrates → ChartEngine renders.
 // /**************************************************************************************************
 // 
 // - AJ v2 ARCHITECTURE:
 // -
 // - ChartWindow
-// -      â”‚
-// -      â”œâ”€â”€ Candle Lifecycle
-// -      â”œâ”€â”€ RuntimeContext
-// -      â”‚
-// -      â–¼
+// -      │
+// -      ├── Candle Lifecycle
+// -      ├── RuntimeContext
+// -      │
+// -      ▼
 // - RuntimeEngine
-// -      â”‚
-// -      â–¼
+// -      │
+// -      ▼
 // - RuntimeResult
-// -      â”‚
-// -      â–¼
+// -      │
+// -      ▼
 // - AJHost
-// -      â”‚
-// -      â–¼
+// -      │
+// -      ▼
 // - AJIndicator
-// -      â”‚
-// -      â–¼
+// -      │
+// -      ▼
 // - AJDecisionEngine
-// -      â”‚
-// -      â”œâ”€â”€ Context
-// -      â”œâ”€â”€ Market State
-// -      â”œâ”€â”€ Order Flow
-// -      â”œâ”€â”€ Market Structure
-// -      â”œâ”€â”€ Liquidity
-// -      â”œâ”€â”€ Order Block
-// -      â”œâ”€â”€ Trend
-// -      â”œâ”€â”€ Price Action
-// -      â”œâ”€â”€ Momentum
-// -      â”œâ”€â”€ Volatility
-// -      â”œâ”€â”€ Multi-Timeframe
-// -      â”œâ”€â”€ Risk
-// -      â”œâ”€â”€ Confidence
-// -      â”œâ”€â”€ Authority
-// -      â”œâ”€â”€ State Machine
-// -      â””â”€â”€ Execution
-// -      â”‚
-// -      â–¼
+// -      │
+// -      ├── Context
+// -      ├── Market State
+// -      ├── Order Flow
+// -      ├── Market Structure
+// -      ├── Liquidity
+// -      ├── Order Block
+// -      ├── Trend
+// -      ├── Price Action
+// -      ├── Momentum
+// -      ├── Volatility
+// -      ├── Multi-Timeframe
+// -      ├── Risk
+// -      ├── Confidence
+// -      ├── Authority
+// -      ├── State Machine
+// -      └── Execution
+// -      │
+// -      ▼
 // - AJIndicatorResult
-// -      â”‚
-// -      â–¼
+// -      │
+// -      ▼
 // - AJHost Output
-// -      â”‚
-// -      â–¼
+// -      │
+// -      ▼
 // - ChartEngine
-// -      â”‚
-// -      â”œâ”€â”€ Candles
-// -      â”œâ”€â”€ EMA / VWAP
-// -      â”œâ”€â”€ Markers
-// -      â”œâ”€â”€ Entry / SL / TP
-// -      â”œâ”€â”€ Demand / Supply
-// -      â”œâ”€â”€ FVG / Liquidity
-// -      â””â”€â”€ Institutional Dashboard
-// -      â”‚
-// -      â–¼
+// -      │
+// -      ├── Candles
+// -      ├── EMA / VWAP
+// -      ├── Markers
+// -      ├── Entry / SL / TP
+// -      ├── Demand / Supply
+// -      ├── FVG / Liquidity
+// -      └── Institutional Dashboard
+// -      │
+// -      ▼
 // - Lightweight Charts
 // -
 // - AJ v2 OWNERSHIP:
 // - Market Data
-// - ChartWindow â†’ Runtime Lifecycle & Orchestration
-// - RuntimeEngine â†’ Runtime Processing
-// - AJIndicator â†’ Public AJ Facade
-// - AJDecisionEngine â†’ Institutional Pipeline
-// - AJ Engines â†’ Business Logic
-// - AJRuntimeParameters â†’ Runtime Thresholds
-// - AJHost â†’ AJ Runtime/Renderer Adapter
-// - ChartEngine â†’ Visualization Only
+// - ChartWindow → Runtime Lifecycle & Orchestration
+// - RuntimeEngine → Runtime Processing
+// - AJIndicator → Public AJ Facade
+// - AJDecisionEngine → Institutional Pipeline
+// - AJ Engines → Business Logic
+// - AJRuntimeParameters → Runtime Thresholds
+// - AJHost → AJ Runtime/Renderer Adapter
+// - ChartEngine → Visualization Only
 // -
 // - FINAL RULE:
-// - Engines decide â†’ Runtime processes â†’ AJHost adapts â†’ ChartWindow orchestrates
-// - â†’ ChartEngine renders â†’ Lightweight Charts displays.
+// - Engines decide → Runtime processes → AJHost adapts → ChartWindow orchestrates
+// - → ChartEngine renders → Lightweight Charts displays.
 // 
 //**************************************************************************************************/
 
@@ -1238,7 +1238,7 @@ export default function ChartEngine({
     //
     // RV-28
     // showZones was set on RuntimeParameters.forChart(chartId) by
-    // AJSettingsBridge.apply(), but ChartEngine never read it â€” the
+    // AJSettingsBridge.apply(), but ChartEngine never read it — the
     // checkbox was fully wired up to a value nothing consumed. Read
     // it live here so toggling the setting actually shows/hides
     // zones.

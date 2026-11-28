@@ -288,7 +288,7 @@ export class AJDecisionEngine {
 		payload.ajRuntime.scoreShort =
 			contextResult.shortScore;
 
-		// RV-11B â€” ajRuntime.tradeDirectionFinal/tradeScore were never
+		// RV-11B — ajRuntime.tradeDirectionFinal/tradeScore were never
 		// synced (only the top-level payload.tradeDirectionFinal was).
 		// If the debug dashboard reads ajRuntime directly, this is why
 		// it shows SCORE 0 / DIRECTION NONE despite real values upstream.
@@ -437,7 +437,7 @@ export class AJDecisionEngine {
         // RV-08B
         // AJContextEngine.evaluate() already computes this result
         // internally (see its own RV-07E TRACE) but never returns it.
-        // Re-deriving it here is a stopgap â€” evaluate() is a pure
+        // Re-deriving it here is a stopgap — evaluate() is a pure
         // static function, so this is identical to what AJContextEngine
         // already computed, not a second independent calculation.
         //--------------------------------------------------
@@ -449,7 +449,7 @@ export class AJDecisionEngine {
 		// from ajRuntime.tradeDirectionFinal, which is always 0 at
 		// build time (AJRuntimeContextBuilder.ts leaves it as a
 		// placeholder). Only payload.scoreInputs.tradeDirection was
-		// ever resynced (RV-07E) â€” trend.direction/momentum.direction
+		// ever resynced (RV-07E) — trend.direction/momentum.direction
 		// stayed stale at 0, permanently failing ConfidenceEngine's
 		// trend/momentum checks against the real direction.
 		payload.scoreInputs.trend = {
@@ -1341,13 +1341,13 @@ export class AJDecisionEngine {
 				// RV-08C
 				// RV-08B's reasoning was wrong (see chat). Only
 				// `confidence` is confirmed valid on
-				// ExecutionAuthorityInputs â€” the compiler itself
+				// ExecutionAuthorityInputs — the compiler itself
 				// suggested it ("Did you mean to write 'confidence'?").
 				// Removed the other 5 guessed fields instead of
 				// whack-a-moling them one build at a time.
 				// confidenceResult already carries .confidence,
 				// .tradeQualified, .confidenceGrade, .evidence in
-				// one object â€” likely sufficient on its own.
+				// one object — likely sufficient on its own.
 				
 				confidence:
 					confidenceResult,
@@ -1357,7 +1357,7 @@ export class AJDecisionEngine {
 				// payload.authorityInputs were captured in
 				// AJPayloadBuilder.ts BEFORE RV-07F synced
 				// ajRuntime.tradeDirectionFinal to the canonical
-				// value â€” only the top-level tradeDirection above
+				// value — only the top-level tradeDirection above
 				// was ever refreshed. trendAligned/structureAligned
 				// therefore compared a stale 0 against the real
 				// direction (1/-1) on every cycle, permanently
@@ -2280,7 +2280,7 @@ export class AJDecisionEngine {
             // and never overridden, so StateMachine's genericReady was
             // always false and ARMED could never reach CONFIRMED, in
             // any mode. aiResult/smcResult only exist here (computed
-            // earlier in this same function) â€” AJPayloadBuilder.ts
+            // earlier in this same function) — AJPayloadBuilder.ts
             // runs before either engine, so it can't supply these.
             //
             // common_originalCoreReady is an inference: for pure
@@ -2665,8 +2665,8 @@ export class AJDecisionEngine {
 		// ONE named stage. The top-level snapshot fields
 		// AJDebugBuilder.ts actually reads (trace.direction,
 		// trace.longScore, trace.tradeScore, trace.lifecycle,
-		// trace.aiBestScore, trace.aiBestDir) are only set once â€”
-		// to their defaults, inside AJPipelineTrace.begin() â€” and
+		// trace.aiBestScore, trace.aiBestDir) are only set once —
+		// to their defaults, inside AJPipelineTrace.begin() — and
 		// .update(), the only method that can change them, was
 		// never called anywhere in this file. This single call
 		// closes that gap.
@@ -2678,7 +2678,7 @@ export class AJDecisionEngine {
 		// on ContextResult, so it never reached this file. The debug
 		// dashboard's expected shape (ema, vwap, cvd, adx, context,
 		// insideBar, boost) doesn't map 1:1 onto AJ v2's real engine
-		// output either â€” insideBar and boost have no equivalent
+		// output either — insideBar and boost have no equivalent
 		// anywhere in the current pipeline, left at 0 rather than
 		// invented. Everything else below maps to a real ContextResult
 		// field already present on contextResult.
@@ -2987,7 +2987,7 @@ export class AJDecisionEngine {
             orderBlockZones: payload.ajRuntime.orderBlockZones ?? [],
 
 			// RV-31
-			// targetZones/neutralZones were hardcoded [] â€” never
+			// targetZones/neutralZones were hardcoded [] — never
 			// populated anywhere in the pipeline. Target Zone now
 			// tracks TP3 whenever a trade plan is approved; Neutral
 			// Zone shows the recent 20-bar range whenever Authority

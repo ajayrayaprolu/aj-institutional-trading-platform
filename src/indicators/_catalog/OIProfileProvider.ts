@@ -20,6 +20,7 @@ const KNOWN_BROKERS: readonly string[] = ["fyers", "indstocks", "zerodha", "alic
 export function canonicalIndexUnderlying(symbol: string): string | null {
     const root = String(symbol ?? "").trim().toUpperCase()
         .replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA)\s*:/, "")
+        .replace(/-INDEX$/, "")
         .replace(/\s+/g, " ").trim();
     if (["NIFTY 50", "NIFTY50", "NIFTY"].includes(root)) return "NIFTY";
     if (["NIFTY BANK", "BANK NIFTY", "NIFTYBANK", "BANKNIFTY", "NIFTY BANK INDEX"].includes(root)) return "BANKNIFTY";

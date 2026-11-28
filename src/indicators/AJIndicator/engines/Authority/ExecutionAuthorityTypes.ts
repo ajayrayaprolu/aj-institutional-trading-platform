@@ -10,10 +10,10 @@
  *
  * Responsibilities:
  * -----------------
- * â€¢ Defines every input consumed by the Execution Authority.
- * â€¢ Aggregates outputs from Confidence, Risk Qualification,
- * â€¢ Trend, Momentum, Market Structure, Volatility,
- * â€¢ Multi-Timeframe and Runtime.
+ * • Defines every input consumed by the Execution Authority.
+ * • Aggregates outputs from Confidence, Risk Qualification,
+ * • Trend, Momentum, Market Structure, Volatility,
+ * • Multi-Timeframe and Runtime.
  *
  * This file contains contracts only.
  * No calculations belong here.
