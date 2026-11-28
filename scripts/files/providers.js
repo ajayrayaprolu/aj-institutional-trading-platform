@@ -9,10 +9,13 @@
 // session) and list it here.
 //======================================================
 import { getFyersOiProfile } from "../fyers/optionChain.js";
+import { getAliceBlueOiProfile } from "./aliceblueOi.js";
+import { getZerodhaOiProfile } from "../zerodha/optionChain.js";
+import { getIndstocksOiProfile } from "../indstocks/optionChain.js";
 
 export const OI_PROVIDERS = {
-    fyers: getFyersOiProfile
-    // indstocks: ...   (next)
-    // zerodha:   ...
-    // aliceblue: ...
+    fyers: getFyersOiProfile,
+    indstocks: getIndstocksOiProfile,
+    zerodha: getZerodhaOiProfile,
+    aliceblue: getAliceBlueOiProfile
 };
