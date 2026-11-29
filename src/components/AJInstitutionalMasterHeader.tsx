@@ -51,6 +51,7 @@ type AJProfile = {
   id?: string;
   name?: string;
   displayName?: string;
+  full_name?: string | null;
   email?: string;
   role?: string;
   platformRole?: string | null;
@@ -92,6 +93,7 @@ export default function AJInstitutionalMasterHeader({
   brokers,
   onNavigate,
   onHome,
+  onNotifications,
   onToggleTheme,
   theme = "dark",
   onProfile,
@@ -102,6 +104,7 @@ export default function AJInstitutionalMasterHeader({
   const [profileLoading, setProfileLoading] = useState(true);
   const [profile, setProfile] = useState<AJProfile | null>(null);
   const [profileError, setProfileError] = useState(false);
+  const [pendingRegistrationCount, setPendingRegistrationCount] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -182,6 +185,7 @@ export default function AJInstitutionalMasterHeader({
   const displayName =
     profile?.displayName ||
     profile?.name ||
+    profile?.full_name ||
     profile?.email?.split("@")[0] ||
     "AJ user";
 
@@ -209,6 +213,36 @@ export default function AJInstitutionalMasterHeader({
             : profile?.platformRole === "aiops_user"
           ? "AIOpsUser"
           : profile?.role || profile?.platformRole || "user";
+
+  useEffect(() => {
+    const canReview = Boolean(profile?.platformRole === "primary_admin" ||
+      profile?.platformRole === "secondary_admin" ||
+      profile?.tenantMembership?.role === "tenant_admin");
+    if (!canReview) {
+      setPendingRegistrationCount(0);
+      return;
+    }
+    let active = true;
+    const refreshPendingCount = async () => {
+      try {
+        const response = await fetch("/api/auth/registration-requests", {
+          credentials: "include", cache: "no-store", headers: { Accept: "application/json" }
+        });
+        const data = await response.json();
+        if (active && response.ok && data?.success && Array.isArray(data.requests)) {
+          setPendingRegistrationCount(data.requests.length);
+        }
+      } catch { /* The bell remains usable if the count endpoint is temporarily unavailable. */ }
+    };
+    void refreshPendingCount();
+    const timer = window.setInterval(refreshPendingCount, 30000);
+    window.addEventListener("focus", refreshPendingCount);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshPendingCount);
+    };
+  }, [profile]);
 
   return (
     <header
@@ -353,15 +387,18 @@ export default function AJInstitutionalMasterHeader({
             className="aj-master-icon"
             type="button"
             onClick={() => {
-              // The bell opens the Messaging & Notifications workspace on every page.
-              // Use the same parent navigation callback as the left workspace navigator.
-              onNavigate("watchlist");
+              // Open the in-app registration inbox when the parent provides a handler.
+              // Other pages retain the existing Messaging & Notifications navigation.
+              if (onNotifications) onNotifications();
+              else onNavigate("watchlist");
             }}
             title="Open Messaging & Notifications"
             aria-label="Open Messaging & Notifications"
           >
             <Bell size={18} />
-            <i className="aj-master-notification-dot" />
+            {pendingRegistrationCount > 0
+              ? <span aria-label={`${pendingRegistrationCount} pending registration requests`} style={{ position: "absolute", top: 2, right: 1, minWidth: 16, height: 16, padding: "0 4px", display: "grid", placeItems: "center", borderRadius: 99, background: "#dc2626", color: "#fff", fontSize: 9, fontWeight: 900, lineHeight: 1 }}>{pendingRegistrationCount > 99 ? "99+" : pendingRegistrationCount}</span>
+              : <i className="aj-master-notification-dot" /> }
           </button>
 
           <button

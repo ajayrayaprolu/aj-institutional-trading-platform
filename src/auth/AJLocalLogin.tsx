@@ -10,7 +10,7 @@ type Props = { onAuthenticated: () => void; welcomeBack?: boolean };
 type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 type Mode = "login" | "register" | "bootstrap"; // AJ_FIRST_RUN_UI_V4
 
-const validPassword = (pw: string) => pw.length >= 8 && /[A-Za-z]/.test(pw) && /\d/.test(pw);
+const validPassword = (pw: string) => pw.length >= 8;
 
 const BROKERS: Broker[] = ["fyers", "indstocks", "aliceblue", "zerodha", "dhan"];
 const BROKER_LABELS: Record<Broker, string> = {
@@ -83,7 +83,7 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
 
     if (mode === "register" || mode === "bootstrap") {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) { setMessage("Enter a valid email address."); setBusy(false); return; }
-      if (!validPassword(form.password)) { setMessage("Password must be 8+ chars with letter and number."); setBusy(false); return; }
+      if (!validPassword(form.password)) { setMessage("Password must be at least 8 characters."); setBusy(false); return; }
       if (form.password !== form.confirmPassword) { setMessage("Passwords do not match."); setBusy(false); return; }
       if (mode === "register" && form.selectedBrokers.length === 0) { setMessage("Select at least one broker."); setBusy(false); return; }
     }

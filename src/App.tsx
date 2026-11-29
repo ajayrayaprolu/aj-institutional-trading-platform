@@ -1025,7 +1025,13 @@ function App() {
         onHome={navigateHome}
         onToggleTheme={toggleTheme}
         theme={theme}
-        onNotifications={() => { /* No existing notification handler on these pages. */ }}
+        onNotifications={() => {
+          navigateWorkspace("watchlist");
+          const url = new URL(window.location.href);
+          url.searchParams.set("approvals", "1");
+          window.history.replaceState({}, "", url.toString());
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        }}
         onProfile={() => { /* Account management remains in the existing account UI. */ }}
         onSignOut={() => void logout()}
         profileLabel="Account"

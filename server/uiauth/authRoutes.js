@@ -44,6 +44,9 @@ const userColumns = db.prepare("PRAGMA table_info(aj_users)").all();
 if (!userColumns.some((column) => column.name === "role")) {
   db.exec("ALTER TABLE aj_users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
 }
+if (!userColumns.some((column) => column.name === "full_name")) {
+  db.exec("ALTER TABLE aj_users ADD COLUMN full_name TEXT");
+}
 // AJ_PLATFORM_ROLE_BOOTSTRAP_V1: no implicit administrator promotion.
 db.exec(`
   CREATE TABLE IF NOT EXISTS aj_user_access (
@@ -201,7 +204,7 @@ function passwordHash(password, salt) {
 
 function validPassword(password) {
   return typeof password === "string" &&
-    password.length >= 12 &&
+    password.length >= 8 &&
     password.length <= 1024;
 }
 
@@ -254,7 +257,7 @@ function currentUser(req) {
   db.prepare("DELETE FROM aj_sessions WHERE expires_at <= ?").run(now);
 
   const row = db.prepare(`
-    SELECT u.id, u.email, u.role
+    SELECT u.id, u.email, u.role, u.full_name
     FROM aj_sessions s
     JOIN aj_users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled = 0
@@ -330,7 +333,7 @@ function createSessionForUser(user, res) {
     VALUES (?, ?, ?, ?)
   `).run(hashToken(token), user.id, now + SESSION_MS, now);
   setSessionCookie(res, token);
-  return { id: user.id, email: user.email, role: user.role };
+  return { id: user.id, email: user.email, role: user.role, full_name: user.full_name || null };
 }
 
 function validateRegistration(email, password, confirmPassword) {
@@ -338,13 +341,194 @@ function validateRegistration(email, password, confirmPassword) {
     return "Enter a valid email address.";
   }
   if (!validPassword(password)) {
-    return "Use a password of at least 12 characters.";
+    return "Use a password of at least 8 characters.";
   }
   if (password !== confirmPassword) {
     return "Passwords do not match.";
   }
   return null;
 }
+
+
+// AJ_PUBLIC_REGISTRATION_APPROVAL_API_V1
+router.post("/register-request", requireSameOrigin, (req, res) => {
+  const fullName = typeof req.body?.fullName === "string" ? req.body.fullName.trim() : "";
+  const companyName = typeof req.body?.companyName === "string" ? req.body.companyName.trim() : "";
+  const email = normalizeEmail(req.body?.email);
+  const password = req.body?.password;
+  const confirmPassword = req.body?.confirmPassword;
+  const validationError = validateRegistration(email, password, confirmPassword);
+  if (validationError) return jsonError(res, 400, validationError);
+  if (!fullName || fullName.length > 100 || /[\u0000-\u001F\u007F]/.test(fullName)) {
+    return jsonError(res, 400, "Enter a valid full name (100 characters or fewer).");
+  }
+  if (companyName.length > 100 || /[\u0000-\u001F\u007F]/.test(companyName)) {
+    return jsonError(res, 400, "Company name must be 100 characters or fewer.");
+  }
+  const brokers = normalizeAccessList(req.body?.selectedBrokers, VALID_BROKERS);
+  if (!brokers || brokers.length === 0) return jsonError(res, 400, "Select at least one valid broker.");
+  const id = crypto.randomUUID();
+  const salt = crypto.randomBytes(32).toString("hex");
+  const now = Date.now();
+  try {
+    db.prepare(`
+      INSERT INTO aj_registration_requests
+        (id, full_name, email, company_name, requested_brokers_json,
+         password_salt, password_hash, status, created_at)
+      SELECT ?, ?, ?, ?, ?, ?, ?, 'pending', ?
+      WHERE NOT EXISTS (SELECT 1 FROM aj_users WHERE email = ? COLLATE NOCASE)
+        AND NOT EXISTS (
+          SELECT 1 FROM aj_registration_requests
+          WHERE email = ? COLLATE NOCASE AND status = 'pending'
+        )
+    `).run(id, fullName, email, companyName || null, JSON.stringify(brokers),
+      salt, passwordHash(password, salt), now, email, email);
+    const saved = db.prepare("SELECT id FROM aj_registration_requests WHERE id = ?").get(id);
+    if (!saved) return jsonError(res, 409, "An account or pending registration already exists for this email.");
+    return res.status(201).json({ success: true, pending: true, message: "Registration request submitted for administrator review." });
+  } catch (error) {
+    if (String(error?.message ?? "").includes("UNIQUE constraint failed")) {
+      return jsonError(res, 409, "An account or pending registration already exists for this email.");
+    }
+    console.error("[AJ REGISTRATION REQUEST]", error?.message);
+    return jsonError(res, 500, "Unable to submit registration request.");
+  }
+});
+
+function registrationRequestVisibleToTenant(request, tenant) {
+  const normalize = value => String(value || "").trim().toLocaleLowerCase();
+  return Boolean(request.company_name && normalize(request.company_name) === normalize(tenant.name));
+}
+
+router.get("/registration-requests", (req, res) => {
+  const actor = currentUser(req);
+  if (!actor) return jsonError(res, 401, "Sign in required.");
+  const platformAdmin = isPlatformAdmin(actor.id);
+  if (!platformAdmin && !isAIOpsUser(actor.id)) {
+    const membership = activeTenantMembership(actor.id);
+    if (!membership || membership.role !== "tenant_admin") {
+      return jsonError(res, 403, "Tenant administrator access required.");
+    }
+    req.ajTenant = membership;
+  }
+  if (isAIOpsUser(actor.id)) return jsonError(res, 403, "AIOps accounts cannot review registration requests.");
+
+  const rows = db.prepare(`
+    SELECT id, full_name, email, company_name, requested_brokers_json, status, created_at
+    FROM aj_registration_requests
+    WHERE status = 'pending'
+    ORDER BY created_at ASC
+  `).all();
+
+  let requests = rows;
+  let tenants = [];
+  if (platformAdmin) {
+    tenants = db.prepare("SELECT id, name FROM aj_tenants WHERE status = 'active' ORDER BY name COLLATE NOCASE").all();
+  } else {
+    const tenant = db.prepare("SELECT id, name FROM aj_tenants WHERE id = ? AND status = 'active'").get(req.ajTenant.tenant_id);
+    requests = tenant ? rows.filter(row => registrationRequestVisibleToTenant(row, tenant)) : [];
+    tenants = tenant ? [{ id: tenant.id, name: tenant.name }] : [];
+  }
+
+  return res.json({
+    success: true,
+    requests: requests.map(row => ({
+      id: row.id,
+      fullName: row.full_name,
+      email: row.email,
+      companyName: row.company_name,
+      requestedBrokers: JSON.parse(row.requested_brokers_json),
+      createdAt: row.created_at
+    })),
+    tenants,
+    platformAdmin
+  });
+});
+
+router.post("/registration-requests/:id/reject", requireSameOrigin, (req, res) => {
+  const actor = currentUser(req);
+  if (!actor) return jsonError(res, 401, "Sign in required.");
+  const platformAdmin = isPlatformAdmin(actor.id);
+  const membership = platformAdmin ? null : activeTenantMembership(actor.id);
+  if (!platformAdmin && (!membership || membership.role !== "tenant_admin")) {
+    return jsonError(res, 403, "Tenant administrator access required.");
+  }
+  if (isAIOpsUser(actor.id)) return jsonError(res, 403, "AIOps accounts cannot review registration requests.");
+  const request = db.prepare("SELECT * FROM aj_registration_requests WHERE id = ? AND status = 'pending'").get(req.params.id);
+  if (!request) return jsonError(res, 404, "Pending registration request not found.");
+  let tenantId = null;
+  if (!platformAdmin) {
+    const tenant = db.prepare("SELECT id, name FROM aj_tenants WHERE id = ? AND status = 'active'").get(membership.tenant_id);
+    if (!tenant || !registrationRequestVisibleToTenant(request, tenant)) return jsonError(res, 403, "This request is outside your tenant scope.");
+    tenantId = tenant.id;
+  }
+  const result = db.prepare(`
+    UPDATE aj_registration_requests
+    SET status = 'rejected', reviewed_at = ?, reviewed_by = ?, assigned_tenant_id = ?, password_salt = '', password_hash = ''
+    WHERE id = ? AND status = 'pending'
+  `).run(Date.now(), actor.id, tenantId, request.id);
+  if (result.changes !== 1) return jsonError(res, 409, "This request has already been reviewed.");
+  return res.json({ success: true });
+});
+
+router.post("/registration-requests/:id/approve", requireSameOrigin, (req, res) => {
+  const actor = currentUser(req);
+  if (!actor) return jsonError(res, 401, "Sign in required.");
+  const platformAdmin = isPlatformAdmin(actor.id);
+  const membership = platformAdmin ? null : activeTenantMembership(actor.id);
+  if (!platformAdmin && (!membership || membership.role !== "tenant_admin")) {
+    return jsonError(res, 403, "Tenant administrator access required.");
+  }
+  if (isAIOpsUser(actor.id)) return jsonError(res, 403, "AIOps accounts cannot approve registration requests.");
+
+  const request = db.prepare("SELECT * FROM aj_registration_requests WHERE id = ? AND status = 'pending'").get(req.params.id);
+  if (!request) return jsonError(res, 404, "Pending registration request not found.");
+
+  const tenantId = platformAdmin ? String(req.body?.tenantId || "").trim() : String(membership.tenant_id);
+  if (!tenantId) return jsonError(res, 400, "Select an active tenant.");
+  const tenant = db.prepare("SELECT id, name FROM aj_tenants WHERE id = ? AND status = 'active'").get(tenantId);
+  if (!tenant) return jsonError(res, 400, "Select a valid active tenant.");
+  if (!platformAdmin && !registrationRequestVisibleToTenant(request, tenant)) {
+    return jsonError(res, 403, "This request is outside your tenant scope.");
+  }
+
+  const membershipRole = String(req.body?.membershipRole || "tenant_user");
+  if (!["tenant_user", "tenant_admin"].includes(membershipRole)) return jsonError(res, 400, "Unsupported tenant membership role.");
+  const brokers = normalizeAccessList(req.body?.brokers, VALID_BROKERS);
+  const features = normalizeAccessList(req.body?.features, VALID_FEATURES);
+  if (!brokers || brokers.length === 0 || !features || features.length === 0) {
+    return jsonError(res, 400, "Select at least one valid broker and one feature.");
+  }
+
+  const userId = crypto.randomUUID();
+  const now = Date.now();
+  try {
+    db.transaction(() => {
+      const claimed = db.prepare(`
+        UPDATE aj_registration_requests
+        SET status = 'approved', reviewed_at = ?, reviewed_by = ?,
+            assigned_tenant_id = ?, created_user_id = ?, password_salt = '', password_hash = ''
+        WHERE id = ? AND status = 'pending'
+      `).run(now, actor.id, tenantId, userId, request.id);
+      if (claimed.changes !== 1) {
+        const error = new Error("This request has already been reviewed.");
+        error.code = "REQUEST_ALREADY_REVIEWED";
+        throw error;
+      }
+      db.prepare(`
+        INSERT INTO aj_users (id, email, password_salt, password_hash, created_at, role, disabled, full_name)
+        VALUES (?, ?, ?, ?, ?, 'user', 0, ?)
+      `).run(userId, request.email, request.password_salt, request.password_hash, now, request.full_name);
+      saveMembership(userId, tenantId, membershipRole, actor.id, brokers, features);
+    })();
+    return res.json({ success: true, user: { id: userId, email: request.email, tenantId, membershipRole } });
+  } catch (error) {
+    if (error?.code === "REQUEST_ALREADY_REVIEWED") return jsonError(res, 409, error.message);
+    if (String(error?.message ?? "").includes("UNIQUE constraint failed")) return jsonError(res, 409, "An account with this email already exists.");
+    console.error("[AJ REGISTRATION APPROVAL]", error?.message);
+    return jsonError(res, 500, "Unable to approve registration request.");
+  }
+});
 
 // Public registration is permitted only for the first account.
 // The SQLite transaction serializes concurrent attempts.
@@ -497,6 +681,32 @@ router.post("/register-admin", requireSameOrigin, (req, res) => {
 
 // AJ_TENANT_SCHEMA_INIT_V1
 migrateTenantSchema(db);
+
+// AJ_PUBLIC_REGISTRATION_REQUESTS_V1
+// Password material is scrypt-hashed before persistence; plaintext is never stored.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS aj_registration_requests (
+    id TEXT PRIMARY KEY,
+    full_name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    company_name TEXT,
+    requested_brokers_json TEXT NOT NULL,
+    password_salt TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+      CHECK (status IN ('pending', 'approved', 'rejected')),
+    created_at INTEGER NOT NULL,
+    reviewed_at INTEGER,
+    reviewed_by TEXT,
+    assigned_tenant_id TEXT,
+    created_user_id TEXT,
+    rejection_reason TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_aj_registration_requests_status_created
+    ON aj_registration_requests(status, created_at);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_aj_registration_requests_pending_email
+    ON aj_registration_requests(email COLLATE NOCASE) WHERE status = 'pending';
+`);
 
 // AJ_PLATFORM_ROLE_ENFORCEMENT_V1
 function platformRole(userId) {
@@ -655,7 +865,7 @@ router.get("/admin-access/users", requireTenantOrPlatformAdmin, (req, res) => {
 
   const rows = (platformAdmin || aiOps)
     ? db.prepare(`
-        SELECT u.id, u.email, u.role, u.disabled, u.created_at,
+        SELECT u.id, u.email, u.role, u.full_name, u.disabled, u.created_at,
                pr.role AS platform_role,
                m.tenant_id, t.name AS tenant_name, m.role AS membership_role
         FROM aj_users u
@@ -666,7 +876,7 @@ router.get("/admin-access/users", requireTenantOrPlatformAdmin, (req, res) => {
         ORDER BY u.created_at ASC
       `).all()
     : db.prepare(`
-        SELECT u.id, u.email, u.role, u.disabled, u.created_at,
+        SELECT u.id, u.email, u.role, u.full_name, u.disabled, u.created_at,
                pr.role AS platform_role,
                m.tenant_id, t.name AS tenant_name, m.role AS membership_role
         FROM aj_users u

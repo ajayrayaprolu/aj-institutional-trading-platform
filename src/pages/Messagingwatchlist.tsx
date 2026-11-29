@@ -6,6 +6,7 @@ import WatchlistPanel from "../components/WatchlistPanel";
 import AlertsPanel from "../components/AlertsPanel";
 import { AiStrategySettingsPanel } from "./AlgoUtilityPages";
 import { TelegramNotifier } from "../services/TelegramNotifier";
+import RegistrationApprovalsPanel from "../components/RegistrationApprovalsPanel";
 
 type KeyStatus = { configured?: boolean; saved?: boolean; source?: string };
 type ConfigResponse = { success?: boolean; error?: string; keys?: Record<string, KeyStatus>; message?: string };
@@ -24,7 +25,9 @@ export default function Messagingwatchlist() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState("");
-  const [activeSection, setActiveSection] = useState<"telegram" | "alerts" | "ai">("telegram");
+  const [activeSection, setActiveSection] = useState<"telegram" | "alerts" | "ai" | "approvals">(
+    new URLSearchParams(window.location.search).get("approvals") === "1" ? "approvals" : "telegram"
+  );
 
   const c = useMemo(() => ({
     page: light ? "#f3f6fc" : "#050a16",
@@ -120,6 +123,7 @@ export default function Messagingwatchlist() {
           { id: "telegram" as const, label: "Telegram Bots", icon: <MessageCircle size={15} /> },
           { id: "alerts" as const, label: "Alerts & WatchList", icon: <BellRing size={15} /> },
           { id: "ai" as const, label: "AI - Market Analysis", icon: <Bot size={15} /> },
+          { id: "approvals" as const, label: "Registration Approvals", icon: <Users size={15} /> },
         ].map((tab) => {
           const selected = activeSection === tab.id;
           return <button key={tab.id} type="button" aria-pressed={selected} onClick={() => setActiveSection(tab.id)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 40, padding: "10px 15px", borderRadius: 10, border: `1px solid ${selected ? (light ? "#2563eb" : "rgba(59,130,246,.65)") : c.border}`, background: selected ? (light ? "#eaf2ff" : "rgba(37,99,235,.20)") : "transparent", color: selected ? (light ? "#1d4ed8" : "#8dbdff") : c.muted, fontSize: 12, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>{tab.icon}{tab.label}</button>;
@@ -175,6 +179,8 @@ export default function Messagingwatchlist() {
         <section style={panel}><div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}><div><h2 style={{ margin: "0 0 6px", fontSize: 19 }}>Saved Watch Lists</h2><p style={{ margin: 0, color: c.muted, fontSize: 12 }}>Existing WatchlistPanel / WatchlistStore is reused.</p></div><span style={{ color: c.muted, border: `1px solid ${c.border}`, borderRadius: 99, padding: "5px 8px", fontSize: 10 }}>EXISTING STORE</span></div><WatchlistPanel onSelectSymbol={(item) => { const value = item as unknown as Record<string, unknown>; setSelectedSymbol(String(value.tradingSymbol ?? value.symbol ?? value.displayName ?? value.name ?? "Selected watchlist item")); }} />{selectedSymbol && <p role="status" style={{ color: c.muted, fontSize: 12 }}>Selected item: <strong>{selectedSymbol}</strong>. Use the existing Charts workspace to open it.</p>}</section>
         <section style={panel}><div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}><BellRing size={20} color="#34d399" /><h2 style={{ margin: 0, fontSize: 19 }}>Alerts &amp; Notifications</h2></div><p style={{ margin: "0 0 14px", color: c.muted, fontSize: 12, lineHeight: 1.65 }}>Existing active and triggered alert controls are reused below. Telegram trade-alert toggle and test behavior remain owned by AlertsPanel.</p><AlertsPanel /></section>
       </div>}
+
+      {activeSection === "approvals" && <RegistrationApprovalsPanel />}
 
       {activeSection === "ai" && <section style={{ ...panel, marginBottom: 16 }}><div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 14 }}><div style={{ width: 42, height: 42, display: "grid", placeItems: "center", borderRadius: 12, background: "rgba(167,139,250,.15)", color: "#a78bfa" }}><Bot size={20} /></div><div><h2 style={{ margin: "0 0 4px", fontSize: 20 }}>AI Market Analysis &amp; Prompt Templates</h2><p style={{ margin: 0, color: c.muted, fontSize: 12, lineHeight: 1.6 }}>Choose the AI provider, maintain prompt templates, and edit or reset market-analysis instructions.</p></div></div><AiStrategySettingsPanel light={light} panel={panel} border={c.border} muted={c.muted} button={button} /></section>}
       {activeSection === "telegram" && <footer style={{ color: c.muted, fontSize: 11, lineHeight: 1.7, padding: "4px 2px" }}><Users size={13} style={{ verticalAlign: "-2px", marginRight: 6 }} />Telegram credentials use the existing account-scoped configuration API. AI prompt persistence continues to use the existing market-analysis endpoint; its tenant isolation depends on that backend route's storage implementation.</footer>}
