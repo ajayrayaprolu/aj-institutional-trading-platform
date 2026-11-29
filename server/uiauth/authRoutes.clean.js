@@ -263,42 +263,70 @@ function currentUser(req) {
   return row || null;
 }
 
-function requireSameOrigin(req, res, next) {
-  // AJ_AUTH_PUBLIC_ORIGIN_ALLOWLIST_V1
-  // Permit the public AJ site when the backend sees an internal proxy Host.
-  // Never accept arbitrary origins: the hostname and scheme must be allowed.
-  const origin = req.get("origin");
-
-  if (!origin) return next();
-
-  try {
-    const parsed = new URL(origin);
-    const hostname = parsed.hostname.toLowerCase();
-    const protocol = parsed.protocol;
-
-    const allowedPublicOrigin =
-      hostname === "ajtrade.in" ||
-      hostname === "www.ajtrade.in";
-
-    const allowedLocalOrigin =
-      (hostname === "localhost" || hostname === "127.0.0.1") &&
-      (protocol === "http:" || protocol === "https:");
-
-    const requestHost = String(req.get("host") || "").toLowerCase();
-    const sameRequestHost =
-      parsed.host.toLowerCase() === requestHost &&
-      (protocol === "http:" || protocol === "https:");
-
-    const allowedPublicScheme =
-      allowedPublicOrigin && protocol === "https:";
-
-    if (!(sameRequestHost || allowedPublicScheme || allowedLocalOrigin)) {
-      return jsonError(res, 403, "Request origin rejected.");
+// AJ_AUTH_ORIGIN_POLICY_V2
+// Origin validation is deployment-agnostic: no customer hostname is hardcoded.
+// Configure AJ_PUBLIC_ORIGIN to the exact browser-facing origin when the app
+// is served through a reverse proxy (scheme + hostname + optional port).
+function getAllowedBrowserOrigins(req) {
+  const allowed = new Set();
+  const addOrigin = (value) => {
+    if (!value) return;
+    try {
+      const parsed = new URL(String(value).trim());
+      if ((parsed.protocol === "https:") &&
+          parsed.origin === String(value).trim().replace(/\/$/, "")) {
+        allowed.add(parsed.origin.toLowerCase());
+      }
+    } catch {
+      // Invalid configuration/header is ignored; it never broadens access.
     }
-  } catch {
-    return jsonError(res, 403, "Request origin rejected.");
+  };
+
+  // Explicit, exact deployment origin. Supports any domain without a source edit.
+  for (const value of String(process.env.AJ_PUBLIC_ORIGIN || "").split(",")) {
+    addOrigin(value);
   }
 
+  // Direct, non-proxied deployments: match the request's own Host header.
+  const requestHost = String(req.get?.("host") || req.headers?.host || "").trim();
+  const requestProto = String(req.protocol || "").toLowerCase();
+  if (requestHost && (requestProto === "https")) {
+    addOrigin(`${requestProto}://${requestHost}`);
+  }
+
+  // Only honor proxy headers when the operator explicitly marks the immediate
+  // reverse proxy as trusted. Never trust arbitrary forwarded headers by default.
+  if (String(process.env.AJ_TRUST_PROXY_ORIGIN || "").toLowerCase() === "true") {
+    const forwardedHost = String(req.get?.("x-forwarded-host") || req.headers?.["x-forwarded-host"] || "")
+      .split(",")[0].trim();
+    const forwardedProto = String(req.get?.("x-forwarded-proto") || req.headers?.["x-forwarded-proto"] || "")
+      .split(",")[0].trim().toLowerCase();
+    if (forwardedHost && (forwardedProto === "https")) {
+      addOrigin(`${forwardedProto}://${forwardedHost}`);
+    }
+  }
+
+  return allowed;
+}
+
+function isAllowedBrowserOrigin(req, origin) {
+  if (!origin) return true; // Non-browser clients may omit Origin.
+  try {
+    const parsed = new URL(String(origin));
+    if (parsed.protocol !== "https:") return false;
+    // An Origin header is an origin, not a URL with credentials/path/query.
+    if (parsed.username || parsed.password || parsed.pathname !== "/" ||
+        parsed.search || parsed.hash || parsed.origin === "null") return false;
+    return getAllowedBrowserOrigins(req).has(parsed.origin.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function requireSameOrigin(req, res, next) {
+  if (!isAllowedBrowserOrigin(req, req.get("origin"))) {
+    return jsonError(res, 403, "Request origin rejected.");
+  }
   return next();
 }
 
@@ -1274,17 +1302,7 @@ router.post("/ws-ticket", requireSameOrigin, (req, res) => {
 // Reuse the exact aj_session cookie + SQLite session validation used by HTTP routes.
 router.authenticateWebSocket = function authenticateWebSocket(req) {
   const origin = String(req.headers?.origin || "");
-  if (origin) {
-    try {
-      const parsed = new URL(origin);
-      const hostname = parsed.hostname.toLowerCase();
-      const protocol = parsed.protocol;
-      const allowedPublic = (hostname === "ajtrade.in" || hostname === "www.ajtrade.in") && protocol === "https:";
-      const allowedLocal = (hostname === "localhost" || hostname === "127.0.0.1") && (protocol === "http:" || protocol === "https:");
-      const sameHost = parsed.host.toLowerCase() === String(req.headers?.host || "").toLowerCase() && (protocol === "http:" || protocol === "https:");
-      if (!(allowedPublic || allowedLocal || sameHost)) return null;
-    } catch { return null; }
-  }
+  if (!isAllowedBrowserOrigin(req, origin)) return null;
 
   // Browser WebSocket subprotocols carry only a short-lived, one-use ticket.
   // Never log this header or the ticket value.
