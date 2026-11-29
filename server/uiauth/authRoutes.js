@@ -307,10 +307,28 @@ router.use((req, res, next) => {
   next();
 });
 
-router.get("/status", (_req, res) => {
+function readFirstRunBootstrap() {
+  try {
+    const value = JSON.parse(fs.readFileSync(path.join(dataDir, "first-run-bootstrap.json"), "utf8"));
+    if (!value || typeof value.email !== "string" || typeof value.tokenHash !== "string") return null;
+    return { email: normalizeEmail(value.email), tokenHash: value.tokenHash };
+  } catch { return null; }
+}
+function validFirstRunToken(token) {
+  const cfg = readFirstRunBootstrap();
+  if (!cfg || typeof token !== "string" || !token) return false;
+  const supplied = crypto.createHash("sha256").update(token).digest();
+  const expected = Buffer.from(cfg.tokenHash, "hex");
+  return expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied);
+}
+// AJ_FIRST_RUN_TOKEN_V1
+router.get("/status", (req, res) => {
   const count = db.prepare("SELECT COUNT(*) AS count FROM aj_users").get().count;
+  const cfg = count === 0 ? readFirstRunBootstrap() : null;
+  const authorized = Boolean(cfg && validFirstRunToken(String(req.query?.setup || "")));
   res.set("Cache-Control", "no-store");
-  res.json({ success: true, registrationRequired: count === 0, bootstrapRequired: count === 0 });
+  res.json({ success: true, registrationRequired: count === 0, bootstrapRequired: count === 0,
+    firstRun: authorized, configuredEmail: authorized ? cfg.email : null });
 });
 
 function createSessionForUser(user, res) {
@@ -343,6 +361,11 @@ router.post("/register-first", requireSameOrigin, (req, res) => {
   const email = normalizeEmail(req.body?.email);
   const password = req.body?.password;
   const confirmPassword = req.body?.confirmPassword;
+  const bootstrap = readFirstRunBootstrap();
+  if (!bootstrap || !validFirstRunToken(String(req.body?.setupToken || "")))
+    return jsonError(res, 403, "A valid one-time deployment setup link is required.");
+  if (email !== bootstrap.email)
+    return jsonError(res, 403, "Use the SuperAdmin email configured by the installer.");
   const validationError = validateRegistration(email, password, confirmPassword);
 
   if (validationError) return jsonError(res, 400, validationError);
@@ -377,6 +400,7 @@ router.post("/register-first", requireSameOrigin, (req, res) => {
       return { id, email, role: "admin" };
     })();
 
+    try { fs.unlinkSync(path.join(dataDir, "first-run-bootstrap.json")); } catch {}
     const publicUser = createSessionForUser(user, res);
     return res.status(201).json({ success: true, authenticated: true, user: publicUser });
   } catch (error) {
@@ -1267,6 +1291,7 @@ router.requirePlatformAdmin = function requirePlatformAdmin(req, res, next) {
 };
 
 export default router;
+
 
 
 

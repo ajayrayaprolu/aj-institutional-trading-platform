@@ -8,7 +8,7 @@ import zerodhaLogo from "../visuals/kite.png";
 
 type Props = { onAuthenticated: () => void; welcomeBack?: boolean };
 type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
-type Mode = "login" | "register";
+type Mode = "login" | "register" | "bootstrap"; // AJ_FIRST_RUN_UI_V4
 
 const validPassword = (pw: string) => pw.length >= 8 && /[A-Za-z]/.test(pw) && /\d/.test(pw);
 
@@ -31,6 +31,7 @@ const BROKER_LOGOS: Record<Broker, string | null> = {
 
 export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: Props) {
   const [mode, setMode] = useState<Mode>("login");
+  const [setupToken, setSetupToken] = useState("");
   const [, setRegistrationRequired] = useState(false);
   const [form, setForm] = useState({
     fullName: "",
@@ -51,7 +52,12 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
         if (!res.ok || !data.success) return;
         if (!active) return;
         setRegistrationRequired(Boolean(data.registrationRequired));
-        if (data.registrationRequired) setMode("register");
+        const token = new URLSearchParams(window.location.search).get("aj_setup") || "";
+        if (token && data.firstRun && data.configuredEmail) {
+          setSetupToken(token);
+          setForm(prev => ({ ...prev, email: data.configuredEmail }));
+          setMode("bootstrap");
+        }
       })
       .catch(() => {});
     return () => { active = false; };
@@ -75,16 +81,16 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
     setBusy(true);
     setMessage("");
 
-    if (mode === "register") {
+    if (mode === "register" || mode === "bootstrap") {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) { setMessage("Enter a valid email address."); setBusy(false); return; }
       if (!validPassword(form.password)) { setMessage("Password must be 8+ chars with letter and number."); setBusy(false); return; }
       if (form.password !== form.confirmPassword) { setMessage("Passwords do not match."); setBusy(false); return; }
-      if (form.selectedBrokers.length === 0) { setMessage("Select at least one broker."); setBusy(false); return; }
+      if (mode === "register" && form.selectedBrokers.length === 0) { setMessage("Select at least one broker."); setBusy(false); return; }
     }
 
     try {
-      const endpoint = mode === "register" ? "/api/auth/register-request" : "/api/auth/login";
-      const body = mode === "register" ? {
+      const endpoint = mode === "bootstrap" ? "/api/auth/register-first" : mode === "register" ? "/api/auth/register-request" : "/api/auth/login";
+      const body = mode === "bootstrap" ? { email: form.email.trim(), password: form.password, confirmPassword: form.confirmPassword, setupToken } : mode === "register" ? {
         fullName: form.fullName.trim(),
         email: form.email.trim(),
         password: form.password,
@@ -107,12 +113,13 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
         return;
       }
 
-      if (mode === "register") {
+      if (mode === "register" || mode === "bootstrap") {
         setMessage("Request submitted. Awaiting approval.");
         setBusy(false);
         return;
       }
 
+      if (setupToken) window.history.replaceState({}, document.title, window.location.pathname);
       onAuthenticated();
     } catch {
       setMessage("Service unavailable.");
@@ -128,19 +135,19 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
           <img src={logoImg} alt="AJ Institutional" className="aj-brand-logo" />
         </header>
 
-        <div className="aj-auth-tabs">
+        <div className="aj-auth-tabs" style={mode === "bootstrap" ? { display: "none" } : undefined}>
           <button type="button" className={`aj-auth-tab ${mode === "login" ? "active" : ""}`} onClick={() => setMode("login")}>Log in</button>
           <button type="button" className={`aj-auth-tab ${mode === "register" ? "active" : ""}`} onClick={() => setMode("register")}>Register</button>
         </div>
 
         <div className="aj-auth-heading">
           <p className="aj-auth-eyebrow">Your multi-broker trading secure workspace</p>
-          <h1>{mode === "register" ? "Create your account" : welcomeBack ? "Welcome back" : "Welcome"}</h1>
-          <p>{mode === "register" ? "Register for approval by an administrator." : "Sign in to manage your trading accounts."}</p>
+          <h1>{mode === "bootstrap" ? "Set up SuperAdmin" : mode === "register" ? "Create your account" : welcomeBack ? "Welcome back" : "Welcome"}</h1>
+          <p>{mode === "bootstrap" ? "Create the primary administrator account for this installation." : mode === "register" ? "Register for approval by an administrator." : "Sign in to manage your trading accounts."}</p>
         </div>
 
         <form onSubmit={submit} className="aj-auth-form">
-          {mode === "register" ? (
+          {mode === "register" || mode === "bootstrap" ? (
             <div className="register-grid">
               <div className="field">
                 <label>Name (optional)</label>
@@ -148,7 +155,7 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
               </div>
               <div className="field">
                 <label>Email address</label>
-                <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="Email" required />
+                <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="Email" readOnly={mode === "bootstrap"} required />
               </div>
               <div className="field full-width">
                 <label>Company Name (optional)</label>
@@ -197,11 +204,11 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
           {message && <div className="aj-auth-message">{message}</div>}
 
           <button type="submit" disabled={busy} className="submit-btn">
-            {busy ? "Please wait..." : mode === "register" ? "Request access" : "Sign in securely"}
+            {busy ? "Please wait..." : mode === "bootstrap" ? "Create SuperAdmin" : mode === "register" ? "Request access" : "Sign in securely"}
           </button>
         </form>
 
-        <div className="footer-links">
+        <div className="footer-links" style={mode === "bootstrap" ? { display: "none" } : undefined}>
           {mode === "login" && (
             <p><button type="button" className="link" onClick={() => setMessage("Contact admin for password reset.")}>Forgot password?</button></p>
           )}
@@ -261,3 +268,5 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
     </main>
   );
 }
+
+
