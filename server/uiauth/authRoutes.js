@@ -364,6 +364,16 @@ router.post("/register-first", requireSameOrigin, (req, res) => {
         VALUES (?, ?, ?, ?, ?, 'admin')
       `).run(id, email, salt, passwordHash(password, salt), now);
 
+      // AJ_PRIMARY_ADMIN_SQLITE_BOOTSTRAP_V1
+      // The first account becomes the protected Primary Admin in SQLite.
+      // Production startup never depends on AJ_PRIMARY_ADMIN_USER_ID or
+      // AJ_PRIMARY_ADMIN_EMAIL environment variables.
+      db.prepare(`
+        INSERT INTO aj_platform_roles
+          (user_id, role, protected_primary, updated_at, updated_by)
+        VALUES (?, 'primary_admin', 1, ?, ?)
+      `).run(id, now, id);
+
       return { id, email, role: "admin" };
     })();
 
@@ -490,31 +500,56 @@ function requirePrimaryAdmin(req, res, next) {
   req.ajUser = user;
   next();
 }
-const configuredPrimaryAdminId = String(process.env.AJ_PRIMARY_ADMIN_USER_ID || "").trim();
-if (!configuredPrimaryAdminId) throw new Error("AJ_PRIMARY_ADMIN_USER_ID must be configured before auth routes start.");
-const configuredPrimaryAdminEmail = String(process.env.AJ_PRIMARY_ADMIN_EMAIL || "").trim().toLowerCase();
-if (configuredPrimaryAdminId !== "a83c5158-6fe7-4198-a40e-fde8ecbc2151" || configuredPrimaryAdminEmail !== "superadmin@ajtrade.in") {
-  throw new Error("AJ primary identity configuration must match the reviewed Primary Admin ID and email.");
+// AJ_PRIMARY_ADMIN_SQLITE_AUTHORITY_V1
+// Primary-admin identity and authorization are stored in SQLite only.
+// Do not require, compare, or promote users from AJ_PRIMARY_ADMIN_USER_ID or
+// AJ_PRIMARY_ADMIN_EMAIL during production server startup.
+//
+// Existing primary_admin rows are intentionally preserved. On a fresh
+// installation, /register-first creates the first user and its protected
+// primary_admin role in one SQLite transaction. We never silently promote an
+// arbitrary existing account during startup.
+let primaryAdminRows = db.prepare(
+  "SELECT user_id FROM aj_platform_roles WHERE role = 'primary_admin'"
+).all();
+
+// Upgrade a legacy database only when there is exactly one enabled admin
+// account and no Primary Admin role yet. If there are multiple candidates,
+// preserve the database unchanged and report the ambiguity.
+if (primaryAdminRows.length === 0) {
+  const legacyAdminCandidates = db.prepare(
+    "SELECT id FROM aj_users WHERE role = 'admin' AND disabled = 0 ORDER BY created_at ASC"
+  ).all();
+
+  if (legacyAdminCandidates.length === 1) {
+    const legacyAdminId = legacyAdminCandidates[0].id;
+    db.transaction(() => {
+      db.prepare(`
+        INSERT INTO aj_platform_roles
+          (user_id, role, protected_primary, updated_at, updated_by)
+        VALUES (?, 'primary_admin', 1, ?, ?)
+        ON CONFLICT(user_id) DO NOTHING
+      `).run(legacyAdminId, Date.now(), legacyAdminId);
+      db.prepare("UPDATE aj_users SET role = 'admin' WHERE id = ?").run(legacyAdminId);
+    })();
+    primaryAdminRows = db.prepare(
+      "SELECT user_id FROM aj_platform_roles WHERE role = 'primary_admin'"
+    ).all();
+    console.info("[AJ AUTH] Migrated the sole existing admin account to SQLite Primary Admin role.");
+  } else if (legacyAdminCandidates.length > 1) {
+    console.error(
+      `[AJ AUTH] WARNING: ${legacyAdminCandidates.length} legacy admin accounts exist but no Primary Admin role is recorded. ` +
+      "No account was promoted automatically; resolve the Primary Admin selection in SQLite."
+    );
+  }
 }
-const configuredPrimaryAdmin = db.prepare("SELECT id, email FROM aj_users WHERE id = ?").get(configuredPrimaryAdminId);
-if (!configuredPrimaryAdmin || String(configuredPrimaryAdmin.email || "").trim().toLowerCase() !== configuredPrimaryAdminEmail) {
-  throw new Error("AJ_PRIMARY_ADMIN_USER_ID and AJ_PRIMARY_ADMIN_EMAIL do not match the same existing account.");
+
+if (primaryAdminRows.length > 1) {
+  console.error(
+    `[AJ AUTH] WARNING: ${primaryAdminRows.length} Primary Admin roles exist in SQLite. ` +
+    "Server startup continues, but administrator role integrity requires review."
+  );
 }
-db.transaction(() => {
-  const otherPrimary = db.prepare("SELECT user_id FROM aj_platform_roles WHERE role = 'primary_admin' AND user_id <> ?").get(configuredPrimaryAdminId);
-  if (otherPrimary) throw new Error("A different Primary Admin is already configured; refusing to replace it.");
-  db.prepare(`
-    INSERT INTO aj_platform_roles (user_id, role, protected_primary, updated_at, updated_by)
-    VALUES (?, 'primary_admin', 1, ?, ?)
-    ON CONFLICT(user_id) DO UPDATE SET role='primary_admin', protected_primary=1, updated_at=excluded.updated_at, updated_by=excluded.updated_by
-  `).run(configuredPrimaryAdminId, Date.now(), configuredPrimaryAdminId);
-  db.prepare("UPDATE aj_users SET role='admin' WHERE id=?").run(configuredPrimaryAdminId);
-  db.prepare(`
-    INSERT INTO aj_platform_roles (user_id, role, protected_primary, updated_at, updated_by)
-    SELECT id, 'secondary_admin', 0, ?, ? FROM aj_users WHERE role='admin' AND id <> ?
-    ON CONFLICT(user_id) DO NOTHING
-  `).run(Date.now(), configuredPrimaryAdminId, configuredPrimaryAdminId);
-})();
 
 // AJ_TENANT_CREATE_LIST_API_V1
 router.get("/admin-access/tenants", (req, res, next) => { const u = currentUser(req); if (u && (isPlatformAdmin(u.id) || isAIOpsUser(u.id))) { req.ajUser = u; return next(); } return requireAdmin(req, res, next); }, (_req, res) => {
