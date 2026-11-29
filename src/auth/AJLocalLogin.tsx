@@ -113,13 +113,26 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
         return;
       }
 
-      if (mode === "register" || mode === "bootstrap") {
-        setMessage("Request submitted. Awaiting approval.");
+      // The first SuperAdmin is created directly by /register-first. The backend
+      // has already created the protected primary_admin role and session cookie.
+      // Never send this bootstrap result through the ordinary approval message.
+      if (mode === "bootstrap") {
+        if (result.authenticated !== true) {
+          setMessage("SuperAdmin was created, but the login session was not confirmed. Please sign in.");
+          setBusy(false);
+          return;
+        }
+        window.history.replaceState({}, document.title, window.location.pathname);
+        onAuthenticated();
+        return;
+      }
+
+      if (mode === "register") {
+        setMessage("Registration request submitted. It will be available for administrator review.");
         setBusy(false);
         return;
       }
 
-      if (setupToken) window.history.replaceState({}, document.title, window.location.pathname);
       onAuthenticated();
     } catch {
       setMessage("Service unavailable.");
@@ -149,18 +162,18 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
         <form onSubmit={submit} className="aj-auth-form">
           {mode === "register" || mode === "bootstrap" ? (
             <div className="register-grid">
-              <div className="field">
+              {mode === "register" && <div className="field">
                 <label>Name (optional)</label>
                 <input name="fullName" value={form.fullName} onChange={handleChange} placeholder="Full name" />
-              </div>
+              </div>}
               <div className="field">
                 <label>Email address</label>
                 <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="Email" readOnly={mode === "bootstrap"} required />
               </div>
-              <div className="field full-width">
+              {mode === "register" && <div className="field full-width">
                 <label>Company Name (optional)</label>
                 <input name="companyName" value={form.companyName} onChange={handleChange} placeholder="Company / Tenant Name" />
-              </div>
+              </div>}
               <div className="field">
                 <label>Password</label>
                 <input name="password" type="password" value={form.password} onChange={handleChange} placeholder="Password" required />
@@ -170,7 +183,7 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
                 <input name="confirmPassword" type="password" value={form.confirmPassword} onChange={handleChange} placeholder="Confirm" required />
               </div>
 
-              <div className="field full-width">
+              {mode === "register" && <div className="field full-width">
                 <label className="section-label">Broker Access Required:</label>
                 <div className="broker-row">
                   {BROKERS.map(b => (
@@ -186,7 +199,7 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
                     </div>
                   ))}
                 </div>
-              </div>
+              </div>}
             </div>
           ) : (
             <>
