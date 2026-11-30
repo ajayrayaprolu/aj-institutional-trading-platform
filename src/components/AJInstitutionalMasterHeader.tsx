@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import {
   Activity,
   Bell,
+  Mail,
   BriefcaseBusiness,
   ChartNoAxesCombined,
   ChevronDown,
@@ -499,6 +500,28 @@ export default function AJInstitutionalMasterHeader({
                   >
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "16px 20px", borderBottom: "1px solid #263b58" }}>
                       <div style={{ fontSize: 16, fontWeight: 750 }}>Notifications</div>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNotificationsOpen(false);
+                            onNavigate("watchlist");
+                          }}
+                          style={{
+                            padding: "6px 12px",
+                            borderRadius: 8,
+                            border: "1px solid #34445d",
+                            background: "#101e32",
+                            color: "#cbd5e1",
+                            fontSize: 12,
+                            cursor: "pointer",
+                            whiteSpace: "nowrap"
+                          }}
+                          title="Messaging & Notifications"
+                        >
+                          <Mail size={16} /> Messages
+                        </button>
+                      </div>
                       <div style={{ display: "flex", gap: 8 }}>
                         <button
                           type="button"

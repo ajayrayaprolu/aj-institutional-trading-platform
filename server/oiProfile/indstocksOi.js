@@ -29,7 +29,6 @@ const REQUEST_TIMEOUT_MS = 15000;
 const CACHE_TTL_MS = 15000;
 const QUOTE_CHUNK = 300;
 const SUPPORTED_UNDERLYINGS = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY"];
-const QUOTE_EXCHANGES = ["NFO"];
 
 const defaultDeps = {
     http: axios,
@@ -143,19 +142,15 @@ export async function getIndstocksOiProfile({ underlying, strikeCount, spot }, s
     }
     const expiry = options.map(expiryIso).sort()[0];
     const chain = options.filter(contract => expiryIso(contract) === expiry);
-    if (!chain.every(contract => QUOTE_EXCHANGES.includes(String(contract.exchange).toUpperCase()))) {
-        throw reasonError(
-            "IndStocks quotes cover NSE F&O only; these contracts are on another exchange.",
-            "UNSUPPORTED_SEGMENT", 501
-        );
-    }
+    // The master lists these contracts under exchange "NSE"; IndStocks' quote API wants NFO_<token> for
+    // NSE index derivatives (see api-docs.indstocks.com/MarketQuote), so the exchange field is not used.
 
     //--- strike window and quotes
     const allStrikes = [...new Set(chain.map(contract => Number(contract.strike)).filter(Number.isFinite))].sort((a, b) => a - b);
     const window = windowAroundSpot(allStrikes, spotValue, strikes);
     const wanted = new Set(window);
     const contracts = chain.filter(contract => wanted.has(Number(contract.strike)));
-    const codeOf = contract => `${String(contract.exchange).toUpperCase()}_${contract.securityId}`;
+    const codeOf = contract => `NFO_${contract.securityId}`;
 
     const quotes = await fetchQuotes(deps, scope, contracts.map(codeOf));
 

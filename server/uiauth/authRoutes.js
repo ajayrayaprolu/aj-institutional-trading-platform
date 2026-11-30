@@ -274,11 +274,15 @@ function isAllowedBrowserOrigin(origin, requestHost) {
     if (actual.protocol !== "https:" || actual.username || actual.password) return false;
 
     // The deployment installer sets this to the exact customer-facing HTTPS origin.
+    // Support multiple origins separated by commas (e.g., "https://ajtrade.in,https://localhost:5174")
     const configuredValue = String(process.env.AJ_PUBLIC_ORIGIN || "").trim();
     if (configuredValue) {
-      const configured = new URL(configuredValue);
-      if (configured.protocol !== "https:" || configured.username || configured.password) return false;
-      if (actual.origin === configured.origin) return true;
+      const configuredOrigins = configuredValue.split(',').map(o => o.trim()).filter(Boolean);
+      for (const configuredOrigin of configuredOrigins) {
+        const configured = new URL(configuredOrigin);
+        if (configured.protocol !== "https:" || configured.username || configured.password) continue;
+        if (actual.origin === configured.origin) return true;
+      }
     }
 
     // Also permit a direct same-host HTTPS deployment when no public origin is configured.
@@ -741,6 +745,231 @@ router.patch("/notifications/read-all", requireSameOrigin, (req, res) => {
   return res.json({ success: true });
 });
 
+// AJAX_ADMIN_MESSAGING_V1
+// Admin-driven broadcast / direct messages. Persists each send to
+// aj_admin_messages (history) and fans out one aj_notifications row per
+// recipient so it appears in the existing bell + polling flow.
+
+router.get("/messages/recipients", requireSameOrigin, (req, res) => {
+  const actor = currentUser(req);
+  if (!actor) return jsonError(res, 401, "Sign in required.");
+  const platformAdmin = isPlatformAdmin(actor.id);
+  const membership = platformAdmin ? null : activeTenantMembership(actor.id);
+  const tenantAdminUser = !platformAdmin && Boolean(membership && membership.role === "tenant_admin");
+
+  if (platformAdmin) {
+    const tenants = db.prepare("SELECT id, name FROM aj_tenants WHERE status = 'active' ORDER BY name COLLATE NOCASE").all();
+    const users = db.prepare(`
+      SELECT u.id, u.email, u.full_name AS fullName, t.id AS tenant_id, t.name AS tenant_name
+      FROM aj_users u
+      LEFT JOIN aj_tenant_memberships m ON m.user_id = u.id AND m.status = 'active'
+      LEFT JOIN aj_tenants t ON t.id = m.tenant_id AND t.status = 'active'
+      WHERE u.disabled = 0
+      ORDER BY u.email ASC
+      LIMIT 2000
+    `).all();
+    return res.json({ success: true, platformAdmin: true, recipients: { tenants, users } });
+  }
+
+  if (tenantAdminUser) {
+    const tenantId = membership.tenant_id;
+    const tenant = db.prepare("SELECT id, name FROM aj_tenants WHERE id = ? AND status = 'active'").get(tenantId);
+    if (!tenant) return jsonError(res, 404, "Tenant not found or inactive.");
+    const rows = db.prepare(`
+      SELECT u.id, u.email, u.full_name AS fullName, m.role
+      FROM aj_users u
+      JOIN aj_tenant_memberships m ON m.user_id = u.id AND m.tenant_id = ? AND m.status = 'active'
+      WHERE u.disabled = 0
+      ORDER BY u.email ASC
+    `).all(tenant.id);
+    const users = rows.map((u) => ({ id: u.id, email: u.email, fullName: u.fullName, tenant_id: tenant.id, tenant_name: tenant.name, role: u.role }));
+    const targetAdminIds = rows.filter((u) => u.role === "tenant_admin").map((u) => u.id);
+    return res.json({
+      success: true,
+      platformAdmin: false,
+      tenant: { id: tenant.id, name: tenant.name },
+      recipients: { tenants: [tenant], users, adminUserIds: targetAdminIds }
+    });
+  }
+
+  return jsonError(res, 403, "Tenant administrator access required.");
+});
+
+function broadcastTargetIds(actor, platformAdmin, membership, audienceType, tenantId, specificUserIds) {
+  const recipients = new Set();
+  const platformTenant = platformAdmin ? (tenantId || null) : (membership ? membership.tenant_id : null);
+  if (platformAdmin && audienceType === "all") {
+    for (const row of db.prepare("SELECT id FROM aj_users WHERE disabled = 0").all()) recipients.add(row.id);
+  } else if ((platformAdmin || tenantAdminUserFor(actor)) && audienceType === "tenant_admins" && platformTenant) {
+    for (const r of db.prepare(`SELECT m.user_id AS user_id FROM aj_tenant_memberships m WHERE m.tenant_id = ? AND m.role = 'tenant_admin' AND m.status = 'active'`).all(platformTenant)) recipients.add(r.user_id);
+  } else if ((platformAdmin || tenantAdminUserFor(actor)) && audienceType === "tenant_users" && platformTenant) {
+    for (const r of db.prepare(`SELECT m.user_id AS user_id FROM aj_tenant_memberships m WHERE m.tenant_id = ? AND m.role = 'tenant_user' AND m.status = 'active'`).all(platformTenant)) recipients.add(r.user_id);
+  }
+  for (const id of specificUserIds) {
+    const row = db.prepare("SELECT id FROM aj_users WHERE id = ? AND disabled = 0").get(id);
+    if (row) recipients.add(String(row.id));
+  }
+  return recipients;
+}
+function tenantAdminUserFor(actor) {
+  const membership = activeTenantMembership(actor.id);
+  return membership && membership.role === "tenant_admin" ? membership : null;
+}
+router.post("/messages/broadcast", requireSameOrigin, (req, res) => {
+  const actor = currentUser(req);
+  if (!actor) return jsonError(res, 401, "Sign in required.");
+  const platformAdmin = isPlatformAdmin(actor.id);
+  const membership = activeTenantMembership(actor.id);
+  const tenantAdminUser = !platformAdmin && tenantAdminUserFor(actor);
+  if (!platformAdmin && !tenantAdminUser) return jsonError(res, 403, "Tenant administrator access required.");
+
+  const title = String(req.body?.title ?? "").trim();
+  const message = String(req.body?.message ?? "").trim();
+  const audienceType = String(req.body?.audience || "all");
+  const tenantId = platformAdmin ? String(req.body?.tenantId || "").trim() : String(membership ? membership.tenant_id : "");
+  const specificUserIds = Array.isArray(req.body?.userIds) ? req.body.userIds.map((id) => String(id)).filter(Boolean) : [];
+
+  if (!title) return jsonError(res, 400, "Title is required.");
+  if (!message) return jsonError(res, 400, "Message is required.");
+  if (audienceType !== "all" && audienceType !== "tenant_admins" && audienceType !== "tenant_users") {
+    return jsonError(res, 400, "Audience must be 'all', 'tenant_admins' or 'tenant_users'.");
+  }
+  if ((audienceType === "tenant_admins" || audienceType === "tenant_users") && !tenantId) {
+    return jsonError(res, 400, "Select a tenant for this audience.");
+  }
+  if (audienceType === "all" && !platformAdmin) {
+    return jsonError(res, 400, "Broadcast to all users requires platform administrator access.");
+  }
+  if (!platformAdmin && audienceType === "all") return jsonError(res, 403, "Platform administrator access required.");
+  if (!platformAdmin && tenantId && tenantId !== membership.tenant_id) {
+    return jsonError(res, 403, "You can only broadcast within your own tenant.");
+  }
+  if (audienceType !== "all" && specificUserIds.length > 0) {
+    return jsonError(res, 400, "Choose either an audience or specific users, not both.");
+  }
+
+  const recipients = broadcastTargetIds(actor, platformAdmin, membership, audienceType, tenantId, specificUserIds);
+  if (recipients.size === 0) return jsonError(res, 400, "No recipients resolved for this audience.");
+
+  const now = Date.now();
+  const insertMessage = db.prepare(`
+    INSERT INTO aj_admin_messages (id, sender_id, sender_email, sender_name, audience_type, tenant_id, title, message, recipient_count, data_json, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const messageId = crypto.randomUUID();
+  insertMessage.run(messageId, actor.id, actor.email, actor.full_name || "", audienceType, audienceType === "all" ? null : tenantId, title, message, recipients.size, JSON.stringify({ audienceType, tenantId }), now);
+
+  const insertNotification = db.prepare(`
+    INSERT INTO aj_notifications (id, user_id, type, title, message, data_json, read, created_at)
+    VALUES (?, ?, 'admin_message', ?, ?, ?, 0, ?)
+  `);
+  let delivered = 0;
+  for (const userId of recipients) {
+    const notificationId = crypto.randomUUID();
+    insertNotification.run(notificationId, userId, title, message, JSON.stringify({ messageId, kind: "admin_message" }), now);
+    delivered += 1;
+  }
+
+  writeTenantAudit(db, {
+    actorUserId: actor.id,
+    tenantId: platformAdmin ? null : membership.tenant_id,
+    action: "membership.create",
+    targetType: "user",
+    targetId: actor.id,
+    metadata: { changedFields: ["role"] }
+  });
+
+  return res.status(201).json({ success: true, messageId, delivered });
+});
+
+router.post("/messages/direct", requireSameOrigin, (req, res) => {
+  const actor = currentUser(req);
+  if (!actor) return jsonError(res, 401, "Sign in required.");
+  const platformAdmin = isPlatformAdmin(actor.id);
+  const membership = activeTenantMembership(actor.id);
+  const tenantAdminUser = !platformAdmin && tenantAdminUserFor(actor);
+  if (!platformAdmin && !tenantAdminUser) return jsonError(res, 403, "Tenant administrator access required.");
+
+  const title = String(req.body?.title ?? "").trim();
+  const message = String(req.body?.message ?? "").trim();
+  const userIds = Array.isArray(req.body?.userIds) ? req.body.userIds.map((id) => String(id)).filter(Boolean) : [];
+  const senderTenantId = membership ? membership.tenant_id : null;
+
+  if (!title) return jsonError(res, 400, "Title is required.");
+  if (!message) return jsonError(res, 400, "Message is required.");
+  if (userIds.length === 0) return jsonError(res, 400, "Select at least one recipient.");
+  if (userIds.length > 50) return jsonError(res, 400, "Maximum 50 recipients per direct message.");
+
+  const recipients = new Set();
+  for (const id of userIds) {
+    const row = db.prepare("SELECT id FROM aj_users WHERE id = ? AND disabled = 0").get(id);
+    if (!row) continue;
+    const recipientTenantMembership = activeTenantMembership(row.id);
+    if (!platformAdmin && senderTenantId && recipientTenantMembership && recipientTenantMembership.tenant_id !== senderTenantId) {
+      continue;
+    }
+    recipients.add(String(row.id));
+  }
+  if (recipients.size === 0) return jsonError(res, 400, "No valid recipients resolved.");
+
+  const now = Date.now();
+  const insertMessage = db.prepare(`
+    INSERT INTO aj_admin_messages (id, sender_id, sender_email, sender_name, audience_type, tenant_id, title, message, recipient_count, data_json, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const messageId = crypto.randomUUID();
+  insertMessage.run(messageId, actor.id, actor.email, actor.full_name || "", "direct", senderTenantId, title, message, recipients.size, JSON.stringify({ userIds: [...recipients] }), now);
+
+  const insertNotification = db.prepare(`
+    INSERT INTO aj_notifications (id, user_id, type, title, message, data_json, read, created_at)
+    VALUES (?, ?, 'admin_message', ?, ?, ?, 0, ?)
+  `);
+  let delivered = 0;
+  for (const userId of recipients) {
+    const notificationId = crypto.randomUUID();
+    insertNotification.run(notificationId, userId, title, message, JSON.stringify({ messageId, kind: "admin_message" }), now);
+    delivered += 1;
+  }
+
+  writeTenantAudit(db, {
+    actorUserId: actor.id,
+    tenantId: senderTenantId,
+    action: "membership.create",
+    targetType: "user",
+    targetId: actor.id,
+    metadata: { changedFields: ["role"] }
+  });
+
+  return res.status(201).json({ success: true, messageId, delivered });
+});
+
+router.get("/messages/sent", requireSameOrigin, (req, res) => {
+  const actor = currentUser(req);
+  if (!actor) return jsonError(res, 401, "Sign in required.");
+  const platformAdmin = isPlatformAdmin(actor.id);
+  const membership = activeTenantMembership(actor.id);
+  const tenantAdminUser = !platformAdmin && tenantAdminUserFor(actor);
+  if (!platformAdmin && !tenantAdminUser) return jsonError(res, 403, "Tenant administrator access required.");
+
+  let rows;
+  if (platformAdmin) {
+    rows = db.prepare(`
+      SELECT id, sender_id, sender_email, sender_name, audience_type, tenant_id, title, message, recipient_count, data_json, created_at
+      FROM aj_admin_messages ORDER BY created_at DESC LIMIT 200
+    `).all();
+  } else {
+    const tenantId = membership.tenant_id;
+    rows = db.prepare(`
+      SELECT id, sender_id, sender_email, sender_name, audience_type, tenant_id, title, message, recipient_count, data_json, created_at
+      FROM aj_admin_messages
+      WHERE sender_id = ? OR (tenant_id = ? AND audience_type IN ('tenant_admins','tenant_users'))
+      ORDER BY created_at DESC LIMIT 200
+    `).all(actor.id, tenantId);
+  }
+
+  return res.json({ success: true, sent: rows });
+});
+
 // Public registration is permitted only for the first account.
 // The SQLite transaction serializes concurrent attempts.
 router.post("/register-first", requireSameOrigin, (req, res) => {
@@ -930,6 +1159,22 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_aj_notifications_user_read_time
     ON aj_notifications(user_id, read, created_at);
+
+  CREATE TABLE IF NOT EXISTS aj_admin_messages (
+    id TEXT PRIMARY KEY,
+    sender_id TEXT NOT NULL REFERENCES aj_users(id) ON DELETE SET NULL,
+    sender_email TEXT,
+    sender_name TEXT,
+    audience_type TEXT NOT NULL,
+    tenant_id TEXT,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    recipient_count INTEGER NOT NULL DEFAULT 0,
+    data_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_aj_admin_messages_created
+    ON aj_admin_messages(created_at);
 `);
 
 // AJ_PLATFORM_ROLE_ENFORCEMENT_V1

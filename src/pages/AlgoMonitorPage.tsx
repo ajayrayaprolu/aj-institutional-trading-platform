@@ -60,7 +60,7 @@ const monitoringItems: MonitorItem[] = [
 ];
 
 export default function AlgoMonitorPage() {
-  const { theme, toggleTheme } = useTheme();
+  const { theme } = useTheme();
   const [search, setSearch] = useState("");
   const [selectedTool, setSelectedTool] = useState<ToolItem | null>(null);
   const [selectedPanel, setSelectedPanel] = useState<MonitorItem | null>(null);
@@ -170,11 +170,6 @@ export default function AlgoMonitorPage() {
     [search]
   );
 
-  function goHome() {
-    const feed = new URLSearchParams(window.location.search).get("feed") || "fyers";
-    window.location.assign(`${window.location.origin}${window.location.pathname}?feed=${encodeURIComponent(feed)}`);
-  }
-
   return (
     <main style={root}>
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 22 }}>
@@ -186,19 +181,6 @@ export default function AlgoMonitorPage() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <button type="button" style={actionButton} onClick={toggleTheme}>{light ? "◐ Dark mode" : "☀ Light mode"}</button>
-          <button
-            type="button"
-            style={{
-              ...actionButton,
-              background: light ? "#dbeafe" : "rgba(37,99,235,.17)",
-              borderColor: light ? "#2563eb" : "rgba(59,130,246,.6)",
-              color: light ? "#1d4ed8" : "#bfdbfe",
-            }}
-            onClick={goHome}
-          >
-            ← AlgoHome
-          </button>
         </div>
       </header>
 

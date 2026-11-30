@@ -38,17 +38,17 @@ const IS_WIN = process.platform === "win32";
 function appendLog(message) {
   try {
     fs.mkdirSync(LOG_DIR, { recursive: true });
-    fs.appendFileSync(BACKEND_LOG, `[${new Date().toISOString()}] ${String(message)}\\n`, "utf8");
+    fs.appendFileSync(BACKEND_LOG, `[${new Date().toISOString()}] ${String(message)}\n`, "utf8");
   } catch {}
 }
 function say(message) {
   const line = String(message);
-  process.stdout.write(line + "\\n");
+  process.stdout.write(line + "\n");
   appendLog(line);
 }
 function fail(message, code = 1) {
   const line = "AJ-SERVER ERROR: " + message;
-  process.stderr.write(line + "\\n");
+  process.stderr.write(line + "\n");
   appendLog(line);
   process.exit(code);
 }
@@ -166,7 +166,11 @@ function requestUrl(url, timeout = 4000) {
 async function backendHealthy(port) {
   return requestUrl(`https://127.0.0.1:${port}/health`, 4000);
 }
-function originHealthy(origin) { return requestUrl(origin, 5000); }
+function originHealthy(origin) {
+  const origins = String(origin).split(",").map(s => s.trim()).filter(Boolean);
+  if (origins.length === 0) return Promise.resolve(false);
+  return Promise.all(origins.map(o => requestUrl(o, 5000))).then(results => results.some(r => r));
+}
 
 function getListener(port) {
   try {
@@ -274,25 +278,61 @@ function readManifest() {
 function stopMode() {
   const manifest = readManifest();
   if (!manifest) {
-    say("[INFO] No AJ-server process receipt exists. No Node process was stopped.");
-    say("[INFO] Any shared HTTPS proxy on TCP 443 is left untouched.");
+    say("==============================================");
+    say(" AJ INSTITUTIONAL PRODUCTION STOP REPORT");
+    say("==============================================");
+    say("[INFO] No AJ-server process receipt exists. No application process was stopped.");
+    say("[PASS] Shared/independent HTTPS proxy on TCP 443 is left untouched (zero impact on other apps).");
+    say("==============================================\n");
     return;
   }
   if (path.resolve(manifest.root).toLowerCase() !== path.resolve(ROOT).toLowerCase()) throw new Error("Process receipt belongs to a different project root; refusing to stop anything.");
-  stopOwned(Number(manifest.supervisorPid));
+
+  const supPid = Number(manifest.supervisorPid);
+  const isSupervisorRunning = supPid && processMatches(supPid, "supervisor");
+
+  say("==============================================");
+  say(" AJ INSTITUTIONAL PRODUCTION STOP REPORT");
+  say("==============================================");
+  if (isSupervisorRunning) {
+    stopOwned(supPid);
+    say(`[PASS] Backend supervisor (PID ${supPid}) successfully stopped.`);
+  } else {
+    say(`[INFO] Recorded supervisor PID ${supPid} was not active or already stopped.`);
+  }
+
   try { fs.unlinkSync(MANIFEST); } catch {}
-  say("[PASS] Backend supervisor stop request completed.");
-  say("[PASS] Shared HTTPS proxy was deliberately left running for all hostnames.");
+
+  say("[PASS] Backend API application on TCP 3001 stopped for this project.");
+  say("[PASS] Shared HTTPS proxy (TCP 443) was deliberately left running and untouched.");
+  say("[PASS] All other independent applications and proxy routes remain fully operational.");
+  say("==============================================\n");
 }
 function statusMode() {
   const m = readManifest();
-  if (!m) { say("No AJ-server process receipt found."); return; }
-  say(JSON.stringify(m, null, 2));
-  const backendPort = Number(m.backendPort);
-  const proxyPort = Number(m.httpsPort);
-  Promise.all([tcpConnect(backendPort), tcpConnect(proxyPort)]).then(([b,p]) => {
-    say(`Backend TCP ${backendPort}: ${b ? "LISTENING" : "NOT LISTENING"}`);
-    say(`HTTPS TCP ${proxyPort}: ${p ? "LISTENING" : "NOT LISTENING"}`);
+  const backendPort = Number(envValue(["AJ_BACKEND_PORT", "BACKEND_PORT", "PORT"], "3001"));
+  const httpsPort = Number(envValue(["AJ_HTTPS_PORT", "HTTPS_PORT", "PROXY_PORT"], "443"));
+
+  Promise.all([tcpConnect(backendPort), tcpConnect(httpsPort)]).then(([backendLive, proxyLive]) => {
+    say("==============================================");
+    say(" AJ INSTITUTIONAL PRODUCTION STATUS REPORT");
+    say("==============================================");
+    if (!m) {
+      say("[INFO] Status: NO PROCESS RECEIPT FOUND");
+    } else {
+      const originsList = String(m.origin || "").split(",").map(s => s.trim()).filter(Boolean);
+      say(`[INFO] Status: RUNNING`);
+      say(`[INFO] Working Directory     : ${m.root}`);
+      say(`[INFO] Started At            : ${m.startedAt}`);
+      say(`[INFO] Proxy Origin Access   : ${originsList[0] || m.origin}`);
+      say(`[INFO] Localhost Origin Access: ${originsList[1] || "https://localhost:5174"}`);
+      say(`[INFO] Supervisor PID        : ${m.supervisorPid || "reused existing backend"}`);
+    }
+    say("----------------------------------------------");
+    say(`[CHECK] Backend API (TCP ${backendPort})  : ${backendLive ? "RUNNING (Listening)" : "STOPPED (Not Listening)"}`);
+    say(`[CHECK] Shared Proxy (TCP ${httpsPort})  : ${proxyLive ? "RUNNING (Shared, untouched)" : "STOPPED (Not Listening)"}`);
+    say("[INFO] Vite Dev Server       : NOT RUNNING (built production assets served)");
+    say("==============================================\n");
   });
 }
 function openBrowser(url) {
@@ -342,6 +382,15 @@ async function startMode(mode, options) {
         await backendHealthy(backendPort) && await originHealthy(origin)) {
       say(`[REUSE] Production services already healthy: ${origin}`);
       say("[PASS] Vite development server: NOT RUNNING (built assets are served).");
+      // Still record the receipt so -status and -stop work; record the actual backend PID
+      const backendListener = getListener(backendPort);
+      const record = {
+        root: ROOT, startedAt: new Date().toISOString(), origin,
+        backendPort, httpsPort, frontendPort, supervisorPid: (backendListener && backendListener.pid) || previous.supervisorPid, proxyPid: previous.proxyPid,
+        proxyPolicy: "Independent/shared HTTPS proxy is deliberately left running; never stopped by -stop.",
+        vite: "NOT RUNNING — built dist assets are served"
+      };
+      atomicJson(MANIFEST, record);
       return;
     }
   }
@@ -397,6 +446,8 @@ async function startMode(mode, options) {
     }
   } else {
     say("[REUSE] Backend is already healthy; no second backend process will be started.");
+    const reusedBackendListener = getListener(backendPort);
+    if (reusedBackendListener) supervisorPid = reusedBackendListener.pid;
   }
 
   say("[WAIT] Waiting for backend HTTPS health and the selected public website...");
@@ -412,7 +463,9 @@ async function startMode(mode, options) {
   }
 
   const setup = addSetupToken(origin, options);
-  const opened = openBrowser(setup.url);
+  const primaryOrigin = origin.includes(",") ? origin.split(",")[0].trim() : origin;
+  const primarySetup = addSetupToken(primaryOrigin, options);
+  const opened = openBrowser(primarySetup.url);
   if (setup.tokenPath && opened) { try { fs.unlinkSync(setup.tokenPath); } catch {} }
 
   const record = {

@@ -33,19 +33,31 @@ export const meta: IndicatorMeta = {
 // symbols already reported once in the console (not an index chart)
 const skippedSymbols = new Set<string>();
 
+// Option / future names: "NIFTY 01DEC 25600CE", "NIFTY 01DEC 25700 CE", "NIFTY DEC FUT" ...
+function isContractName(symbol: string): boolean {
+    return /\d\s*(?:CE|PE)$|FUT$/i.test(String(symbol ?? "").trim());
+}
+
+// A broker id rather than a name: "NSE_40000001", "NSE|26000", "256265".
+function looksLikeBrokerId(symbol: string): boolean {
+    return /\d{4,}/.test(String(symbol ?? ""));
+}
+
 export function plot(candles: readonly Candle[], params: IndicatorParams, ctx?: IndicatorContext): IndicatorPlot {
     if (!ctx || !candles.length) {
         return { series: [], notice: "Waiting for chart data" };
     }
 
-    // OI Profile is for index charts only. On an option, future or stock chart it draws nothing,
-    // shows no warning and does not call the server.
+    // OI Profile is for index charts only. An option or future (name ends in CE / PE / FUT) draws
+    // nothing and shows no warning, and so does a plain stock name. A broker id that is not recognised as
+    // an index (for example NSE_40000001) shows its name in the menu, so an index chart cannot fail silently.
     if (canonicalIndexUnderlying(ctx.symbol) === null) {
         if (!skippedSymbols.has(ctx.symbol)) {
             skippedSymbols.add(ctx.symbol);
-            console.info("[OIProfile] skipped, not an index chart:", ctx.symbol);
+            console.info("[OIProfile] not recognised as an index:", ctx.symbol);
         }
-        return { series: [] };
+        if (isContractName(ctx.symbol) || !looksLikeBrokerId(ctx.symbol)) return { series: [] };
+        return { series: [], notice: "OI unavailable: chart symbol \"" + ctx.symbol + "\" is not recognised as an index" };
     }
     const { snapshot, error } = OIProfileSource.getStatus(ctx);
     if (!snapshot) {
