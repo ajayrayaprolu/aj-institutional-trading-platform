@@ -96,18 +96,31 @@ try {
     start("BACKEND", ["server/index.js"]);
     await waitFor("Express backend health", "https://127.0.0.1:3001/health", 300000);
 
-    console.log("[PRODUCTION] Starting HTTPS reverse proxy on port 443.");
-    start("PROXY", ["proxy-server.js"], {
-        ...env,
-        PROXY_HOST: process.env.PROXY_HOST || "0.0.0.0"
-    });
+    // Check if an external proxy is already managing HTTPS ingress (e.g., AJ-server.js shared proxy)
+    const useExternalProxy = process.env.AJ_PROXY_EXTERNAL === "1";
+    if (!useExternalProxy) {
+        console.log("[PRODUCTION] Starting HTTPS reverse proxy on port 443.");
+        start("PROXY", ["proxy-server.js"], {
+            ...env,
+            PROXY_HOST: process.env.PROXY_HOST || "0.0.0.0"
+        });
 
-    await waitFor(
-        "Production frontend through proxy",
-        "https://127.0.0.1/",
-        30000,
-        result => result.ok && result.contentType.toLowerCase().includes("text/html")
-    );
+        await waitFor(
+            "Production frontend through proxy",
+            "https://127.0.0.1/",
+            30000,
+            result => result.ok && result.contentType.toLowerCase().includes("text/html")
+        );
+    } else {
+        console.log("[PRODUCTION] AJ_PROXY_EXTERNAL=1 detected — skipping local proxy startup; using shared HTTPS ingress.");
+        // Still verify the frontend is reachable through the external proxy
+        await waitFor(
+            "Production frontend through external proxy",
+            "https://127.0.0.1/",
+            30000,
+            result => result.ok && result.contentType.toLowerCase().includes("text/html")
+        );
+    }
 
     console.log("");
     console.log("==============================================");
