@@ -34,6 +34,19 @@ export function migrateTenantSchema(db) {
         metadata_json TEXT NOT NULL DEFAULT '{}'
       );
 
+      CREATE TABLE IF NOT EXISTS aj_notifications (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES aj_users(id) ON DELETE CASCADE,
+        type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        message TEXT NOT NULL,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        read INTEGER NOT NULL DEFAULT 0 CHECK (read IN (0,1)),
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_aj_notifications_user_read_time
+        ON aj_notifications(user_id, read, created_at);
+
       CREATE UNIQUE INDEX IF NOT EXISTS idx_aj_tenants_active_name
         ON aj_tenants(name COLLATE NOCASE) WHERE status = 'active';
 

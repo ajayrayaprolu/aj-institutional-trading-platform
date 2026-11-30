@@ -385,6 +385,11 @@ router.post("/register-request", requireSameOrigin, (req, res) => {
       salt, passwordHash(password, salt), now, email, email);
     const saved = db.prepare("SELECT id FROM aj_registration_requests WHERE id = ?").get(id);
     if (!saved) return jsonError(res, 409, "An account or pending registration already exists for this email.");
+
+    // Notify relevant admins about the new registration request
+    const requestData = { id, fullName, email, companyName, requestedBrokers: brokers, createdAt: now };
+    void notifyAdminsOfNewRegistration(requestData);
+
     return res.status(201).json({ success: true, pending: true, message: "Registration request submitted for administrator review." });
   } catch (error) {
     if (String(error?.message ?? "").includes("UNIQUE constraint failed")) {
@@ -398,6 +403,104 @@ router.post("/register-request", requireSameOrigin, (req, res) => {
 function registrationRequestVisibleToTenant(request, tenant) {
   const normalize = value => String(value || "").trim().toLocaleLowerCase();
   return Boolean(request.company_name && normalize(request.company_name) === normalize(tenant.name));
+}
+
+function findMatchingTenant(companyName) {
+  if (!companyName) return null;
+  const normalize = value => String(value || "").trim().toLocaleLowerCase();
+  const companyNorm = normalize(companyName);
+  const tenants = db.prepare("SELECT id, name FROM aj_tenants WHERE status = 'active'").all();
+  for (const tenant of tenants) {
+    if (normalize(tenant.name) === companyNorm) {
+      return tenant;
+    }
+  }
+  return null;
+}
+
+async function notifyAdminsOfNewRegistration(request) {
+  try {
+    const now = Date.now();
+    const tenant = findMatchingTenant(request.companyName);
+    const notifyUserIds = new Set();
+
+    if (tenant) {
+      // Company matches existing tenant - notify tenant admins, superadmins, and aiops users
+      const tenantAdmins = db.prepare(`
+        SELECT user_id FROM aj_tenant_memberships
+        WHERE tenant_id = ? AND role = 'tenant_admin' AND status = 'active'
+      `).all(tenant.id);
+      for (const m of tenantAdmins) notifyUserIds.add(m.user_id);
+    } else {
+      // No matching tenant - notify superadmins and aiops users
+      const platformAdmins = db.prepare(`
+        SELECT user_id FROM aj_platform_roles WHERE role IN ('primary_admin', 'secondary_admin')
+      `).all();
+      for (const p of platformAdmins) notifyUserIds.add(p.user_id);
+    }
+
+    // Always notify AIOps users
+    const aiopsUsers = db.prepare(`
+      SELECT user_id FROM aj_platform_roles WHERE role = 'aiops_user'
+    `).all();
+    for (const a of aiopsUsers) notifyUserIds.add(a.user_id);
+
+    // Create notifications for each admin
+    const insertNotification = db.prepare(`
+      INSERT INTO aj_notifications (id, user_id, type, title, message, data_json, read, created_at)
+      VALUES (?, ?, 'registration_request', ?, ?, ?, 0, ?)
+    `);
+
+    for (const userId of notifyUserIds) {
+      const notificationId = crypto.randomUUID();
+      const title = tenant
+        ? `New registration request for ${tenant.name}`
+        : "New registration request (no tenant match)";
+      const message = `${request.fullName} (${request.email}) requested access via ${request.companyName || "no company"}.`;
+      const data = JSON.stringify({ requestId: request.id, companyName: request.companyName, tenantId: tenant?.id || null });
+      insertNotification.run(notificationId, userId, title, message, data, now);
+    }
+  } catch (error) {
+    console.error("[AJ NOTIFICATION] Failed to notify admins of new registration:", error?.message);
+  }
+}
+
+function notifyAdminsOfReviewAction(requestId, action, actorId, tenantId, requestEmail) {
+  try {
+    const now = Date.now();
+    const notifyUserIds = new Set();
+
+    // Notify tenant admins of the same tenant
+    if (tenantId) {
+      const tenantAdmins = db.prepare(`
+        SELECT user_id FROM aj_tenant_memberships
+        WHERE tenant_id = ? AND role = 'tenant_admin' AND status = 'active' AND user_id <> ?
+      `).all(tenantId, actorId);
+      for (const m of tenantAdmins) notifyUserIds.add(m.user_id);
+    }
+
+    // Notify superadmins and aiops users
+    const platformAdmins = db.prepare(`
+      SELECT user_id FROM aj_platform_roles WHERE role IN ('primary_admin', 'secondary_admin', 'aiops_user') AND user_id <> ?
+    `).all(actorId);
+    for (const p of platformAdmins) notifyUserIds.add(p.user_id);
+
+    const insertNotification = db.prepare(`
+      INSERT INTO aj_notifications (id, user_id, type, title, message, data_json, read, created_at)
+      VALUES (?, ?, 'registration_review', ?, ?, ?, 0, ?)
+    `);
+
+    const actionText = action === "approve" ? "approved" : "rejected";
+    for (const userId of notifyUserIds) {
+      const notificationId = crypto.randomUUID();
+      const title = `Registration request ${actionText}`;
+      const message = `Request for ${requestEmail} was ${actionText} by another admin.`;
+      const data = JSON.stringify({ requestId, action, tenantId });
+      insertNotification.run(notificationId, userId, title, message, data, now);
+    }
+  } catch (error) {
+    console.error("[AJ NOTIFICATION] Failed to notify admins of review action:", error?.message);
+  }
 }
 
 router.get("/registration-requests", (req, res) => {
@@ -468,6 +571,10 @@ router.post("/registration-requests/:id/reject", requireSameOrigin, (req, res) =
     WHERE id = ? AND status = 'pending'
   `).run(Date.now(), actor.id, tenantId, request.id);
   if (result.changes !== 1) return jsonError(res, 409, "This request has already been reviewed.");
+
+  // Notify other admins that this request was reviewed
+  void notifyAdminsOfReviewAction(request.id, "reject", actor.id, tenantId, request.email);
+
   return res.json({ success: true });
 });
 
@@ -521,6 +628,8 @@ router.post("/registration-requests/:id/approve", requireSameOrigin, (req, res) 
       `).run(userId, request.email, request.password_salt, request.password_hash, now, request.full_name);
       saveMembership(userId, tenantId, membershipRole, actor.id, brokers, features);
     })();
+    // Notify other admins that this request was reviewed
+    void notifyAdminsOfReviewAction(request.id, "approve", actor.id, tenantId, request.email);
     return res.json({ success: true, user: { id: userId, email: request.email, tenantId, membershipRole } });
   } catch (error) {
     if (error?.code === "REQUEST_ALREADY_REVIEWED") return jsonError(res, 409, error.message);
@@ -528,6 +637,69 @@ router.post("/registration-requests/:id/approve", requireSameOrigin, (req, res) 
     console.error("[AJ REGISTRATION APPROVAL]", error?.message);
     return jsonError(res, 500, "Unable to approve registration request.");
   }
+});
+
+// GET /api/auth/notifications - Get notifications for the current user
+router.get("/notifications", (req, res) => {
+  const user = currentUser(req);
+  if (!user) return jsonError(res, 401, "Sign in required.");
+
+  const unreadOnly = String(req.query?.unread || "").toLowerCase() === "true";
+  const limit = Math.min(parseInt(String(req.query?.limit || "50")), 200);
+
+  let query = `
+    SELECT id, type, title, message, data_json, read, created_at
+    FROM aj_notifications
+    WHERE user_id = ?
+  `;
+  const params = [user.id];
+
+  if (unreadOnly) {
+    query += ` AND read = 0`;
+  }
+  query += ` ORDER BY created_at DESC LIMIT ?`;
+  params.push(limit);
+
+  const notifications = db.prepare(query).all(...params);
+
+  return res.json({
+    success: true,
+    notifications: notifications.map(n => ({
+      id: n.id,
+      type: n.type,
+      title: n.title,
+      message: n.message,
+      data: JSON.parse(n.data_json || "{}"),
+      read: Boolean(n.read),
+      createdAt: n.created_at
+    }))
+  });
+});
+
+// PATCH /api/auth/notifications/:id/read - Mark notification as read
+router.patch("/notifications/:id/read", requireSameOrigin, (req, res) => {
+  const user = currentUser(req);
+  if (!user) return jsonError(res, 401, "Sign in required.");
+
+  const result = db.prepare(`
+    UPDATE aj_notifications SET read = 1 WHERE id = ? AND user_id = ?
+  `).run(req.params.id, user.id);
+
+  if (result.changes !== 1) return jsonError(res, 404, "Notification not found.");
+
+  return res.json({ success: true });
+});
+
+// PATCH /api/auth/notifications/read-all - Mark all notifications as read
+router.patch("/notifications/read-all", requireSameOrigin, (req, res) => {
+  const user = currentUser(req);
+  if (!user) return jsonError(res, 401, "Sign in required.");
+
+  db.prepare(`
+    UPDATE aj_notifications SET read = 1 WHERE user_id = ? AND read = 0
+  `).run(user.id);
+
+  return res.json({ success: true });
 });
 
 // Public registration is permitted only for the first account.
@@ -706,6 +878,19 @@ db.exec(`
     ON aj_registration_requests(status, created_at);
   CREATE UNIQUE INDEX IF NOT EXISTS idx_aj_registration_requests_pending_email
     ON aj_registration_requests(email COLLATE NOCASE) WHERE status = 'pending';
+
+  CREATE TABLE IF NOT EXISTS aj_notifications (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES aj_users(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    data_json TEXT NOT NULL DEFAULT '{}',
+    read INTEGER NOT NULL DEFAULT 0 CHECK (read IN (0,1)),
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_aj_notifications_user_read_time
+    ON aj_notifications(user_id, read, created_at);
 `);
 
 // AJ_PLATFORM_ROLE_ENFORCEMENT_V1

@@ -292,6 +292,14 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
           .aj-auth-split .aj-auth-side { order: -1; border-left: 0; padding: 24px 16px; }
           .aj-auth-split .aj-auth-brand { display: flex; }
         }
+      
+        /* AJ_SPLIT_LAYOUT_V2: fixed screen height; hero scrolls on its own, auth card always centered in view */
+        @media (min-width: 961px) {
+          .aj-auth-shell.aj-auth-split { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; grid-template-rows: minmax(0, 1fr); }
+          .aj-auth-split .aj-hero { overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #25334f transparent; }
+          .aj-auth-split .aj-auth-side { overflow-y: auto; align-items: flex-start; padding: 24px 28px; }
+          .aj-auth-split .aj-auth-card { margin: auto; }
+        }
       `}</style>
     </main>
   );

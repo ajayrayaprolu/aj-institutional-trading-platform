@@ -19,6 +19,24 @@ type ApiResult = {
 const BROKERS = ["fyers", "indstocks", "aliceblue", "zerodha", "dhan"];
 const FEATURES = ["algohome", "terminal", "strategies", "positions", "monitor", "broker-config", "messaging-config"];
 
+const BROKER_LABELS: Record<string, string> = {
+  fyers: "FYERS",
+  indstocks: "INDSTOCKS",
+  aliceblue: "AliceBlue",
+  zerodha: "Zerodha",
+  dhan: "Dhan"
+};
+
+const FEATURE_LABELS: Record<string, string> = {
+  algohome: "AlgoHome",
+  terminal: "Live Charts & Signals",
+  strategies: "Strategies & Builder",
+  positions: "Positions & Orders",
+  monitor: "Algo Monitor",
+  "broker-config": "Integrations & Settings",
+  "messaging-config": "Messaging & Notifications"
+};
+
 export default function RegistrationApprovalsPanel() {
   const [requests, setRequests] = useState<RegistrationRequest[]>([]);
   const [tenants, setTenants] = useState<Tenant[]>([]);
@@ -96,6 +114,16 @@ export default function RegistrationApprovalsPanel() {
 
   useEffect(() => { void load(); }, [load]);
 
+  // Auto-refresh every 30 seconds so all admins see updates when any admin approves/rejects
+  useEffect(() => {
+    const timer = window.setInterval(() => void load(), 30000);
+    window.addEventListener("focus", () => void load());
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", () => void load());
+    };
+  }, [load]);
+
   const toggle = (map: Record<string, string[]>, setter: (v: Record<string, string[]>) => void, id: string, value: string) => {
     setter({ ...map, [id]: (map[id] || []).includes(value) ? (map[id] || []).filter(v => v !== value) : [...(map[id] || []), value] });
   };
@@ -156,8 +184,8 @@ export default function RegistrationApprovalsPanel() {
               </select>
             </label>
           </div>
-          <div><strong style={{ fontSize: 11 }}>Broker permissions</strong><div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 7 }}>{BROKERS.map(value => <label key={value} style={labelStyle}><input style={inputStyle} type="checkbox" checked={(brokers[request.id] || []).includes(value)} onChange={() => toggle(brokers, setBrokers, request.id, value)} disabled={busyId === request.id} />{value}</label>)}</div></div>
-          <div><strong style={{ fontSize: 11 }}>Feature permissions</strong><div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 7 }}>{FEATURES.map(value => <label key={value} style={labelStyle}><input style={inputStyle} type="checkbox" checked={(features[request.id] || []).includes(value)} onChange={() => toggle(features, setFeatures, request.id, value)} disabled={busyId === request.id} />{value}</label>)}</div></div>
+          <div><strong style={{ fontSize: 11 }}>Broker permissions</strong><div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 7 }}>{BROKERS.map(value => <label key={value} style={labelStyle}><input style={inputStyle} type="checkbox" checked={(brokers[request.id] || []).includes(value)} onChange={() => toggle(brokers, setBrokers, request.id, value)} disabled={busyId === request.id} />{BROKER_LABELS[value] || value}</label>)}</div></div>
+          <div><strong style={{ fontSize: 11 }}>Feature permissions</strong><div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 7 }}>{FEATURES.map(value => <label key={value} style={labelStyle}><input style={inputStyle} type="checkbox" checked={(features[request.id] || []).includes(value)} onChange={() => toggle(features, setFeatures, request.id, value)} disabled={busyId === request.id} />{FEATURE_LABELS[value] || value}</label>)}</div></div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
             <button type="button" disabled={busyId === request.id} onClick={() => void review(request, "reject")} style={{ padding: "9px 13px", borderRadius: 9, cursor: "pointer" }}>Reject</button>
             <button type="button" disabled={busyId === request.id} onClick={() => void review(request, "approve")} style={{ padding: "9px 13px", borderRadius: 9, cursor: "pointer", background: "#166534", color: "white", border: 0 }}>{busyId === request.id ? "Processing…" : "Approve & activate"}</button>

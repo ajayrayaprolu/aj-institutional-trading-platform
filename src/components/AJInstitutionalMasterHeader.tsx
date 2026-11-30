@@ -93,7 +93,6 @@ export default function AJInstitutionalMasterHeader({
   brokers,
   onNavigate,
   onHome,
-  onNotifications,
   onToggleTheme,
   theme = "dark",
   onProfile,
@@ -105,6 +104,9 @@ export default function AJInstitutionalMasterHeader({
   const [profile, setProfile] = useState<AJProfile | null>(null);
   const [profileError, setProfileError] = useState(false);
   const [pendingRegistrationCount, setPendingRegistrationCount] = useState(0);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
+  const [notifications, setNotifications] = useState<Array<{id: string; type: string; title: string; message: string; data: any; read: boolean; createdAt: number}>>([]);
 
   useEffect(() => {
     let active = true;
@@ -217,7 +219,8 @@ export default function AJInstitutionalMasterHeader({
   useEffect(() => {
     const canReview = Boolean(profile?.platformRole === "primary_admin" ||
       profile?.platformRole === "secondary_admin" ||
-      profile?.tenantMembership?.role === "tenant_admin");
+      profile?.tenantMembership?.role === "tenant_admin" ||
+      profile?.platformRole === "aiops_user");
     if (!canReview) {
       setPendingRegistrationCount(0);
       return;
@@ -243,6 +246,57 @@ export default function AJInstitutionalMasterHeader({
       window.removeEventListener("focus", refreshPendingCount);
     };
   }, [profile]);
+
+  // Poll for unread notifications count
+  useEffect(() => {
+    const canReceiveNotifications = Boolean(profile?.platformRole === "primary_admin" ||
+      profile?.platformRole === "secondary_admin" ||
+      profile?.tenantMembership?.role === "tenant_admin" ||
+      profile?.platformRole === "aiops_user");
+    if (!canReceiveNotifications) {
+      setUnreadNotificationsCount(0);
+      return;
+    }
+    let active = true;
+    const refreshNotifications = async () => {
+      try {
+        const response = await fetch("/api/auth/notifications?unread=true", {
+          credentials: "include", cache: "no-store", headers: { Accept: "application/json" }
+        });
+        const data = await response.json();
+        if (active && response.ok && data?.success && Array.isArray(data.notifications)) {
+          setUnreadNotificationsCount(data.notifications.length);
+        }
+      } catch { /* Silent failure for notifications */ }
+    };
+    void refreshNotifications();
+    const timer = window.setInterval(refreshNotifications, 30000);
+    window.addEventListener("focus", refreshNotifications);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshNotifications);
+    };
+  }, [profile]);
+
+  // Fetch notifications when dropdown opens
+  useEffect(() => {
+    if (!notificationsOpen) return;
+    let active = true;
+    const loadNotifications = async () => {
+      try {
+        const response = await fetch("/api/auth/notifications", {
+          credentials: "include", cache: "no-store", headers: { Accept: "application/json" }
+        });
+        const data = await response.json();
+        if (active && response.ok && data?.success && Array.isArray(data.notifications)) {
+          setNotifications(data.notifications);
+        }
+      } catch { /* Silent failure */ }
+    };
+    void loadNotifications();
+    return () => { active = false; };
+  }, [notificationsOpen]);
 
   return (
     <header
@@ -383,23 +437,143 @@ export default function AJInstitutionalMasterHeader({
             </button>
           )}
 
-          <button
-            className="aj-master-icon"
-            type="button"
-            onClick={() => {
-              // Open the in-app registration inbox when the parent provides a handler.
-              // Other pages retain the existing Messaging & Notifications navigation.
-              if (onNotifications) onNotifications();
-              else onNavigate("watchlist");
-            }}
-            title="Open Messaging & Notifications"
-            aria-label="Open Messaging & Notifications"
-          >
-            <Bell size={18} />
-            {pendingRegistrationCount > 0
-              ? <span aria-label={`${pendingRegistrationCount} pending registration requests`} style={{ position: "absolute", top: 2, right: 1, minWidth: 16, height: 16, padding: "0 4px", display: "grid", placeItems: "center", borderRadius: 99, background: "#dc2626", color: "#fff", fontSize: 9, fontWeight: 900, lineHeight: 1 }}>{pendingRegistrationCount > 99 ? "99+" : pendingRegistrationCount}</span>
-              : <i className="aj-master-notification-dot" /> }
-          </button>
+          {/* Notifications dropdown */}
+          <div style={{ position: "relative" }}>
+            <button
+              className="aj-master-icon"
+              type="button"
+              onClick={() => setNotificationsOpen(!notificationsOpen)}
+              title="Notifications"
+              aria-label="Notifications"
+              aria-expanded={notificationsOpen}
+              aria-haspopup="dialog"
+            >
+              <Bell size={18} />
+              {(pendingRegistrationCount > 0 || unreadNotificationsCount > 0)
+                ? <span aria-label={`${pendingRegistrationCount + unreadNotificationsCount} unread notifications`} style={{ position: "absolute", top: 2, right: 1, minWidth: 16, height: 16, padding: "0 4px", display: "grid", placeItems: "center", borderRadius: 99, background: "#dc2626", color: "#fff", fontSize: 9, fontWeight: 900, lineHeight: 1 }}>{(pendingRegistrationCount + unreadNotificationsCount) > 99 ? "99+" : (pendingRegistrationCount + unreadNotificationsCount)}</span>
+                : <i className="aj-master-notification-dot" /> }
+            </button>
+
+            {notificationsOpen &&
+              createPortal(
+                <>
+                  <button
+                    type="button"
+                    aria-label="Close notifications"
+                    onClick={() => setNotificationsOpen(false)}
+                    style={{
+                      position: "fixed",
+                      inset: 0,
+                      zIndex: 20000,
+                      border: 0,
+                      padding: 0,
+                      margin: 0,
+                      background: "transparent",
+                      cursor: "default",
+                    }}
+                  />
+                  <section
+                    role="dialog"
+                    aria-label="Notifications"
+                    aria-modal="true"
+                    style={{
+                      position: "fixed",
+                      top: 76,
+                      right: 20,
+                      zIndex: 20001,
+                      width: 420,
+                      maxWidth: "calc(100vw - 24px)",
+                      maxHeight: 480,
+                      boxSizing: "border-box",
+                      padding: 0,
+                      border: "1px solid #263b58",
+                      borderRadius: 14,
+                      background: "#0b1424",
+                      color: "#e8eef9",
+                      boxShadow: "0 18px 55px #0009",
+                      fontFamily: "inherit",
+                      overflowWrap: "anywhere",
+                      display: "flex",
+                      flexDirection: "column",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "16px 20px", borderBottom: "1px solid #263b58" }}>
+                      <div style={{ fontSize: 16, fontWeight: 750 }}>Notifications</div>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await fetch("/api/auth/notifications/read-all", { method: "PATCH", credentials: "include" });
+                              setUnreadNotificationsCount(0);
+                              setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+                            } catch {}
+                          }}
+                          style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #34445d", background: "#101e32", color: "#cbd5e1", fontSize: 12, cursor: "pointer" }}
+                        >
+                          Mark all read
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setNotificationsOpen(false)}
+                          aria-label="Close notifications"
+                          style={{ display: "grid", placeItems: "center", width: 32, height: 32, flexShrink: 0, border: "1px solid #263b58", borderRadius: 8, background: "#101e32", color: "#cbd5e1", cursor: "pointer" }}
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ flex: 1, overflow: "auto", padding: 8 }}>
+                      {notifications.length === 0 ? (
+                        <div style={{ padding: 32, textAlign: "center", color: "#91a8c7", fontSize: 13 }}>
+                          No notifications yet
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          {notifications.map(n => (
+                            <article
+                              key={n.id}
+                              style={{
+                                padding: 12,
+                                border: n.read ? "1px solid rgba(123,151,190,.15)" : "1px solid #3b82f6",
+                                borderRadius: 10,
+                                background: n.read ? "rgba(12,22,40,.7)" : "rgba(14,30,56,.9)",
+                                display: "grid",
+                                gap: 6,
+                              }}
+                            >
+                              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                                <strong style={{ fontSize: 13 }}>{n.title}</strong>
+                                <span style={{ fontSize: 10, color: "#91a8c7", whiteSpace: "nowrap" }}>
+                                  {new Date(n.createdAt).toLocaleString()}
+                                </span>
+                              </div>
+                              <p style={{ margin: 0, fontSize: 12, color: "#cbd5e1", lineHeight: 1.5 }}>{n.message}</p>
+                              {!n.read && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await fetch(`/api/auth/notifications/${encodeURIComponent(n.id)}/read`, { method: "PATCH", credentials: "include" });
+                                      setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x));
+                                      setUnreadNotificationsCount(prev => Math.max(0, prev - 1));
+                                    } catch {}
+                                  }}
+                                  style={{ alignSelf: "flex-start", padding: "4px 10px", borderRadius: 6, border: 0, background: "#1e3a5f", color: "#93c5fd", fontSize: 11, cursor: "pointer" }}
+                                >
+                                  Mark as read
+                                </button>
+                              )}
+                            </article>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                </>,
+                document.body
+              )}
+          </div>
 
           <button
             className="aj-master-icon"

@@ -26,8 +26,18 @@ const features: { id: Feature; label: string }[] = [
   { id: "messaging-config", label: "Messaging & Notifications" }
 ];
 
+const featureLabels: Record<Feature, string> = {
+  algohome: "AlgoHome",
+  terminal: "Live Charts & Signals",
+  strategies: "Strategies & Builder",
+  positions: "Positions & Orders",
+  monitor: "Algo Monitor",
+  "broker-config": "Integrations & Settings",
+  "messaging-config": "Messaging & Notifications"
+};
+
 function featureLabel(feature: string): string {
-  return features.find(item => item.id === feature)?.label ?? feature;
+  return featureLabels[feature as Feature] ?? features.find(item => item.id === feature)?.label ?? feature;
 }
 async function api(url: string, init: RequestInit = {}) {
   const response = await fetch(url, {
