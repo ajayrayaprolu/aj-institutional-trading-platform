@@ -5,6 +5,7 @@ import fyersLogo from "../visuals/fyers.png";
 import indLogo from "../visuals/ind.png";
 import aliceLogo from "../visuals/ant.png";
 import zerodhaLogo from "../visuals/kite.png";
+import AJAuthHero from "./AJAuthHero";
 
 type Props = { onAuthenticated: () => void; welcomeBack?: boolean };
 type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
@@ -142,7 +143,9 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
   }
 
   return (
-    <main className="aj-auth-shell">
+    <main className="aj-auth-shell aj-auth-split">
+      <AJAuthHero />
+      <div className="aj-auth-side">
       <section className="aj-auth-card">
         <header className="aj-auth-brand">
           <img src={logoImg} alt="AJ Institutional" className="aj-brand-logo" />
@@ -233,6 +236,7 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
           <p className="footer-warning">Your AJ password is separate from your broker credentials. | AJ Institutional © 2026</p>
         </div>
       </section>
+      </div>
 
       <style>{`
         .aj-auth-shell { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0b1020; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #eef2ff; padding: 32px 16px; box-sizing: border-box; }
@@ -277,6 +281,17 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
         .footer-links { text-align: center; margin-top: 8px; font-size: 10px; }
         .footer-warning { font-size: 8px; color: #64748b; margin-top: 8px; }
         .link { background: none; border: none; color: #60a5fa; cursor: pointer; text-decoration: underline; font: inherit; padding: 0; }
+      
+        /* AJ_SPLIT_LAYOUT_V1: marketing hero on the left, auth card on the right */
+        .aj-auth-shell.aj-auth-split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(440px, 560px); align-items: stretch; justify-content: stretch; padding: 0; min-height: 100vh; }
+        .aj-auth-split .aj-auth-side { display: flex; align-items: center; justify-content: center; padding: 32px 28px; background: #0b1020; border-left: 1px solid #1c2740; }
+        .aj-auth-split .aj-auth-card { max-width: 500px; }
+        .aj-auth-split .aj-auth-brand { display: none; }
+        @media (max-width: 960px) {
+          .aj-auth-shell.aj-auth-split { grid-template-columns: 1fr; }
+          .aj-auth-split .aj-auth-side { order: -1; border-left: 0; padding: 24px 16px; }
+          .aj-auth-split .aj-auth-brand { display: flex; }
+        }
       `}</style>
     </main>
   );

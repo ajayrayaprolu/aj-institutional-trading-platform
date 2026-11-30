@@ -195,6 +195,7 @@ import {
 import fyersOptionsRouter from "./fyers/optionsRoute.js";
 import { createOiProfileHandler } from "./oiProfile/oiProfileRoute.js";
 import { OI_PROVIDERS } from "./oiProfile/providers.js";
+import { createOiCheckHandler } from "./oiProfile/oiCheck.js";
 import fyersEquitySearchRouter from "./fyers/equitySearchRoute.js";
 
 import {
@@ -511,6 +512,16 @@ app.get(
     "/api/:broker/options/oi-profile",
     authRoutes.requireAuth,
     createOiProfileHandler({
+        providers: OI_PROVIDERS,
+        resolveScope: (req, broker) => resolveBrokerSessionScope(req, broker)
+    })
+);
+// OI-PROFILE-CHECK-V1 - one URL that checks all four brokers' OI for the logged-in user:
+//   /api/oi-profile/check?underlying=NIFTY   (add &format=json for the raw numbers)
+app.get(
+    "/api/oi-profile/check",
+    authRoutes.requireAuth,
+    createOiCheckHandler({
         providers: OI_PROVIDERS,
         resolveScope: (req, broker) => resolveBrokerSessionScope(req, broker)
     })

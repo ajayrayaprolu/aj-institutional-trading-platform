@@ -45,9 +45,41 @@ export default function RegistrationApprovalsPanel() {
       setRequests(list);
       setTenants(data.tenants || []);
       setPlatformAdmin(Boolean(data.platformAdmin));
+
+      // Try to match company_name to tenant name for better default selection
+      // Match exact, case-insensitive, or fuzzy (domain/company name parts)
+      const tenantsList = data.tenants || [];
+      const tenantMapExact = new Map(tenantsList.map(t => [t.name.toLowerCase(), t.id]));
+      const tenantMapPartial = new Map(tenantsList.map(t => [t.name.toLowerCase().replace(/[^a-z0-9]/g, ''), t.id]));
+
       setTenantIds(old => {
         const next = { ...old };
-        for (const request of list) if (!next[request.id] && data.tenants?.[0]) next[request.id] = data.tenants[0].id;
+        for (const request of list) {
+          if (!next[request.id] && request.companyName) {
+            const companyLower = request.companyName.toLowerCase();
+            const companyClean = companyLower.replace(/[^a-z0-9]/g, '');
+
+            // Try exact match first
+            if (tenantMapExact.has(companyLower)) {
+              next[request.id] = tenantMapExact.get(companyLower)!;
+            }
+            // Try partial match (e.g., "nvidia.in" matches "NVIDIA-Inc" -> "nvidiainc")
+            else if (tenantMapPartial.has(companyClean)) {
+              next[request.id] = tenantMapPartial.get(companyClean)!;
+            }
+            // Try fuzzy: check if company name is contained in tenant name or vice versa
+            else {
+              for (const tenant of tenantsList) {
+                const tenantLower = tenant.name.toLowerCase();
+                const tenantClean = tenantLower.replace(/[^a-z0-9]/g, '');
+                if (tenantClean.includes(companyClean) || companyClean.includes(tenantClean)) {
+                  next[request.id] = tenant.id;
+                  break;
+                }
+              }
+            }
+          }
+        }
         return next;
       });
       setBrokers(old => {

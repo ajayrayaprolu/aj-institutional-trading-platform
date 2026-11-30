@@ -14,11 +14,11 @@
 import { getFyersOiProfile } from "./fyersOi.js";
 import { getZerodhaOiProfile } from "./zerodhaOi.js";
 import { getIndstocksOiProfile } from "./indstocksOi.js";
+import { getAliceBlueOiProfile } from "./aliceblueOi.js";
 
 export const OI_PROVIDERS = {
     fyers: getFyersOiProfile,
     zerodha: getZerodhaOiProfile,
-    indstocks: getIndstocksOiProfile
-    // aliceblue: not registered. No verified AliceBlue open-interest endpoint yet;
-    //   the earlier attempt is parked as aliceblueOi.js.unverified
+    indstocks: getIndstocksOiProfile,
+    aliceblue: getAliceBlueOiProfile
 };

@@ -116,7 +116,7 @@ export function logMarketDataEvent(broker, event, details = {}, scope = {}) {
   if (!["FYERS", "ZERODHA", "ALICEBLUE", "INDSTOCKS"].includes(normalized)) return;
   write(normalized, String(event || "event"), details, scope);
 }
-export function logMarketDataTick(broker, tick, scope = {}) {
+function __logMarketDataTickUnsafe(broker, tick, scope = {}) {
   const normalized = String(broker || "unknown").toUpperCase();
   if (!["FYERS", "ZERODHA", "ALICEBLUE", "INDSTOCKS"].includes(normalized)) return;
   const symbol = String(tick?.symbol || tick?.tradingsymbol || tick?.tradingSymbol || tick?.key || tick?.instrumentToken || "unknown").slice(0, 100);
@@ -237,4 +237,20 @@ export function logMarketDataTick(broker, tick, scope = {}) {
       consecutiveHeartbeatFailures: state.consecutiveHeartbeatFailures
     }, scope);
   }
+}
+
+//------------------------------------------------------
+// Safety wrapper (apply-logger-safety.cjs): a logging failure must never stop live ticks.
+//------------------------------------------------------
+let __lastTickLogWarnAt = 0;
+export function logMarketDataTick(...args) {
+    try {
+        return __logMarketDataTickUnsafe(...args);
+    } catch (error) {
+        const now = Date.now();
+        if (now - __lastTickLogWarnAt > 60000) {
+            __lastTickLogWarnAt = now;
+            console.warn("[MARKET DATA LOGGER] logMarketDataTick failed; ticks continue, this tick was not logged:", error?.message ?? error);
+        }
+    }
 }
