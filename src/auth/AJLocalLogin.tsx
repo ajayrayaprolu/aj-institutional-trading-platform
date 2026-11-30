@@ -283,8 +283,8 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
         .link { background: none; border: none; color: #60a5fa; cursor: pointer; text-decoration: underline; font: inherit; padding: 0; }
       
         /* AJ_SPLIT_LAYOUT_V1: marketing hero on the left, auth card on the right */
-        .aj-auth-shell.aj-auth-split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(440px, 560px); align-items: stretch; justify-content: stretch; padding: 0; min-height: 100vh; }
-        .aj-auth-split .aj-auth-side { display: flex; align-items: center; justify-content: center; padding: 32px 28px; background: #0b1020; border-left: 1px solid #1c2740; }
+        .aj-auth-shell.aj-auth-split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(440px, 560px); align-items: center; justify-content: stretch; padding: 0; min-height: 100vh; }
+        .aj-auth-split .aj-auth-side { display: flex; align-items: center; justify-content: center; padding: 32px 28px; background: #0b1020; border-left: 1px solid #1c2740; width: 100%; height: 100%; box-sizing: border-box; }
         .aj-auth-split .aj-auth-card { max-width: 500px; }
         .aj-auth-split .aj-auth-brand { display: none; }
         @media (max-width: 960px) {
@@ -297,7 +297,7 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
         @media (min-width: 961px) {
           .aj-auth-shell.aj-auth-split { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; grid-template-rows: minmax(0, 1fr); }
           .aj-auth-split .aj-hero { overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #25334f transparent; }
-          .aj-auth-split .aj-auth-side { overflow-y: auto; align-items: flex-start; padding: 24px 28px; }
+          .aj-auth-split .aj-auth-side { overflow-y: auto; align-items: center; padding: 24px 28px; }
           .aj-auth-split .aj-auth-card { margin: auto; }
         }
       `}</style>

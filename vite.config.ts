@@ -65,7 +65,7 @@ export default defineConfig({
 
     server: {
         host: process.env.VITE_HOST || "0.0.0.0",
-        port: 5173,
+        port: 5174,
         strictPort: true,
 
         https: {
@@ -122,7 +122,7 @@ export default defineConfig({
         hmr: {
             protocol: "wss",
             host: "ajtrade.in",
-            port: 5173,
+            port: 5174,
             clientPort: 443,
         },
 

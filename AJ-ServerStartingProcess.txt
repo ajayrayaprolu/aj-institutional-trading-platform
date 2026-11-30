@@ -1,0 +1,51 @@
+# AJ Institutional single-file production launcher
+
+This folder contains exactly one runtime launcher: `AJ-server.js`.
+
+## Install into the existing source project
+
+1. Back up the existing `AJ-server.bat` and `AJ-Server-Production.ps1` files.
+2. Copy `AJ-server.js` into `C:\AI-Institutional` (the project root).
+3. Confirm the file exists before removing the old two launchers.
+4. Remove the old `AJ-server.bat` and `AJ-Server-Production.ps1` after confirming the new file is present.
+5. From the project root, use:
+	3. New commands — same on Windows and Linux
+	
+	#Start production
+	node .\AJ-server.js -start production
+	
+	
+	#Start with trace mode
+	node .\AJ-server.js -start trace
+	
+	
+	#Stop only this project's recorded backend supervisor: 
+	node .\AJ-server.js -stop
+	
+	
+	#Check status
+	node .\AJ-server.js -status
+
+The same Node.js command syntax works on Windows and Linux. The single
+cross-platform launcher is a Node.js file.
+
+The launcher never invokes `npm run server` or `start-server.js`. It builds
+`dist/` only if missing, starts `npm run start:production`, reuses an existing
+HTTPS listener without stopping it, and leaves the HTTPS proxy running on
+`-stop`. It prints the first-run SuperAdmin password/confirmation and
+at-least-one-broker-API checklist after website and backend readiness.
+
+For a full log consolidation of the already-running backend process, schedule
+a short restart because an already-running process keeps writing to the file
+handle it opened at its original startup. During the maintenance window:
+     node .\AJ-server.js -stop
+     node .\AJ-server.js -start production
+
+The stop command stops only this project's verified backend supervisor tree.
+It deliberately leaves the shared HTTPS proxy on TCP 443 running.
+
+Follow the log:
+     Get-Content .\.logs\backend.log -Wait
+
+Linux:
+     tail -f .logs/backend.log

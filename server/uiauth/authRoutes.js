@@ -401,20 +401,59 @@ router.post("/register-request", requireSameOrigin, (req, res) => {
 });
 
 function registrationRequestVisibleToTenant(request, tenant) {
+  if (!request.company_name) return false;
   const normalize = value => String(value || "").trim().toLocaleLowerCase();
-  return Boolean(request.company_name && normalize(request.company_name) === normalize(tenant.name));
+  const normalizeClean = value => normalize(value).replace(/[^a-z0-9]/g, '');
+
+  const companyNorm = normalize(request.company_name);
+  const companyClean = normalizeClean(request.company_name);
+  const tenantNorm = normalize(tenant.name);
+  const tenantClean = normalizeClean(tenant.name);
+
+  // Try exact match first
+  if (companyNorm === tenantNorm) return true;
+
+  // Try partial match (remove non-alphanumeric chars)
+  // e.g., "nvidia.in" matches "NVIDIA-Inc" -> both become "nvidiainc"
+  if (companyClean === tenantClean) return true;
+
+  // Try fuzzy match: check if company name is contained in tenant name or vice versa
+  if (tenantClean.includes(companyClean) || companyClean.includes(tenantClean)) return true;
+
+  return false;
 }
 
 function findMatchingTenant(companyName) {
   if (!companyName) return null;
   const normalize = value => String(value || "").trim().toLocaleLowerCase();
+  const normalizeClean = value => normalize(value).replace(/[^a-z0-9]/g, '');
   const companyNorm = normalize(companyName);
+  const companyClean = normalizeClean(companyName);
   const tenants = db.prepare("SELECT id, name FROM aj_tenants WHERE status = 'active'").all();
+
+  // Try exact match first (case-insensitive)
   for (const tenant of tenants) {
     if (normalize(tenant.name) === companyNorm) {
       return tenant;
     }
   }
+
+  // Try partial match (remove non-alphanumeric chars)
+  // e.g., "nvidia.in" matches "NVIDIA-Inc" -> both become "nvidiainc"
+  for (const tenant of tenants) {
+    if (normalizeClean(tenant.name) === companyClean) {
+      return tenant;
+    }
+  }
+
+  // Try fuzzy match: check if company name is contained in tenant name or vice versa
+  for (const tenant of tenants) {
+    const tenantClean = normalizeClean(tenant.name);
+    if (tenantClean.includes(companyClean) || companyClean.includes(tenantClean)) {
+      return tenant;
+    }
+  }
+
   return null;
 }
 

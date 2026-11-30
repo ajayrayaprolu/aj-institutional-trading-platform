@@ -1,0 +1,476 @@
+#!/usr/bin/env node
+"use strict";
+
+/*
+ * AJ Institutional single-file production lifecycle launcher.
+ * Cross-platform: Windows and Linux (Node.js 18+).
+ *
+ * Commands:
+ *   node AJ-server.js -start production
+ *   node AJ-server.js -start trace
+ *   node AJ-server.js -trace
+ *   node AJ-server.js -stop
+ *   node AJ-server.js -status
+ *
+ * The HTTPS proxy is deliberately independent from the backend supervisor.
+ * Stop only terminates the recorded production supervisor tree; it NEVER
+ * terminates a shared HTTPS proxy or an unrecognized Node.js process.
+ */
+
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const https = require("node:https");
+const http = require("node:http");
+const { spawn, spawnSync, execFileSync } = require("node:child_process");
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const LOG_DIR = path.join(ROOT, ".logs");
+const BACKEND_LOG = path.join(LOG_DIR, "backend.log");
+const RUNTIME_DIR = path.join(ROOT, "server", ".aj-runtime");
+const MANIFEST = path.join(LOG_DIR, "aj-server-processes.json");
+const IS_WIN = process.platform === "win32";
+
+function appendLog(message) {
+  try {
+    fs.mkdirSync(LOG_DIR, { recursive: true });
+    fs.appendFileSync(BACKEND_LOG, `[${new Date().toISOString()}] ${String(message)}\\n`, "utf8");
+  } catch {}
+}
+function say(message) {
+  const line = String(message);
+  process.stdout.write(line + "\\n");
+  appendLog(line);
+}
+function fail(message, code = 1) {
+  const line = "AJ-SERVER ERROR: " + message;
+  process.stderr.write(line + "\\n");
+  appendLog(line);
+  process.exit(code);
+}
+function mkdirs() {
+  fs.mkdirSync(LOG_DIR, { recursive: true });
+  fs.mkdirSync(RUNTIME_DIR, { recursive: true });
+  // Remove only obsolete generated reports from earlier launcher versions.
+  for (const oldReport of [
+    path.join(RUNTIME_DIR, "deployment-runtime-report.json"),
+    path.join(RUNTIME_DIR, "deployment-runtime-report.txt")
+  ]) {
+    try {
+      if (fs.existsSync(oldReport)) {
+        fs.unlinkSync(oldReport);
+        appendLog(`[CLEANUP] Removed obsolete generated runtime report: ${oldReport}`);
+      }
+    } catch (error) {
+      appendLog(`[WARNING] Could not remove obsolete runtime report ${oldReport}: ${error.message}`);
+    }
+  }
+}
+
+function readEnvFile() {
+  const values = {};
+  const files = [
+    process.env.AJ_ENV_FILE,
+    (!IS_WIN ? "/etc/ajalgohomes/aj.env" : null),
+    path.join(ROOT, ".env")
+  ].filter(Boolean);
+  for (const file of files) {
+    if (!fs.existsSync(file)) continue;
+    for (const raw of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) continue;
+      const m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+      if (!m) continue;
+      let value = m[2].trim();
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+      values[m[1]] = value;
+    }
+  }
+  return values;
+}
+const DOTENV = readEnvFile();
+function envValue(names, fallback) {
+  for (const name of names) {
+    const v = process.env[name] ?? DOTENV[name];
+    if (v !== undefined && String(v).trim() !== "") return String(v).trim();
+  }
+  return fallback;
+}
+function parseArgs(argv) {
+  const args = argv.slice();
+  const command = (args.shift() || "").toLowerCase();
+  let mode = "production";
+  if (command === "-start" || command === "--start") mode = (args.shift() || "production").toLowerCase();
+  else if (command === "-trace" || command === "--trace") mode = "trace";
+  else if (command === "-stop" || command === "--stop") mode = "stop";
+  else if (command === "-status" || command === "--status") mode = "status";
+  else return null;
+  const options = {};
+  while (args.length) {
+    const token = args.shift();
+    if (token.startsWith("--")) options[token.slice(2)] = args.length && !args[0].startsWith("--") ? args.shift() : true;
+    else if (token.toLowerCase() === "trace") mode = "trace";
+    else if (token.toLowerCase() === "production") mode = "production";
+    else return null;
+  }
+  return { command, mode, options };
+}
+function usage() {
+  say("");
+  say("AJ Institutional — one-file production launcher");
+  say("  node AJ-server.js -start production   Start/reuse production");
+  say("  node AJ-server.js -start trace        Start/reuse with AJ_PO_TRACE=1");
+  say("  node AJ-server.js -trace              Alias for trace mode");
+  say("  node AJ-server.js -stop               Stop only this project's backend supervisor");
+  say("  node AJ-server.js -status             Show recorded service status");
+  say("");
+  say("Windows and Linux use the same Node.js file. Node.js 18+ is required.");
+  say("Production serves dist/; Vite development server is NOT started.");
+  say("Shared HTTPS TCP 443 is reused and is NEVER killed by -stop.");
+}
+function atomicJson(file, data) {
+  const tmp = file + ".tmp-" + process.pid;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+function tcpConnect(port, host = "127.0.0.1", timeout = 600) {
+  return new Promise(resolve => {
+    const socket = require("node:net").connect({ host, port });
+    const timer = setTimeout(() => { socket.destroy(); resolve(false); }, timeout);
+    socket.once("connect", () => { clearTimeout(timer); socket.destroy(); resolve(true); });
+    socket.once("error", () => { clearTimeout(timer); resolve(false); });
+  });
+}
+function requestUrl(url, timeout = 4000) {
+  return new Promise(resolve => {
+    const parsed = new URL(url);
+    const lib = parsed.protocol === "https:" ? https : http;
+    const req = lib.request(parsed, {
+      method: "GET",
+      timeout,
+      rejectUnauthorized: false,
+      headers: { "User-Agent": "AJ-Server-Readiness/1.0", "Connection": "close" }
+    }, res => {
+      res.resume();
+      resolve(res.statusCode >= 200 && res.statusCode < 400);
+    });
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", () => resolve(false));
+    req.end();
+  });
+}
+async function backendHealthy(port) {
+  return requestUrl(`https://127.0.0.1:${port}/health`, 4000);
+}
+function originHealthy(origin) { return requestUrl(origin, 5000); }
+
+function getListener(port) {
+  try {
+    if (IS_WIN) {
+      const script = `$c=Get-NetTCPConnection -State Listen -LocalPort ${Number(port)} -ErrorAction SilentlyContinue | Select-Object -First 1; if($c){$p=Get-CimInstance Win32_Process -Filter ("ProcessId="+$c.OwningProcess); [pscustomobject]@{pid=[int]$c.OwningProcess;name=[string]$p.Name;commandLine=[string]$p.CommandLine;cwd=''} | ConvertTo-Json -Compress}`;
+      const out = execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+      return out ? JSON.parse(out) : null;
+    }
+    const out = execFileSync("sh", ["-lc", `ss -ltnp 'sport = :${Number(port)}' 2>/dev/null`], { encoding: "utf8" });
+    const m = out.match(/pid=(\d+)/);
+    if (!m) return null;
+    return processInfo(Number(m[1]));
+  } catch { return null; }
+}
+function processInfo(pid) {
+  if (IS_WIN) {
+    const script = `$p=Get-CimInstance Win32_Process -Filter ("ProcessId="+${Number(pid)}) -ErrorAction SilentlyContinue; if($p){[pscustomobject]@{pid=[int]$p.ProcessId;name=[string]$p.Name;commandLine=[string]$p.CommandLine;cwd=''}|ConvertTo-Json -Compress}`;
+    const out = execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return out ? JSON.parse(out) : null;
+  }
+  const base = `/proc/${Number(pid)}`;
+  try {
+    const cmd = fs.readFileSync(path.join(base, "cmdline")).toString().split("\0").filter(Boolean).join(" ");
+    const cwd = fs.readlinkSync(path.join(base, "cwd"));
+    return { pid: Number(pid), name: path.basename(fs.readlinkSync(path.join(base, "exe"))), commandLine: cmd, cwd };
+  } catch { return null; }
+}
+function findNpmCli() {
+  if (process.env.npm_execpath && fs.existsSync(process.env.npm_execpath)) return process.env.npm_execpath;
+  const candidates = [];
+  if (IS_WIN) {
+    try {
+      const where = execFileSync("where.exe", ["npm"], { encoding: "utf8" }).split(/\r?\n/).find(x => x.toLowerCase().endsWith("npm.cmd"));
+      if (where) candidates.push(path.join(path.dirname(where), "node_modules", "npm", "bin", "npm-cli.js"));
+      candidates.push(path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"));
+    } catch {}
+  } else {
+    try {
+      const npmPath = execFileSync("sh", ["-lc", "command -v npm"], { encoding: "utf8" }).trim();
+      if (npmPath) {
+        const real = fs.realpathSync(npmPath);
+        candidates.push(path.join(path.dirname(real), "npm-cli.js"));
+        candidates.push(path.resolve(path.dirname(real), "..", "npm", "bin", "npm-cli.js"));
+      }
+    } catch {}
+    candidates.push("/usr/lib/node_modules/npm/bin/npm-cli.js", "/usr/local/lib/node_modules/npm/bin/npm-cli.js");
+  }
+  return candidates.find(p => fs.existsSync(p)) || null;
+}
+function runBuild() {
+  say("[BUILD] dist/index.html is missing. Running npm run build (Vite build only).");
+  const result = spawnSync("npm", ["run", "build"], { cwd: ROOT, stdio: "inherit", shell: IS_WIN, env: process.env });
+  if (result.error || result.status !== 0) throw new Error(`npm run build failed: ${result.error ? result.error.message : result.status}`);
+  if (!fs.existsSync(path.join(ROOT, "dist", "index.html"))) throw new Error("Build completed but dist/index.html is still missing.");
+}
+function launchDetached(command, args, options, logPath, processLabel) {
+  const fd = fs.openSync(logPath, "a");
+  try {
+    fs.writeSync(fd, `\\n[${new Date().toISOString()}] [${processLabel}] PROCESS OUTPUT BEGIN\\n`);
+    const child = spawn(command, args, {
+      cwd: ROOT, env: options.env || process.env, detached: true, windowsHide: true,
+      stdio: ["ignore", fd, fd], shell: !!options.shell
+    });
+    child.on("error", error => {
+      appendLog(`[${processLabel} SPAWN ERROR] ${error.message}`);
+    });
+    child.unref();
+    return child.pid;
+  } finally {
+    try { fs.closeSync(fd); } catch {}
+  }
+}
+function processMatches(pid, expected) {
+  const info = processInfo(pid);
+  if (!info) return false;
+  const cmd = String(info.commandLine || "");
+  const cwd = String(info.cwd || "");
+  if (expected === "supervisor") {
+    const rootMarker = path.resolve(ROOT).toLowerCase();
+    return /start:production|start-production\.js/i.test(cmd) &&
+      (cwd ? path.resolve(cwd).toLowerCase() === rootMarker : cmd.toLowerCase().includes(rootMarker));
+  }
+  if (expected === "proxy") {
+    return /proxy-server\.js/i.test(cmd) && (!cwd || path.resolve(cwd).toLowerCase() === path.resolve(ROOT).toLowerCase());
+  }
+  return false;
+}
+function stopOwned(pid) {
+  if (!pid || !processMatches(pid, "supervisor")) {
+    say(`[SAFE] PID ${pid || "(none)"} is not a verified supervisor for this project. Nothing was terminated.`);
+    return;
+  }
+  say(`[STOP] Stopping only this project's recorded production supervisor tree (PID ${pid}).`);
+  if (IS_WIN) {
+    const r = spawnSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { stdio: "inherit" });
+    if (r.status !== 0) throw new Error(`taskkill failed for verified supervisor PID ${pid}.`);
+  } else {
+    try { process.kill(-Number(pid), "SIGTERM"); }
+    catch (e) { if (e.code !== "ESRCH") throw e; }
+  }
+}
+function readManifest() {
+  try { return JSON.parse(fs.readFileSync(MANIFEST, "utf8")); } catch { return null; }
+}
+function stopMode() {
+  const manifest = readManifest();
+  if (!manifest) {
+    say("[INFO] No AJ-server process receipt exists. No Node process was stopped.");
+    say("[INFO] Any shared HTTPS proxy on TCP 443 is left untouched.");
+    return;
+  }
+  if (path.resolve(manifest.root).toLowerCase() !== path.resolve(ROOT).toLowerCase()) throw new Error("Process receipt belongs to a different project root; refusing to stop anything.");
+  stopOwned(Number(manifest.supervisorPid));
+  try { fs.unlinkSync(MANIFEST); } catch {}
+  say("[PASS] Backend supervisor stop request completed.");
+  say("[PASS] Shared HTTPS proxy was deliberately left running for all hostnames.");
+}
+function statusMode() {
+  const m = readManifest();
+  if (!m) { say("No AJ-server process receipt found."); return; }
+  say(JSON.stringify(m, null, 2));
+  const backendPort = Number(m.backendPort);
+  const proxyPort = Number(m.httpsPort);
+  Promise.all([tcpConnect(backendPort), tcpConnect(proxyPort)]).then(([b,p]) => {
+    say(`Backend TCP ${backendPort}: ${b ? "LISTENING" : "NOT LISTENING"}`);
+    say(`HTTPS TCP ${proxyPort}: ${p ? "LISTENING" : "NOT LISTENING"}`);
+  });
+}
+function openBrowser(url) {
+  let cmd, args;
+  if (IS_WIN) { cmd = "cmd.exe"; args = ["/c", "start", "", url]; }
+  else if (process.platform === "darwin") { cmd = "open"; args = [url]; }
+  else { cmd = "xdg-open"; args = [url]; }
+  try {
+    const p = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true });
+    p.on("error", () => {});
+    p.unref();
+    return true;
+  } catch { return false; }
+}
+function addSetupToken(origin, options) {
+  const tokenPath = options["first-run-token-file"] ? path.resolve(ROOT, String(options["first-run-token-file"])) : path.join(RUNTIME_DIR, "first-run-launch-token.txt");
+  if (!fs.existsSync(tokenPath)) return { url: origin, tokenPath: null };
+  const token = fs.readFileSync(tokenPath, "utf8").trim();
+  if (!token) throw new Error(`First-run setup token file is empty: ${tokenPath}`);
+  const url = new URL(origin);
+  url.searchParams.set("aj_setup", token);
+  return { url: url.toString(), tokenPath };
+}
+async function startMode(mode, options) {
+  mkdirs();
+  const pkgPath = path.join(ROOT, "package.json");
+  if (!fs.existsSync(pkgPath)) throw new Error(`package.json not found in ${ROOT}`);
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+  if (!pkg.scripts || !pkg.scripts["start:production"]) throw new Error("package.json does not define scripts.start:production.");
+  const backendPort = Number(options["backend-port"] || envValue(["AJ_BACKEND_PORT", "BACKEND_PORT", "PORT"], "3001"));
+  const httpsPort = Number(options["https-port"] || envValue(["AJ_HTTPS_PORT", "HTTPS_PORT", "PROXY_PORT"], "443"));
+  const frontendPort = Number(options["frontend-port"] || envValue(["AJ_FRONTEND_PORT", "FRONTEND_PORT", "VITE_PORT"], "5173"));
+  const origin = String(options.origin || envValue(["AJ_PUBLIC_ORIGIN"], httpsPort === 443 ? "https://localhost" : `https://localhost:${httpsPort}`)).replace(/\/+$/, "");
+  const parsed = new URL(origin);
+  if (parsed.protocol !== "https:") throw new Error(`Production origin must use HTTPS: ${origin}`);
+  const originPort = parsed.port ? Number(parsed.port) : 443;
+  if (originPort !== httpsPort) throw new Error(`Selected website origin port ${originPort} does not match configured HTTPS ingress port ${httpsPort}.`);
+  if (httpsPort !== 443 && !(httpsPort === 8443 && options["local-test-fallback"])) throw new Error("Production HTTPS ingress must use TCP 443. TCP 8443 is allowed only with --local-test-fallback.");
+  if (options["shared-proxy"] && httpsPort !== 443) throw new Error("Shared proxy mode requires HTTPS TCP 443.");
+  if (!Number.isInteger(backendPort) || backendPort < 1 || backendPort > 65535 || !Number.isInteger(httpsPort) || httpsPort < 1 || httpsPort > 65535) throw new Error("Invalid backend or HTTPS port.");
+
+  if (!fs.existsSync(path.join(ROOT, "dist", "index.html"))) runBuild();
+
+  const previous = readManifest();
+  if (previous && path.resolve(previous.root).toLowerCase() === path.resolve(ROOT).toLowerCase()) {
+    if (Number(previous.supervisorPid) && processMatches(Number(previous.supervisorPid), "supervisor") &&
+        await backendHealthy(backendPort) && await originHealthy(origin)) {
+      say(`[REUSE] Production services already healthy: ${origin}`);
+      say("[PASS] Vite development server: NOT RUNNING (built assets are served).");
+      return;
+    }
+  }
+
+  const backendListener = getListener(backendPort);
+  let backendReady = await backendHealthy(backendPort);
+  if (backendListener && !backendReady) {
+    throw new Error(`Backend port ${backendPort} is occupied by PID ${backendListener.pid}, but HTTPS /health failed. No process was stopped.`);
+  }
+  if (backendReady) say(`[REUSE] Existing healthy backend on TCP ${backendPort}.`);
+
+  const proxyListener = getListener(httpsPort);
+  let proxyStartedPid = 0;
+  if (proxyListener) {
+    say(`[REUSE] TCP ${httpsPort} is already listening (PID ${proxyListener.pid || "unknown"}). It will NOT be stopped or replaced.`);
+  } else {
+    if (options["shared-proxy"]) throw new Error(`Shared proxy mode was selected, but no listener is present on TCP ${httpsPort}. Refusing to start a second/uncoordinated ingress.`);
+    say(`[START] No listener on HTTPS TCP ${httpsPort}. Starting this project's proxy independently.`);
+    proxyStartedPid = launchDetached(
+      process.execPath,
+      [path.join(ROOT, "proxy-server.js")],
+      { env: { ...process.env, ...DOTENV, HTTPS_PORT: String(httpsPort), PROXY_PORT: String(httpsPort) } },
+      BACKEND_LOG,
+      "HTTPS PROXY"
+    );
+    const until = Date.now() + 30000;
+    while (Date.now() < until && !(await tcpConnect(httpsPort))) await new Promise(r => setTimeout(r, 500));
+    if (!(await tcpConnect(httpsPort))) throw new Error(`This project's proxy did not bind TCP ${httpsPort}. Review ${proxyOut} and ${proxyErr}.`);
+    say(`[PASS] Independent proxy listening on TCP ${httpsPort} (PID ${proxyStartedPid}).`);
+  }
+
+  let supervisorPid = 0;
+  if (!backendReady) {
+    const npmCli = findNpmCli();
+    const env = {
+      ...process.env, ...DOTENV,
+      NODE_ENV: "production",
+      PORT: String(backendPort), BACKEND_PORT: String(backendPort),
+      BACKEND_HOST: "127.0.0.1",
+      HTTPS_PORT: String(httpsPort), PROXY_PORT: String(httpsPort),
+      AJ_HTTPS_PORT: String(httpsPort), AJ_BACKEND_PORT: String(backendPort),
+      AJ_FRONTEND_PORT: String(frontendPort), FRONTEND_PORT: String(frontendPort), VITE_PORT: String(frontendPort),
+      AJ_PUBLIC_ORIGIN: origin,
+      AJ_PROXY_EXTERNAL: "1",
+      AJ_PO_TRACE: mode === "trace" ? "1" : (process.env.AJ_PO_TRACE || "")
+    };
+    if (npmCli) {
+      say("[START] Starting npm run start:production in a detached background process.");
+      supervisorPid = launchDetached(process.execPath, [npmCli, "--prefix", ROOT, "run", "start:production"], { env }, BACKEND_LOG, "BACKEND");
+    } else {
+      say("[START] Starting npm run start:production through the platform npm command.");
+      supervisorPid = launchDetached("npm", ["--prefix", ROOT, "run", "start:production"], { env, shell: IS_WIN }, BACKEND_LOG, "BACKEND");
+    }
+  } else {
+    say("[REUSE] Backend is already healthy; no second backend process will be started.");
+  }
+
+  say("[WAIT] Waiting for backend HTTPS health and the selected public website...");
+  const deadline = Date.now() + 330000;
+  let ready = false;
+  while (Date.now() < deadline) {
+    const [b, p] = await Promise.all([backendHealthy(backendPort), originHealthy(origin)]);
+    if (b && p) { ready = true; backendReady = true; break; }
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  if (!ready) {
+    throw new Error(`Production did not pass both readiness checks within 330 seconds. Backend: https://127.0.0.1:${backendPort}/health ; website: ${origin}. Inspect .logs/backend.log for launcher, backend and proxy output. No unowned process was stopped.`);
+  }
+
+  const setup = addSetupToken(origin, options);
+  const opened = openBrowser(setup.url);
+  if (setup.tokenPath && opened) { try { fs.unlinkSync(setup.tokenPath); } catch {} }
+
+  const record = {
+    root: ROOT, startedAt: new Date().toISOString(), origin,
+    backendPort, httpsPort, frontendPort, supervisorPid, proxyPid: proxyStartedPid,
+    proxyPolicy: "Independent/shared HTTPS proxy is deliberately left running; never stopped by -stop.",
+    vite: "NOT RUNNING — built dist assets are served"
+  };
+  atomicJson(MANIFEST, record);
+
+  appendLog("============================================================");
+  appendLog("AJ INSTITUTIONAL PRODUCTION RUNTIME REPORT");
+  appendLog("Status: RUNNING");
+  appendLog(`Application: ${origin}`);
+  appendLog("Start command: npm run start:production");
+  appendLog(`Working directory: ${ROOT}`);
+  appendLog(`Backend/API health: https://127.0.0.1:${backendPort}/health`);
+  appendLog(`HTTPS ingress: TCP ${httpsPort}`);
+  appendLog(`Frontend port: ${frontendPort} (built dist assets)`);
+  appendLog("Vite development server: NOT RUNNING");
+  appendLog(`Supervisor PID: ${supervisorPid || "reused existing backend"}`);
+  appendLog(`Proxy PID: ${proxyStartedPid || "existing proxy reused; left running"}`);
+  appendLog("Stop command: node AJ-server.js -stop");
+  appendLog(`Runtime log: ${BACKEND_LOG}`);
+  appendLog("============================================================");
+
+  say("");
+  say("==============================================");
+  say("AJ INSTITUTIONAL PRODUCTION SERVICES READY");
+  say("==============================================");
+  say(`[PASS] Backend HTTPS health : https://127.0.0.1:${backendPort}/health`);
+  say(`[PASS] Website HTTPS        : ${origin}`);
+  say(`[PASS] HTTPS ingress        : TCP ${httpsPort}`);
+  say(`[INFO] Supervisor PID      : ${supervisorPid || "existing backend reused"}`);
+  say(`[INFO] Proxy               : ${proxyStartedPid ? `started PID ${proxyStartedPid}; left running` : "existing listener reused; left running"}`);
+  say("[INFO] Vite dev server     : NOT RUNNING (built production assets)");
+  say(`[INFO] Runtime log         : ${BACKEND_LOG}`);
+  say(opened ? `[PASS] Website opened in browser: ${setup.url}` : `[NOTICE] Open this website manually: ${setup.url}`);
+  say("");
+  say("FIRST-TIME USER SETUP — COMPLETE IN THE BROWSER");
+  say("1. Create the first SuperAdmin password.");
+  say("2. Enter the same password again in Confirm Password.");
+  say("3. Configure and save at least ONE broker API connection.");
+  say("4. Complete the remaining first-run setup on the website.");
+  say("");
+  say("[PASS] Production services continue running in the background.");
+  say("[PASS] Returning to the caller/menu. Ctrl+C is NOT required.");
+  say("Stop only this project's backend supervisor with: node AJ-server.js -stop");
+  say("The shared HTTPS proxy is deliberately left running.");
+}
+
+async function main() {
+  const parsed = parseArgs(process.argv.slice(2));
+  if (!parsed) { usage(); process.exitCode = 2; return; }
+  mkdirs();
+  if (parsed.mode === "stop" || parsed.command === "-stop" || parsed.command === "--stop") return stopMode();
+  if (parsed.mode === "status") return statusMode();
+  if (parsed.mode !== "production" && parsed.mode !== "trace") { usage(); throw new Error(`Unknown start mode: ${parsed.mode}`); }
+  await startMode(parsed.mode, parsed.options);
+}
+main().catch(e => fail(e && e.stack ? e.stack : String(e)));
