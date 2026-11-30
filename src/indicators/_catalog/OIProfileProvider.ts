@@ -18,7 +18,30 @@ const KNOWN_BROKERS: readonly string[] = ["fyers", "indstocks", "zerodha", "alic
 
 /** NIFTY 50 / NIFTY BANK / SENSEX ... -> NIFTY / BANKNIFTY / SENSEX, or null when not a known index. */
 export function canonicalIndexUnderlying(symbol: string): string | null {
-    const root = String(symbol ?? "").trim().toUpperCase()
+    const raw = String(symbol ?? "").trim().toUpperCase();
+
+    // Handle broker token IDs like "NSE_40000001", "NSE|26000", "256265"
+    // These may have the index name embedded or be a numeric ID that needs mapping
+    const brokerIdMatch = raw.match(/^([A-Z]+)[_\|](\d+)$/);
+    if (brokerIdMatch) {
+        const prefix = brokerIdMatch[1];
+        // Map known broker prefixes to index roots
+        const prefixMap: Record<string, string> = {
+            "NSE": "NIFTY",
+            "BSE": "SENSEX",
+        };
+        const mapped = prefixMap[prefix] ?? prefix;
+        const root = mapped.replace(/-INDEX$/, "").trim();
+        if (["NIFTY 50", "NIFTY50", "NIFTY"].includes(root)) return "NIFTY";
+        if (["NIFTY BANK", "BANK NIFTY", "NIFTYBANK", "BANKNIFTY", "NIFTY BANK INDEX"].includes(root)) return "BANKNIFTY";
+        if (["BSE SENSEX", "SENSEX 30", "SENSEX"].includes(root)) return "SENSEX";
+        if (["FINNIFTY", "NIFTY FIN SERVICE", "NIFTY FINANCIAL SERVICES"].includes(root)) return "FINNIFTY";
+        if (["MIDCPNIFTY", "NIFTY MIDCAP SELECT", "NIFTY MID SELECT"].includes(root)) return "MIDCPNIFTY";
+        if (root === "BANKEX") return "BANKEX";
+        return root;
+    }
+
+    const root = raw
         .replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA)\s*:/, "")
         .replace(/-INDEX$/, "")
         .replace(/\s+/g, " ").trim();

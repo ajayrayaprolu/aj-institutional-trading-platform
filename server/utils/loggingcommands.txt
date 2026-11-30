@@ -828,3 +828,26 @@ node .\server\utils\Check-Execution-Gates.cjs --user user@example.com --tenant p
 node .\server\utils\Check-Execution-Gates.cjs --user user@example.com --tenant "TENANT-ID"
 
 ========================================================================================
+user password change
+
+node -e "
+const crypto = require('node:crypto');
+const Database = require('better-sqlite3');
+const db = new Database('./server/uiauth/data/aj-auth.sqlite');
+
+// For superadmin@ajtrade.in - salt from DB
+const salt = '6e951c459fec532929792bc840175a3cac3daca0895c8468d655e656f9c5d8ec';
+const newHash = crypto.scryptSync('Admin@123', salt, 64).toString('hex');  // Replace 'Admin@123' with actual password
+db.prepare('UPDATE aj_users SET password_hash = ? WHERE email = ?').run(newHash, 'superadmin@ajtrade.in');
+console.log('Updated superadmin password hash');
+
+// For secondaryadmin@ajtrade.in - salt from DB  
+const salt2 = 'c82fc24c9d7ab5d74871f3e95a94b48587dff1a4a7de735ad497579f07e789d4';
+const newHash2 = crypto.scryptSync('admin123', salt2, 64).toString('hex');  // Replace 'admin123' with actual password  
+db.prepare('UPDATE aj_users SET password_hash = ? WHERE email = ?').run(newHash2, 'secondaryadmin@ajtrade.in');
+console.log('Updated secondaryadmin password hash');
+
+console.log('All admin password hashes regenerated successfully');
+"
+
+=======================================
