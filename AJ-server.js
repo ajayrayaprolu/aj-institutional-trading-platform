@@ -231,7 +231,13 @@ function launchDetached(command, args, options, logPath, processLabel) {
   try {
     fs.writeSync(fd, `\\n[${new Date().toISOString()}] [${processLabel}] PROCESS OUTPUT BEGIN\\n`);
     const child = spawn(command, args, {
-      cwd: ROOT, env: options.env || process.env, detached: true, windowsHide: true,
+      cwd: ROOT, env: options.env || process.env,
+      // On Windows, `detached: true` maps to DETACHED_PROCESS, which forces a new
+      // console window and makes windowsHide a no-op (Windows ignores
+      // CREATE_NO_WINDOW when DETACHED_PROCESS is set). That is the blank cmd.exe
+      // window. Windows children already outlive the parent without detachment,
+      // so detach only on POSIX, where it is needed to form a killable process group.
+      detached: !IS_WIN, windowsHide: true,
       stdio: ["ignore", fd, fd], shell: !!options.shell
     });
     child.on("error", error => {
@@ -336,16 +342,39 @@ function statusMode() {
   });
 }
 function openBrowser(url) {
-  let cmd, args;
-  if (IS_WIN) { cmd = "cmd.exe"; args = ["/c", "start", "", url]; }
-  else if (process.platform === "darwin") { cmd = "open"; args = [url]; }
-  else { cmd = "xdg-open"; args = [url]; }
-  try {
-    const p = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true });
-    p.on("error", () => {});
-    p.unref();
-    return true;
-  } catch { return false; }
+  // Open each configured origin separately, and validate it before handing it to the OS.
+  const urls = String(url).split(",").map(s => s.trim()).filter(Boolean);
+  let anyOpened = false;
+  for (const candidate of urls) {
+    let target;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") continue;
+      target = parsed.href;
+    } catch { continue; }
+
+    if (IS_WIN) {
+      // Start-Process delegates to the user's registered browser without creating
+      // a visible cmd window. Use -Command with a simple string to avoid encoding issues.
+      const result = spawnSync("powershell.exe", ["-NoProfile", "-Command", `Start-Process '${target.replace(/'/g, "''")}'`], {
+        windowsHide: true, stdio: "ignore", timeout: 15000
+      });
+      if (!result.error && result.status === 0) anyOpened = true;
+      else appendLog(`[BROWSER ERROR] Could not launch ${target}: ${result.error ? result.error.message : `PowerShell exit ${result.status}`}`);
+      continue;
+    }
+
+    const cmd = process.platform === "darwin" ? "open" : "xdg-open";
+    try {
+      const child = spawn(cmd, [target], { detached: true, stdio: "ignore" });
+      child.on("error", error => appendLog(`[BROWSER ERROR] Could not launch ${target}: ${error.message}`));
+      child.unref();
+      anyOpened = true;
+    } catch (error) {
+      appendLog(`[BROWSER ERROR] Could not launch ${target}: ${error.message}`);
+    }
+  }
+  return anyOpened;
 }
 function addSetupToken(origin, options) {
   const tokenPath = options["first-run-token-file"] ? path.resolve(ROOT, String(options["first-run-token-file"])) : path.join(RUNTIME_DIR, "first-run-launch-token.txt");
@@ -451,6 +480,25 @@ async function startMode(mode, options) {
   }
 
   say("[WAIT] Waiting for backend HTTPS health and the selected public website...");
+  say(`[INFO] Streaming backend output live; full log is at ${BACKEND_LOG}`);
+  // Surface the launcher/backend output on the main console while we wait,
+  // so there is no need for a separate console window and progress is visible.
+  // Filter out shared proxy's expected ECONNREFUSED noise during backend warmup.
+  let logTail = "";
+  try { if (fs.existsSync(BACKEND_LOG)) logTail = fs.readFileSync(BACKEND_LOG, "utf8"); } catch {}
+  let printedLen = logTail.length;
+  const tailStream = setInterval(() => {
+    let current = "";
+    try { current = fs.readFileSync(BACKEND_LOG, "utf8"); } catch { return; }
+    if (current.length < printedLen) { printedLen = 0; }
+    if (current.length > printedLen) {
+      const chunk = current.slice(printedLen);
+      // Filter out shared proxy's expected "[PROXY ERROR] ... ECONNREFUSED" during backend startup
+      const filtered = chunk.split("\n").filter(line => !/\[PROXY ERROR\].*ECONNREFUSED/.test(line)).join("\n");
+      if (filtered) process.stdout.write(filtered + "\n");
+      printedLen = current.length;
+    }
+  }, 1500);
   const deadline = Date.now() + 330000;
   let ready = false;
   while (Date.now() < deadline) {
@@ -458,6 +506,7 @@ async function startMode(mode, options) {
     if (b && p) { ready = true; backendReady = true; break; }
     await new Promise(r => setTimeout(r, 2000));
   }
+  clearInterval(tailStream);
   if (!ready) {
     throw new Error(`Production did not pass both readiness checks within 330 seconds. Backend: https://127.0.0.1:${backendPort}/health ; website: ${origin}. Inspect .logs/backend.log for launcher, backend and proxy output. No unowned process was stopped.`);
   }
@@ -503,14 +552,18 @@ async function startMode(mode, options) {
   say(`[INFO] Proxy               : ${proxyStartedPid ? `started PID ${proxyStartedPid}; left running` : "existing listener reused; left running"}`);
   say("[INFO] Vite dev server     : NOT RUNNING (built production assets)");
   say(`[INFO] Runtime log         : ${BACKEND_LOG}`);
-  say(opened ? `[PASS] Website opened in browser: ${setup.url}` : `[NOTICE] Open this website manually: ${setup.url}`);
-  say("");
-  say("FIRST-TIME USER SETUP — COMPLETE IN THE BROWSER");
-  say("1. Create the first SuperAdmin password.");
-  say("2. Enter the same password again in Confirm Password.");
-  say("3. Configure and save at least ONE broker API connection.");
-  say("4. Complete the remaining first-run setup on the website.");
-  say("");
+  say(opened
+    ? `[PASS] Browser launch requested: ${primarySetup.url}`
+    : `[NOTICE] Could not launch a browser automatically. Open this website manually: ${primarySetup.url}`);
+  if (setup.tokenPath) {
+    say("");
+    say("FIRST-TIME USER SETUP — COMPLETE IN THE BROWSER");
+    say("1. Create the first SuperAdmin password.");
+    say("2. Enter the same password again in Confirm Password.");
+    say("3. Configure and save at least ONE broker API connection.");
+    say("4. Complete the remaining first-run setup on the website.");
+    say("");
+  }
   say("[PASS] Production services continue running in the background.");
   say("[PASS] Returning to the caller/menu. Ctrl+C is NOT required.");
   say("Stop only this project's backend supervisor with: node AJ-server.js -stop");
