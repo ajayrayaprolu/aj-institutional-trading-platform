@@ -165,7 +165,7 @@ async function fetchLiveCandles({ exchange, securityId, resolution, fromMs, toMs
     const key = `${exchange}_${securityId}`;
 
     const rows =
-        response?.data?.data?.[key]?.candles ??
+        (response?.data?.data?.[key]?.candles ?? ajIndstocksFirstCandles(response?.data?.data, key)) ??
         [];
 
     return rows
@@ -278,6 +278,40 @@ function ajIndstocksMarketOpen(at = new Date()) {
     return minutes >= 555 && minutes < 940;
 }
 
+// AJ_INDEX_HISTORY_FIX_V1 BEGIN
+// 1) If the provider keys its answer differently from the requested scrip code but returns exactly one key, use it.
+// 2) A stale SQLite cache during market hours can no longer hide behind the 5-minute failure cooldown.
+function ajIndstocksFirstCandles(dataMap, wantedKey) {
+    if (!dataMap || typeof dataMap !== "object") return null;
+    const keys = Object.keys(dataMap);
+    if (keys.length !== 1) return null;
+    const rows = dataMap[keys[0]]?.candles;
+    if (!Array.isArray(rows)) return null;
+    console.warn("[AJ-IDX-HISTORY] Provider keyed the response as", keys[0], "but", wantedKey, "was requested; using the single returned key.");
+    return rows;
+}
+function ajIndstocksCacheStale(candles, resolution, now) {
+    if (!Array.isArray(candles) || candles.length === 0) return false;
+    if (/^(d|1d|day|daily)$/i.test(String(resolution))) return false;
+    const ist = new Date(now + 330 * 60 * 1000);
+    const day = ist.getUTCDay();
+    const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+    if (day < 1 || day > 5 || minutes < 590 || minutes > 935) return false;
+    let newest = 0;
+    for (let i = Math.max(0, candles.length - 5); i < candles.length; i += 1) newest = Math.max(newest, Number(candles[i]?.time) || 0);
+    return newest > 0 && (now - newest * 1000) > 25 * 60 * 1000;
+}
+const ajIndstocksStaleRetryAt = new Map();
+function ajIndstocksStaleRetryDue(requestKey, candles, resolution, now) {
+    if (!ajIndstocksCacheStale(candles, resolution, now)) return false;
+    if (now - (ajIndstocksStaleRetryAt.get(requestKey) ?? 0) < 60000) return false;
+    ajIndstocksStaleRetryAt.set(requestKey, now);
+    const newest = candles[candles.length - 1]?.time;
+    console.warn("[AJ-IDX-HISTORY] Cached candles are stale during market hours; bypassing the failure cooldown. key=" + requestKey + " newestSec=" + newest);
+    return true;
+}
+// AJ_INDEX_HISTORY_FIX_V1 END
+
 export async function getIndstocksHistory({
     exchange,
     securityId,
@@ -325,7 +359,7 @@ export async function getIndstocksHistory({
     }
 
     const blockedUntil = ajIndstocksFailureUntil.get(requestKey) ?? 0;
-    if (!forceRefresh && blockedUntil > now) {
+    if (!forceRefresh && blockedUntil > now && !ajIndstocksStaleRetryDue(requestKey, cachedBeforeRequest, resolution, now)) {
         return cachedBeforeRequest ?? [];
     }
     if (forceRefresh || blockedUntil) ajIndstocksFailureUntil.delete(requestKey);
@@ -381,7 +415,7 @@ export async function getIndstocksHistory({
             return candles;
         }
 
-        console.log("[INDSTOCKS HISTORY] Live returned 0 rows, checking cache.");
+        console.log("[INDSTOCKS HISTORY] Live returned 0 rows, checking cache.", { exch, secId, resolution, fromMs: wideFromMs, toMs });
         ajIndstocksFailureUntil.set(
             requestKey,
             now + AJ_INDSTOCKS_FAILURE_COOLDOWN_MS
@@ -406,7 +440,7 @@ export async function getIndstocksHistory({
     const cached = readCache(exch, secId, resolution);
 
     if (cached && cached.length > 0) {
-        console.log("[INDSTOCKS HISTORY] Serving cached candles:", cached.length);
+        console.log("[INDSTOCKS HISTORY] Serving cached candles:", cached.length, "newestSec:", cached[cached.length - 1]?.time);
         return cached;
     }
 

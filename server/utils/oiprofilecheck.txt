@@ -1,0 +1,4 @@
+
+https://ajtrade.in/api/oi-profile/check?underlying=NIFTY
+
+node server/utils/allbrokersstatus.cjs

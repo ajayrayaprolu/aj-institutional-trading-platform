@@ -144,7 +144,21 @@ function toWsInstrument({ exchange, securityId, instrumentType, optionType, trad
 // the REST/instrument-master id (BIDX:40000006) and the exchange token (BIDX:1). The REST form comes first.
 function toWsInstrumentVariants(contractInfo) {
     const providerInstrument = toWsInstrument(contractInfo);
-    return providerInstrument ? [providerInstrument] : [];
+    if (!providerInstrument) return [];
+
+    const isIndex = contractInfo?.instrumentType === "INDEX";
+    const exchange = String(contractInfo?.exchange ?? "").toUpperCase();
+    const securityId = String(contractInfo?.securityId ?? "").trim();
+
+    if (isIndex && exchange && securityId) {
+        // For indices, also subscribe using REST scrip-code format with segment prefix
+        // e.g., NIDX:40000001 (REST scrip-code) in addition to NIDX:26000 (exchange token)
+        const segmentPrefix = exchange === "BSE" ? "BIDX" : "NIDX";
+        const restForm = `${segmentPrefix}:${securityId}`;
+        return [providerInstrument, restForm];
+    }
+
+    return [providerInstrument];
 }
 function normalizeIndstocksTick(message) {
     const rawInstrument = String(message?.instrument ?? "").trim().toUpperCase();

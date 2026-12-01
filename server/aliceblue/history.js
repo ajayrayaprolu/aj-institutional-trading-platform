@@ -570,6 +570,28 @@ export async function fetchAndCacheLive({
 // store, then it behaves like every other key forever.
 //======================================================
 
+// AJ_INDEX_HISTORY_FIX_V1 BEGIN
+// A stale index cache during market hours must never be served as if it were live.
+// Verdicts: "fresh" (serve cache), "stale-retry" (try one live fetch), "stale-hold" (return empty so the route uses its IndStocks fallback).
+const ajAliceBlueStaleRetryAt = new Map();
+function ajAliceBlueIndexVerdict(candles, resolution, key) {
+    if (!Array.isArray(candles) || candles.length === 0) return "fresh";
+    if (String(resolution).toUpperCase() === "D") return "fresh";
+    const now = Date.now();
+    const ist = new Date(now + 330 * 60 * 1000);
+    const day = ist.getUTCDay();
+    const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+    if (day < 1 || day > 5 || minutes < 590 || minutes > 935) return "fresh";
+    let newest = 0;
+    for (let i = Math.max(0, candles.length - 5); i < candles.length; i += 1) newest = Math.max(newest, Number(candles[i]?.time) || 0);
+    if (!(newest > 0) || now - newest * 1000 <= 25 * 60 * 1000) return "fresh";
+    if (now - (ajAliceBlueStaleRetryAt.get(key) ?? 0) < 60000) return "stale-hold";
+    ajAliceBlueStaleRetryAt.set(key, now);
+    console.warn("[AJ-IDX-HISTORY] AliceBlue index cache is stale during market hours; trying a live fetch. key=" + key + " newestSec=" + newest);
+    return "stale-retry";
+}
+// AJ_INDEX_HISTORY_FIX_V1 END
+
 export async function getAliceBlueHistory({
     exchange,
     token,
@@ -634,6 +656,7 @@ export async function getAliceBlueHistory({
     const resolution = normalizeResolution(timeframe);
 
     const key = cacheKey(exch, instrumentToken, resolution);
+const ajIndexVerdict = finalIsIndex ? ajAliceBlueIndexVerdict(readCache(exch, instrumentToken, resolution), resolution, key) : "fresh";
 
     const UNSUPPORTED_CHART_EXCHANGES = new Set(["BSE", "BCD", "BFO"]);
 
@@ -676,7 +699,8 @@ export async function getAliceBlueHistory({
     // AliceBlue for a symbol that's already tracked.
     //--------------------------------------------------
 
-	if (!forceRefresh) {
+	if (ajIndexVerdict === "stale-hold" && !forceRefresh) { return []; }
+if (!forceRefresh && ajIndexVerdict === "fresh") {
 	
 		const cached =
 			readCache(
@@ -756,7 +780,7 @@ export async function getAliceBlueHistory({
             live.length
         );
 
-        return live;
+        return finalIsIndex ? dedupeCandlesByTime(readCache(exch, instrumentToken, resolution) ?? live) : live;
     }
 
     //--------------------------------------------------

@@ -116,6 +116,20 @@ export function logMarketDataEvent(broker, event, details = {}, scope = {}) {
   if (!["FYERS", "ZERODHA", "ALICEBLUE", "INDSTOCKS"].includes(normalized)) return;
   write(normalized, String(event || "event"), details, scope);
 }
+function tickExchange(tick = {}) {
+  return tick.exchange ?? tick.exchangeSegment ?? tick.e ?? null;
+}
+function tickToken(tick = {}) {
+  return tick.instrumentToken ?? tick.securityId ?? tick.token ?? tick.tk ?? null;
+}
+function epochMs(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  // Broker feeds commonly send epoch seconds; normalize to milliseconds.
+  return n > 0 && n < 100000000000 ? n * 1000 : n;
+}
+
 function __logMarketDataTickUnsafe(broker, tick, scope = {}) {
   const normalized = String(broker || "unknown").toUpperCase();
   if (!["FYERS", "ZERODHA", "ALICEBLUE", "INDSTOCKS"].includes(normalized)) return;
@@ -133,6 +147,8 @@ function __logMarketDataTickUnsafe(broker, tick, scope = {}) {
   const rawProviderTimestamp = tick?.providerTimestamp ?? tick?.timestamp ?? tick?.time ?? null;
   const exchangeTimestampIso = toIso(rawExchangeTimestamp);
   const providerTimestampIso = toIso(rawProviderTimestamp);
+  const exchange = tickExchange(tick);
+  const token = tickToken(tick);
 
   // first_packet_received: first time we see any tick from this broker+symbol combo
   if (!state.firstPackets.has(symbol)) {
@@ -165,7 +181,10 @@ function __logMarketDataTickUnsafe(broker, tick, scope = {}) {
   }
 
   // fresh_tick_verified: exchange timestamp is within valid age window (±5s of receipt)
-  const exchangeTimestampAgeMs = rawExchangeTimestamp != null ? receivedAt - Number(rawExchangeTimestamp) : null;
+  const normalizedExchangeTimestamp = epochMs(rawExchangeTimestamp);
+  const exchangeTimestampAgeMs = normalizedExchangeTimestamp != null
+    ? receivedAt - normalizedExchangeTimestamp
+    : null;
   const isFreshTick = exchangeTimestampAgeMs != null && Math.abs(exchangeTimestampAgeMs) <= 5000;
 
   if (isFreshTick && !state.freshTicks.has(symbol)) {

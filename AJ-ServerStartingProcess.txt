@@ -26,6 +26,10 @@ This folder contains exactly one runtime launcher: `AJ-server.js`.
 	
 	#Check status
 	node .\AJ-server.js -status
+	
+	#Check Proxy status
+	node .\AJ-server.js -status proxy
+	
 #========================================================================================
 The same Node.js command syntax works on Windows and Linux. The single
 cross-platform launcher is a Node.js file.

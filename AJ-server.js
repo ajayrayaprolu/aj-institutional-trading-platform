@@ -19,6 +19,7 @@
 
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { lookup } from "node:dns/promises";
 
 const require = createRequire(import.meta.url);
 const fs = require("node:fs");
@@ -113,6 +114,7 @@ function parseArgs(argv) {
   while (args.length) {
     const token = args.shift();
     if (token.startsWith("--")) options[token.slice(2)] = args.length && !args[0].startsWith("--") ? args.shift() : true;
+    else if (mode === "status" && token.toLowerCase() === "proxy") options.target = "proxy";
     else if (token.toLowerCase() === "trace") mode = "trace";
     else if (token.toLowerCase() === "production") mode = "production";
     else return null;
@@ -127,6 +129,7 @@ function usage() {
   say("  node AJ-server.js -trace              Alias for trace mode");
   say("  node AJ-server.js -stop               Stop only this project's backend supervisor");
   say("  node AJ-server.js -status             Show recorded service status");
+  say("  node AJ-server.js -status proxy       Show proxy binds, LAN IPs, and DNS results");
   say("");
   say("Windows and Linux use the same Node.js file. Node.js 18+ is required.");
   say("Production serves dist/; Vite development server is NOT started.");
@@ -163,6 +166,33 @@ function requestUrl(url, timeout = 4000) {
     req.end();
   });
 }
+function websiteReachable(origin, connectAddress, timeout = 5000) {
+  return new Promise(resolve => {
+    const parsed = new URL(origin);
+    const lib = parsed.protocol === "https:" ? https : http;
+    const hostname = connectAddress || parsed.hostname;
+    const request = lib.request({
+      protocol: parsed.protocol,
+      hostname,
+      port: parsed.port || (parsed.protocol === "https:" ? 443 : 80),
+      path: parsed.pathname + parsed.search,
+      method: "GET",
+      timeout,
+      rejectUnauthorized: false,
+      servername: parsed.protocol === "https:" && require("node:net").isIP(parsed.hostname) === 0 ? parsed.hostname : undefined,
+      headers: { "User-Agent": "AJ-Server-Readiness/1.0", "Connection": "close", host: parsed.host }
+    }, response => {
+      response.resume();
+      resolve(response.statusCode >= 200 && response.statusCode < 400);
+    });
+    request.on("timeout", () => request.destroy(new Error("timeout")));
+    request.on("error", () => resolve(false));
+    request.end();
+  });
+}
+function productionOrigin(hostname, port) {
+  return `https://${hostname}${Number(port) === 443 ? "" : `:${port}`}`;
+}
 async function backendHealthy(port) {
   return requestUrl(`https://127.0.0.1:${port}/health`, 4000);
 }
@@ -184,6 +214,78 @@ function getListener(port) {
     if (!m) return null;
     return processInfo(Number(m[1]));
   } catch { return null; }
+}
+function getListenerBindings(port) {
+  try {
+    if (IS_WIN) {
+      const script = `$items=@(Get-NetTCPConnection -State Listen -LocalPort ${Number(port)} -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{address=[string]$_.LocalAddress;pid=[int]$_.OwningProcess} }); ConvertTo-Json -Compress -InputObject $items`;
+      const out = execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+      if (!out || out === "null") return [];
+      const parsed = JSON.parse(out);
+      return (Array.isArray(parsed) ? parsed : [parsed]).map(item => ({ address: item.address, pid: item.pid }));
+    }
+    const out = execFileSync("sh", ["-lc", `ss -H -ltnp 'sport = :${Number(port)}' 2>/dev/null`], { encoding: "utf8" });
+    return out.split(/\r?\n/).filter(Boolean).map(line => {
+      const endpoint = line.trim().split(/\s+/)[3] || "";
+      const splitAt = endpoint.lastIndexOf(":");
+      const pid = line.match(/pid=(\d+)/);
+      return { address: endpoint.slice(0, splitAt).replace(/^\[|\]$/g, ""), pid: pid ? Number(pid[1]) : null };
+    }).filter(item => item.address);
+  } catch { return []; }
+}
+function isPrivateIPv4(address) {
+  const parts = address.split(".").map(Number);
+  if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  return parts[0] === 10 || parts[0] === 192 && parts[1] === 168 || parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31;
+}
+function isPublicIPv4(address) {
+  return require("node:net").isIP(address) === 4 && !isPrivateIPv4(address) && !address.startsWith("127.") && !address.startsWith("169.254.") && address !== "0.0.0.0";
+}
+function proxyHosts(manifest) {
+  const hosts = new Set();
+  const routeFile = path.resolve(ROOT, process.env.AJ_PROXY_ROUTES_FILE || DOTENV.AJ_PROXY_ROUTES_FILE || "proxy-routes.json");
+  try {
+    const routes = JSON.parse(fs.readFileSync(routeFile, "utf8")).routes || {};
+    for (const host of Object.keys(routes)) {
+      if (host !== "localhost" && host !== "127.0.0.1" && !require("node:net").isIP(host)) hosts.add(host);
+    }
+  } catch {}
+  for (const origin of String(manifest?.origin || "").split(",")) {
+    try {
+      const host = new URL(origin.trim()).hostname;
+      if (host !== "localhost" && !require("node:net").isIP(host)) hosts.add(host);
+    } catch {}
+  }
+  return [...hosts].sort();
+}
+async function proxyStatus(manifest, port) {
+  const interfaces = Object.values(os.networkInterfaces()).flat().filter(info => info && info.family === "IPv4" && !info.internal);
+  const lanAddresses = [...new Set(interfaces.map(info => info.address).filter(isPrivateIPv4))].sort();
+  const publicAddresses = [...new Set(interfaces.map(info => info.address).filter(isPublicIPv4))].sort();
+  const bindings = getListenerBindings(port);
+  const localResults = await Promise.all(lanAddresses.map(async address => [address, await tcpConnect(port, address)]));
+  const publicResults = await Promise.all(publicAddresses.map(async address => [address, await tcpConnect(port, address)]));
+  const localhostLive = await tcpConnect(port, "127.0.0.1");
+  const dnsResults = await Promise.all(proxyHosts(manifest).map(async host => {
+    try { return [host, (await lookup(host, { all: true })).map(item => item.address)]; }
+    catch { return [host, []]; }
+  }));
+
+  say("==============================================");
+  say(" AJ INSTITUTIONAL PROXY STATUS REPORT");
+  say("==============================================");
+  say(`[CHECK] Proxy TCP ${port}: ${bindings.length ? "LISTENING" : "NOT LISTENING"}`);
+  say(`[INFO] Listener bind addresses: ${bindings.length ? bindings.map(item => `${item.address}${item.pid ? ` (PID ${item.pid})` : ""}`).join(", ") : "none"}`);
+  say(`[CHECK] Localhost (127.0.0.1): ${localhostLive ? "REACHABLE" : "NOT REACHABLE"}`);
+  say(`[INFO] LAN IPv4 addresses: ${lanAddresses.length ? lanAddresses.join(", ") : "none detected"}`);
+  for (const [address, listening] of localResults) say(`[CHECK] LAN ${address}: ${listening ? "PROXY LISTENING" : "NOT REACHABLE"}`);
+  say(`[INFO] Public IPv4 addresses assigned locally: ${publicAddresses.length ? publicAddresses.join(", ") : "none detected"}`);
+  for (const [address, listening] of publicResults) say(`[CHECK] Public ${address}: ${listening ? "PROXY LISTENING" : "NOT REACHABLE"}`);
+  say("[INFO] DNS-resolved route hosts:");
+  if (!dnsResults.length) say("  none found in proxy routes or process receipt");
+  for (const [host, addresses] of dnsResults) say(`  ${host}: ${addresses.length ? addresses.join(", ") : "DNS lookup failed or no records"}`);
+  say("[INFO] This check is diagnostic only; it does not start, stop, or rebind the shared proxy.");
+  say("==============================================\n");
 }
 function processInfo(pid) {
   if (IS_WIN) {
@@ -314,32 +416,99 @@ function stopMode() {
   say("[PASS] All other independent applications and proxy routes remain fully operational.");
   say("==============================================\n");
 }
-function statusMode() {
+async function statusMode(options = {}) {
   const m = readManifest();
-  const backendPort = Number(envValue(["AJ_BACKEND_PORT", "BACKEND_PORT", "PORT"], "3001"));
-  const httpsPort = Number(envValue(["AJ_HTTPS_PORT", "HTTPS_PORT", "PROXY_PORT"], "443"));
+  const backendPort = Number(envValue(["AJ_BACKEND_PORT", "BACKEND_PORT", "PORT"], m?.backendPort || "3001"));
+  const httpsPort = Number(envValue(["AJ_HTTPS_PORT", "HTTPS_PORT", "PROXY_PORT"], m?.httpsPort || "443"));
+  if (options.target === "proxy") return proxyStatus(m, httpsPort);
 
-  Promise.all([tcpConnect(backendPort), tcpConnect(httpsPort)]).then(([backendLive, proxyLive]) => {
-    say("==============================================");
-    say(" AJ INSTITUTIONAL PRODUCTION STATUS REPORT");
-    say("==============================================");
-    if (!m) {
-      say("[INFO] Status: NO PROCESS RECEIPT FOUND");
-    } else {
-      const originsList = String(m.origin || "").split(",").map(s => s.trim()).filter(Boolean);
-      say(`[INFO] Status: RUNNING`);
-      say(`[INFO] Working Directory     : ${m.root}`);
-      say(`[INFO] Started At            : ${m.startedAt}`);
-      say(`[INFO] Proxy Origin Access   : ${originsList[0] || m.origin}`);
-      say(`[INFO] Localhost Origin Access: ${originsList[1] || "https://localhost:5174"}`);
-      say(`[INFO] Supervisor PID        : ${m.supervisorPid || "reused existing backend"}`);
+  const [backendLive, proxyLive] = await Promise.all([tcpConnect(backendPort), tcpConnect(httpsPort)]);
+  const interfaces = Object.values(os.networkInterfaces()).flat().filter(info => info && info.family === "IPv4" && !info.internal);
+  const lanAddresses = [...new Set(interfaces.map(info => info.address).filter(isPrivateIPv4))].sort();
+  const publicAddresses = [...new Set(interfaces.map(info => info.address).filter(isPublicIPv4))].sort();
+  const origins = String(m?.origin || "").split(",").map(value => value.trim()).filter(Boolean);
+  const routeFile = path.resolve(ROOT, process.env.AJ_PROXY_ROUTES_FILE || DOTENV.AJ_PROXY_ROUTES_FILE || "proxy-routes.json");
+  let routes = {};
+  let applicationName = path.basename(ROOT);
+  try { routes = JSON.parse(fs.readFileSync(routeFile, "utf8")).routes || {}; } catch {}
+  try { applicationName = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).name || applicationName; } catch {}
+
+  const websiteOrigins = new Map();
+  for (const origin of origins) {
+    try {
+      const parsed = new URL(origin);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") websiteOrigins.set(parsed.hostname.toLowerCase(), parsed.origin);
+    } catch {}
+  }
+  for (const [hostname, route] of Object.entries(routes)) {
+    if (Number(route?.targetPort) === backendPort && !require("node:net").isIP(hostname)) {
+      const normalizedHost = hostname.toLowerCase();
+      if (!websiteOrigins.has(normalizedHost)) websiteOrigins.set(normalizedHost, productionOrigin(hostname, httpsPort));
     }
-    say("----------------------------------------------");
-    say(`[CHECK] Backend API (TCP ${backendPort})  : ${backendLive ? "RUNNING (Listening)" : "STOPPED (Not Listening)"}`);
-    say(`[CHECK] Shared Proxy (TCP ${httpsPort})  : ${proxyLive ? "RUNNING (Shared, untouched)" : "STOPPED (Not Listening)"}`);
-    say("[INFO] Vite Dev Server       : NOT RUNNING (built production assets served)");
-    say("==============================================\n");
-  });
+  }
+  const websites = [...websiteOrigins].sort(([a], [b]) => a.localeCompare(b)).map(([hostname, origin]) => ({
+    name: `${applicationName} (${hostname})`,
+    hostname,
+    origin,
+    route: routes[hostname] || routes[Object.keys(routes).find(key => key.toLowerCase() === hostname)]
+  }));
+
+  const checks = (await Promise.all(websites.map(async website => {
+    const isLocalhost = website.hostname === "localhost" || website.hostname.endsWith(".localhost");
+    let dnsAddresses = [];
+    if (!isLocalhost) {
+      try { dnsAddresses = [...new Set((await lookup(website.hostname, { all: true })).map(record => record.address))]; } catch {}
+    }
+    const targets = [
+      ...dnsAddresses.map(address => ["Proxy / Domain", address]),
+      ["Localhost", "127.0.0.1"],
+      ...lanAddresses.map(address => ["LAN", address]),
+      ...publicAddresses.map(address => ["Public IP (local interface)", address])
+    ];
+    if (!isLocalhost && !dnsAddresses.length) targets.unshift(["Proxy / Domain", "DNS unavailable"]);
+    if (!publicAddresses.length) targets.push(["Public IP (local interface)", "none assigned"]);
+    return Promise.all(targets.map(async ([access, address]) => {
+      const accessible = address !== "DNS unavailable" && address !== "none assigned" && await websiteReachable(website.origin, address);
+      return {
+        name: website.name,
+        access,
+        address,
+        origin: website.origin,
+        accessible,
+        upstream: website.route ? `${website.route.targetHost || "127.0.0.1"}:${website.route.targetPort || "?"}` : "unknown"
+      };
+    }));
+  }))).flat();
+
+  say("==============================================");
+  say(" AJ INSTITUTIONAL PRODUCTION STATUS REPORT");
+  say("==============================================");
+  if (!m) {
+    say("[INFO] Status: NO PROCESS RECEIPT FOUND");
+  } else {
+    say(`[INFO] Status: RUNNING`);
+    say(`[INFO] Working Directory     : ${m.root}`);
+    say(`[INFO] Started At            : ${m.startedAt}`);
+    say(`[INFO] Supervisor PID        : ${m.supervisorPid || "reused existing backend"}`);
+  }
+  say("----------------------------------------------");
+  say(`[CHECK] Backend API (TCP ${backendPort})  : ${backendLive ? "RUNNING (Listening)" : "STOPPED (Not Listening)"}`);
+  say(`[CHECK] Shared Proxy (TCP ${httpsPort})  : ${proxyLive ? "RUNNING (Shared, untouched)" : "STOPPED (Not Listening)"}`);
+  say("[INFO] Vite Dev Server       : NOT RUNNING (built production assets served)");
+  say("");
+  say("[INFO] Website access checks (HTTPS; target IP is tested with the site's Host/SNI):");
+  if (!checks.length) {
+    say("  No production website origin found in the process receipt or proxy routes.");
+  } else {
+    const columns = ["APPLICATION / WEBSITE", "ACCESS PATH", "CONNECT IP", "ORIGIN", "STATUS", "UPSTREAM"];
+    const rows = checks.map(check => [check.name, check.access, check.address, check.origin, check.accessible ? "WORKING" : check.address === "none assigned" ? "NOT ASSIGNED" : "NOT REACHABLE", check.upstream]);
+    const widths = columns.map((column, index) => Math.max(column.length, ...rows.map(row => row[index].length)));
+    const line = values => `| ${values.map((value, index) => value.padEnd(widths[index])).join(" | ")} |`;
+    say(line(columns));
+    say(`|-${widths.map(width => "-".repeat(width)).join("-|-" )}-|`);
+    for (const row of rows) say(line(row));
+  }
+  say("==============================================\n");
 }
 function openBrowser(url) {
   // Open each configured origin separately, and validate it before handing it to the OS.
@@ -575,7 +744,7 @@ async function main() {
   if (!parsed) { usage(); process.exitCode = 2; return; }
   mkdirs();
   if (parsed.mode === "stop" || parsed.command === "-stop" || parsed.command === "--stop") return stopMode();
-  if (parsed.mode === "status") return statusMode();
+  if (parsed.mode === "status") return statusMode(parsed.options);
   if (parsed.mode !== "production" && parsed.mode !== "trace") { usage(); throw new Error(`Unknown start mode: ${parsed.mode}`); }
   await startMode(parsed.mode, parsed.options);
 }

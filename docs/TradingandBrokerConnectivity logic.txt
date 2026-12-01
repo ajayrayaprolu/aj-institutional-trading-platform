@@ -1,0 +1,40 @@
+architecture decision. REST, historical candles, live WebSocket, OI Profile, live orders and order updates must all work independently, using the correct identifier and authentication context for each broker.
+
+I checked the current official INDstocks and AliceBlue documentation. There is an important distinction that should drive the implementation.
+1. Confirmed INDstocks identifier separation
+INDstocks instrument routing
+REST API
+Historical candles and market data
+
+NSE_40000001
+
+Use REST-specific instrument identifiers for historical OHLCV and master-data operations.
+
+
+Price WebSocket
+Live index prices
+
+NIDX:26000
+
+Use the WebSocket-specific index token for live index subscriptions.
+
+
+Trading / OI
+Orders, option chain and OI
+
+Resolve the appropriate REST security ID and exchange from the instrument master. Do not reuse a WebSocket token indiscriminately.
+
+
+The official documentation confirms the underscore versus colon distinction, and specifically documents NIDX:26000 for the NIFTY index WebSocket. 
+Trading API Documentation+2
+
+2. Broker functionality that needs to be preserved
+Functionality				INDstocks				AliceBlue
+Instrument master			Automatic refresh		Automatic refresh
+Historical candles			REST					REST
+Live index prices			Price WebSocket			Market WebSocket
+Live F&O prices				Price WebSocket			Market WebSocket
+OI Profile					REST option-chain data	REST option-chain data
+Live orders					REST order 				API	REST order API
+Order updates				Order-update WebSocket	Order updates/Webhooks
+Authentication				Per-account scope		Per-account scope

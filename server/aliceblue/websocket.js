@@ -1026,6 +1026,14 @@ function scheduleReconnect() {
 // TICK NORMALIZATION
 //======================================================
 
+function normalizeExchange(value) {
+
+    const exchange = String(value ?? "").trim().toUpperCase();
+
+    return exchange.replace(/_(?:CM|FO|IDX|INDEX)$/, "") || null;
+
+}
+
 function normalizeTick(message) {
 
     if (
@@ -1100,7 +1108,7 @@ function normalizeTick(message) {
             "aliceblue",
 
         exchange:
-            message?.e ??
+            normalizeExchange(message?.e) ??
             null,
 
         token:

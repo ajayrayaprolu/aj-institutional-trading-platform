@@ -149,6 +149,14 @@ function normalizeExchange(value) {
         .replace(
             "_FO",
             ""
+        )
+        .replace(
+            "_IDX",
+            ""
+        )
+        .replace(
+            "_INDEX",
+            ""
         );
 
 }
@@ -1877,7 +1885,7 @@ export function getAliceBlueContractBySymbol(symbol, exchange = "") {
     }
 
     function contractExchange(contract) {
-        return clean(
+        return normalizeExchange(
             contract?.exchange ??
             contract?.exch ??
             contract?.raw?.exchange ??

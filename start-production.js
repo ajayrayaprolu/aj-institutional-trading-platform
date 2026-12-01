@@ -32,7 +32,7 @@ function start(label, args, childEnv = env) {
         cwd: ROOT,
         env: childEnv,
         stdio: "inherit",
-        windowsHide: false
+        windowsHide: true
     });
     child.on("exit", (code, signal) => {
         if (!stopping) {
