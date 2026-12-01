@@ -1,0 +1,42 @@
+BROKER LIVE FEED STATUS REPORT
+================================
+Generated: 2026-12-01T10:40:08.818Z
+Source: Local JSONL logs only (no live API calls)
+
+BROKER 1: INDSTOCKS
+  • Live NIFTY feed: NO
+  • WebSocket: Connected but ZERO ticks received since 09:06 UTC
+  • Root cause: Provider stops sending frames after subscription ("no_frames_after_subscribe" at 15s)
+  • Subscribed: Yes (NIDX:26000) but no data flowing
+
+BROKER 2: ALICEBLUE
+  • Live NIFTY feed: NO
+  • WebSocket: Connected, last tick at 10:19:35 UTC, then feed died
+  • Root cause: Authentication succeeded, but market data feed stopped after 10:09:12
+  • Only unsubscribe events appear after 10:09 — feed appears to die post-auth
+
+BROKER 3: FYERS
+  • Live NIFTY feed: NO
+  • WebSocket: Unstable — disconnect/reconnect cycle every ~2 minutes on worker transport
+  • Root cause: Connection cycles every ~1m40s; last fresh tick at 09:21:19 UTC
+  • Subscriptions are requested but connection too unstable for live feed
+
+BROKER 4: ZERODHA
+  • Live NIFTY feed: NOT VERIFIED (stale telemetry)
+  • WebSocket: Inactive since 04:59 UTC (5+ hours ago)
+  • Root cause: Last activity at 04:59 UTC; token 256265 was unsubscribed; no ticks since
+  • Previously had ticks but feed terminated
+
+SUMMARY
+=======
+LIVE FEED WORKING: 0 out of 4 brokers
+LIVE FEED NOT WORKING: 4 out of 4 brokers
+
+Detailed:
+  ✓ IndStocks: NO — provider sends no data after subscribe
+  ✓ AliceBlue: NO — feed dies after authentication
+  ✓ Fyers: NO — connection unstable, cycles every ~2 minutes
+  ✓ Zerodha: NOT VERIFIED — inactive since 04:59 UTC
+
+OI PROFILE ENDPOINT: Not checked (requires authenticated session)
+HEALTH CHECK: Production server running on port 3001

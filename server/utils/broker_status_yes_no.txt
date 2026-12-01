@@ -1,0 +1,12 @@
+YES / NO LIVE FEED REPORT (ALL 4 BROKERS)
+==========================================
+
+INDSTOCKS: NO — Connected but ZERO ticks received since 09:06 UTC. Provider sends no data after subscribe.
+ALICEBLUE: NO — Feed died after 10:09:12 UTC. Only unsubscribe events follow. Auth succeeded but feed stops.
+FYERS: NO — Unstable connection, cycles every ~2 minutes on worker transport. Last tick 09:21:19 UTC.
+ZERODHA: NO — Inactive since 04:59 UTC (5+ hours ago). Last event at 04:57:29 UTC.
+
+LIVE FEED WORKING: 0 out of 4 brokers
+LIVE FEED NOT WORKING: 4 out of 4 brokers
+
+OI PROFILE (https://ajtrade.in/api/oi-profile/check?underlying=NIFTY): Not verified (requires authenticated session)
