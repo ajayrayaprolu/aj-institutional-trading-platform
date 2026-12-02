@@ -35,6 +35,9 @@ const LOG_DIR = path.join(ROOT, ".logs");
 const BACKEND_LOG = path.join(LOG_DIR, "backend.log");
 const RUNTIME_DIR = path.join(ROOT, "server", ".aj-runtime");
 const MANIFEST = path.join(LOG_DIR, "aj-server-processes.json");
+const SHARED_PROXY_METADATA = path.join(ROOT, ".shared-proxy.json");
+const LEGACY_SHARED_PROXY_METADATA = path.join(ROOT, ".aj-shared-proxy-install.json");
+const SHARED_PROXY_PROCESS = path.join(LOG_DIR, "shared-proxy-processes.json");
 const IS_WIN = process.platform === "win32";
 
 function appendLog(message) {
@@ -57,6 +60,7 @@ function fail(message, code = 1) {
 function mkdirs() {
   fs.mkdirSync(LOG_DIR, { recursive: true });
   fs.mkdirSync(RUNTIME_DIR, { recursive: true });
+  migrateSharedProxyMetadata();
   // Remove only obsolete generated reports from earlier launcher versions.
   for (const oldReport of [
     path.join(RUNTIME_DIR, "deployment-runtime-report.json"),
@@ -70,6 +74,49 @@ function mkdirs() {
     } catch (error) {
       appendLog(`[WARNING] Could not remove obsolete runtime report ${oldReport}: ${error.message}`);
     }
+  }
+}
+
+function migrateSharedProxyMetadata() {
+  try {
+    if (fs.existsSync(LEGACY_SHARED_PROXY_METADATA)) {
+      if (!fs.existsSync(SHARED_PROXY_METADATA)) {
+        fs.renameSync(LEGACY_SHARED_PROXY_METADATA, SHARED_PROXY_METADATA);
+        appendLog(`[MIGRATION] Renamed ${path.basename(LEGACY_SHARED_PROXY_METADATA)} to ${path.basename(SHARED_PROXY_METADATA)}.`);
+      } else {
+        const current = JSON.parse(fs.readFileSync(SHARED_PROXY_METADATA, "utf8"));
+        const legacy = JSON.parse(fs.readFileSync(LEGACY_SHARED_PROXY_METADATA, "utf8"));
+        atomicJson(SHARED_PROXY_METADATA, { ...legacy, ...current, migratedFrom: path.basename(LEGACY_SHARED_PROXY_METADATA) });
+        fs.unlinkSync(LEGACY_SHARED_PROXY_METADATA);
+        appendLog(`[MIGRATION] Merged legacy shared proxy metadata into ${path.basename(SHARED_PROXY_METADATA)}.`);
+      }
+    }
+  } catch (error) {
+    appendLog(`[WARNING] Shared proxy metadata migration was not completed: ${error.message}`);
+  }
+}
+function readSharedProxyMetadata() {
+  try { return JSON.parse(fs.readFileSync(SHARED_PROXY_METADATA, "utf8")); } catch { return {}; }
+}
+function proxyRoutesFile() {
+  const metadata = readSharedProxyMetadata();
+  const explicit = process.env.AJ_PROXY_ROUTES_FILE || DOTENV?.AJ_PROXY_ROUTES_FILE;
+  if (explicit) return path.isAbsolute(String(explicit)) ? String(explicit) : path.resolve(ROOT, String(explicit));
+  if (metadata.routesFile) {
+    const metadataPath = path.isAbsolute(String(metadata.routesFile))
+      ? String(metadata.routesFile)
+      : path.resolve(ROOT, String(metadata.routesFile));
+    if (fs.existsSync(metadataPath)) return metadataPath;
+  }
+  return path.resolve(ROOT, "proxy-routes.json");
+}
+function readProxyRoutes() {
+  const file = proxyRoutesFile();
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    return { file, routes: parsed.routes && typeof parsed.routes === "object" ? parsed.routes : {} };
+  } catch (error) {
+    return { file, routes: {}, error };
   }
 }
 
@@ -104,60 +151,58 @@ function envValue(names, fallback) {
 }
 function parseArgs(argv) {
   const args = argv.slice();
-  const command = (args.shift() || "").toLowerCase();
-  let mode = "production";
-  let target = null;
-  if (command === "-start" || command === "--start") {
-    // Check if next arg is a mode (production/trace) or an option (backend/proxy)
-    const next = args[0] && args[0].toLowerCase();
-    if (next === "production" || next === "trace") {
-      mode = args.shift().toLowerCase();
-    } else if (next === "proxy") {
-      target = "proxy";
-      args.shift();
-    } else if (next === "backend") {
-      target = "backend";
-      args.shift();
-    } else {
-      // No recognized arg, stay in production mode with no target
-    }
-  }
-  else if (command === "-trace" || command === "--trace") mode = "trace";
-  else if (command === "-stop" || command === "--stop") mode = "stop";
-  else if (command === "-status" || command === "--status") mode = "status";
-  else return null;
+  const command = String(args.shift() || "").toLowerCase();
   const options = {};
+  let mode;
+
+  if (["-start", "--start"].includes(command)) {
+    const target = String(args[0] || "").toLowerCase();
+    if (target === "proxy") { args.shift(); mode = "proxy"; }
+    else if (target === "backend") { args.shift(); mode = "production"; options.target = "backend"; }
+    else if (target === "production" || target === "trace") { mode = args.shift().toLowerCase(); }
+    else if (!target || target.startsWith("--")) mode = "production";
+    else return null;
+  } else if (["-stop", "--stop"].includes(command)) {
+    mode = "stop";
+    const target = String(args[0] || "").toLowerCase();
+    if (target === "proxy" || target === "backend") { args.shift(); options.target = target; }
+    else if (target && !target.startsWith("--")) return null;
+    else options.target = "backend";
+  } else if (["-status", "--status"].includes(command)) {
+    mode = "status";
+    const target = String(args[0] || "").toLowerCase();
+    if (target === "proxy" || target === "backend") { args.shift(); options.target = target; }
+    else if (target && !target.startsWith("--")) return null;
+  } else if (["-trace", "--trace"].includes(command)) {
+    mode = "trace";
+  } else return null;
+
   while (args.length) {
     const token = args.shift();
-    if (token.startsWith("--")) options[token.slice(2)] = args.length && !args[0].startsWith("--") ? args.shift() : true;
-    else if (token.toLowerCase() === "proxy") {
-      if (mode === "status") options.target = "proxy";
-      else mode = "proxy";
-    }
-    else if (token.toLowerCase() === "backend") {
-      if (mode === "stop") options.target = "backend";
-      else if (mode === "start") options.target = "backend";
-      else if (mode === "status") options.target = "backend";
-      else return null;
-    }
-    else if (token.toLowerCase() === "trace") mode = "trace";
-    else if (token.toLowerCase() === "production") mode = "production";
-    else return null;
+    if (!token.startsWith("--")) return null;
+    const key = token.slice(2).toLowerCase();
+    if (!key || Object.prototype.hasOwnProperty.call(options, key)) return null;
+    options[key] = args.length && !args[0].startsWith("--") ? args.shift() : true;
   }
-  return { command, mode, options, target };
+  return { command, mode, options };
 }
 function usage() {
   say("");
   say("AJ Institutional — one-file production launcher");
   say("  node AJ-server.js -start production   Start/reuse production");
   say("  node AJ-server.js -start trace        Start/reuse with AJ_PO_TRACE=1");
-  say("  node AJ-server.js -start proxy      Start HTTPS proxy on TCP 443");
+  say("  node AJ-server.js -start proxy        Start shared HTTPS proxy on TCP 443");
   say("  node AJ-server.js -stop               Stop only this project's backend supervisor");
-  say("  node AJ-server.js -stop proxy         Stop this project's proxy on TCP 443");
+  say("  node AJ-server.js -stop proxy         Stop verified shared proxy process tree on TCP 443");
   say("  node AJ-server.js -status             Show recorded service status");
-  say("  node AJ-server.js -status proxy       Show proxy binds, LAN IPs, and DNS results");
+  say("  node AJ-server.js -status proxy       Show proxy PIDs, child PIDs, routes, and upstreams");
   say("  node AJ-server.js -status backend     Show backend API status (running/stopped)");
+  say("  node AJ-server.js -stop backend       Stop backend only (same as -stop)");
   say("");
+  say("Invalid syntax? Use one of the commands above. Examples:");
+  say("  node AJ-server.js -start proxy");
+  say("  node AJ-server.js -stop proxy");
+  say("  node AJ-server.js -status proxy");
   say("Windows and Linux use the same Node.js file. Node.js 18+ is required.");
   say("Production serves dist/; Vite development server is NOT started.");
   say("Shared HTTPS TCP 443 is reused and is NEVER killed by -stop.");
@@ -283,7 +328,7 @@ function isPublicIPv4(address) {
 }
 function proxyHosts(manifest) {
   const hosts = new Set();
-  const routeFile = path.resolve(ROOT, process.env.AJ_PROXY_ROUTES_FILE || DOTENV.AJ_PROXY_ROUTES_FILE || "proxy-routes.json");
+  const routeFile = proxyRoutesFile();
   try {
     const routes = JSON.parse(fs.readFileSync(routeFile, "utf8")).routes || {};
     for (const host of Object.keys(routes)) {
@@ -303,39 +348,71 @@ async function proxyStatus(manifest, port) {
   const lanAddresses = [...new Set(interfaces.map(info => info.address).filter(isPrivateIPv4))].sort();
   const publicAddresses = [...new Set(interfaces.map(info => info.address).filter(isPublicIPv4))].sort();
   const bindings = getListenerBindings(port);
+  const localhostLive = await tcpConnect(port, "127.0.0.1");
   const localResults = await Promise.all(lanAddresses.map(async address => [address, await tcpConnect(port, address)]));
   const publicResults = await Promise.all(publicAddresses.map(async address => [address, await tcpConnect(port, address)]));
-  const localhostLive = await tcpConnect(port, "127.0.0.1");
+  const processReceipt = readSharedProxyProcess();
+  const listenerPids = [...new Set(bindings.map(item => Number(item.pid)).filter(pid => pid > 0))];
+  const recordedRootPid = Number(processReceipt.proxyPid) || 0;
+  let rootPid = recordedRootPid && processMatches(recordedRootPid, "proxy") ? recordedRootPid : 0;
+  if (!rootPid && listenerPids.length === 1 && processMatches(listenerPids[0], "proxy")) rootPid = listenerPids[0];
+  const tree = rootPid ? getProcessTree(rootPid) : [];
+  const known = new Map(tree.map(item => [Number(item.pid), item]));
+  for (const pid of [recordedRootPid, ...(processReceipt.childPids || []), ...listenerPids]) {
+    if (!Number.isInteger(Number(pid)) || Number(pid) < 1) continue;
+    if (!known.has(Number(pid))) {
+      const info = processInfo(Number(pid));
+      known.set(Number(pid), { ...(info || {}), pid: Number(pid), running: !!info });
+    }
+  }
+  const routeData = readProxyRoutes();
+  const routes = Object.entries(routeData.routes);
   const dnsResults = await Promise.all(proxyHosts(manifest).map(async host => {
     try { return [host, (await lookup(host, { all: true })).map(item => item.address)]; }
     catch { return [host, []]; }
   }));
+  const anyLive = localhostLive || localResults.some(([, live]) => live) || publicResults.some(([, live]) => live);
+  const proxyHealthy = anyLive && await httpsResponds(port);
 
   say("==============================================");
-  say(" AJ INSTITUTIONAL PROXY STATUS REPORT");
+  say(" AJ INSTITUTIONAL SHARED PROXY STATUS REPORT");
   say("==============================================");
-  // Build table rows
-  const rows = [];
-  const proxyLive = await tcpConnect(port, "127.0.0.1");
-  // Also check LAN addresses; proxy may bind to a non-localhost IP
-  const lanLive = await Promise.all(lanAddresses.map(async address => tcpConnect(port, address)));
-  const anyLive = proxyLive || lanLive.some(reachable => reachable);
-  const proxyStatusText = anyLive ? "LISTENING" : "NOT LISTENING";
-  rows.push(["Proxy TCP " + port, proxyStatusText, anyLive ? "TCP connection to port " + port + " succeeded" : "No TCP connection to port " + port + " succeeded on localhost or LAN addresses"]);
-  rows.push(["Localhost (127.0.0.1)", localhostLive ? "REACHABLE" : "NOT REACHABLE", localhostLive ? `TCP connection to 127.0.0.1:${port} succeeded` : `TCP connection to 127.0.0.1:${port} failed`]);
-  for (const [address, listening] of localResults) rows.push(["LAN " + address, listening ? "PROXY LISTENING" : "NOT REACHABLE", listening ? `TCP connection to ${address}:${port} succeeded` : `TCP connection to ${address}:${port} failed`]);
-  say(`|[INFO] Public IPv4 addresses assigned locally: ${publicAddresses.length ? publicAddresses.join(", ") : "none detected"}`);
-  for (const [address, listening] of publicResults) rows.push(["Public " + address, listening ? "PROXY LISTENING" : "NOT REACHABLE", "Proxy accessible on public IP " + address]);
-  if (rows.length) say(rows.map(([check, result, details]) => `| ${check} | ${result} | ${details} |`).join("\n"));
+  say(`[CHECK] Shared HTTPS TCP ${port} : ${!anyLive ? "STOPPED / NOT LISTENING" : proxyHealthy ? "RUNNING / HTTPS RESPONDING" : "LISTENING / HTTPS NOT RESPONDING"}`);
+  say(`[INFO] Listener PID(s)          : ${listenerPids.length ? listenerPids.join(", ") : "none detected"}`);
+  say(`[INFO] Managed proxy root PID   : ${rootPid || "not recorded / not verified"}`);
+  say(`[INFO] Process receipt         : ${fs.existsSync(SHARED_PROXY_PROCESS) ? SHARED_PROXY_PROCESS : "not created yet"}`);
+  say(`[INFO] Proxy config metadata   : ${SHARED_PROXY_METADATA}`);
+  say(`[INFO] Route configuration     : ${routeData.file}`);
+  say("[INFO] Proxy process tree (root and descendants):");
+  if (!known.size) say("  no managed proxy process tree recorded or verified");
+  for (const item of [...known.values()].sort((a, b) => Number(a.pid) - Number(b.pid))) {
+    const running = item.running !== undefined ? item.running : !!processInfo(Number(item.pid));
+    const role = Number(item.pid) === rootPid ? "ROOT" : Number(item.pid) === recordedRootPid ? "RECORDED ROOT (UNVERIFIED)" : "CHILD / LISTENER";
+    say(`  PID ${item.pid} [${role}] : ${running ? "RUNNING" : "STOPPED"} | ${item.name || "process details unavailable"} | ${String(item.commandLine || "").slice(0, 180)}`);
+  }
+  say("[INFO] Configured website routes and upstream status:");
+  if (!routes.length) say("  no routes configured");
+  for (const [host, route] of routes) {
+    const targetHost = String(route?.targetHost || "127.0.0.1");
+    const targetPort = Number(route?.targetPort);
+    const upstreamLive = Number.isInteger(targetPort) && targetPort > 0 && targetPort <= 65535
+      ? await tcpConnect(targetPort, targetHost)
+      : false;
+    say(`  https://${host} -> ${targetHost}:${route?.targetPort ?? "?"} | ${upstreamLive ? "UPSTREAM REACHABLE" : "UPSTREAM NOT REACHABLE"}`);
+  }
+  say(`[INFO] Localhost 127.0.0.1:${port}: ${localhostLive ? "REACHABLE" : "NOT REACHABLE"}`);
+  for (const [address, live] of localResults) say(`[INFO] LAN ${address}:${port}: ${live ? "REACHABLE" : "NOT REACHABLE"}`);
+  say(`[INFO] Public IPv4 addresses assigned locally: ${publicAddresses.length ? publicAddresses.join(", ") : "none detected"}`);
+  for (const [address, live] of publicResults) say(`[INFO] Public ${address}:${port}: ${live ? "REACHABLE" : "NOT REACHABLE"}`);
   say("[INFO] DNS-resolved route hosts:");
   if (!dnsResults.length) say("  none found in proxy routes or process receipt");
   for (const [host, addresses] of dnsResults) say(`  ${host}: ${addresses.length ? addresses.join(", ") : "DNS lookup failed or no records"}`);
-  say("[INFO] This check is diagnostic only; it does not start, stop, or rebind the shared proxy.");
+  if (routeData.error) say(`[WARNING] Could not read proxy routes: ${routeData.error.message}`);
   say("==============================================\n");
 }
 function processInfo(pid) {
   if (IS_WIN) {
-    const script = `$p=Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}" -ErrorAction SilentlyContinue; if($p){[pscustomobject]@{pid=[int]$p.ProcessId;name=[string]$p.Name;commandLine=[string]$p.CommandLine;cwd=''}|ConvertTo-Json -Compress}`;
+    const script = `$p=Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}" -ErrorAction SilentlyContinue; if($p){[pscustomobject]@{pid=[int]$p.ProcessId;parentPid=[int]$p.ParentProcessId;name=[string]$p.Name;commandLine=[string]$p.CommandLine;executablePath=[string]$p.ExecutablePath;cwd=''}|ConvertTo-Json -Compress}`;
     const out = execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 7000 }).trim();
     return out ? JSON.parse(out) : null;
   }
@@ -346,6 +423,88 @@ function processInfo(pid) {
     return { pid: Number(pid), name: path.basename(fs.readlinkSync(path.join(base, "exe"))), commandLine: cmd, cwd };
   } catch { return null; }
 }
+function getProcessSnapshot() {
+  if (IS_WIN) {
+    const script = "Get-CimInstance Win32_Process | Select-Object @{n='pid';e={[int]$_.ProcessId}},@{n='parentPid';e={[int]$_.ParentProcessId}},Name,CommandLine,ExecutablePath | ConvertTo-Json -Depth 3 -Compress";
+    const out = execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 15000 }).trim();
+    if (!out) return [];
+    const parsed = JSON.parse(out);
+    return (Array.isArray(parsed) ? parsed : [parsed]).map(p => ({
+      pid: Number(p.pid ?? p.Pid ?? p.ProcessId),
+      parentPid: Number(p.parentPid ?? p.ParentProcessId ?? 0),
+      name: String(p.name ?? p.Name ?? ""),
+      commandLine: String(p.commandLine ?? p.CommandLine ?? ""),
+      executablePath: String(p.executablePath ?? p.ExecutablePath ?? ""),
+      running: true
+    }));
+  }
+  const out = execFileSync("ps", ["-eo", "pid=,ppid=,comm=,args="], { encoding: "utf8" });
+  return out.split(/\r?\n/).filter(Boolean).map(line => {
+    const m = line.trim().match(/^(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/);
+    return m ? { pid: Number(m[1]), parentPid: Number(m[2]), name: m[3], commandLine: m[4], running: true } : null;
+  }).filter(Boolean);
+}
+function getProcessTree(rootPid) {
+  const root = Number(rootPid);
+  if (!Number.isInteger(root) || root < 1) return [];
+  let snapshot = [];
+  try { snapshot = getProcessSnapshot(); } catch { return []; }
+  const byParent = new Map();
+  for (const item of snapshot) {
+    const parent = Number(item.parentPid);
+    if (!byParent.has(parent)) byParent.set(parent, []);
+    byParent.get(parent).push(item);
+  }
+  const found = [];
+  const seen = new Set([root]);
+  const queue = [root];
+  while (queue.length) {
+    const parent = queue.shift();
+    for (const child of byParent.get(parent) || []) {
+      if (seen.has(Number(child.pid))) continue;
+      seen.add(Number(child.pid));
+      found.push(child);
+      queue.push(Number(child.pid));
+    }
+  }
+  const rootInfo = snapshot.find(item => Number(item.pid) === root) || processInfo(root);
+  return [...(rootInfo ? [{ ...rootInfo, pid: root, running: true }] : []), ...found];
+}
+function readSharedProxyProcess() {
+  try { return JSON.parse(fs.readFileSync(SHARED_PROXY_PROCESS, "utf8")); } catch { return {}; }
+}
+function writeSharedProxyProcess(pid, port, source = "AJ-server.js") {
+  const tree = getProcessTree(pid);
+  const record = {
+    version: 1,
+    root: ROOT,
+    proxyPid: Number(pid),
+    childPids: tree.filter(item => Number(item.pid) !== Number(pid)).map(item => Number(item.pid)),
+    processTree: tree.map(item => ({ pid: Number(item.pid), parentPid: Number(item.parentPid || 0), name: item.name || "", commandLine: item.commandLine || "" })),
+    port: Number(port),
+    proxyFile: path.join(ROOT, "proxy-server.js"),
+    routesFile: proxyRoutesFile(),
+    startedAt: new Date().toISOString(),
+    source
+  };
+  atomicJson(SHARED_PROXY_PROCESS, record);
+  const metadata = readSharedProxyMetadata();
+  atomicJson(SHARED_PROXY_METADATA, {
+    ...metadata,
+    version: Number(metadata.version) || 1,
+    proxyRoot: metadata.proxyRoot || ROOT,
+    proxyFile: metadata.proxyFile || path.join(ROOT, "proxy-server.js"),
+    routesFile: metadata.routesFile || proxyRoutesFile(),
+    lastManagedProxyPid: Number(pid),
+    lastManagedProxyPort: Number(port),
+    lastManagedProxyStartedAt: record.startedAt
+  });
+  return record;
+}
+function clearSharedProxyProcess() {
+  try { fs.unlinkSync(SHARED_PROXY_PROCESS); } catch {}
+}
+
 function findUvExecutable() {
   const configured = envValue(["AJ_UV_BIN", "UV_BIN"], "");
   if (configured) {
@@ -392,62 +551,14 @@ function runBuild() {
   if (!fs.existsSync(path.join(ROOT, "dist", "index.html"))) throw new Error("Build completed but dist/index.html is still missing.");
 }
 function launchDetached(command, args, options, logPath, processLabel) {
-  if (IS_WIN && processLabel === "HTTPS PROXY") {
-    const childEnv = options.env || process.env;
-    const proxyEnv = {};
-    for (const name of ["PROXY_HOST", "AJ_PROXY_ROUTES_FILE", "BACKEND_PORT", "PORT"]) {
-      if (childEnv[name] !== undefined) proxyEnv[name] = childEnv[name];
-    }
-    const logPrefix = path.join(LOG_DIR, `proxy-${Date.now()}-${process.pid}`);
-    const stdoutPath = `${logPrefix}-stdout.log`;
-    const stderrPath = `${logPrefix}-stderr.log`;
-    const payload = Buffer.from(JSON.stringify({
-      command,
-      args,
-      cwd: ROOT,
-      env: proxyEnv,
-      parentPid: process.pid,
-      stdout: stdoutPath,
-      stderr: stderrPath
-    }), "utf8").toString("base64");
-    const script = [
-      "$ErrorActionPreference = 'Stop'",
-      "$ProgressPreference = 'SilentlyContinue'",
-      `$spec = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${payload}')) | ConvertFrom-Json`,
-      "foreach ($property in $spec.env.PSObject.Properties) { [Environment]::SetEnvironmentVariable($property.Name, [string]$property.Value, 'Process') }",
-      "$child = Start-Process -FilePath $spec.command -ArgumentList ([string[]]$spec.args) -WorkingDirectory $spec.cwd -WindowStyle Hidden -PassThru -RedirectStandardOutput $spec.stdout -RedirectStandardError $spec.stderr",
-      "[Console]::Out.Write(\"AJ_PROXY_PID:$($child.Id):$($spec.parentPid)\")"
-    ].join("; ");
-    try {
-      const output = execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
-        cwd: ROOT,
-        encoding: "utf8",
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-        timeout: 30000
-      }).trim();
-      const result = output.trim().match(/^AJ_PROXY_PID:(\d+):(\d+)$/);
-      const pid = result ? Number(result[1]) : 0;
-      if (!Number.isInteger(pid) || pid < 1 || Number(result[2]) !== process.pid) throw new Error(`PowerShell returned an invalid proxy launch receipt: ${output || "(empty)"}`);
-      appendLog(`[${processLabel}] Hidden Windows process started as PID ${pid}; stdout=${stdoutPath}; stderr=${stderrPath}`);
-      return pid;
-    } catch (error) {
-      appendLog(`[${processLabel} SPAWN ERROR] ${error.stderr?.toString().trim() || error.message}`);
-      throw new Error(`Could not launch the proxy as a hidden Windows process: ${error.stderr?.toString().trim() || error.message}`);
-    }
-  }
-
   const fd = fs.openSync(logPath, "a");
   try {
-    fs.writeSync(fd, `\\n[${new Date().toISOString()}] [${processLabel}] PROCESS OUTPUT BEGIN\\n`);
+    fs.writeSync(fd, `\n[${new Date().toISOString()}] [${processLabel}] PROCESS OUTPUT BEGIN\n`);
     const child = spawn(command, args, {
       cwd: ROOT, env: options.env || process.env,
-      // On Windows, `detached: true` maps to DETACHED_PROCESS, which forces a new
-      // console window and makes windowsHide a no-op (Windows ignores
-      // CREATE_NO_WINDOW when DETACHED_PROCESS is set). That is the blank cmd.exe
-      // window. Windows children already outlive the parent without detachment,
-      // so detach only on POSIX, where it is needed to form a killable process group.
-      detached: !IS_WIN, windowsHide: true,
+      // The backend supervisor must outlive this menu/controller process on Windows too.
+      // child.unref() alone does not detach a Windows child from its parent process group.
+      detached: true, windowsHide: true,
       stdio: ["ignore", fd, fd], shell: !!options.shell
     });
     child.on("error", error => {
@@ -459,6 +570,53 @@ function launchDetached(command, args, options, logPath, processLabel) {
     try { fs.closeSync(fd); } catch {}
   }
 }
+async function launchWindowsHiddenProxy(command, args, options, processLabel) {
+  const logPrefix = path.join(LOG_DIR, `proxy-${Date.now()}-${process.pid}`);
+  const stdoutPath = `${logPrefix}-stdout.log`;
+  const stderrPath = `${logPrefix}-stderr.log`;
+  let stdoutFd;
+  let stderrFd;
+  try {
+    fs.mkdirSync(LOG_DIR, { recursive: true });
+    stdoutFd = fs.openSync(stdoutPath, "a");
+    stderrFd = fs.openSync(stderrPath, "a");
+    fs.writeSync(stdoutFd, `\n[${new Date().toISOString()}] [${processLabel}] PROCESS OUTPUT BEGIN\n`);
+
+    // Do not invoke PowerShell here. On some Windows installations its first
+    // invocation performs module initialization and emits CLIXML progress;
+    // that can delay Start-Process's PID response even though the proxy has
+    // already started. A detached, hidden Node child avoids that race entirely.
+    const child = spawn(command, args, {
+      cwd: ROOT,
+      env: options.env || process.env,
+      detached: true,
+      windowsHide: true,
+      stdio: ["ignore", stdoutFd, stderrFd],
+      shell: false
+    });
+
+    child.on("error", error => {
+      appendLog(`[${processLabel} SPAWN ERROR] ${error.message}`);
+    });
+    const pid = child.pid;
+    if (!Number.isInteger(pid) || pid < 1) {
+      throw new Error("Windows did not provide a PID for the detached proxy process.");
+    }
+    child.unref();
+    appendLog(`[${processLabel}] Started as detached hidden Node process PID ${pid}; stdout=${stdoutPath}; stderr=${stderrPath}`);
+    return pid;
+  } catch (error) {
+    throw new Error(`Could not launch the detached Windows proxy process: ${error.message}`);
+  } finally {
+    if (stdoutFd !== undefined) { try { fs.closeSync(stdoutFd); } catch {} }
+    if (stderrFd !== undefined) { try { fs.closeSync(stderrFd); } catch {} }
+  }
+}
+async function launchProxyProcess(command, args, options, logPath, processLabel) {
+  if (IS_WIN) return launchWindowsHiddenProxy(command, args, options, processLabel);
+  return launchDetached(command, args, options, logPath, processLabel);
+}
+
 function httpsResponds(port, hostname = "ajtrade.in", timeout = 3000) {
   return new Promise(resolve => {
     const request = https.request({
@@ -485,27 +643,80 @@ async function waitForProxy(port, pid, timeout = 30000) {
     const listener = getListener(port);
     if (listener) {
       if (Number(listener.pid) === Number(pid) || processMatches(listener.pid, "proxy")) {
-        if (await httpsResponds(port)) return listener;
+        if (await httpsResponds(port)) {
+          // Do not report success on a transient listener. Confirm the same
+          // process still owns the port and answers HTTPS after a short hold.
+          await new Promise(resolve => setTimeout(resolve, 1500));
+          const stableListener = getListener(port);
+          if (stableListener && (Number(stableListener.pid) === Number(pid) || processMatches(stableListener.pid, "proxy")) && await httpsResponds(port)) {
+            return stableListener;
+          }
+        }
       } else {
         throw new Error(`TCP ${port} became occupied by PID ${listener.pid}, which is not this project's proxy.`);
       }
     }
     await new Promise(resolve => setTimeout(resolve, 500));
   }
-  throw new Error(`Proxy PID ${pid} did not own TCP ${port} and complete an HTTPS request within ${timeout / 1000} seconds.`);
+  throw new Error(`Proxy PID ${pid} did not remain alive, own TCP ${port}, and complete stable HTTPS checks within ${timeout / 1000} seconds. Inspect the newest proxy-*-stdout.log and proxy-*-stderr.log under .logs.`);
 }
+
+function isNodeProcess(info) {
+  return !!info && /^(?:node|node\.exe)$/i.test(String(info.name || path.basename(info.executablePath || "")));
+}
+function commandUsesScript(commandLine, absoluteScript, relativePattern) {
+  const command = String(commandLine || "").replace(/\\/g, "/").toLowerCase();
+  const absolute = path.resolve(absoluteScript).replace(/\\/g, "/").toLowerCase();
+  if (command.includes(absolute)) return true;
+  return relativePattern.test(command);
+}
+function findManagedBackend(port, manifest = null) {
+  const listener = getListener(port);
+  if (!listener || !Number(listener.pid)) return { listener: null, supervisor: null, verified: false };
+  if (!isNodeProcess(listener) || !commandUsesScript(
+    listener.commandLine,
+    path.join(ROOT, "server", "index.js"),
+    /(?:^|[\s"'])server\/index\.js(?:[\s"']|$)/i
+  )) {
+    return { listener, supervisor: null, verified: false, reason: "TCP listener is not the expected Node server/index.js process." };
+  }
+  const parentPid = Number(listener.parentPid || 0);
+  const parent = parentPid ? processInfo(parentPid) : null;
+  if (!parent || !isNodeProcess(parent)) {
+    return { listener, supervisor: parent, verified: false, reason: "Backend parent process is not available or is not Node.js." };
+  }
+  const normalizedParentCommand = String(parent.commandLine || "").replace(/\\/g, "/").toLowerCase();
+  const expectedParentScript = path.resolve(ROOT, "start-production.js").replace(/\\/g, "/").toLowerCase();
+  const absoluteParent = normalizedParentCommand.includes(expectedParentScript);
+  const receiptMatchesRoot = !!manifest &&
+    path.resolve(String(manifest.root || "")).toLowerCase() === path.resolve(ROOT).toLowerCase() &&
+    Number(manifest.backendPort || port) === Number(port);
+  const legacyRelativeParent = receiptMatchesRoot &&
+    /(?:^|[\s"'])start-production\.js(?:[\s"']|$)/i.test(String(parent.commandLine || ""));
+  if (!absoluteParent && !legacyRelativeParent) {
+    return { listener, supervisor: parent, verified: false, reason: "Parent is not a verified start-production.js process for this project." };
+  }
+  return { listener, supervisor: parent, verified: true, reason: "Verified backend listener and its direct production-launcher parent." };
+}
+
 function processMatches(pid, expected) {
   const info = processInfo(pid);
   if (!info) return false;
   const cmd = String(info.commandLine || "");
   const cwd = String(info.cwd || "");
   if (expected === "supervisor") {
-    const rootMarker = path.resolve(ROOT).toLowerCase();
-    return /start:production|start-production\.js/i.test(cmd) &&
-      (cwd ? path.resolve(cwd).toLowerCase() === rootMarker : cmd.toLowerCase().includes(rootMarker));
+    const expectedScript = path.resolve(ROOT, "start-production.js").replace(/\\/g, "/").toLowerCase();
+    const normalizedCommand = cmd.replace(/\\/g, "/").toLowerCase();
+    const exactScriptPath = normalizedCommand.includes(expectedScript);
+    const exactWorkingDirectory = !!cwd && path.resolve(cwd).toLowerCase() === path.resolve(ROOT).toLowerCase();
+    return exactScriptPath || (exactWorkingDirectory && /(?:start:production|start-production\.js)/i.test(cmd));
   }
   if (expected === "proxy") {
-    return /proxy-server\.js/i.test(cmd) && (!cwd || path.resolve(cwd).toLowerCase() === path.resolve(ROOT).toLowerCase());
+    const expectedScript = path.resolve(ROOT, "proxy-server.js").replace(/\\/g, "/").toLowerCase();
+    const normalizedCommand = cmd.replace(/\\/g, "/").toLowerCase();
+    const exactScriptPath = normalizedCommand.includes(expectedScript);
+    const exactWorkingDirectory = !!cwd && path.resolve(cwd).toLowerCase() === path.resolve(ROOT).toLowerCase();
+    return exactScriptPath || (exactWorkingDirectory && /(?:^|[\s"'])\.?\/?proxy-server\.js(?:[\s"']|$)/i.test(cmd));
   }
   return false;
 }
@@ -528,104 +739,91 @@ function readManifest() {
 }
 async function stopMode() {
   const manifest = readManifest();
-  if (!manifest) {
-    say("==============================================");
-    say(" AJ INSTITUTIONAL PRODUCTION STOP REPORT");
-    say("==============================================");
-    // No receipt — detect port state and report accordingly
-    const backendPort = Number(envValue(["AJ_BACKEND_PORT", "BACKEND_PORT", "PORT"], "3001"));
-    let backendLive = false;
-    // Synchronous TCP check via promise
-    const socket = require("node:net").connect({ host: "127.0.0.1", port: backendPort });
-    await new Promise(resolve => {
-      socket.on("connect", () => { backendLive = true; socket.destroy(); resolve(); });
-      socket.on("error", () => { backendLive = false; socket.destroy(); resolve(); });
-    });
-    if (backendLive) {
-      say(`[STOP] Backend API (TCP ${backendPort}) was running. Stopping...`);
-      // Attempt to find and terminate process on port 3001
-      if (IS_WIN) {
-        try {
-          const execResult = execFileSync("netstat.exe", ["-ano", "-p", "tcp"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-          const lines = execResult.split(/\r?\n/).flatMap(line => {
-            const match = line.trim().match(/^TCP\s+(\S+)\s+\S+\s+LISTENING\s+(\d+)$/i);
-            if (!match) return [];
-            const endpoint = match[1];
-            const sep = endpoint.startsWith("[") ? endpoint.lastIndexOf("]:") : endpoint.lastIndexOf(":");
-            if (sep < 0) return [];
-            const port = Number(endpoint.slice(sep + (endpoint.startsWith("[") ? 2 : 1)));
-            if (port !== backendPort) return [];
-            return [Number(match[2])];
-          });
-          if (lines.length > 0) {
-            const pid = lines[0];
-            const killResult = spawnSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { stdio: "inherit" });
-            if (killResult.status === 0) {
-              say(`[PASS] Backend API (TCP ${backendPort}) : NOT RUNNING (Application Backend process was stopped)`);
-            } else {
-              say(`[INFO] Backend API (TCP ${backendPort}) : STOPPED (Not Listening)`);
-            }
-          } else {
-            say(`[INFO] Backend API (TCP ${backendPort}) : STOPPED (Not Listening)`);
-          }
-        } catch {
-          say(`[INFO] Backend API (TCP ${backendPort}) : STOPPED (Not Listening)`);
-        }
-      } else {
-        try {
-          const out = execFileSync("sh", ["-lc", `ss -ltnp 'sport = :${backendPort}' 2>/dev/null`], { encoding: "utf8" });
-          const m = out.match(/pid=(\d+)/);
-          if (m) {
-            process.kill(-Number(m[1]), "SIGTERM");
-            say(`[PASS] Backend API (TCP ${backendPort}) : NOT RUNNING (Application Backend process was stopped)`);
-          } else {
-            say(`[INFO] Backend API (TCP ${backendPort}) : STOPPED (Not Listening)`);
-          }
-        } catch {
-          say(`[INFO] Backend API (TCP ${backendPort}) : STOPPED (Not Listening)`);
-        }
-      }
-    } else {
-      say(`[INFO] Backend API (TCP ${backendPort}) : STOPPED (Not Listening)`);
-    }
-    say("[PASS] Shared/independent HTTPS proxy on TCP 443 is left untouched (zero impact on other apps).");
-    say("==============================================\n");
-    return;
+  if (manifest && path.resolve(String(manifest.root || "")).toLowerCase() !== path.resolve(ROOT).toLowerCase()) {
+    throw new Error("Process receipt belongs to a different project root; refusing to stop anything.");
   }
-  if (path.resolve(manifest.root).toLowerCase() !== path.resolve(ROOT).toLowerCase()) throw new Error("Process receipt belongs to a different project root; refusing to stop anything.");
-
-  const supPid = Number(manifest.supervisorPid);
-  const isSupervisorRunning = supPid && processMatches(supPid, "supervisor");
-
+  const backendPort = Number(envValue(["AJ_BACKEND_PORT", "BACKEND_PORT", "PORT"], manifest?.backendPort || "3001"));
+  if (!Number.isInteger(backendPort) || backendPort < 1 || backendPort > 65535) {
+    throw new Error(`Invalid backend port in configuration: ${backendPort}`);
+  }
   say("==============================================");
   say(" AJ INSTITUTIONAL PRODUCTION STOP REPORT");
   say("==============================================");
-  if (isSupervisorRunning) {
-    stopOwned(supPid);
-    say(`[PASS] Backend supervisor (PID ${supPid}) successfully stopped.`);
-  } else {
-    say(`[INFO] Recorded supervisor PID ${supPid} was not active or already stopped.`);
+  const managed = findManagedBackend(backendPort, manifest);
+  if (!managed.listener) {
+    if (await tcpConnect(backendPort)) {
+      throw new Error(`TCP ${backendPort} still responds, but its listener PID could not be identified. No process was terminated and the process receipt was retained.`);
+    }
+    try { if (fs.existsSync(MANIFEST)) fs.unlinkSync(MANIFEST); } catch {}
+    say(`[INFO] Backend API (TCP ${backendPort}) is already stopped; no listener was found.`);
+    say("[PASS] Shared HTTPS proxy (TCP 443) was deliberately left running and untouched.");
+    say("[PASS] All other independent applications and proxy routes remain untouched.");
+    say("==============================================\n");
+    return;
   }
-
-  try { fs.unlinkSync(MANIFEST); } catch {}
-
-  say("[PASS] Backend API application on TCP 3001 stopped for this project.");
+  if (!managed.verified || !managed.supervisor?.pid) {
+    throw new Error(
+      `TCP ${backendPort} is still listening (PID ${managed.listener.pid || "unknown"}), but AJ Institutional ownership could not be verified: ${managed.reason || "unknown ownership"}. ` +
+      "No process was terminated and the process receipt was retained."
+    );
+  }
+  const supervisorPid = Number(managed.supervisor.pid);
+  const backendPid = Number(managed.listener.pid);
+  say(`[INFO] Verified production launcher PID: ${supervisorPid}`);
+  say(`[INFO] Verified backend listener PID: ${backendPid}`);
+  say("[STOP] Stopping the verified AJ Institutional production process tree.");
+  if (IS_WIN) {
+    const result = spawnSync("taskkill.exe", ["/PID", String(supervisorPid), "/T", "/F"], {
+      encoding: "utf8", windowsHide: true
+    });
+    if (result.status !== 0 && processInfo(supervisorPid)) {
+      throw new Error(`Could not stop verified production launcher PID ${supervisorPid}: ${result.stderr || result.stdout || result.error?.message || "taskkill failed"}`);
+    }
+  } else {
+    try { process.kill(-supervisorPid, "SIGTERM"); }
+    catch (error) {
+      if (error.code === "ESRCH") {
+        try { process.kill(supervisorPid, "SIGTERM"); }
+        catch (inner) { if (inner.code !== "ESRCH") throw inner; }
+      } else throw error;
+    }
+  }
+  const deadline = Date.now() + 15000;
+  let backendStillListening = true;
+  while (Date.now() < deadline) {
+    backendStillListening = await tcpConnect(backendPort);
+    if (!backendStillListening) break;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  if (backendStillListening) {
+    const remaining = getListener(backendPort);
+    throw new Error(
+      `Stop was requested for verified AJ Institutional launcher PID ${supervisorPid}, but TCP ${backendPort} is still listening${remaining?.pid ? ` (PID ${remaining.pid})` : ""}. ` +
+      "The process receipt was retained; no success is reported."
+    );
+  }
+  try { if (fs.existsSync(MANIFEST)) fs.unlinkSync(MANIFEST); } catch {}
+  say(`[PASS] AJ Institutional backend process tree stopped (launcher PID ${supervisorPid}; backend PID ${backendPid}).`);
+  say(`[PASS] TCP ${backendPort} is no longer listening.`);
   say("[PASS] Shared HTTPS proxy (TCP 443) was deliberately left running and untouched.");
-  say("[PASS] All other independent applications and proxy routes remain fully operational.");
+  say("[PASS] Other independent applications, including AjAlgoHomes, were not targeted.");
   say("==============================================\n");
 }
-
-function statusBackend() {
-  // Always use port 3001 directly, regardless of manifest state
-  // This ensures status reports actual TCP connectivity, not manifest receipt
-  const backendPort = Number(envValue(["AJ_BACKEND_PORT", "BACKEND_PORT", "PORT"], "3001"));
-
-  const backendLive = tcpConnect(backendPort);
-
+async function statusBackend() {
+  const manifest = readManifest();
+  const backendPort = Number(envValue(["AJ_BACKEND_PORT", "BACKEND_PORT", "PORT"], manifest?.backendPort || "3001"));
+  const backendLive = await tcpConnect(backendPort);
+  const managed = backendLive ? findManagedBackend(backendPort, manifest) : null;
   say("==============================================");
   say(" AJ INSTITUTIONAL BACKEND STATUS REPORT");
   say("==============================================");
   say(`Backend API (TCP ${backendPort}) : ${backendLive ? "RUNNING (Listening)" : "STOPPED (Not Listening)"}`);
+  if (backendLive && managed?.listener) {
+    say(`[INFO] Listener PID             : ${managed.listener.pid}`);
+    say(`[INFO] Parent PID               : ${managed.listener.parentPid || "unknown"}`);
+    say(`[INFO] Production launcher PID  : ${managed.supervisor?.pid || "not verified"}`);
+    say(`[INFO] Project ownership        : ${managed.verified ? "VERIFIED" : `NOT VERIFIED — ${managed.reason}`}`);
+  }
   say("==============================================\n");
 }
 async function statusMode(options = {}) {
@@ -635,11 +833,12 @@ async function statusMode(options = {}) {
   if (options.target === "proxy") return proxyStatus(m, httpsPort);
 
   const [backendLive, proxyLive] = await Promise.all([tcpConnect(backendPort), tcpConnect(httpsPort)]);
+  const backendManaged = backendLive ? findManagedBackend(backendPort, m) : null;
   const interfaces = Object.values(os.networkInterfaces()).flat().filter(info => info && info.family === "IPv4" && !info.internal);
   const lanAddresses = [...new Set(interfaces.map(info => info.address).filter(isPrivateIPv4))].sort();
   const publicAddresses = [...new Set(interfaces.map(info => info.address).filter(isPublicIPv4))].sort();
   const origins = String(m?.origin || "").split(",").map(value => value.trim()).filter(Boolean);
-  const routeFile = path.resolve(ROOT, process.env.AJ_PROXY_ROUTES_FILE || DOTENV.AJ_PROXY_ROUTES_FILE || "proxy-routes.json");
+  const routeFile = proxyRoutesFile();
   let routes = {};
   let applicationName = path.basename(ROOT);
   try { routes = JSON.parse(fs.readFileSync(routeFile, "utf8")).routes || {}; } catch {}
@@ -698,11 +897,16 @@ async function statusMode(options = {}) {
   if (!m) {
     say("[INFO] Status: NO PROCESS RECEIPT FOUND");
   } else {
-    say(`[INFO] Status			: RUNNING`);
+    const runtimeStatus = !backendLive
+      ? "STOPPED (receipt exists; backend port is not listening)"
+      : backendManaged?.verified
+        ? "RUNNING (verified AJ Institutional process tree)"
+        : "LISTENING (process ownership not verified)";
+    say(`[INFO] Status			: ${runtimeStatus}`);
     say(`[INFO] Working Directory	: ${m.root}`);
     say(`[INFO] Started At		: ${m.startedAt}`);
     say(`[INFO] Supervisor PID		: ${m.supervisorPid || "reused existing backend"}`);
-    say(`[INFO] UV Mode			: ${m.root && require("child_process").execSync("uv run node --version", { cwd: m.root, encoding: "utf8" }).trim() || "not available"}`);
+    say(`[INFO] Backend PID\t\t: ${m.backendPid || "not recorded"}`);
   }
   say("----------------------------------------------");
   say(`[CHECK] Backend API (TCP ${backendPort})	: ${backendLive ? "RUNNING (Listening)" : "STOPPED (Not Listening)"}`);
@@ -794,10 +998,13 @@ async function startMode(mode, options) {
       say(`[REUSE] Production services already healthy: ${origin}`);
       say("[PASS] Vite development server: NOT RUNNING (built assets are served).");
       // Still record the receipt so -status and -stop work; record the actual backend PID
-      const backendListener = getListener(backendPort);
+      const managed = findManagedBackend(backendPort, previous);
       const record = {
-        root: ROOT, startedAt: new Date().toISOString(), origin,
-        backendPort, httpsPort, frontendPort, supervisorPid: (backendListener && backendListener.pid) || previous.supervisorPid, proxyPid: previous.proxyPid,
+        root: ROOT, startedAt: previous.startedAt || new Date().toISOString(), origin,
+        backendPort, httpsPort, frontendPort,
+        supervisorPid: managed.verified ? Number(managed.supervisor.pid) : Number(previous.supervisorPid) || 0,
+        backendPid: managed.listener?.pid || 0,
+        proxyPid: previous.proxyPid,
         proxyPolicy: "Independent/shared HTTPS proxy is deliberately left running; never stopped by -stop.",
         vite: "NOT RUNNING — built dist assets are served"
       };
@@ -817,10 +1024,14 @@ async function startMode(mode, options) {
   let proxyStartedPid = 0;
   if (proxyListener) {
     say(`[REUSE] TCP ${httpsPort} is already listening (PID ${proxyListener.pid || "unknown"}). It will NOT be stopped or replaced.`);
+    if (proxyListener.pid && processMatches(proxyListener.pid, "proxy")) {
+      writeSharedProxyProcess(proxyListener.pid, httpsPort, "adopted-by-production-start");
+      say(`[INFO] Verified shared proxy process tree recorded under ${SHARED_PROXY_PROCESS}.`);
+    }
   } else {
     if (options["shared-proxy"]) throw new Error(`Shared proxy mode was selected, but no listener is present on TCP ${httpsPort}. Refusing to start a second/uncoordinated ingress.`);
     say(`[START] No listener on HTTPS TCP ${httpsPort}. Starting this project's proxy independently.`);
-    proxyStartedPid = launchDetached(
+    proxyStartedPid = await launchProxyProcess(
       process.execPath,
       [path.join(ROOT, "proxy-server.js")],
       { env: { ...process.env, ...DOTENV, HTTPS_PORT: String(httpsPort), PROXY_PORT: String(httpsPort) } },
@@ -828,6 +1039,7 @@ async function startMode(mode, options) {
       "HTTPS PROXY"
     );
     await waitForProxy(httpsPort, proxyStartedPid);
+    writeSharedProxyProcess(proxyStartedPid, httpsPort, "started-by-production-start");
     say(`[PASS] Independent proxy listening on TCP ${httpsPort} (PID ${proxyStartedPid}).`);
   }
 
@@ -843,17 +1055,17 @@ async function startMode(mode, options) {
       AJ_FRONTEND_PORT: String(frontendPort), FRONTEND_PORT: String(frontendPort), VITE_PORT: String(frontendPort),
       AJ_PUBLIC_ORIGIN: origin,
       AJ_PROXY_EXTERNAL: "1",
+      AJ_INSTITUTIONAL_ROOT: ROOT,
+      AJ_INSTITUTIONAL_BACKEND_PORT: String(backendPort),
       AJ_PO_TRACE: mode === "trace" ? "1" : (process.env.AJ_PO_TRACE || "")
     };
-    say("[START] Starting uv run node start-production.js in a detached background process.");
-    const traceMode = mode === "trace" ? "(trace mode: AJ_PO_TRACE=1)" : "";
-    const uvExecutable = findUvExecutable();
-    say(`[INFO] Resolved uv executable: ${uvExecutable}`);
-    supervisorPid = launchDetached(uvExecutable, ["run", "node", "start-production.js"], { env }, BACKEND_LOG, "BACKEND");
+    say("[START] Starting the production launcher directly in a detached background process.");
+    supervisorPid = launchDetached(process.execPath, [path.join(ROOT, "start-production.js")], { env }, BACKEND_LOG, "BACKEND");
   } else {
     say("[REUSE] Backend is already healthy; no second backend process will be started.");
-    const reusedBackendListener = getListener(backendPort);
-    if (reusedBackendListener) supervisorPid = reusedBackendListener.pid;
+    const reused = findManagedBackend(backendPort, previous);
+    if (reused.verified && reused.supervisor) supervisorPid = Number(reused.supervisor.pid);
+    else say("[NOTICE] Existing backend is healthy, but its owning launcher cannot be verified; it will be reused without claiming stop ownership.");
   }
 
   say("[WAIT] Waiting for backend HTTPS health and the selected public website...");
@@ -894,9 +1106,23 @@ async function startMode(mode, options) {
   const opened = openBrowser(primarySetup.url);
   if (setup.tokenPath && opened) { try { fs.unlinkSync(setup.tokenPath); } catch {} }
 
+  const finalBackendListener = getListener(backendPort);
+  const finalManagedBackend = finalBackendListener ? findManagedBackend(backendPort, previous) : null;
+  if (supervisorPid && (
+    !finalManagedBackend?.verified ||
+    Number(finalManagedBackend.supervisor?.pid) !== Number(supervisorPid)
+  )) {
+    throw new Error(
+      `Backend health passed, but the launched supervisor PID ${supervisorPid} does not own the live TCP ${backendPort} listener. ` +
+      "The runtime will not be reported as RUNNING. The shared HTTPS proxy was not changed."
+    );
+  }
   const record = {
     root: ROOT, startedAt: new Date().toISOString(), origin,
-    backendPort, httpsPort, frontendPort, supervisorPid, proxyPid: proxyStartedPid,
+    backendPort, httpsPort, frontendPort,
+    supervisorPid: finalManagedBackend?.verified ? Number(finalManagedBackend.supervisor.pid) : supervisorPid,
+    backendPid: finalBackendListener?.pid || 0,
+    proxyPid: proxyStartedPid,
     proxyPolicy: "Independent/shared HTTPS proxy is deliberately left running; never stopped by -stop.",
     vite: "NOT RUNNING — built dist assets are served"
   };
@@ -906,7 +1132,7 @@ async function startMode(mode, options) {
   appendLog("AJ INSTITUTIONAL PRODUCTION RUNTIME REPORT");
   appendLog("Status				: RUNNING");
   appendLog(`Application		: ${origin}`);
-  appendLog("Start command		: uv run node start-production.js");
+  appendLog("Start command\t\t: node start-production.js");
   appendLog(`Working directory	: ${ROOT}`);
   appendLog(`Backend/API health	: https://127.0.0.1:${backendPort}/health`);
   appendLog(`HTTPS ingress		: TCP ${httpsPort}`);
@@ -922,7 +1148,7 @@ async function startMode(mode, options) {
   say("==============================================");
   say("AJ INSTITUTIONAL PRODUCTION SERVICES READY");
   say("==============================================");
-  say(`[INFO] Start command		: uv run node start-production.js`);
+  say(`[INFO] Start command\t\t: node start-production.js`);
   say(`[PASS] Backend HTTPS health	: https://127.0.0.1:${backendPort}/health`);
   say(`[PASS] Website HTTPS		: ${origin}`);
   say(`[PASS] HTTPS ingress		: TCP ${httpsPort}`);
@@ -950,98 +1176,145 @@ async function startMode(mode, options) {
 
 async function startProxy(options = {}) {
   const httpsPort = Number(options["https-port"] || envValue(["AJ_HTTPS_PORT", "HTTPS_PORT", "PROXY_PORT"], "443"));
-  if (httpsPort !== 443 && !(httpsPort === 8443 && options["local-test-fallback"])) {
-    say("[ERROR] Start proxy mode requires TCP 443. TCP 8443 is allowed only with --local-test-fallback.");
+  if (httpsPort !== 443) {
+    throw new Error("Shared production proxy must use TCP 443. No alternate SSL ingress port is permitted.");
+  }
+  const routeData = readProxyRoutes();
+  if (routeData.error) throw new Error(`Cannot start shared proxy: route file ${routeData.file} could not be read: ${routeData.error.message}`);
+  if (!fs.existsSync(path.join(ROOT, "proxy-server.js"))) throw new Error(`Proxy entry file is missing: ${path.join(ROOT, "proxy-server.js")}`);
+
+  let listener = getListener(httpsPort);
+  if (listener && await httpsResponds(httpsPort)) {
+    if (listener.pid && processMatches(listener.pid, "proxy")) {
+      const record = writeSharedProxyProcess(listener.pid, httpsPort, "adopted-existing-managed-proxy");
+      say(`[REUSE] Existing managed shared proxy is healthy on TCP ${httpsPort}.`);
+      say(`[INFO] Proxy root PID ${record.proxyPid}; child PID(s): ${record.childPids.length ? record.childPids.join(", ") : "none"}.`);
+    } else {
+      say(`[SAFE] HTTPS TCP ${httpsPort} is responding under PID ${listener.pid || "unknown"}, but that process is not verified as this shared proxy.`);
+      say("[SAFE] It will not be adopted or terminated. No second listener will be started.");
+    }
+    await reportProxyUpstreams(routeData.routes);
+    return;
+  }
+  if (listener) throw new Error(`TCP ${httpsPort} is owned by PID ${listener.pid || "unknown"}, but HTTPS did not respond. No process was stopped.`);
+
+  const previous = readSharedProxyProcess();
+  const previousPid = Number(previous.proxyPid);
+  if (previousPid && processMatches(previousPid, "proxy")) {
+    say(`[WAIT] Previously recorded proxy PID ${previousPid} is still running; checking its listener.`);
+    listener = await waitForProxy(httpsPort, previousPid, 10000);
+    const record = writeSharedProxyProcess(previousPid, httpsPort, "recovered-existing-process");
+    say(`[PASS] Recovered shared proxy PID ${record.proxyPid}.`);
+    await reportProxyUpstreams(routeData.routes);
     return;
   }
 
-  const proxyListener = getListener(httpsPort);
-  if (proxyListener && await httpsResponds(httpsPort)) {
-    say(`[INFO] HTTPS on TCP ${httpsPort} is already responding (listener PID ${proxyListener.pid || "unknown"}). Nothing to start.`);
-    return;
-  }
-  if (proxyListener) {
-    throw new Error(`TCP ${httpsPort} is owned by PID ${proxyListener.pid || "unknown"}, but HTTPS did not respond. No process was stopped.`);
-  }
-
-  say(`[START] No listener on HTTPS TCP ${httpsPort}. Starting this project's proxy independently.`);
-  const proxyPid = launchDetached(
+  say(`[START] Starting shared HTTPS reverse proxy on TCP ${httpsPort}.`);
+  const proxyPid = await launchProxyProcess(
     process.execPath,
     [path.join(ROOT, "proxy-server.js")],
-    { env: { ...process.env, ...DOTENV, HTTPS_PORT: String(httpsPort), PROXY_PORT: String(httpsPort) } },
+    { env: { ...process.env, ...DOTENV, HTTPS_PORT: String(httpsPort), PROXY_PORT: String(httpsPort), AJ_PROXY_ROUTES_FILE: routeData.file } },
     BACKEND_LOG,
     "HTTPS PROXY"
   );
-
   await waitForProxy(httpsPort, proxyPid);
-  say(`[PASS] Proxy listening on TCP ${httpsPort} (PID ${proxyPid}).`);
+  const record = writeSharedProxyProcess(proxyPid, httpsPort, "started-by-start-proxy");
+  say(`[PASS] Shared proxy listening on TCP ${httpsPort}.`);
+  say(`[INFO] Managed proxy root PID: ${record.proxyPid}`);
+  say(`[INFO] Child proxy PID(s): ${record.childPids.length ? record.childPids.join(", ") : "none"}`);
+  await reportProxyUpstreams(routeData.routes);
+}
 
-  // Update manifest to maintain proxyPid and process receipt
-  let record = {
-    proxyPid,
-    root: ROOT,
-    startedAt: new Date().toISOString()
-  };
-  try { if (fs.existsSync(MANIFEST)) record = { ...record, ...JSON.parse(fs.readFileSync(MANIFEST, "utf8")) }; } catch {}
-  record.proxyPid = proxyPid;
-  record.root = ROOT;
-  record.startedAt = new Date().toISOString();
-  atomicJson(MANIFEST, record);
+async function reportProxyUpstreams(routes) {
+  say("[INFO] Configured shared-proxy websites:");
+  const entries = Object.entries(routes || {});
+  if (!entries.length) say("  no hostname routes configured");
+  for (const [hostname, route] of entries) {
+    const host = String(route?.targetHost || "127.0.0.1");
+    const port = Number(route?.targetPort);
+    const live = Number.isInteger(port) && port > 0 && port <= 65535 ? await tcpConnect(port, host) : false;
+    say(`  https://${hostname} -> ${host}:${route?.targetPort ?? "?"} | ${live ? "UPSTREAM REACHABLE" : "UPSTREAM NOT REACHABLE (proxy remains running)"}`);
+  }
 }
 
 async function stopProxy(options = {}) {
   const httpsPort = Number(options["https-port"] || envValue(["AJ_HTTPS_PORT", "HTTPS_PORT", "PROXY_PORT"], "443"));
-  const proxyListener = getListener(httpsPort);
+  const receipt = readSharedProxyProcess();
+  const listener = getListener(httpsPort);
+  let rootPid = Number(receipt.proxyPid) || 0;
+  let source = "recorded process receipt";
+
+  if (rootPid && !processMatches(rootPid, "proxy")) rootPid = 0;
+  if (!rootPid && listener?.pid && processMatches(listener.pid, "proxy")) {
+    rootPid = Number(listener.pid);
+    source = "verified TCP listener process";
+  }
 
   say("==============================================");
-  say(" AJ INSTITUTIONAL PROXY STOP REPORT");
+  say(" AJ INSTITUTIONAL SHARED PROXY STOP REPORT");
   say("==============================================");
-
-  if (!proxyListener) {
-    say(`[INFO] No proxy listener found on TCP ${httpsPort}. Nothing to stop.`);
+  if (!rootPid) {
+    if (listener) {
+      say(`[SAFE] TCP ${httpsPort} is owned by PID ${listener.pid || "unknown"}, which is not verified as this project's proxy.`);
+      say("[SAFE] No process was terminated. This protects other websites and services sharing TCP 443.");
+    } else {
+      say(`[INFO] No listener found on TCP ${httpsPort}; shared proxy is already stopped.`);
+    }
+    clearSharedProxyProcess();
     say("==============================================\n");
     return;
   }
 
-  const pid = proxyListener.pid;
-  if (pid && processMatches(pid, "proxy")) {
-    let stopped = false;
-    if (IS_WIN) {
-      const result = spawnSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { encoding: "utf8", windowsHide: true });
-      stopped = result.status === 0 || !processInfo(pid);
-      if (!stopped) throw new Error(`Windows could not terminate the verified proxy process ${pid}: ${result.stderr || result.stdout || result.error?.message || "taskkill failed"}`);
-    } else {
-      try {
-        process.kill(-Number(pid), "SIGTERM");
-        stopped = true;
-      } catch (e) {
-        if (e.code !== "ESRCH") throw e;
-        stopped = !processInfo(pid);
-      }
+  const treeBefore = getProcessTree(rootPid);
+  const childPids = treeBefore.filter(item => Number(item.pid) !== rootPid).map(item => Number(item.pid));
+  say(`[STOP] Verified shared proxy root PID: ${rootPid} (${source}).`);
+  say(`[STOP] Verified child PID(s): ${childPids.length ? childPids.join(", ") : "none"}.`);
+  if (IS_WIN) {
+    const result = spawnSync("taskkill.exe", ["/PID", String(rootPid), "/T", "/F"], { encoding: "utf8", windowsHide: true });
+    if (result.status !== 0 && processInfo(rootPid)) {
+      throw new Error(`Could not stop verified shared proxy PID ${rootPid}: ${result.stderr || result.stdout || result.error?.message || "taskkill failed"}`);
     }
-    const deadline = Date.now() + 5000;
-    while (Date.now() < deadline && (processInfo(pid) || getListener(httpsPort))) await new Promise(resolve => setTimeout(resolve, 200));
-    if (getListener(httpsPort)) throw new Error(`TCP ${httpsPort} is still listening after attempting to stop proxy PID ${pid}.`);
-    say(stopped ? `[PASS] Proxy (PID ${pid}) stopped; TCP ${httpsPort} is no longer listening.` : `[INFO] Proxy PID ${pid} was already stopped; TCP ${httpsPort} is no longer listening.`);
-    // Clear proxyPid from manifest
-    try {
-      if (fs.existsSync(MANIFEST)) {
-        const data = JSON.parse(fs.readFileSync(MANIFEST, "utf8"));
-        delete data.proxyPid;
-        atomicJson(MANIFEST, data);
-      }
-    } catch {}
   } else {
-    say(`[INFO] Listener on TCP ${httpsPort} is not a proxy we can stop (PID ${pid || "unknown"}).`);
-    say("[INFO] The HTTPS proxy is shared; it may be managed by another application.");
+    try { process.kill(-rootPid, "SIGTERM"); }
+    catch (error) {
+      if (error.code === "ESRCH") {
+        try { process.kill(rootPid, "SIGTERM"); } catch (inner) { if (inner.code !== "ESRCH") throw inner; }
+      } else throw error;
+    }
   }
 
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    const currentListener = getListener(httpsPort);
+    const rootAlive = !!processInfo(rootPid);
+    if (!currentListener && !rootAlive) break;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  const remainingListener = getListener(httpsPort);
+  if (remainingListener) {
+    throw new Error(`TCP ${httpsPort} remains occupied by PID ${remainingListener.pid || "unknown"} after stopping managed proxy PID ${rootPid}. The remaining listener was not terminated because its ownership is not verified.`);
+  }
+  if (processInfo(rootPid)) throw new Error(`Proxy root PID ${rootPid} is still running after the stop request.`);
+  clearSharedProxyProcess();
+  const metadata = readSharedProxyMetadata();
+  delete metadata.lastManagedProxyPid;
+  delete metadata.lastManagedProxyPort;
+  delete metadata.lastManagedProxyStartedAt;
+  atomicJson(SHARED_PROXY_METADATA, metadata);
+  say(`[PASS] Shared proxy PID ${rootPid} and its managed process tree stopped.`);
+  say(`[PASS] TCP ${httpsPort} is no longer listening.`);
+  say("[INFO] Backend applications and proxy-routes.json were not changed.");
   say("==============================================\n");
 }
 
 async function main() {
   const parsed = parseArgs(process.argv.slice(2));
-  if (!parsed) { usage(); process.exitCode = 2; return; }
+  if (!parsed) {
+    say("[ERROR] Invalid command syntax or unsupported argument.");
+    usage();
+    process.exitCode = 2;
+    return;
+  }
   mkdirs();
   if (parsed.mode === "stop") {
     if (parsed.options.target === "proxy") return stopProxy(parsed.options);
@@ -1049,11 +1322,20 @@ async function main() {
   }
   if (parsed.mode === "status") {
     if (parsed.options.target === "backend") return statusBackend();
-    if (parsed.options.target === "proxy") return proxyStatus(m, httpsPort);
+    if (parsed.options.target === "proxy") {
+      const manifest = readManifest();
+      const httpsPort = Number(envValue(["AJ_HTTPS_PORT", "HTTPS_PORT", "PROXY_PORT"], manifest?.httpsPort || "443"));
+      return proxyStatus(manifest, httpsPort);
+    }
     return statusMode(parsed.options);
   }
   if (parsed.mode === "proxy") return startProxy(parsed.options);
-  if (parsed.mode !== "production" && parsed.mode !== "trace") { usage(); throw new Error(`Unknown start mode: ${parsed.mode}`); }
+  if (parsed.mode !== "production" && parsed.mode !== "trace") {
+    say("[ERROR] Unknown start mode.");
+    usage();
+    process.exitCode = 2;
+    return;
+  }
   await startMode(parsed.mode, parsed.options);
 }
 main().catch(e => fail(e && e.stack ? e.stack : String(e)));

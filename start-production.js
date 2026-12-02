@@ -20,6 +20,8 @@ for (const file of [DIST_INDEX, TLS_KEY, TLS_CERT]) {
 
 const env = {
     ...process.env,
+    AJ_INSTITUTIONAL_ROOT: ROOT,
+    AJ_INSTITUTIONAL_BACKEND_PORT: "3001",
     PORT: "3001",
     BACKEND_HOST: "127.0.0.1"
 };
@@ -93,14 +95,14 @@ process.on("SIGTERM", () => stop(0));
 
 try {
     console.log("[PRODUCTION] Starting Express backend only; Vite is not started.");
-    start("BACKEND", ["server/index.js"]);
+    start("BACKEND", [path.join(ROOT, "server", "index.js")]);
     await waitFor("Express backend health", "https://127.0.0.1:3001/health", 300000);
 
     // Check if an external proxy is already managing HTTPS ingress (e.g., AJ-server.js shared proxy)
     const useExternalProxy = process.env.AJ_PROXY_EXTERNAL === "1";
     if (!useExternalProxy) {
         console.log("[PRODUCTION] Starting HTTPS reverse proxy on port 443.");
-        start("PROXY", ["proxy-server.js"], {
+        start("PROXY", [path.join(ROOT, "proxy-server.js")], {
             ...env,
             PROXY_HOST: process.env.PROXY_HOST || "0.0.0.0"
         });
