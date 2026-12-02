@@ -37,7 +37,11 @@ This folder contains exactly one runtime launcher: `AJ-server.js`.
 
 	#Option 2: Just restart the backend (if proxy on 443 is fine)
 	node .\AJ-server.js -status        # Shows what's running
-
+	
+	#Option 3: Just to stop only backend (if proxy on 443 is fine)
+	node .\AJ-server.js -stop backend   # Shows what's is stopping and 2nd time stop will show you backend port listening or not
+    node .\AJ-server.js -start backend   # Shows what's running
+	node .\AJ-server.js -status backend   # Shows what's running
 	
 #========================================================================================
 The same Node.js command syntax works on Windows and Linux. The single

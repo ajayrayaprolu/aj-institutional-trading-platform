@@ -106,7 +106,22 @@ function parseArgs(argv) {
   const args = argv.slice();
   const command = (args.shift() || "").toLowerCase();
   let mode = "production";
-  if (command === "-start" || command === "--start") mode = (args.shift() || "production").toLowerCase();
+  let target = null;
+  if (command === "-start" || command === "--start") {
+    // Check if next arg is a mode (production/trace) or an option (backend/proxy)
+    const next = args[0] && args[0].toLowerCase();
+    if (next === "production" || next === "trace") {
+      mode = args.shift().toLowerCase();
+    } else if (next === "proxy") {
+      target = "proxy";
+      args.shift();
+    } else if (next === "backend") {
+      target = "backend";
+      args.shift();
+    } else {
+      // No recognized arg, stay in production mode with no target
+    }
+  }
   else if (command === "-trace" || command === "--trace") mode = "trace";
   else if (command === "-stop" || command === "--stop") mode = "stop";
   else if (command === "-status" || command === "--status") mode = "status";
@@ -117,14 +132,19 @@ function parseArgs(argv) {
     if (token.startsWith("--")) options[token.slice(2)] = args.length && !args[0].startsWith("--") ? args.shift() : true;
     else if (token.toLowerCase() === "proxy") {
       if (mode === "status") options.target = "proxy";
-      else if (mode === "stop") options.target = "proxy";
-      else if (mode !== "stop") mode = "proxy";
+      else mode = "proxy";
+    }
+    else if (token.toLowerCase() === "backend") {
+      if (mode === "stop") options.target = "backend";
+      else if (mode === "start") options.target = "backend";
+      else if (mode === "status") options.target = "backend";
+      else return null;
     }
     else if (token.toLowerCase() === "trace") mode = "trace";
     else if (token.toLowerCase() === "production") mode = "production";
     else return null;
   }
-  return { command, mode, options };
+  return { command, mode, options, target };
 }
 function usage() {
   say("");
@@ -136,6 +156,7 @@ function usage() {
   say("  node AJ-server.js -stop proxy         Stop this project's proxy on TCP 443");
   say("  node AJ-server.js -status             Show recorded service status");
   say("  node AJ-server.js -status proxy       Show proxy binds, LAN IPs, and DNS results");
+  say("  node AJ-server.js -status backend     Show backend API status (running/stopped)");
   say("");
   say("Windows and Linux use the same Node.js file. Node.js 18+ is required.");
   say("Production serves dist/; Vite development server is NOT started.");
@@ -505,13 +526,68 @@ function stopOwned(pid) {
 function readManifest() {
   try { return JSON.parse(fs.readFileSync(MANIFEST, "utf8")); } catch { return null; }
 }
-function stopMode() {
+async function stopMode() {
   const manifest = readManifest();
   if (!manifest) {
     say("==============================================");
     say(" AJ INSTITUTIONAL PRODUCTION STOP REPORT");
     say("==============================================");
-    say("[INFO] No AJ-server process receipt exists. No application process was stopped.");
+    // No receipt — detect port state and report accordingly
+    const backendPort = Number(envValue(["AJ_BACKEND_PORT", "BACKEND_PORT", "PORT"], "3001"));
+    let backendLive = false;
+    // Synchronous TCP check via promise
+    const socket = require("node:net").connect({ host: "127.0.0.1", port: backendPort });
+    await new Promise(resolve => {
+      socket.on("connect", () => { backendLive = true; socket.destroy(); resolve(); });
+      socket.on("error", () => { backendLive = false; socket.destroy(); resolve(); });
+    });
+    if (backendLive) {
+      say(`[STOP] Backend API (TCP ${backendPort}) was running. Stopping...`);
+      // Attempt to find and terminate process on port 3001
+      if (IS_WIN) {
+        try {
+          const execResult = execFileSync("netstat.exe", ["-ano", "-p", "tcp"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+          const lines = execResult.split(/\r?\n/).flatMap(line => {
+            const match = line.trim().match(/^TCP\s+(\S+)\s+\S+\s+LISTENING\s+(\d+)$/i);
+            if (!match) return [];
+            const endpoint = match[1];
+            const sep = endpoint.startsWith("[") ? endpoint.lastIndexOf("]:") : endpoint.lastIndexOf(":");
+            if (sep < 0) return [];
+            const port = Number(endpoint.slice(sep + (endpoint.startsWith("[") ? 2 : 1)));
+            if (port !== backendPort) return [];
+            return [Number(match[2])];
+          });
+          if (lines.length > 0) {
+            const pid = lines[0];
+            const killResult = spawnSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { stdio: "inherit" });
+            if (killResult.status === 0) {
+              say(`[PASS] Backend API (TCP ${backendPort}) : NOT RUNNING (Application Backend process was stopped)`);
+            } else {
+              say(`[INFO] Backend API (TCP ${backendPort}) : STOPPED (Not Listening)`);
+            }
+          } else {
+            say(`[INFO] Backend API (TCP ${backendPort}) : STOPPED (Not Listening)`);
+          }
+        } catch {
+          say(`[INFO] Backend API (TCP ${backendPort}) : STOPPED (Not Listening)`);
+        }
+      } else {
+        try {
+          const out = execFileSync("sh", ["-lc", `ss -ltnp 'sport = :${backendPort}' 2>/dev/null`], { encoding: "utf8" });
+          const m = out.match(/pid=(\d+)/);
+          if (m) {
+            process.kill(-Number(m[1]), "SIGTERM");
+            say(`[PASS] Backend API (TCP ${backendPort}) : NOT RUNNING (Application Backend process was stopped)`);
+          } else {
+            say(`[INFO] Backend API (TCP ${backendPort}) : STOPPED (Not Listening)`);
+          }
+        } catch {
+          say(`[INFO] Backend API (TCP ${backendPort}) : STOPPED (Not Listening)`);
+        }
+      }
+    } else {
+      say(`[INFO] Backend API (TCP ${backendPort}) : STOPPED (Not Listening)`);
+    }
     say("[PASS] Shared/independent HTTPS proxy on TCP 443 is left untouched (zero impact on other apps).");
     say("==============================================\n");
     return;
@@ -536,6 +612,20 @@ function stopMode() {
   say("[PASS] Backend API application on TCP 3001 stopped for this project.");
   say("[PASS] Shared HTTPS proxy (TCP 443) was deliberately left running and untouched.");
   say("[PASS] All other independent applications and proxy routes remain fully operational.");
+  say("==============================================\n");
+}
+
+function statusBackend() {
+  // Always use port 3001 directly, regardless of manifest state
+  // This ensures status reports actual TCP connectivity, not manifest receipt
+  const backendPort = Number(envValue(["AJ_BACKEND_PORT", "BACKEND_PORT", "PORT"], "3001"));
+
+  const backendLive = tcpConnect(backendPort);
+
+  say("==============================================");
+  say(" AJ INSTITUTIONAL BACKEND STATUS REPORT");
+  say("==============================================");
+  say(`Backend API (TCP ${backendPort}) : ${backendLive ? "RUNNING (Listening)" : "STOPPED (Not Listening)"}`);
   say("==============================================\n");
 }
 async function statusMode(options = {}) {
@@ -832,14 +922,14 @@ async function startMode(mode, options) {
   say("==============================================");
   say("AJ INSTITUTIONAL PRODUCTION SERVICES READY");
   say("==============================================");
-  say(`[INFO] Start command			: uv run node start-production.js`);
+  say(`[INFO] Start command		: uv run node start-production.js`);
   say(`[PASS] Backend HTTPS health	: https://127.0.0.1:${backendPort}/health`);
-  say(`[PASS] Website HTTPS			: ${origin}`);
-  say(`[PASS] HTTPS ingress			: TCP ${httpsPort}`);
+  say(`[PASS] Website HTTPS		: ${origin}`);
+  say(`[PASS] HTTPS ingress		: TCP ${httpsPort}`);
   say(`[INFO] Supervisor PID		: ${supervisorPid || "existing backend reused"}`);
-  say(`[INFO] Proxy					: ${proxyStartedPid ? `started PID ${proxyStartedPid}; left running` : "existing listener reused; left running"}`);
+  say(`[INFO] Proxy			: ${proxyStartedPid ? `started PID ${proxyStartedPid}; left running` : "existing listener reused; left running"}`);
   say("[INFO] Vite dev server		: NOT RUNNING (built production assets)");
-  say(`[INFO] Runtime log			: ${BACKEND_LOG}`);
+  say(`[INFO] Runtime log		: ${BACKEND_LOG}`);
   say(opened
     ? `[PASS] Browser launch		: ${primarySetup.url}`
     : `[NOTICE] Could not launch a browser automatically. Open this website manually: ${primarySetup.url}`);
@@ -957,7 +1047,11 @@ async function main() {
     if (parsed.options.target === "proxy") return stopProxy(parsed.options);
     return stopMode();
   }
-  if (parsed.mode === "status") return statusMode(parsed.options);
+  if (parsed.mode === "status") {
+    if (parsed.options.target === "backend") return statusBackend();
+    if (parsed.options.target === "proxy") return proxyStatus(m, httpsPort);
+    return statusMode(parsed.options);
+  }
   if (parsed.mode === "proxy") return startProxy(parsed.options);
   if (parsed.mode !== "production" && parsed.mode !== "trace") { usage(); throw new Error(`Unknown start mode: ${parsed.mode}`); }
   await startMode(parsed.mode, parsed.options);
