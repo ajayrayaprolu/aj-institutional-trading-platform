@@ -2,3 +2,49 @@
 https://ajtrade.in/api/oi-profile/check?underlying=NIFTY
 
 node server/utils/allbrokersstatus.cjs
+========================================================================
+npm run start:production 2>&1 &
+sleep 5
+curl -s "http://localhost:3001/api/oi-profile/check?underlying=NIFTY" 2>&1
+
+curl -s "http://localhost:3001/api/oi-profile/check?underlying=NIFTY" 2>&1
+
+=================================================================================
+
+PowerShell 7.6.10
+PS C:\AI-Institutional> node server/utils/allbrokersstatus.cjs
+ALL BROKERS STATUS REPORT
+Log source: C:\AI-Institutional\.logs
+
+PRODUCTION DIAGNOSTICS (LATEST ACCOUNT-SCOPED LOG EVIDENCE)
+┌─────────┬─────────────┬──────────────┬──────────────────┬─────────────────────────────────────────────────────────┬────────────────┬───────────────────────────────┬───────────────────────────────────────────────────────────┬─────────────────────────────┬────────────────┬────────────────────────────────┬───────────────────────────────────────────┬────────────────────────────────────────┬────────────────────────────────────────────┬───────────────────┐
+│ (index) │ Broker      │ Master count │ Master timestamp │ WebSocket state (log)                                   │ Authenticated  │ Subscriptions (unique logged) │ Last frame evidence (UTC)                                 │ Last valid NIFTY tick (UTC) │ NIFTY tick age │ NIFTY subscription logged      │ Exchange / token evidence                 │ Live NIFTY verdict                     │ OI Profile (authenticated)                 │ Candle aggregator │
+├─────────┼─────────────┼──────────────┼──────────────────┼─────────────────────────────────────────────────────────┼────────────────┼───────────────────────────────┼───────────────────────────────────────────────────────────┼─────────────────────────────┼────────────────┼────────────────────────────────┼───────────────────────────────────────────┼────────────────────────────────────────┼────────────────────────────────────────────┼───────────────────┤
+│ 0       │ 'INDSTOCKS' │ 'NOT LOGGED' │ 'NOT LOGGED'     │ 'Stale telemetry (Connected (last logged); 1h 33m old)' │ 'Not recorded' │ '2 unique logged'             │ 'Not recorded'                                            │ 'Not recorded'              │ '—'            │ 'Sent: NIDX:26000'             │ 'Logged NIDX:26000; mapping NOT VERIFIED' │ 'NO (subscribed, no fresh NIFTY tick)' │ 'NOT CHECKED (logged-in session required)' │ 'NOT VERIFIED'    │
+│ 1       │ 'ALICEBLUE' │ 'NOT LOGGED' │ 'NOT LOGGED'     │ 'Stale telemetry (Connected (last logged); 2h 56m old)' │ 'YES (logged)' │ '103 unique logged'           │ '2026-12-01 10:09:12.344Z (health_summary_tick_evidence)' │ 'Not recorded'              │ '—'            │ 'Sent: NSE|26000'              │ 'Logged NSE|26000 (NSE|26000)'            │ 'NO (subscribed, no fresh NIFTY tick)' │ 'NOT CHECKED (logged-in session required)' │ 'NOT VERIFIED'    │
+│ 2       │ 'FYERS'     │ 'NOT LOGGED' │ 'NOT LOGGED'     │ 'Connected (last logged)'                               │ 'Not recorded' │ '1 unique logged'             │ '2026-12-01 09:51:58.742Z (health_summary_tick_evidence)' │ 'Not recorded'              │ '—'            │ 'Requested: NSE:NIFTY50-INDEX' │ 'Requested only (NSE:NIFTY50-INDEX)'      │ 'NO (subscribed, no fresh NIFTY tick)' │ 'NOT CHECKED (logged-in session required)' │ 'NOT VERIFIED'    │
+│ 3       │ 'ZERODHA'   │ 'NOT LOGGED' │ 'NOT LOGGED'     │ 'Stale telemetry (Connected (last logged); 5h 28m old)' │ 'Not recorded' │ '2 unique logged'             │ '2026-12-01 04:57:29.736Z (health_summary_tick_evidence)' │ 'Not recorded'              │ '—'            │ 'Sent: 256265'                 │ 'Logged token 256265 (256265)'            │ 'NOT VERIFIED (stale telemetry)'       │ 'NOT CHECKED (logged-in session required)' │ 'NOT VERIFIED'    │
+└─────────┴─────────────┴──────────────┴──────────────────┴─────────────────────────────────────────────────────────┴────────────────┴───────────────────────────────┴───────────────────────────────────────────────────────────┴─────────────────────────────┴────────────────┴────────────────────────────────┴───────────────────────────────────────────┴────────────────────────────────────────┴────────────────────────────────────────────┴───────────────────┘
+
+IMPLEMENTATION PATHS (NOT LIVE-PROBED)
+┌─────────┬──────────────────────┬──────────────────────────┬──────────────────────────┬────────────────┬────────────────┐
+│ (index) │ Functionality        │ INDSTOCKS                │ ALICEBLUE            
+    │ FYERS          │ ZERODHA        │
+├─────────┼──────────────────────┼──────────────────────────┼──────────────────────────┼────────────────┼────────────────┤
+│ 0       │ 'Instrument master'  │ 'Automatic refresh'      │ 'Automatic refresh'      │ 'NOT ASSESSED' │ 'NOT ASSESSED' │
+│ 1       │ 'Historical candles' │ 'REST'                   │ 'REST'               
+    │ 'NOT ASSESSED' │ 'NOT ASSESSED' │
+│ 2       │ 'Live index prices'  │ 'Price WebSocket'        │ 'Market WebSocket'       │ 'NOT ASSESSED' │ 'NOT ASSESSED' │
+│ 3       │ 'Live F&O prices'    │ 'Price WebSocket'        │ 'Market WebSocket'       │ 'NOT ASSESSED' │ 'NOT ASSESSED' │
+│ 4       │ 'OI Profile'         │ 'REST option-chain data' │ 'REST option-chain data' │ 'NOT ASSESSED' │ 'NOT ASSESSED' │
+│ 5       │ 'Live orders'        │ 'REST order API'         │ 'REST order API'         │ 'NOT ASSESSED' │ 'NOT ASSESSED' │
+│ 6       │ 'Order updates'      │ 'Order-update WebSocket' │ 'Updates/Webhooks'       │ 'NOT ASSESSED' │ 'NOT ASSESSED' │
+│ 7       │ 'Authentication'     │ 'Per-account scope'      │ 'Per-account scope'      │ 'NOT ASSESSED' │ 'NOT ASSESSED' │
+└─────────┴──────────────────────┴──────────────────────────┴──────────────────────────┴────────────────┴────────────────┘
+
+Evidence limits: the runtime table reads local logs only; it does not call authenticated broker APIs.
+Subscription counts are unique IDs observed in the selected scope, not a guaranteed active subscription count.
+Frame time is the latest logged frame/tick evidence, not a packet-by-packet socket capture. Master and candle-aggregator health are not present in these logs.        
+Implementation paths for IndStocks and AliceBlue reproduce the supplied matrix; they are not proof that each feature currently works.
+NIFTY YES requires a matching priced tick received within 30 seconds and a verified exchange timestamp within 5 seconds. All times are UTC.
+PS C:\AI-Institutional> 

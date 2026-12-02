@@ -655,8 +655,13 @@ export async function getAliceBlueHistory({
 
     const resolution = normalizeResolution(timeframe);
 
+    // For index symbols, always attempt live fetch — never "stale-hold"
+    const forceLiveForIndex = finalIsIndex && resolution !== "D";
+
     const key = cacheKey(exch, instrumentToken, resolution);
-const ajIndexVerdict = finalIsIndex ? ajAliceBlueIndexVerdict(readCache(exch, instrumentToken, resolution), resolution, key) : "fresh";
+const ajIndexVerdict = forceLiveForIndex
+    ? "stale-retry"  // Always try live for index during market hours
+    : (finalIsIndex ? ajAliceBlueIndexVerdict(readCache(exch, instrumentToken, resolution), resolution, key) : "fresh");
 
     const UNSUPPORTED_CHART_EXCHANGES = new Set(["BSE", "BCD", "BFO"]);
 
@@ -699,11 +704,27 @@ const ajIndexVerdict = finalIsIndex ? ajAliceBlueIndexVerdict(readCache(exch, in
     // AliceBlue for a symbol that's already tracked.
     //--------------------------------------------------
 
-	if (ajIndexVerdict === "stale-hold" && !forceRefresh) { return []; }
-if (!forceRefresh && ajIndexVerdict === "fresh") {
+	if (ajIndexVerdict === "stale-hold" && !forceRefresh && !forceLiveForIndex) { return []; }
+if (!forceRefresh && (ajIndexVerdict === "fresh" || ajIndexVerdict === "stale-retry")) {
+    // For stale-retry (index symbols), still try live below — don't return early
+    const cached =
+        readCache(
+            exch,
+            instrumentToken,
+            resolution
+        );
+
+    if (
+        cached &&
+        cached.length > 0 &&
+        ajIndexVerdict !== "stale-retry"
+    ) {
+        // Only serve from cache for non-index "fresh" verdict
+        return dedupeCandlesByTime(cached);
+    }
+    // For index: fall through to live fetch below
 	
-		const cached =
-			readCache(
+		cached = readCache(
 				exch,
 				instrumentToken,
 				resolution
@@ -752,7 +773,25 @@ if (!forceRefresh && ajIndexVerdict === "fresh") {
 
     } catch (error) {
 
-        if (error?.aliceBlueReason === "SESSION_EXPIRED") {
+        if (error?.aliceBlueReason === "SESSION_EXPIRED" && finalIsIndex) {
+            // Session expired during live fetch for index symbol.
+            // Serve stale cache rather than throwing — the chart shouldn't go blank.
+            // The background sync worker will retry on the next interval.
+            const stale =
+                readCache(
+                    exch,
+                    instrumentToken,
+                    resolution
+                );
+            if (stale && stale.length > 0) {
+                console.log(
+                    "[ALICEBLUE HISTORY] Session expired during live fetch, serving stale cache:",
+                    key
+                );
+                return dedupeCandlesByTime(stale);
+            }
+            // Fall through: if no stale cache either, return [] below
+        } else if (error?.aliceBlueReason === "SESSION_EXPIRED") {
             // Real problem the user must fix — don't mask it,
             // surface it as-is.
             throw error;

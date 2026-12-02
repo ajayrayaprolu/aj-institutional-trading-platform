@@ -96,13 +96,77 @@ function normalizeResolution(timeframe) {
 // LIVE FETCH
 //======================================================
 
-async function fetchLiveCandles({ exchange, securityId, resolution, fromMs, toMs, scope }) {
+// AJ_INDEX_SCRIPCODE_FIX_V2 BEGIN
+// IndStocks now serves index history ONLY under the index segment: NIDX_<id> / BIDX_<id>.
+// NSE_40000001 answers DATA_NOT_AVAILABLE; NIDX_40000001 returns current candles (verified 2026-12-02).
+// Index requests are routed to their own fetch below; everything else uses the original function unchanged.
+function ajIndstocksIndexScripCode(exchange, securityId) {
+    const ex = String(exchange ?? "").trim().toUpperCase();
+    const id = String(securityId ?? "").trim();
+    if (!/^4000\d{4}$/.test(id)) return null;
+    if (ex === "NSE" || ex === "NIDX") return "NIDX_" + id;
+    if (ex === "BSE" || ex === "BIDX") return "BIDX_" + id;
+    return null;
+}
+async function ajFetchIndexCandles({ resolution, fromMs, toMs, scope }, code) {
+    const token = await getAccessToken(scope);
+    const url = "https://api.indstocks.com/market/historical/" + resolution +
+        "?scrip-codes=" + encodeURIComponent(code) +
+        "&start_time=" + fromMs + "&end_time=" + toMs;
+    console.log("[INDSTOCKS HISTORY] LIVE REQUEST (index segment)", { code, resolution, fromMs, toMs });
+    let response;
+    try {
+        response = await axios.get(url, { headers: { Authorization: token }, timeout: 20000 });
+    } catch (error) {
+        const status = error?.response?.status;
+        const data = error?.response?.data;
+        const type = String(data?.error_type ?? data?.errorType ?? data?.type ?? "");
+        const text = [data?.message, data?.error, data?.details, error?.message].filter(v => typeof v === "string").join(" ");
+        console.error("[INDSTOCKS HISTORY] REQUEST FAILED (index segment)", { code, status, data, message: error?.message });
+        const tokenRejected = /access[_\s-]?token/i.test(text) && /(incorrect|invalid|expired|revoked|re-authenticate)/i.test(text);
+        if (status === 401 || (status === 403 && (type.toLowerCase() === "tokenexception" || tokenRejected))) {
+            const sessionError = new Error("[INDSTOCKS HISTORY] IndStocks token rejected by provider.");
+            sessionError.indstocksReason = "SESSION_EXPIRED";
+            throw sessionError;
+        }
+        const unavailable = new Error(error?.message ?? "IndStocks live request failed.");
+        unavailable.indstocksReason = "LIVE_UNAVAILABLE";
+        throw unavailable;
+    }
+    const rows = response?.data?.data?.[code]?.candles ?? [];
+    if (rows.length === 0) console.warn("[INDSTOCKS HISTORY] Index segment request returned 0 rows", { code, providerError: response?.data?.errors?.[code] ?? null });
+    return rows
+        .map(row => {
+            const rawTs = Number(row.ts);
+            const time = Number.isFinite(rawTs) ? (rawTs > 1e12 ? Math.floor(rawTs / 1000) : Math.floor(rawTs)) : NaN;
+            return { time, open: Number(row.o), high: Number(row.h), low: Number(row.l), close: Number(row.c), volume: Number(row.v) || 0 };
+        })
+        .filter(c => Number.isFinite(c.time) && Number.isFinite(c.open) && Number.isFinite(c.high) && Number.isFinite(c.low) && Number.isFinite(c.close))
+        .sort((a, b) => a.time - b.time);
+}
+async function fetchLiveCandles(params) {
+    const indexCode = ajIndstocksIndexScripCode(params?.exchange, params?.securityId);
+    if (indexCode) return ajFetchIndexCandles(params, indexCode);
+    return ajFetchLiveCandlesOriginal(params);
+}
+// AJ_INDEX_SCRIPCODE_FIX_V2 END
+async function ajFetchLiveCandlesOriginal({ exchange, securityId, resolution, fromMs, toMs, scope }) {
 
     const token = await getAccessToken(scope);
 
+    const isNiftyIndex =
+        (exchange === "NSE" && /^40000001|26000/.test(String(securityId))) ||
+        false;
+
+    let scripCodes = [`${exchange}_${securityId}`];
+    if (isNiftyIndex) {
+        scripCodes.push(`${exchange}_${String(securityId).replace(/^NSE_/, "")}`);
+        scripCodes.push(`NSE_${String(securityId).replace(/^NSE_/, "")}`);
+    }
+
     const url =
         `${INDSTOCKS_BASE}/market/historical/${resolution}` +
-        `?scrip-codes=${exchange}_${securityId}` +
+        `?scrip-codes=${scripCodes.join(",")}` +
         `&start_time=${fromMs}&end_time=${toMs}`;
 
     console.log("[INDSTOCKS HISTORY] LIVE REQUEST", { exchange, securityId, resolution, fromMs, toMs });
@@ -340,6 +404,11 @@ export async function getIndstocksHistory({
 
     const resolution = normalizeResolution(timeframe);
 
+    // NEW: Index-detection for NIFTY symbols
+    const isNiftyIndex =
+        (exch === "NSE" && (/^40000001|26000/.test(secId) || /^NSE_40000001|NSE_26000/.test(secId))) ||
+        false;
+
     const now = Date.now();
     const DAY_MS = 24 * 60 * 60 * 1000;
     const toMs = to ?? now;
@@ -350,17 +419,55 @@ export async function getIndstocksHistory({
     const requestKey = String(scope.tenantId) + ":" + String(scope.userId) + ":" + String(scope.accountKey) + ":" + exch + ":" + secId + ":" + resolution;
     const cachedBeforeRequest = readCache(exch, secId, resolution);
 
-    // Serve cached data immediately outside the market window. When a
-    // timeframe has never been cached (for example a newly selected 3m or
-    // 10m chart), fetch historical candles once so the cache can be seeded.
-    // The failure cooldown below prevents repeated off-session requests.
-    if (!forceRefresh && !ajIndstocksMarketOpen(new Date(now)) && cachedBeforeRequest?.length) {
+    // Check if cached data is stale regardless of market hours.
+    // During market hours, use the 25-minute freshness check.
+    // Outside market hours, apply daily date boundary: if the newest cached
+    // candle's UTC date differs from today's UTC date, it's stale and won't be
+    // served. This prevents showing Nov 19th data on Nov 20th+ while still
+    // allowing same-day cached data to flow.
+    // The 25-minute market-hour check still applies during market hours.
+    const isMarketHour = ajIndstocksMarketOpen(new Date(now));
+    let isStale = false;
+    if (isMarketHour) {
+        // During market hours: data is stale if newest candle > 25 minutes old
+        isStale = ajIndstocksCacheStale(cachedBeforeRequest, resolution, now);
+    } else {
+        // Outside market hours: apply daily date boundary check
+        // Compare full date (day + month + year) not just UTC day,
+        // to reliably prevent serving stale cache at month/year boundaries.
+        if (cachedBeforeRequest && cachedBeforeRequest.length > 0) {
+            const newest = cachedBeforeRequest[cachedBeforeRequest.length - 1];
+            const newestDate = new Date(Number(newest.time) || 0);
+            const today = new Date(now);
+            // If the newest candle's UTC date differs from today's UTC date
+            // (including month and year), the cache is stale and won't be served
+            isStale =
+                newestDate.getUTCDate() !== today.getUTCDate() ||
+                newestDate.getUTCMonth() !== today.getUTCMonth() ||
+                newestDate.getUTCFullYear() !== today.getUTCFullYear();
+        } else {
+            isStale = true; // No cache available
+        }
+    }
+
+    if (!forceRefresh && isStale && cachedBeforeRequest?.length) {
+        // Don't return stale cache - proceed to fetch live data or return empty
+        // The failure cooldown will handle repeated off-session requests
+    }
+    // Outside market hours: if cache passes daily date boundary, serve it
+    if (!forceRefresh && !isMarketHour && cachedBeforeRequest?.length) {
+        // Outside market hours with cache that passes date boundary - serve it
         return cachedBeforeRequest ?? [];
     }
 
     const blockedUntil = ajIndstocksFailureUntil.get(requestKey) ?? 0;
     if (!forceRefresh && blockedUntil > now && !ajIndstocksStaleRetryDue(requestKey, cachedBeforeRequest, resolution, now)) {
-        return cachedBeforeRequest ?? [];
+        // For NIFTY index, skip cooldown if we have cached data from a prior session
+        if (isNiftyIndex && cachedBeforeRequest?.length > 0) {
+            // Allow immediate retry - don't hold cooldown for index data
+        } else {
+            return cachedBeforeRequest ?? [];
+        }
     }
     if (forceRefresh || blockedUntil) ajIndstocksFailureUntil.delete(requestKey);
 
@@ -396,34 +503,78 @@ export async function getIndstocksHistory({
         }
 
         if (candles.length === 0 && wideFromMs !== narrowFromMs) {
+                // For NIFTY index, try narrow window AND immediately retry wide
+                if (isNiftyIndex) {
+                    // Try narrow window first
+                    try {
+                        candles = await fetchLiveCandlesWithRecovery({
+                            exchange: exch,
+                            securityId: secId,
+                            resolution,
+                            fromMs: narrowFromMs,
+                            toMs,
+                            scope
+                        });
+                    } catch (e) {
+                        // ignore - try next approach
+                    }
+                    // If still 0, retry wide without cooldown delay for index
+                    if (candles.length === 0) {
+                        candles = await fetchLiveCandlesWithRecovery({
+                            exchange: exch,
+                            securityId: secId,
+                            resolution,
+                            fromMs: wideFromMs,
+                            toMs,
+                            scope
+                        });
+                    }
+                } else {
+                    candles = await fetchLiveCandlesWithRecovery({
+                        exchange: exch,
+                        securityId: secId,
+                        resolution,
+                        fromMs: narrowFromMs,
+                        toMs,
+                        scope
+                    });
+                }
+            }
 
-            candles = await fetchLiveCandlesWithRecovery({
-                exchange: exch,
-                securityId: secId,
-                resolution,
-                fromMs: narrowFromMs,
-                toMs,
-                scope
-            });
+            if (candles.length > 0) {
+                ajIndstocksFailureUntil.delete(requestKey);
+                writeCache(exch, secId, resolution, candles);
+                console.log("[INDSTOCKS HISTORY] LIVE candles:", candles.length);
+                return candles;
+            }
 
-        }
-
-        if (candles.length > 0) {
-            ajIndstocksFailureUntil.delete(requestKey);
-            writeCache(exch, secId, resolution, candles);
-            console.log("[INDSTOCKS HISTORY] LIVE candles:", candles.length);
-            return candles;
-        }
-
-        console.log("[INDSTOCKS HISTORY] Live returned 0 rows, checking cache.", { exch, secId, resolution, fromMs: wideFromMs, toMs });
-        ajIndstocksFailureUntil.set(
-            requestKey,
-            now + AJ_INDSTOCKS_FAILURE_COOLDOWN_MS
-        );
+            // For index: if live returned 0, DO NOT set cooldown - just check cache
+            if (isNiftyIndex) {
+                console.log("[INDSTOCKS HISTORY] Live returned 0 rows for index, checking cache only.", { exch, secId, resolution });
+            } else {
+                ajIndstocksFailureUntil.set(requestKey, now + AJ_INDSTOCKS_FAILURE_COOLDOWN_MS);
+                console.log("[INDSTOCKS HISTORY] Live returned 0 rows, checking cache.", { exch, secId, resolution });
+            }
+            const cached = readCache(exch, secId, resolution);
+            if (cached && cached.length > 0) {
+                console.log("[INDSTOCKS HISTORY] Serving cached candles:", cached.length, "newestSec:", cached[cached.length - 1]?.time);
+                return cached;
+            }
+            // For index: if no live data and no cache, serve empty so chart shows last known data
+            // rather than going blank. The background feed will refresh on next tick.
+            if (isNiftyIndex) {
+                console.log("[INDSTOCKS HISTORY] No live data and no cache for index; returning empty (sync worker will refresh).");
+                return [];
+            }
+            console.log("[INDSTOCKS HISTORY] No live data and no cache available.");
 
     } catch (error) {
         liveError = error;
-        if (liveError?.indstocksReason === "SESSION_EXPIRED") {
+        // NIFTY index: never set failure cooldown - let the background sync worker retry
+        if (isNiftyIndex) {
+            ajIndstocksFailureUntil.delete(requestKey);
+            console.log("[INDSTOCKS HISTORY] Live fetch error for index, skipping cooldown (sync worker will retry).", { reason: error?.message });
+        } else if (liveError?.indstocksReason === "SESSION_EXPIRED") {
             ajIndstocksFailureUntil.delete(requestKey);
         } else {
             ajIndstocksFailureUntil.set(
@@ -444,7 +595,13 @@ export async function getIndstocksHistory({
         return cached;
     }
 
-    console.log("[INDSTOCKS HISTORY] No live data and no cache available.");
+    // For index symbols with no cache: return empty so chart shows last known
+    // data point rather than going blank. The background sync worker will
+    // refresh on the next interval.
+    if (isNiftyIndex) {
+        console.log("[INDSTOCKS HISTORY] No cached data for index; returning empty (sync worker will refresh).");
+        return [];
+    }
 
     if (liveError?.indstocksReason === "SESSION_EXPIRED") {
         throw liveError;

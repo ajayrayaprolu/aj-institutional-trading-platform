@@ -199,7 +199,7 @@ async function createWsSession() {
     }
     catch {
 
-        throw Object.assign(new Error("[ALICEBLUE WS] createWsSess returned a non-JSON response."), {
+        throw Object.assign(new Error("[ALICEBLUE WS] createWsSess returned a non-JSON response (HTTP " + response.status + "): " + String(text || "").slice(0, 160).replace(/[\r\n\t]+/g, " ")), {
             code: "ALICEBLUE_WS_SESSION_NON_JSON",
             httpStatus: response.status,
             responsePreview: String(text || "").slice(0, 120).replace(/[\r\n\t]+/g, " ")

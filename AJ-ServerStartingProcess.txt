@@ -13,7 +13,7 @@ This folder contains exactly one runtime launcher: `AJ-server.js`.
 	3. New commands — same on Windows and Linux
 	
 	#Start production
-	node .\AJ-server.js -start production
+	node .\AJ-server.js -start production # Starts production mode (proxy + backend)
 	
 	
 	#Start with trace mode
@@ -21,7 +21,7 @@ This folder contains exactly one runtime launcher: `AJ-server.js`.
 	
 	
 	#Stop only this project's recorded backend supervisor: 
-	node .\AJ-server.js -stop
+	node .\AJ-server.js -stop    # Stops backend only, leaves proxy on 443
 	
 	
 	#Check status
@@ -29,6 +29,15 @@ This folder contains exactly one runtime launcher: `AJ-server.js`.
 	
 	#Check Proxy status
 	node .\AJ-server.js -status proxy
+	
+	#To Restart/To Check Backend Errors
+	#Option 1: Full production restart (recommended if you want everything fresh)
+	node .\AJ-server.js -stop          # Stops backend on 3001, leaves proxy on 443
+	node .\AJ-server.js -start production  # Starts production mode (proxy + backend)
+
+	#Option 2: Just restart the backend (if proxy on 443 is fine)
+	node .\AJ-server.js -status        # Shows what's running
+
 	
 #========================================================================================
 The same Node.js command syntax works on Windows and Linux. The single
