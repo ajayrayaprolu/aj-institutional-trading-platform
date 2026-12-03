@@ -151,3 +151,6 @@ Thumbs.db
 .backups/
 **.logs/
 **.patch-backups/
+
+# Per-clone generated TLS/runtime material (never commit)
+server/.aj-runtime/

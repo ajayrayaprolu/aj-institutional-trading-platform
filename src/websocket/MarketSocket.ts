@@ -2,6 +2,12 @@
 // AJ_DIAG_20261104: adds reportMarketDiag() (browser -> backend log) and lifecycle reporting. Behaviour is otherwise unchanged.
 import { AJLoggingGate } from "@/indicators/AJIndicator/debug/AJLoggingGate";
 
+declare global {
+  interface Window {
+    __AJ_BINDER_BASE_PATH__?: string;
+  }
+}
+
 export type MarketQuoteSubscription = { requestId: string; provider: string; symbol: string; exchange?: string; accountKey?: string };
 export type MarketQuote = { type: "quote"; requestId: string; provider: string; accountKey?: string; symbol: string; providerSymbol?: string; exchange?: string; ltp: number; price: number; timestamp: number; verified: true };
 
@@ -77,8 +83,12 @@ export class MarketSocket {
 
       const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
       reportMarketDiag("FRONTEND_WS_CONNECT_ATTEMPT", { host: window.location.host, scheme, auth: "one_time_ticket" }, 10000);
+      const binderBasePath = window.__AJ_BINDER_BASE_PATH__;
+      const marketSocketPath = binderBasePath
+        ? `${binderBasePath}ws/market`
+        : "/ws/market";
       const socket = new WebSocket(
-        `${scheme}//${window.location.host}/ws/market`,
+        `${scheme}//${window.location.host}${marketSocketPath}`,
         ["aj-market-v1", `aj-ticket.${ticket}`]
       );
       this.socket = socket;

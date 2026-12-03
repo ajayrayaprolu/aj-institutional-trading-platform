@@ -300,7 +300,7 @@ function getListener(port) {
       try { info = processInfo(listener.pid); } catch {}
       return { ...(info || {}), ...listener };
     }
-    const out = execFileSync("sh", ["-lc", `ss -ltnp 'sport = :${Number(port)}' 2>/dev/null`], { encoding: "utf8" });
+    const out = execFileSync("ss", ["-ltnp", `sport = :${Number(port)}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     const m = out.match(/pid=(\d+)/);
     if (!m) return null;
     return processInfo(Number(m[1]));
@@ -309,7 +309,7 @@ function getListener(port) {
 function getListenerBindings(port) {
   try {
     if (IS_WIN) return getWindowsListeners(port);
-    const out = execFileSync("sh", ["-lc", `ss -H -ltnp 'sport = :${Number(port)}' 2>/dev/null`], { encoding: "utf8" });
+    const out = execFileSync("ss", ["-H", "-ltnp", `sport = :${Number(port)}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     return out.split(/\r?\n/).filter(Boolean).map(line => {
       const endpoint = line.trim().split(/\s+/)[3] || "";
       const splitAt = endpoint.lastIndexOf(":");
@@ -512,14 +512,14 @@ function findUvExecutable() {
     if (fs.existsSync(configuredPath)) return configuredPath;
     if (path.basename(configured) !== configured) throw new Error(`Configured uv executable does not exist: ${configuredPath}`);
   }
-  try {
-    const command = IS_WIN ? "where.exe" : "sh";
-    const args = IS_WIN ? ["uv"] : ["-lc", "command -v uv"];
-    const output = execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    const candidates = output.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-    const executable = candidates.find(candidate => fs.existsSync(candidate) && (!IS_WIN || /\\uv(?:\.exe)?$/i.test(candidate)));
-    if (executable) return executable;
-  } catch {}
+  const pathEntries = String(process.env.PATH || "").split(path.delimiter).filter(Boolean);
+  const pathCandidates = pathEntries.flatMap(directory => IS_WIN
+    ? [path.join(directory, "uv.exe"), path.join(directory, "uv")]
+    : [path.join(directory, "uv")]);
+  const executable = pathCandidates.find(candidate => {
+    try { return fs.statSync(candidate).isFile(); } catch { return false; }
+  });
+  if (executable) return executable;
   throw new Error("Could not locate the uv executable. Install uv on PATH or set AJ_UV_BIN to its Windows executable path.");
 }
 function findNpmCli() {
@@ -532,14 +532,15 @@ function findNpmCli() {
       candidates.push(path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"));
     } catch {}
   } else {
-    try {
-      const npmPath = execFileSync("sh", ["-lc", "command -v npm"], { encoding: "utf8" }).trim();
-      if (npmPath) {
+    for (const directory of String(process.env.PATH || "").split(path.delimiter).filter(Boolean)) {
+      const npmPath = path.join(directory, "npm");
+      if (!fs.existsSync(npmPath)) continue;
+      try {
         const real = fs.realpathSync(npmPath);
         candidates.push(path.join(path.dirname(real), "npm-cli.js"));
         candidates.push(path.resolve(path.dirname(real), "..", "npm", "bin", "npm-cli.js"));
-      }
-    } catch {}
+      } catch {}
+    }
     candidates.push("/usr/lib/node_modules/npm/bin/npm-cli.js", "/usr/local/lib/node_modules/npm/bin/npm-cli.js");
   }
   return candidates.find(p => fs.existsSync(p)) || null;
@@ -972,6 +973,9 @@ function addSetupToken(origin, options) {
   return { url: url.toString(), tokenPath };
 }
 async function startMode(mode, options) {
+  if (process.env.AJ_BINDER_MODE === "1" || process.env.JUPYTERHUB_SERVICE_PREFIX || process.env.BINDER_REQUEST) {
+    throw new Error("Binder runtime detected. Do not start the shared HTTPS proxy on TCP 443 inside Binder. Run `npm run build:binder` once, then `npm run binder:start`; Binder/JupyterHub provides public HTTPS ingress.");
+  }
   mkdirs();
   const pkgPath = path.join(ROOT, "package.json");
   if (!fs.existsSync(pkgPath)) throw new Error(`package.json not found in ${ROOT}`);
@@ -1175,6 +1179,9 @@ async function startMode(mode, options) {
 }
 
 async function startProxy(options = {}) {
+  if (process.env.AJ_BINDER_MODE === "1" || process.env.JUPYTERHUB_SERVICE_PREFIX || process.env.BINDER_REQUEST) {
+    throw new Error("Binder runtime detected. TCP 443 belongs to Binder/JupyterHub ingress. Use `npm run binder:start` for the internal HTTP application server.");
+  }
   const httpsPort = Number(options["https-port"] || envValue(["AJ_HTTPS_PORT", "HTTPS_PORT", "PROXY_PORT"], "443"));
   if (httpsPort !== 443) {
     throw new Error("Shared production proxy must use TCP 443. No alternate SSL ingress port is permitted.");

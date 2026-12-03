@@ -74,6 +74,7 @@ import { startCandleHistorySyncScheduler } from "./utils/candleHistorySyncSchedu
 import { startGiftNiftyQuotePolling } from "./brokerexecution/giftNiftyQuote.js";
 import strategyRoutes from "./strategystore/strategyRoutes.js";
 import https from "https";
+import http from "node:http";
 import fs from "fs";
 import path from "path";
 import cors from "cors";
@@ -2863,48 +2864,45 @@ app.use((req, res, next) => {
     ) return next();
 
     if (!req.accepts("html")) return next();
+    if (process.env.AJ_BINDER_MODE === "1") {
+        const binderPrefix = String(process.env.AJ_BINDER_SERVICE_PREFIX || "/").replace(/\/+$/, "/");
+        const binderPort = Number(process.env.AJ_BINDER_PORT || PORT || 3001);
+        const publicBase = `${binderPrefix}proxy/${binderPort}/`;
+        let html = fs.readFileSync(path.join(PRODUCTION_DIST_DIR, "index.html"), "utf8");
+        const runtimeConfig = `<base href="${publicBase}"><script>window.__AJ_BINDER_BASE_PATH__=${JSON.stringify(publicBase)};</script>`;
+        html = html.replace("</head>", `${runtimeConfig}</head>`);
+        res.status(200).type("html").send(html);
+        return;
+    }
     return res.sendFile(path.join(PRODUCTION_DIST_DIR, "index.html"));
 });
-// ===========================================================================
-// HTTPS CONFIGURATION
-// Require the AJ Trade TLS key and certificate before starting the server.
-// ===========================================================================
+// SERVER TRANSPORT
+// Normal production keeps the AJ Trade TLS certificate and shared-proxy path.
+// Binder is behind JupyterHub HTTPS ingress and must use internal HTTP only.
+const IS_BINDER_RUNTIME = process.env.AJ_BINDER_MODE === "1";
+let server;
 
-const TLS_KEY = path.resolve(
-    process.cwd(),
-    "certs",
-    "ajtrade-key.pem"
-);
+if (IS_BINDER_RUNTIME) {
+    server = http.createServer(app);
+    console.log("[BINDER] Internal HTTP enabled; Binder/JupyterHub owns public HTTPS.");
+} else {
+    const TLS_KEY = path.resolve(process.cwd(), "certs", "ajtrade-key.pem");
+    const TLS_CERT = path.resolve(process.cwd(), "certs", "ajtrade.pem");
 
-const TLS_CERT = path.resolve(
-    process.cwd(),
-    "certs",
-    "ajtrade.pem"
-);
+    if (!fs.existsSync(TLS_KEY)) {
+        throw new Error(`[HTTPS] TLS key not found: ${TLS_KEY}`);
+    }
+    if (!fs.existsSync(TLS_CERT)) {
+        throw new Error(`[HTTPS] TLS certificate not found: ${TLS_CERT}`);
+    }
 
-if (!fs.existsSync(TLS_KEY)) {
-    throw new Error(`[HTTPS] TLS key not found: ${TLS_KEY}`);
-}
-
-if (!fs.existsSync(TLS_CERT)) {
-    throw new Error(`[HTTPS] TLS certificate not found: ${TLS_CERT}`);
-}
-
-const server = https.createServer(
-    {
+    server = https.createServer({
         key: fs.readFileSync(TLS_KEY),
         cert: fs.readFileSync(TLS_CERT)
-    },
-    app
-);
-
-// ===========================================================================
-// HTTPS SERVER STARTUP
-// Bind to all network interfaces so authorized clients can reach the server.
-// ===========================================================================
+    }, app);
+}
 
 const bindHost = process.env.BACKEND_HOST || "0.0.0.0";
-
 server.listen(PORT, bindHost, () => {
     startCandleHistorySyncScheduler();
     startGiftNiftyQuotePolling();
@@ -2916,15 +2914,15 @@ server.listen(PORT, bindHost, () => {
     console.log("FYERS LOGIN ROUTE LOADED");
     console.log("ALICE BLUE LOGIN ROUTE LOADED");
 
-    console.log(
-        "AJ v2 HTTPS Server running on port",
-        PORT
-    );
-
-    console.log(
-        "[HTTPS] Backend:",
-        `https://localhost:${PORT}`
-    );
+    if (IS_BINDER_RUNTIME) {
+        const binderPrefix = String(process.env.AJ_BINDER_SERVICE_PREFIX || "/").replace(/\/+$/, "/");
+        const binderPort = Number(process.env.AJ_BINDER_PORT || PORT || 3001);
+        console.log(`[BINDER] AJ Institutional HTTP server listening on ${bindHost}:${PORT}`);
+        console.log(`[BINDER] Open through JupyterHub: ${binderPrefix}proxy/${binderPort}/`);
+    } else {
+        console.log("AJ v2 HTTPS Server running on port", PORT);
+        console.log("[HTTPS] Backend:", `https://localhost:${PORT}`);
+    }
 });
 
 // ===========================================================================
