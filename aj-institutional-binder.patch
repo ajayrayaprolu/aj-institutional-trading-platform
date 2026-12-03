@@ -1,0 +1,52 @@
+diff --git a/environment.yml b/environment.yml
+new file mode 100644
+--- /dev/null
++++ b/environment.yml
+@@ -0,0 +1,12 @@
++name: aj-institutional-binder
++
++channels:
++  - conda-forge
++
++dependencies:
++  - python=3.12
++  - nodejs=24
++  - npm
++  - jupyterlab
++  - notebook
++  - pip
+diff --git a/apt.txt b/apt.txt
+new file mode 100644
+--- /dev/null
++++ b/apt.txt
+@@ -0,0 +1,3 @@
++build-essential
++python3-dev
++pkg-config
+diff --git a/postBuild b/postBuild
+new file mode 100644
+--- /dev/null
++++ b/postBuild
+@@ -0,0 +1,22 @@
++#!/bin/bash
++set -e
++
++echo "=========================================="
++echo "AJ INSTITUTIONAL BINDER ENVIRONMENT"
++echo "=========================================="
++
++echo "Node.js version:"
++node --version
++
++echo "NPM version:"
++npm --version
++
++echo "Python version:"
++python --version
++
++echo "Installing AJ Institutional dependencies..."
++npm ci --legacy-peer-deps
++
++echo "=========================================="
++echo "AJ INSTITUTIONAL DEPENDENCIES INSTALLED"
++echo "=========================================="
