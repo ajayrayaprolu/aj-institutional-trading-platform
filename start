@@ -1,0 +1,5 @@
+#!/bin/bash
+# Binder/repo2docker-required entrypoint. The named AJ startup script is binderstart.
+set -euo pipefail
+cd /home/jovyan
+exec /bin/bash ./binderstart "$@"

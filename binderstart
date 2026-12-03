@@ -1,0 +1,46 @@
+#!/bin/bash
+# AJ Institutional Binder session startup logic.
+# Binder requires a root-level "start" entrypoint; that file calls this script.
+set -euo pipefail
+
+cd /home/jovyan
+mkdir -p .logs
+
+PORT="${AJ_BINDER_PORT:-3001}"
+export AJ_BINDER_MODE=1
+export AJ_BINDER_PORT="$PORT"
+export PORT
+export BACKEND_PORT="$PORT"
+export BACKEND_HOST=0.0.0.0
+export AJ_BINDER_SERVICE_PREFIX="${JUPYTERHUB_SERVICE_PREFIX:-/}"
+
+HEALTH_URL="http://127.0.0.1:${PORT}/health"
+LOG_FILE="/home/jovyan/.logs/binder-runtime.log"
+
+# Reuse a healthy backend; otherwise launch this session's AJ backend once.
+if ! curl --silent --fail --max-time 2 "$HEALTH_URL" >/dev/null 2>&1; then
+  nohup node ./binder-launch.mjs >> "$LOG_FILE" 2>&1 </dev/null &
+  echo "[AJ BINDER] Starting AJ Institutional; log: ${LOG_FILE}"
+
+  # Give the backend a short bounded window to become ready before Binder
+  # opens the requested proxy URL. JupyterLab still starts if it times out.
+  READY=0
+  for _ in $(seq 1 45); do
+    if curl --silent --fail --max-time 2 "$HEALTH_URL" >/dev/null 2>&1; then
+      READY=1
+      break
+    fi
+    sleep 1
+  done
+
+  if [ "$READY" -eq 1 ]; then
+    echo "[AJ BINDER] AJ Institutional health check passed on port ${PORT}."
+  else
+    echo "[AJ BINDER] Startup is taking longer than 45 seconds; check ${LOG_FILE}."
+  fi
+else
+  echo "[AJ BINDER] Existing AJ Institutional health check passed; reusing it."
+fi
+
+# Preserve Binder's normal JupyterLab command and session lifecycle.
+exec "$@"
