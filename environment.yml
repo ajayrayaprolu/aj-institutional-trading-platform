@@ -1,0 +1,11 @@
+name: aj-institutional-binder
+
+channels:
+  - conda-forge
+
+dependencies:
+  - python=3.12
+  - nodejs=24
+  - jupyterlab
+  - notebook
+  - pip

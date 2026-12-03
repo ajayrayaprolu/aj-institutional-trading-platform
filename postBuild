@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+
+echo "=========================================="
+echo "AJ INSTITUTIONAL BINDER ENVIRONMENT"
+echo "=========================================="
+
+echo "Node.js:"
+node --version
+
+echo "NPM:"
+npm --version
+
+echo "Python:"
+python --version
+
+if [ ! -f package-lock.json ]; then
+  echo "ERROR: package-lock.json is missing from the repository root."
+  exit 1
+fi
+
+echo "Installing AJ Institutional dependencies..."
+npm ci --legacy-peer-deps
+
+echo "Building AJ Institutional frontend..."
+npm run build
+
+echo "=========================================="
+echo "AJ INSTITUTIONAL BINDER BUILD COMPLETE"
+echo "=========================================="
