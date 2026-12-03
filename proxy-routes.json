@@ -49,7 +49,20 @@
       ],
       "managedBy": "AJ-Institutional-Deployment-Kit",
       "deploymentPath": "C:\\AJMultiAlgo\\AjAlgoHomes"
+    },
+    "ajsmartalgos.in": {
+      "targetHost": "127.0.0.1",
+      "targetPort": 3003,
+      "tlsKey": "C:\\AJMultiAlgo\\AjAlgoHomes\\certs\\ajtrade-key.pem",
+      "tlsCert": "C:\\AJMultiAlgo\\AjAlgoHomes\\certs\\ajtrade.pem",
+      "upstreamHostHeader": "localhost:3003",
+      "websocketHostHeader": "ajsmartalgos.in",
+      "websocketPaths": [
+        "/ws/market"
+      ],
+      "managedBy": "AJ-Institutional-Deployment-Kit",
+      "deploymentPath": "C:\\AJMultiAlgo\\AjAlgoHomes"
     }
   },
-  "updatedAt": "2026-12-02T18:47:32.551602+05:30"
+  "updatedAt": "2026-12-02T21:58:01.636986+05:30"
 }

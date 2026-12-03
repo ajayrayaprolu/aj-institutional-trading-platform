@@ -13,5 +13,6 @@
   "installedAt": "2026-12-02T18:47:32.552242+05:30",
   "lastManagedProxyPid": 21520,
   "lastManagedProxyPort": 443,
-  "lastManagedProxyStartedAt": "2026-12-02T15:25:59.175Z"
+  "lastManagedProxyStartedAt": "2026-12-02T15:25:59.175Z",
+  "migratedFrom": ".aj-shared-proxy-install.json"
 }

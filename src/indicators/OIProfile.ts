@@ -16,7 +16,7 @@
 import type { Candle } from "../types/Candle";
 import type { IndicatorContext, IndicatorMeta, IndicatorParams, IndicatorPlot } from "./_catalog/IndicatorMeta";
 import { OIProfileSource } from "./_catalog/OIProfileSource";
-import { canonicalIndexUnderlying } from "./_catalog/OIProfileProvider";
+import { underlyingForChart } from "./_catalog/OIProfileProvider"; // OI-INDEX-FIX-V1
 
 export const meta: IndicatorMeta = {
     id: "OIPROFILE",
@@ -51,7 +51,8 @@ export function plot(candles: readonly Candle[], params: IndicatorParams, ctx?: 
     // OI Profile is for index charts only. An option or future (name ends in CE / PE / FUT) draws
     // nothing and shows no warning, and so does a plain stock name. A broker id that is not recognised as
     // an index (for example NSE_40000001) shows its name in the menu, so an index chart cannot fail silently.
-    if (canonicalIndexUnderlying(ctx.symbol) === null) {
+    const underlying = underlyingForChart(ctx.symbol, ctx.spot);
+    if (underlying === null) {
         if (!skippedSymbols.has(ctx.symbol)) {
             skippedSymbols.add(ctx.symbol);
             console.info("[OIProfile] not recognised as an index:", ctx.symbol);
@@ -61,7 +62,9 @@ export function plot(candles: readonly Candle[], params: IndicatorParams, ctx?: 
     }
     const { snapshot, error } = OIProfileSource.getStatus(ctx);
     if (!snapshot) {
-        return { series: [], notice: error ? `OI unavailable: ${error}` : "Loading OI profile..." };
+        // the menu text always names the symbol, broker and index that were used
+        const where = " [" + ctx.symbol + " | " + (ctx.datasource || "no broker") + " | " + underlying + "]";
+        return { series: [], notice: (error ? `OI unavailable: ${error}` : "Loading OI profile...") + where };
     }
     return {
         series: [{

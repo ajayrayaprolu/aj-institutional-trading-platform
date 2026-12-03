@@ -54,6 +54,24 @@ export function canonicalIndexUnderlying(symbol: string): string | null {
     return null;
 }
 
+// OI-INDEX-FIX-V1
+// NSE chart prices at or above this are BANKNIFTY (NIFTY is far below it).
+const BANKNIFTY_MIN_PRICE = 40000;
+
+/**
+ * The index the chart is on. Names (NIFTY BANK, NSE:NIFTYBANK-INDEX, SENSEX ...) are trusted.
+ * A bare broker id (NSE|26009, NSE_26009, BSE|1) carries no index name; canonicalIndexUnderlying
+ * reads NSE ids as NIFTY, so for those the chart's own price decides between NIFTY and BANKNIFTY.
+ */
+export function underlyingForChart(symbol: string, spot: number): string | null {
+    const base = canonicalIndexUnderlying(symbol);
+    const idMatch = String(symbol ?? "").trim().toUpperCase().match(/^([A-Z]+)[_|](\d+)$/);
+    if (base === "NIFTY" && idMatch && idMatch[1] === "NSE" && Number.isFinite(spot) && spot >= BANKNIFTY_MIN_PRICE) {
+        return "BANKNIFTY";
+    }
+    return base;
+}
+
 function finite(v: unknown): number {
     const n = Number(v);
     return Number.isFinite(n) ? n : 0;
@@ -68,7 +86,7 @@ interface OIProfilePayload {
 
 export async function fetchOIProfile(ctx: IndicatorContext): Promise<OIProfileSnapshot | null> {
     const broker = String(ctx.datasource ?? "").toLowerCase().replace(/[^a-z]/g, "");
-    const underlying = canonicalIndexUnderlying(ctx.symbol);
+    const underlying = underlyingForChart(ctx.symbol, ctx.spot);
 
     if (!underlying) {
         throw new Error("OI Profile works on index charts (NIFTY, BANKNIFTY, SENSEX, ...)");
@@ -100,6 +118,17 @@ export async function fetchOIProfile(ctx: IndicatorContext): Promise<OIProfileSn
             peOiChg: finite(r.peOiChg)
         }))
         .filter(r => r.strike > 0);
+
+    // the strikes must surround the chart's price; otherwise the wrong index was resolved and every bar would sit off-screen
+    if (Number.isFinite(ctx.spot) && ctx.spot > 0 && rows.length) {
+        const strikes = rows.map(r => r.strike);
+        const lo = Math.min(...strikes);
+        const hi = Math.max(...strikes);
+        if (ctx.spot < lo * 0.99 || ctx.spot > hi * 1.01) {
+            throw new Error("OI strikes " + lo + "-" + hi + " do not match the chart price " + Math.round(ctx.spot) +
+                " (symbol \"" + ctx.symbol + "\" was read as " + underlying + ")");
+        }
+    }
 
     return { expiry: payload.expiry || "nearest", rows };
 }
