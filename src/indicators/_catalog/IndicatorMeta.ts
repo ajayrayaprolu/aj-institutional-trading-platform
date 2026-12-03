@@ -59,6 +59,7 @@ export interface OIStrikeRow {
 export interface OIProfileSnapshot {
     expiry: string;                      // shown in the hover box, e.g. "2026-11-23"
     rows: OIStrikeRow[];
+    source?: string;                     // OI-FALLBACK-V1: set when another broker supplied the data
     demo?: boolean;                      // true while the real option-chain feed is not connected
 }
 

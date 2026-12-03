@@ -63,8 +63,13 @@ export function plot(candles: readonly Candle[], params: IndicatorParams, ctx?: 
     const { snapshot, error } = OIProfileSource.getStatus(ctx);
     if (!snapshot) {
         // the menu text always names the symbol, broker and index that were used
-        const where = " [" + ctx.symbol + " | " + (ctx.datasource || "no broker") + " | " + underlying + "]";
-        return { series: [], notice: (error ? `OI unavailable: ${error}` : "Loading OI profile...") + where };
+        const where = "[" + underlying + " | " + (ctx.datasource || "no broker") + "] ";
+        return {
+            series: [],
+            notice: error
+                ? "OI unavailable " + where + error.replace(/^No OI source available\.\s*/, "")
+                : "Loading OI profile " + where
+        };
     }
     return {
         series: [{
@@ -79,6 +84,8 @@ export function plot(candles: readonly Candle[], params: IndicatorParams, ctx?: 
             ? "DEMO DATA - option-chain feed not connected"
             : error
                 ? `OI data is stale: ${error}`
-                : undefined
+                : snapshot.source
+                    ? "OI from " + snapshot.source + " (this chart's broker has no OI for " + underlying + ")"
+                    : undefined
     };
 }

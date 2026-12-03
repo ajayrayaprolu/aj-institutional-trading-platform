@@ -8,13 +8,17 @@
 // The browser never talks to a broker directly: the server resolves the logged-in
 // user's own session for that broker (server/oiProfile/providers.js).
 //
-// Each chart shows only its own broker's OI. There is no cross-broker fallback: if the
-// chart's broker is not connected for this user, or has no OI source, the error is shown.
+// Each chart shows its own broker's OI. Only when that broker has no OI for the index (for example
+// IndStocks has no SENSEX options) is another connected broker used, and the menu says so (OI-FALLBACK-V1);
+// every other failure is shown as an error.
 //======================================================
 import type { IndicatorContext, OIProfileSnapshot, OIStrikeRow } from "./IndicatorMeta";
 
 const STRIKES_REQUESTED = 40;
 const KNOWN_BROKERS: readonly string[] = ["fyers", "indstocks", "zerodha", "aliceblue"];
+const OI_FALLBACK_ENABLED = true;                         // OI-FALLBACK-V1: false = every chart uses its own broker only
+const FALLBACK_BROKERS: readonly string[] = ["fyers", "zerodha", "aliceblue"];
+const CANNOT_SERVE_REASONS: readonly string[] = ["UNSUPPORTED_UNDERLYING", "UNSUPPORTED_SEGMENT", "NO_OI_API"];
 
 /** NIFTY 50 / NIFTY BANK / SENSEX ... -> NIFTY / BANKNIFTY / SENSEX, or null when not a known index. */
 export function canonicalIndexUnderlying(symbol: string): string | null {
@@ -80,11 +84,14 @@ function finite(v: unknown): number {
 interface OIProfilePayload {
     success?: boolean;
     error?: string;
+    attempts?: Array<{ reason?: string }>;
     expiry?: string;
     rows?: unknown;
 }
 
-export async function fetchOIProfile(ctx: IndicatorContext): Promise<OIProfileSnapshot | null> {
+type CannotServe = Error & { cannotServe?: boolean };
+
+async function fetchOwnBrokerOI(ctx: IndicatorContext): Promise<OIProfileSnapshot | null> {
     const broker = String(ctx.datasource ?? "").toLowerCase().replace(/[^a-z]/g, "");
     const underlying = underlyingForChart(ctx.symbol, ctx.spot);
 
@@ -103,7 +110,9 @@ export async function fetchOIProfile(ctx: IndicatorContext): Promise<OIProfileSn
     const payload = await response.json().catch(() => null) as OIProfilePayload | null;
 
     if (!response.ok || payload?.success === false) {
-        throw new Error(payload?.error || "OI request failed (HTTP " + response.status + ")");
+        const failure: CannotServe = new Error(payload?.error || "OI request failed (HTTP " + response.status + ")");
+        failure.cannotServe = CANNOT_SERVE_REASONS.includes(String(payload?.attempts?.[0]?.reason ?? ""));
+        throw failure;
     }
     if (!payload || !Array.isArray(payload.rows) || payload.rows.length === 0) {
         throw new Error("OI response had no strikes");
@@ -131,4 +140,25 @@ export async function fetchOIProfile(ctx: IndicatorContext): Promise<OIProfileSn
     }
 
     return { expiry: payload.expiry || "nearest", rows };
+}
+
+/** The chart's own broker first; another connected broker only when the chart's broker cannot serve this index. */
+export async function fetchOIProfile(ctx: IndicatorContext): Promise<OIProfileSnapshot | null> {
+    try {
+        return await fetchOwnBrokerOI(ctx);
+    } catch (error) {
+        if (!OI_FALLBACK_ENABLED || !(error as CannotServe).cannotServe) throw error;
+        const own = String(ctx.datasource ?? "").toLowerCase().replace(/[^a-z]/g, "");
+        const tried: string[] = [];
+        for (const other of FALLBACK_BROKERS.filter(b => b !== own)) {
+            try {
+                const snapshot = await fetchOwnBrokerOI({ ...ctx, datasource: other });
+                return snapshot ? { ...snapshot, source: other } : snapshot;
+            } catch (inner) {
+                tried.push(other + ": " + (inner instanceof Error ? inner.message : String(inner))
+                    .replace(/^No OI source available\.\s*/, "").slice(0, 70));
+            }
+        }
+        throw new Error((error as Error).message + " | tried " + tried.join("; "));
+    }
 }
