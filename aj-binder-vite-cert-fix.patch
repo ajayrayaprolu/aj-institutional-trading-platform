@@ -1,0 +1,26 @@
+diff --git a/vite.config.ts b/vite.config.ts
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@
+ const TLS_CERT =
+     path.resolve(ROOT, "certs", "ajtrade.pem");
+
++// Local Windows deployments use the project's TLS certificate files.
++// Ephemeral build environments (such as Binder) may not contain private
++// certificates; in that case Vite must still be able to load its config
++// and produce the frontend build. Do not commit private keys to GitHub.
++const HAS_TLS_CERTS =
++    fs.existsSync(TLS_KEY) && fs.existsSync(TLS_CERT);
++
+ export default defineConfig({
+@@
+-        https: {
+-            key: fs.readFileSync(TLS_KEY),
+-            cert: fs.readFileSync(TLS_CERT),
+-        },
++        https: HAS_TLS_CERTS
++            ? {
++                key: fs.readFileSync(TLS_KEY),
++                cert: fs.readFileSync(TLS_CERT),
++            }
++            : undefined,
