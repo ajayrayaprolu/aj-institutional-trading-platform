@@ -13,7 +13,8 @@
     "build": "tsc -b && vite build",
     "history:sync": "node --experimental-strip-types --env-file=.env server/utils/Sync-CandleHistory.mjs",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "prebuild": "node server/utils/generate-local-tls.mjs"
   },
   "dependencies": {
     "axios": "^1.20.0",
