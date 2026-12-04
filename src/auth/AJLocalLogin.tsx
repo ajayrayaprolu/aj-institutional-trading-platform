@@ -164,7 +164,7 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
 
         <form onSubmit={submit} className="aj-auth-form">
           {mode === "register" || mode === "bootstrap" ? (
-            <div className="register-grid">
+            <div className={`register-grid${mode === "bootstrap" ? " bootstrap-stack" : ""}`}>
               {mode === "register" && <div className="field">
                 <label>Name (optional)</label>
                 <input name="fullName" value={form.fullName} onChange={handleChange} placeholder="Full name" />
@@ -256,6 +256,7 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
         .aj-auth-form { margin-top: 12px; }
         .register-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .full-width { grid-column: span 2; }
+        .register-grid.bootstrap-stack { grid-template-columns: 1fr; }
 
         .field { margin-bottom: 8px; }
         .field label { display: block; font-size: 11px; font-weight: 600; color: #d1d5db; margin-bottom: 4px; }

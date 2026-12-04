@@ -62,7 +62,20 @@
       ],
       "managedBy": "AJ-Institutional-Deployment-Kit",
       "deploymentPath": "C:\\AJMultiAlgo\\AjAlgoHomes"
+    },
+    "ajaytrades.com": {
+      "targetHost": "127.0.0.1",
+      "targetPort": 3004,
+      "tlsKey": "C:\\AJMultiAlgo\\AjAlgoHomes\\certs\\ajtrade-key.pem",
+      "tlsCert": "C:\\AJMultiAlgo\\AjAlgoHomes\\certs\\ajtrade.pem",
+      "upstreamHostHeader": "localhost:3004",
+      "websocketHostHeader": "ajaytrades.com",
+      "websocketPaths": [
+        "/ws/market"
+      ],
+      "managedBy": "AJ-Institutional-Deployment-Kit",
+      "deploymentPath": "C:\\AJMultiAlgo\\AjAlgoHomes"
     }
   },
-  "updatedAt": "2026-12-02T21:58:01.636986+05:30"
+  "updatedAt": "2026-12-04T12:30:54.795401+05:30"
 }
