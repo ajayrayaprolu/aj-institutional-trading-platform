@@ -16,8 +16,9 @@
     />
 
     <meta
+      id="aj-meta-description"
       name="description"
-      content="AJTrade.in — Intelligent institutional trading technology."
+      content="Intelligent institutional trading technology."
     />
 
     <meta
@@ -25,7 +26,20 @@
       content="#050816"
     />
 
-    <title>AJTrade.in — AJ Institutional</title>
+    <title>AJ Institutional</title>
+
+    <script>
+      /* Brand the tab with whatever domain this deployment is served from.
+         Falls back to the neutral title above on localhost / raw IPs. */
+      (function () {
+        var host = window.location.hostname.replace(/^www\./, "");
+        var isLocal = host === "localhost" || /^[0-9.]+$/.test(host) || host.indexOf(":") !== -1;
+        if (!host || isLocal) return;
+        document.title = host + " \u2014 AJ Institutional";
+        var meta = document.getElementById("aj-meta-description");
+        if (meta) meta.setAttribute("content", host + " \u2014 Intelligent institutional trading technology.");
+      })();
+    </script>
   </head>
 
   <body>
