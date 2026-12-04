@@ -8,14 +8,15 @@
  * is runtime material and must never be committed or copied between clones.
  *
  * Output:
- *   server/.aj-runtime/tls/local-key.pem
- *   server/.aj-runtime/tls/local-cert.pem
+ *   server/.aj-runtime/tls/<hostname>-local-key.pem
+ *   server/.aj-runtime/tls/<hostname>-local-cert.pem
  *
- * This certificate is for local/private HTTPS only. Public HTTPS (including
- * Binder) must terminate at the hosting platform's trusted ingress.
+ * This certificate is for local/private HTTPS only. Public HTTPS must use a
+ * certificate issued by a publicly trusted CA at the public ingress.
  */
 import fs from "node:fs";
 import path from "node:path";
+import net from "node:net";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -23,8 +24,58 @@ const UTILS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_DIR = path.resolve(UTILS_DIR, "..");
 const PROJECT_ROOT = path.resolve(SERVER_DIR, "..");
 const TLS_DIR = path.join(SERVER_DIR, ".aj-runtime", "tls");
-const KEY_FILE = path.join(TLS_DIR, "local-key.pem");
-const CERT_FILE = path.join(TLS_DIR, "local-cert.pem");
+
+function readDotEnvValue(name) {
+    const envFile = path.join(PROJECT_ROOT, ".env");
+    if (!fs.existsSync(envFile)) return "";
+    try {
+        const contents = fs.readFileSync(envFile, "utf8");
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const match = contents.match(new RegExp(`^\\s*(?:export\\s+)?${escaped}\\s*=\\s*(.*?)\\s*$`, "m"));
+        if (!match) return "";
+        return match[1].replace(/^(['"])(.*)\1$/, "$2").trim();
+    } catch {
+        return "";
+    }
+}
+
+function resolveHostname() {
+    const raw = String(
+        process.env.AJ_LOCAL_TLS_HOSTNAME ||
+        process.env.AJ_PUBLIC_HOST ||
+        readDotEnvValue("AJ_PUBLIC_HOST") ||
+        process.env.AJ_PUBLIC_ORIGIN ||
+        readDotEnvValue("AJ_PUBLIC_ORIGIN") ||
+        "localhost"
+    ).trim();
+
+    let hostname = raw;
+    if (/^https?:\/\//i.test(raw)) {
+        try { hostname = new URL(raw).hostname; }
+        catch { throw new Error(`Invalid AJ local TLS hostname/origin: ${raw}`); }
+    }
+    hostname = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+    if (!hostname || /[\s/\\]/.test(hostname) || hostname.includes("..")) {
+        throw new Error(`Invalid hostname for local TLS certificate filenames: ${raw}`);
+    }
+    // A hostname may be DNS or an IP address. Reject arbitrary path/filename
+    // characters instead of allowing user input to escape the TLS directory.
+    if (net.isIP(hostname) === 0) {
+        const labels = hostname.split(".");
+        if (hostname.length > 253 || labels.some(label =>
+            !label || label.length > 63 ||
+            !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+        )) {
+            throw new Error(`Invalid DNS hostname for local TLS certificate: ${hostname}`);
+        }
+    }
+    return hostname;
+}
+
+function filenameSlug(hostname) {
+    // Preserve DNS dots and hyphens: ajalgohomes.in -> ajalgohomes.in-local-key.pem.
+    return hostname.replace(/[^a-z0-9.-]/g, "-").replace(/^\.+|\.+$/g, "");
+}
 
 function findOpenSSL() {
     const candidates = [
@@ -47,12 +98,19 @@ function findOpenSSL() {
 }
 
 function generate() {
+    const hostname = resolveHostname();
+    const slug = filenameSlug(hostname);
+    if (!slug) throw new Error("Hostname produced an empty local TLS filename.");
+
+    const KEY_FILE = path.join(TLS_DIR, `${slug}-local-key.pem`);
+    const CERT_FILE = path.join(TLS_DIR, `${slug}-local-cert.pem`);
     fs.mkdirSync(TLS_DIR, { recursive: true, mode: 0o700 });
 
-    // Keep an existing complete pair stable across repeated builds. If only
-    // one file exists, replace the incomplete pair rather than using a mismatch.
+    // Keep an existing complete pair for this exact hostname stable across
+    // repeated builds. A partial pair is removed and regenerated as a pair.
     if (fs.existsSync(KEY_FILE) && fs.existsSync(CERT_FILE)) {
-        console.log("[LOCAL TLS] Existing per-clone certificate found; keeping it.");
+        console.log(`[LOCAL TLS] Existing certificate for ${hostname} found; keeping it.`);
+        console.log(`[LOCAL TLS] Private key: ${path.relative(PROJECT_ROOT, KEY_FILE)}`);
         console.log(`[LOCAL TLS] Certificate: ${path.relative(PROJECT_ROOT, CERT_FILE)}`);
         return;
     }
@@ -61,13 +119,19 @@ function generate() {
     }
 
     const openssl = findOpenSSL();
+    const san = net.isIP(hostname) === 4
+        ? `IP:${hostname},DNS:localhost,IP:127.0.0.1,IP:::1`
+        : net.isIP(hostname) === 6
+            ? `IP:${hostname},DNS:localhost,IP:127.0.0.1,IP:::1`
+            : `DNS:${hostname},DNS:localhost,DNS:*.localhost,IP:127.0.0.1,IP:::1`;
+
     const args = [
         "req", "-x509", "-newkey", "rsa:2048", "-sha256",
         "-nodes", "-days", "365",
         "-keyout", KEY_FILE,
         "-out", CERT_FILE,
-        "-subj", "/CN=AJ-Institutional-Local",
-        "-addext", "subjectAltName=DNS:localhost,DNS:*.localhost,IP:127.0.0.1,IP:::1",
+        "-subj", `/CN=${hostname}`,
+        "-addext", `subjectAltName=${san}`,
         "-addext", "extendedKeyUsage=serverAuth"
     ];
     const result = spawnSync(openssl, args, {
@@ -80,20 +144,31 @@ function generate() {
         try { fs.rmSync(KEY_FILE, { force: true }); } catch {}
         try { fs.rmSync(CERT_FILE, { force: true }); } catch {}
         throw new Error(
-            `OpenSSL certificate generation failed.\n${result.stderr || result.stdout || result.error?.message || "Unknown OpenSSL error"}`
+            `OpenSSL certificate generation failed.\\n${result.stderr || result.stdout || result.error?.message || "Unknown OpenSSL error"}`
         );
     }
 
     if (!fs.existsSync(KEY_FILE) || !fs.existsSync(CERT_FILE)) {
-        throw new Error("OpenSSL completed but the local TLS key/certificate pair is incomplete.");
+        throw new Error("OpenSSL completed but the hostname-specific local TLS key/certificate pair is incomplete.");
     }
     try { fs.chmodSync(KEY_FILE, 0o600); } catch {}
     try { fs.chmodSync(CERT_FILE, 0o644); } catch {}
 
-    console.log("[LOCAL TLS] Generated a unique TLS key and self-signed certificate for this clone.");
+    // Remove the old generic pair only after the new hostname-specific pair
+    // has been generated successfully. Never leave the app pointed at stale
+    // generic filenames.
+    for (const legacyFile of [
+        path.join(TLS_DIR, "local-key.pem"),
+        path.join(TLS_DIR, "local-cert.pem")
+    ]) {
+        try { fs.rmSync(legacyFile, { force: true }); } catch {}
+    }
+
+    console.log(`[LOCAL TLS] Generated a unique self-signed certificate for hostname: ${hostname}`);
     console.log(`[LOCAL TLS] Private key: ${path.relative(PROJECT_ROOT, KEY_FILE)}`);
     console.log(`[LOCAL TLS] Certificate: ${path.relative(PROJECT_ROOT, CERT_FILE)}`);
     console.log("[LOCAL TLS] These files are local runtime material; do not commit or distribute them.");
+    console.log("[LOCAL TLS] Self-signed local TLS is not a publicly trusted production certificate.");
 }
 
 try {

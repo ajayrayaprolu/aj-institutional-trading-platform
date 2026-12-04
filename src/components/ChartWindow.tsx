@@ -4544,7 +4544,7 @@ if (event.data?.status !== "success") {
 							aliceBlueLoggedIn
 						)
 					) && (
-						<ChartErrorBoundary>
+						<ChartErrorBoundary key={`${chartId}:${chartSymbol}:${datasource}`}>{/* AJ-CHART-REMOUNT-V1 */}
 							<ChartEngine
 								key={`${chartId}:${chartStyle}`}
 								chartId={chartId}

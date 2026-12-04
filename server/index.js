@@ -58,6 +58,8 @@ console.log("=================================");
 
 import { timingSafeEqual } from "node:crypto";
 import { beginScopedBrokerLogin, requireScopedBrokerCallback, saveScopedBrokerSession, resolveBrokerSessionScope } from "./brokerexecution/scopedBrokerSessions.js";
+import { startEventLoopWatch } from "./utils/eventLoopWatch.js"; // AJ-EVENT-LOOP-WATCH-V1
+startEventLoopWatch();
 import { scopeForHistoryFallback } from "./utils/historyFallbackScope.js";
 import express from "express";
 import createExecutionRouter from "./brokerexecution/routes.js";
