@@ -57,6 +57,26 @@ function isValidHostname(candidate) {
     return hostname;
 }
 
+function hostnameFromCandidate(candidate) {
+    const value = String(candidate || "").trim();
+    if (!value) return "";
+
+    // A URL must be parsed as a URL before any hostname validation.
+    if (/^https?:\/\//i.test(value)) {
+        try {
+            return isValidHostname(new URL(value).hostname);
+        } catch {
+            return "";
+        }
+    }
+
+    // Support host:port, but do not strip an IPv6 literal's colons.
+    if (net.isIP(value) === 0) {
+        return isValidHostname(value.replace(/:\d+$/, ""));
+    }
+    return isValidHostname(value);
+}
+
 function resolveHostname() {
     const raw = String(
         process.env.AJ_LOCAL_TLS_HOSTNAME ||
@@ -67,23 +87,14 @@ function resolveHostname() {
         "localhost"
     ).trim();
 
-    // Accept a single hostname, a URL, or comma/semicolon/space-separated
-    // origin lists. For example, "ajtrade.in,https" resolves to ajtrade.in.
-    const candidates = raw.split(/[;,\\s]+/).filter(Boolean);
+    // Common project configuration can contain values such as
+    // "ajtrade.in,https". Split on actual whitespace, commas and semicolons.
+    // Do not use /[;,\\s]+/ here: that incorrectly treats the letter "s"
+    // as a separator and can turn "https://..." into the hostname "http".
+    const candidates = raw.split(/[;,\s]+/).filter(Boolean);
     for (const candidate of candidates) {
-        let hostname = candidate;
-        if (/^https?:\/\//i.test(candidate)) {
-            try {
-                hostname = new URL(candidate).hostname;
-            } catch {
-                continue;
-            }
-        } else {
-            // Accept bare hostnames with an optional port.
-            hostname = candidate.replace(/:\d+$/, "");
-        }
-        const valid = isValidHostname(hostname);
-        if (valid) return valid;
+        const hostname = hostnameFromCandidate(candidate);
+        if (hostname) return hostname;
     }
 
     if (!raw) return "localhost";
@@ -120,8 +131,8 @@ function generate() {
     const slug = filenameSlug(hostname);
     if (!slug) throw new Error("Hostname produced an empty local TLS filename.");
 
-    const KEY_FILE = path.join(TLS_DIR, `${slug}-local-key.pem`);
-    const CERT_FILE = path.join(TLS_DIR, `${slug}-local-cert.pem`);
+    const KEY_FILE = path.join(TLS_DIR, `${slug}.local-key.pem`);
+    const CERT_FILE = path.join(TLS_DIR, `${slug}.local-cert.pem`);
     fs.mkdirSync(TLS_DIR, { recursive: true, mode: 0o700 });
 
     // Keep an existing complete pair for this exact hostname stable across
