@@ -2,17 +2,18 @@
 "use strict";
 
 /**
- * AJ Institutional — per-clone local TLS material generator.
+ * AJ Institutional per-deployment TLS generator.
  *
- * Creates a unique self-signed certificate for this checkout. The private key
- * is runtime material and must never be committed or copied between clones.
+ * Frontend / public-ingress pair:
+ *   server/.runtime-cert/<hostname>.pem
+ *   server/.runtime-cert/<hostname>-key.pem
  *
- * Output:
- *   server/.aj-runtime/tls/<hostname>-local-key.pem
- *   server/.aj-runtime/tls/<hostname>-local-cert.pem
+ * Backend HTTPS pair:
+ *   server/.runtime-cert/tls/<hostname>-tls-cert.pem
+ *   server/.runtime-cert/tls/<hostname>-tls-key.pem
  *
- * This certificate is for local/private HTTPS only. Public HTTPS must use a
- * certificate issued by a publicly trusted CA at the public ingress.
+ * Both pairs are generated locally for the selected deployment hostname.
+ * They are distinct private keys/certificates and are never exported.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -23,7 +24,8 @@ import { spawnSync } from "node:child_process";
 const UTILS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_DIR = path.resolve(UTILS_DIR, "..");
 const PROJECT_ROOT = path.resolve(SERVER_DIR, "..");
-const TLS_DIR = path.join(SERVER_DIR, ".aj-runtime", "tls");
+const CERT_ROOT = path.join(SERVER_DIR, ".runtime-cert");
+const BACKEND_TLS_DIR = path.join(CERT_ROOT, "tls");
 
 function readDotEnvValue(name) {
     const envFile = path.join(PROJECT_ROOT, ".env");
@@ -32,51 +34,26 @@ function readDotEnvValue(name) {
         const contents = fs.readFileSync(envFile, "utf8");
         const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const match = contents.match(new RegExp(`^\\s*(?:export\\s+)?${escaped}\\s*=\\s*(.*?)\\s*$`, "m"));
-        if (!match) return "";
-        return match[1].replace(/^(['"])(.*)\1$/, "$2").trim();
-    } catch {
-        return "";
-    }
+        return match ? match[1].replace(/^(['"])(.*)\\1$/, "$2").trim() : "";
+    } catch { return ""; }
 }
-
-function isValidHostname(candidate) {
-    const hostname = String(candidate || "")
-        .trim()
-        .toLowerCase()
-        .replace(/^\[|\]$/g, "")
-        .replace(/\.$/, "");
-
-    if (!hostname || /[\s/\\,;]/.test(hostname) || hostname.includes("..")) return "";
-    if (net.isIP(hostname) !== 0) return hostname;
-
-    const labels = hostname.split(".");
-    if (hostname.length > 253 || labels.some(label =>
-        !label || label.length > 63 ||
-        !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
-    )) return "";
-    return hostname;
+function validHostname(value) {
+    const host = String(value || "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+    if (!host || /[\s/\\,;]/.test(host) || host.includes("..")) return "";
+    if (net.isIP(host)) return host;
+    const labels = host.split(".");
+    if (host.length > 253 || labels.some(label => !label || label.length > 63 ||
+        !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label))) return "";
+    return host;
 }
-
-function hostnameFromCandidate(candidate) {
-    const value = String(candidate || "").trim();
-    if (!value) return "";
-
-    // A URL must be parsed as a URL before any hostname validation.
-    if (/^https?:\/\//i.test(value)) {
-        try {
-            return isValidHostname(new URL(value).hostname);
-        } catch {
-            return "";
-        }
-    }
-
-    // Support host:port, but do not strip an IPv6 literal's colons.
-    if (net.isIP(value) === 0) {
-        return isValidHostname(value.replace(/:\d+$/, ""));
-    }
-    return isValidHostname(value);
+function hostnameFrom(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    try {
+        if (/^https?:\/\//i.test(raw)) return validHostname(new URL(raw).hostname);
+    } catch { return ""; }
+    return validHostname(net.isIP(raw) ? raw : raw.replace(/:\d+$/, ""));
 }
-
 function resolveHostname() {
     const raw = String(
         process.env.AJ_LOCAL_TLS_HOSTNAME ||
@@ -86,128 +63,118 @@ function resolveHostname() {
         readDotEnvValue("AJ_PUBLIC_ORIGIN") ||
         "localhost"
     ).trim();
-
-    // Common project configuration can contain values such as
-    // "ajtrade.in,https". Split on actual whitespace, commas and semicolons.
-    // Do not use /[;,\\s]+/ here: that incorrectly treats the letter "s"
-    // as a separator and can turn "https://..." into the hostname "http".
-    const candidates = raw.split(/[;,\s]+/).filter(Boolean);
-    for (const candidate of candidates) {
-        const hostname = hostnameFromCandidate(candidate);
-        if (hostname) return hostname;
+    for (const item of raw.split(/[;,\s]+/).filter(Boolean)) {
+        const host = hostnameFrom(item);
+        if (host) return host;
     }
-
     if (!raw) return "localhost";
-    throw new Error(`No valid DNS hostname or IP address found in AJ_PUBLIC_HOST/AJ_PUBLIC_ORIGIN: ${raw}`);
+    throw new Error(`No valid hostname found in AJ_LOCAL_TLS_HOSTNAME/AJ_PUBLIC_HOST/AJ_PUBLIC_ORIGIN: ${raw}`);
 }
-
-function filenameSlug(hostname) {
-    // Preserve DNS dots and hyphens: ajalgohomes.in -> ajalgohomes.in-local-key.pem.
-    return hostname.replace(/[^a-z0-9.-]/g, "-").replace(/^\.+|\.+$/g, "");
-}
-
 function findOpenSSL() {
     const candidates = [
-        process.env.OPENSSL_BIN,
-        "openssl",
+        process.env.OPENSSL_BIN, "openssl",
         ...(process.platform === "win32" ? [
-            path.join(process.env.ProgramFiles || "C:\\Program Files", "Git", "usr", "bin", "openssl.exe"),
-            path.join(process.env.ProgramFiles || "C:\\Program Files", "OpenSSL-Win64", "bin", "openssl.exe"),
-            path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "OpenSSL-Win64", "bin", "openssl.exe")
+            path.join(process.env.ProgramFiles || "C:\\\\Program Files", "Git", "usr", "bin", "openssl.exe"),
+            path.join(process.env.ProgramFiles || "C:\\\\Program Files", "OpenSSL-Win64", "bin", "openssl.exe")
         ] : ["/usr/bin/openssl", "/usr/local/bin/openssl"])
     ].filter(Boolean);
-
     for (const candidate of candidates) {
         const result = spawnSync(candidate, ["version"], { encoding: "utf8", windowsHide: true });
         if (result.status === 0) return candidate;
     }
-    throw new Error(
-        "OpenSSL was not found. Install OpenSSL or set OPENSSL_BIN to its executable path."
-    );
+    throw new Error("OpenSSL was not found. Install OpenSSL or set OPENSSL_BIN.");
 }
-
-function generate() {
-    const hostname = resolveHostname();
-    const slug = filenameSlug(hostname);
-    if (!slug) throw new Error("Hostname produced an empty local TLS filename.");
-
-    const KEY_FILE = path.join(TLS_DIR, `${slug}.local-key.pem`);
-    const CERT_FILE = path.join(TLS_DIR, `${slug}.local-cert.pem`);
-    fs.mkdirSync(TLS_DIR, { recursive: true, mode: 0o700 });
-
-    // Keep an existing complete pair for this exact hostname stable across
-    // repeated builds. A partial pair is removed and regenerated as a pair.
-    const hasExistingPair =
-        fs.existsSync(KEY_FILE) &&
-        fs.existsSync(CERT_FILE) &&
-        fs.statSync(KEY_FILE).size > 0 &&
-        fs.statSync(CERT_FILE).size > 0;
-
-    if (hasExistingPair) {
-        console.log(`[LOCAL TLS] Existing hostname-specific certificate pair for ${hostname} found; skipping generation.`);
-        console.log(`[LOCAL TLS] Private key: ${path.relative(PROJECT_ROOT, KEY_FILE)}`);
-        console.log(`[LOCAL TLS] Certificate: ${path.relative(PROJECT_ROOT, CERT_FILE)}`);
+function ensurePair(openssl, hostname, keyFile, certFile, label) {
+    fs.mkdirSync(path.dirname(keyFile), { recursive: true, mode: 0o700 });
+    const complete = [keyFile, certFile].every(file =>
+        fs.existsSync(file) && fs.statSync(file).size > 0
+    );
+    if (complete) {
+        // Console output disabled; existing certificate pair is still retained.
         return;
     }
-    for (const file of [KEY_FILE, CERT_FILE]) {
+    for (const file of [keyFile, certFile]) {
         try { fs.rmSync(file, { force: true }); } catch {}
     }
-
-    const openssl = findOpenSSL();
-    const san = net.isIP(hostname) === 4
+    const san = net.isIP(hostname)
         ? `IP:${hostname},DNS:localhost,IP:127.0.0.1,IP:::1`
-        : net.isIP(hostname) === 6
-            ? `IP:${hostname},DNS:localhost,IP:127.0.0.1,IP:::1`
-            : `DNS:${hostname},DNS:localhost,DNS:*.localhost,IP:127.0.0.1,IP:::1`;
-
-    const args = [
-        "req", "-x509", "-newkey", "rsa:2048", "-sha256",
-        "-nodes", "-days", "365",
-        "-keyout", KEY_FILE,
-        "-out", CERT_FILE,
-        "-subj", `/CN=${hostname}`,
-        "-addext", `subjectAltName=${san}`,
-        "-addext", "extendedKeyUsage=serverAuth"
-    ];
-    const result = spawnSync(openssl, args, {
-        cwd: PROJECT_ROOT,
-        encoding: "utf8",
-        windowsHide: true,
-        maxBuffer: 2 * 1024 * 1024
-    });
+        : `DNS:${hostname},DNS:localhost,DNS:*.localhost,IP:127.0.0.1,IP:::1`;
+    const result = spawnSync(openssl, [
+        "req", "-x509", "-newkey", "rsa:2048", "-sha256", "-nodes", "-days", "365",
+        "-keyout", keyFile, "-out", certFile, "-subj", `/CN=${hostname}`,
+        "-addext", `subjectAltName=${san}`, "-addext", "extendedKeyUsage=serverAuth"
+    ], { cwd: PROJECT_ROOT, encoding: "utf8", windowsHide: true, maxBuffer: 2 * 1024 * 1024 });
     if (result.status !== 0) {
-        try { fs.rmSync(KEY_FILE, { force: true }); } catch {}
-        try { fs.rmSync(CERT_FILE, { force: true }); } catch {}
-        throw new Error(
-            `OpenSSL certificate generation failed.\\n${result.stderr || result.stdout || result.error?.message || "Unknown OpenSSL error"}`
-        );
+        for (const file of [keyFile, certFile]) { try { fs.rmSync(file, { force: true }); } catch {} }
+        throw new Error(`OpenSSL failed generating ${label} certificate: ${result.stderr || result.stdout || result.error?.message || "unknown error"}`);
     }
-
-    if (!fs.existsSync(KEY_FILE) || !fs.existsSync(CERT_FILE)) {
-        throw new Error("OpenSSL completed but the hostname-specific local TLS key/certificate pair is incomplete.");
+    if (![keyFile, certFile].every(file => fs.existsSync(file) && fs.statSync(file).size > 0)) {
+        throw new Error(`${label} certificate pair is incomplete after generation.`);
     }
-    try { fs.chmodSync(KEY_FILE, 0o600); } catch {}
-    try { fs.chmodSync(CERT_FILE, 0o644); } catch {}
-
-    // Remove the old generic pair only after the new hostname-specific pair
-    // has been generated successfully. Never leave the app pointed at stale
-    // generic filenames.
-    for (const legacyFile of [
-        path.join(TLS_DIR, "local-key.pem"),
-        path.join(TLS_DIR, "local-cert.pem")
-    ]) {
-        try { fs.rmSync(legacyFile, { force: true }); } catch {}
-    }
-
-    console.log(`[LOCAL TLS] Generated a unique self-signed certificate for hostname: ${hostname}`);
-    console.log(`[LOCAL TLS] Private key: ${path.relative(PROJECT_ROOT, KEY_FILE)}`);
-    console.log(`[LOCAL TLS] Certificate: ${path.relative(PROJECT_ROOT, CERT_FILE)}`);
-    console.log("[LOCAL TLS] These files are local runtime material; do not commit or distribute them.");
-    console.log("[LOCAL TLS] Self-signed local TLS is not a publicly trusted production certificate.");
+    try { fs.chmodSync(keyFile, 0o600); } catch {}
+    try { fs.chmodSync(certFile, 0o644); } catch {}
+    // Console output disabled; certificate generation and validation remain active.
 }
-
+function updateManagedProxyRoutes(hostname) {
+    const routeFile = path.resolve(PROJECT_ROOT, process.env.AJ_PROXY_ROUTES_FILE || readDotEnvValue("AJ_PROXY_ROUTES_FILE") || "proxy-routes.json");
+    let config = { version: 1, routes: {} };
+    if (fs.existsSync(routeFile)) {
+        config = JSON.parse(fs.readFileSync(routeFile, "utf8"));
+        if (!config.routes || typeof config.routes !== "object" || Array.isArray(config.routes)) {
+            throw new Error(`Invalid proxy routes object: ${routeFile}`);
+        }
+    }
+    const frontendKey = path.relative(PROJECT_ROOT, path.join(CERT_ROOT, `${hostname}-key.pem`)).split(path.sep).join("/");
+    const frontendCert = path.relative(PROJECT_ROOT, path.join(CERT_ROOT, `${hostname}.pem`)).split(path.sep).join("/");
+    // Remove only obsolete AJ-owned default host aliases; never touch a route
+    // owned by another proxy/application.
+    for (const [host, route] of Object.entries(config.routes)) {
+        const legacyManaged = !route.managedBy ||
+            String(route.managedBy).startsWith("AJ-legacy-default") ||
+            route.managedBy === "AJ-local-runtime";
+        if (legacyManaged && ![hostname, "localhost", "127.0.0.1"].includes(host)) {
+            delete config.routes[host];
+        }
+    }
+    const backendPort = Number(process.env.AJ_BACKEND_PORT || process.env.BACKEND_PORT || process.env.PORT || 3001);
+    const routeHosts = new Set([hostname, "localhost", "127.0.0.1"]);
+    for (const host of routeHosts) {
+        const old = config.routes[host] || {};
+        const isManagedLegacy = !old.managedBy || String(old.managedBy).startsWith("AJ-legacy-default") || old.managedBy === "AJ-local-runtime";
+        if (config.routes[host] && !isManagedLegacy) continue; // Preserve externally managed routes.
+        config.routes[host] = {
+            ...old,
+            targetHost: old.targetHost || "127.0.0.1",
+            targetPort: Number(old.targetPort || backendPort),
+            tlsKey: frontendKey,
+            tlsCert: frontendCert,
+            upstreamHostHeader: old.upstreamHostHeader || `localhost:${backendPort}`,
+            websocketHostHeader: old.websocketHostHeader || hostname,
+            websocketPaths: Array.isArray(old.websocketPaths) ? old.websocketPaths : ["/ws/market"],
+            managedBy: "AJ-local-runtime"
+        };
+    }
+    config.version = config.version || 1;
+    config.updatedAt = new Date().toISOString();
+    fs.mkdirSync(path.dirname(routeFile), { recursive: true });
+    const tmp = `${routeFile}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(config, null, 2) + "\n", { mode: 0o600 });
+    fs.renameSync(tmp, routeFile);
+    // Console output disabled; managed proxy routes are still updated.
+}
 try {
-    generate();
+    const hostname = resolveHostname();
+    const openssl = findOpenSSL();
+    ensurePair(openssl, hostname,
+        path.join(CERT_ROOT, `${hostname}-key.pem`),
+        path.join(CERT_ROOT, `${hostname}.pem`), "frontend");
+    ensurePair(openssl, hostname,
+        path.join(BACKEND_TLS_DIR, `${hostname}-tls-key.pem`),
+        path.join(BACKEND_TLS_DIR, `${hostname}-tls-cert.pem`), "backend");
+    updateManagedProxyRoutes(hostname);
+    // Console output disabled; certificate root remains unchanged.
+    // Console output disabled; runtime certificates remain local-only.
+    // Console output disabled; certificate trust behavior is unchanged.
 } catch (error) {
     console.error(`[LOCAL TLS ERROR] ${error?.message || error}`);
     process.exitCode = 1;

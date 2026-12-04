@@ -154,3 +154,6 @@ Thumbs.db
 
 # Per-clone generated TLS/runtime material (never commit)
 server/.aj-runtime/
+
+# Per-clone generated TLS certificates and private keys (never commit)
+server/.runtime-cert/

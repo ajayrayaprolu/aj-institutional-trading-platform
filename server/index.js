@@ -2891,10 +2891,18 @@ if (IS_BINDER_RUNTIME) {
     // Use the same runtime certificate directory as the production proxy.
     // AJ_RUNTIME_TLS_DIR may be absolute or relative to the project root.
     const RUNTIME_TLS_DIR = path.resolve(
-        process.env.AJ_RUNTIME_TLS_DIR || path.join(process.cwd(), "server", ".runtime-cert")
+        process.env.AJ_RUNTIME_TLS_DIR || path.join(process.cwd(), "server", ".runtime-cert", "tls")
     );
-    const TLS_KEY = path.join(RUNTIME_TLS_DIR, "ajtrade-key.pem");
-    const TLS_CERT = path.join(RUNTIME_TLS_DIR, "ajtrade.pem");
+    const tlsHostRaw = process.env.AJ_LOCAL_TLS_HOSTNAME || process.env.AJ_PUBLIC_HOST || process.env.AJ_PUBLIC_ORIGIN || "localhost";
+    let tlsHostname = "localhost";
+    for (const candidate of String(tlsHostRaw).split(/[;,\s]+/).filter(Boolean)) {
+        try {
+            const host = /^https?:\/\//i.test(candidate) ? new URL(candidate).hostname : candidate.replace(/:\d+$/, "");
+            if (host && !/[\s/\\,;]/.test(host)) { tlsHostname = host.toLowerCase(); break; }
+        } catch {}
+    }
+    const TLS_KEY = path.join(RUNTIME_TLS_DIR, `${tlsHostname}-tls-key.pem`);
+    const TLS_CERT = path.join(RUNTIME_TLS_DIR, `${tlsHostname}-tls-cert.pem`);
 
     if (!fs.existsSync(TLS_KEY)) {
         throw new Error(`[HTTPS] TLS key not found: ${TLS_KEY}`);

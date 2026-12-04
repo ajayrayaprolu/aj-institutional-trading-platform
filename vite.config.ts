@@ -44,11 +44,19 @@ viteLogger.error = (message, options) => {
     originalLoggerError(message, options);
 };
 
-const TLS_KEY =
-    path.resolve(ROOT, "certs", "ajtrade-key.pem");
-
-const TLS_CERT =
-    path.resolve(ROOT, "certs", "ajtrade.pem");
+const configuredTlsHost = String(
+    process.env.AJ_LOCAL_TLS_HOSTNAME || process.env.AJ_PUBLIC_HOST || process.env.AJ_PUBLIC_ORIGIN || "localhost"
+).trim();
+let viteTlsHostname = "localhost";
+for (const candidate of configuredTlsHost.split(/[;,\s]+/).filter(Boolean)) {
+    try {
+        const host = /^https?:\/\//i.test(candidate) ? new URL(candidate).hostname : candidate.replace(/:\d+$/, "");
+        if (host && !/[\s/\\,;]/.test(host)) { viteTlsHostname = host.toLowerCase(); break; }
+    } catch {}
+}
+const FRONTEND_TLS_DIR = path.resolve(ROOT, "server", ".runtime-cert");
+const TLS_KEY = path.join(FRONTEND_TLS_DIR, `${viteTlsHostname}-key.pem`);
+const TLS_CERT = path.join(FRONTEND_TLS_DIR, `${viteTlsHostname}.pem`);
 
 // Use local HTTPS only when both certificate files are available.
 // Binder and other clean Git clones can build without private TLS material.

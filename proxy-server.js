@@ -6,9 +6,17 @@ import path from "node:path";
 import tls from "node:tls";
 
 const ROOT = import.meta.dirname;
-const RUNTIME_TLS_DIR = path.resolve(ROOT, process.env.AJ_RUNTIME_TLS_DIR || path.join("server", ".runtime-cert"));
-const DEFAULT_KEY = path.join(RUNTIME_TLS_DIR, "ajtrade-key.pem");
-const DEFAULT_CERT = path.join(RUNTIME_TLS_DIR, "ajtrade.pem");
+const FRONTEND_TLS_DIR = path.resolve(ROOT, "server", ".runtime-cert");
+const configuredHost = String(process.env.AJ_LOCAL_TLS_HOSTNAME || process.env.AJ_PUBLIC_HOST || process.env.AJ_PUBLIC_ORIGIN || "localhost").trim();
+let DEFAULT_HOST = "localhost";
+for (const candidate of configuredHost.split(/[;,\s]+/).filter(Boolean)) {
+    try {
+        const host = /^https?:\/\//i.test(candidate) ? new URL(candidate).hostname : candidate.replace(/:\d+$/, "");
+        if (host && !/[\s/\\,;]/.test(host)) { DEFAULT_HOST = host.toLowerCase(); break; }
+    } catch {}
+}
+const DEFAULT_KEY = path.join(FRONTEND_TLS_DIR, `${DEFAULT_HOST}-key.pem`);
+const DEFAULT_CERT = path.join(FRONTEND_TLS_DIR, `${DEFAULT_HOST}.pem`);
 const ROUTES_FILE = path.resolve(ROOT, process.env.AJ_PROXY_ROUTES_FILE || "proxy-routes.json");
 const BIND_HOST = process.env.PROXY_HOST || "0.0.0.0";
 const LISTEN_PORT = 443;
@@ -52,8 +60,8 @@ function routeFor(host) {
 }
 
 function certPaths(route) {
-    const key = path.isAbsolute(String(route.tlsKey || "")) ? route.tlsKey : path.resolve(ROOT, String(route.tlsKey || path.join("server", ".runtime-cert", "ajtrade-key.pem")));
-    const cert = path.isAbsolute(String(route.tlsCert || "")) ? route.tlsCert : path.resolve(ROOT, String(route.tlsCert || path.join("server", ".runtime-cert", "ajtrade.pem")));
+    const key = path.isAbsolute(String(route.tlsKey || "")) ? route.tlsKey : path.resolve(ROOT, String(route.tlsKey || path.join("server", ".runtime-cert", `${DEFAULT_HOST}-key.pem`)));
+    const cert = path.isAbsolute(String(route.tlsCert || "")) ? route.tlsCert : path.resolve(ROOT, String(route.tlsCert || path.join("server", ".runtime-cert", `${DEFAULT_HOST}.pem`)));
     return { key, cert };
 }
 

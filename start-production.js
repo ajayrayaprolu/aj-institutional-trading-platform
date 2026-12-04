@@ -1,3 +1,17 @@
+/*
+ * AJ Institutional Production Server Startup .
+ * Cross-platform: Windows and Linux (Node.js 18+).
+ *  File " .\start-production.js
+ *
+ * Commands:
+ *   node AJ-server.js -start production
+ *   node AJ-server.js -status
+ *
+ * The HTTPS proxy is deliberately independent from the backend supervisor.
+ * Stop only terminates the recorded production supervisor tree; it NEVER
+ * terminates a shared HTTPS proxy or an unrecognized Node.js process.
+ */
+ 
 import { spawn } from "node:child_process";
 import https from "node:https";
 import path from "node:path";
@@ -5,10 +19,10 @@ import fs from "node:fs";
 import dotenv from "dotenv";
 
 const ROOT = process.cwd();
-dotenv.config({ path: path.join(ROOT, ".env") });
+dotenv.config({ path: path.join(ROOT, ".env"), quiet: true });
 
 const DIST_INDEX = path.join(ROOT, "dist", "index.html");
-const RUNTIME_TLS_DIR = path.join(ROOT, "server", ".runtime-cert");
+const RUNTIME_TLS_DIR = path.join(ROOT, "server", ".runtime-cert", "tls");
 
 for (const file of [DIST_INDEX]) {
     if (!fs.existsSync(file)) {
@@ -23,7 +37,9 @@ const env = {
     AJ_INSTITUTIONAL_BACKEND_PORT: "3001",
     PORT: "3001",
     BACKEND_HOST: "127.0.0.1",
-    AJ_RUNTIME_TLS_DIR: RUNTIME_TLS_DIR
+    AJ_RUNTIME_TLS_DIR: RUNTIME_TLS_DIR,
+    // Prevent repeated dotenv "injected env" banners from backend modules.
+    DOTENV_CONFIG_QUIET: "true"
 };
 
 const children = [];
@@ -94,7 +110,28 @@ process.on("SIGINT", () => stop(0));
 process.on("SIGTERM", () => stop(0));
 
 try {
-    console.log("[PRODUCTION] Starting Express backend only; Vite is not started.");
+    // AJ-server.js prepares hostname-specific certificates before launching
+    // this detached supervisor. Avoid running the same generator a second time.
+    // Direct invocation remains supported and performs TLS preparation here.
+    if (process.env.AJ_TLS_ALREADY_PREPARED !== "1") {
+        const tlsGenerator = path.join(ROOT, "server", "utils", "generate-local-tls.mjs");
+        const tlsResult = spawn(process.execPath, [tlsGenerator], {
+            cwd: ROOT,
+            env: {
+                ...env,
+                AJ_PUBLIC_ORIGIN: process.env.AJ_PUBLIC_ORIGIN || env.AJ_PUBLIC_ORIGIN || "https://localhost"
+            },
+            stdio: "ignore",
+            windowsHide: true
+        });
+        await new Promise((resolve, reject) => {
+            tlsResult.on("error", reject);
+            tlsResult.on("exit", code => code === 0
+                ? resolve()
+                : reject(new Error(`Local TLS generation failed (exit ${code}).`)));
+        });
+    }
+    // Console output disabled; Express backend still starts immediately below.
     start("BACKEND", [path.join(ROOT, "server", "index.js")]);
     await waitFor("Express backend health", "https://127.0.0.1:3001/health", 300000);
 

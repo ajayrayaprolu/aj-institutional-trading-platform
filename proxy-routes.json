@@ -4,39 +4,39 @@
     "ajtrade.in": {
       "targetHost": "127.0.0.1",
       "targetPort": 3001,
-      "tlsKey": "C:\\AI-Institutional\\server\\.runtime-cert\\ajtrade-key.pem",
-      "tlsCert": "C:\\AI-Institutional\\server\\.runtime-cert\\ajtrade.pem",
+      "tlsKey": "server/.runtime-cert/ajtrade.in-key.pem",
+      "tlsCert": "server/.runtime-cert/ajtrade.in.pem",
       "upstreamHostHeader": "localhost:3001",
       "websocketHostHeader": "ajtrade.in",
       "websocketPaths": [
         "/ws/market"
       ],
-      "managedBy": "AJ-legacy-default"
+      "managedBy": "AJ-local-runtime"
     },
     "localhost": {
       "targetHost": "127.0.0.1",
       "targetPort": 3001,
-      "tlsKey": "C:\\AI-Institutional\\server\\.runtime-cert\\ajtrade-key.pem",
-      "tlsCert": "C:\\AI-Institutional\\server\\.runtime-cert\\ajtrade.pem",
+      "tlsKey": "server/.runtime-cert/ajtrade.in-key.pem",
+      "tlsCert": "server/.runtime-cert/ajtrade.in.pem",
       "upstreamHostHeader": "localhost:3001",
       "websocketHostHeader": "ajtrade.in",
       "websocketPaths": [
         "/ws/market"
       ],
-      "managedBy": "AJ-legacy-default"
+      "managedBy": "AJ-local-runtime"
     },
     "127.0.0.1": {
       "targetHost": "127.0.0.1",
       "targetPort": 3001,
-      "tlsKey": "C:\\AI-Institutional\\server\\.runtime-cert\\ajtrade-key.pem",
-      "tlsCert": "C:\\AI-Institutional\\server\\.runtime-cert\\ajtrade.pem",
+      "tlsKey": "server/.runtime-cert/ajtrade.in-key.pem",
+      "tlsCert": "server/.runtime-cert/ajtrade.in.pem",
       "upstreamHostHeader": "localhost:3001",
       "websocketHostHeader": "ajtrade.in",
       "websocketPaths": [
         "/ws/market"
       ],
-      "managedBy": "AJ-legacy-default"
+      "managedBy": "AJ-local-runtime"
     }
   },
-  "updatedAt": "2026-12-04T12:41:13.378Z"
+  "updatedAt": "2026-12-04T17:27:26.644Z"
 }

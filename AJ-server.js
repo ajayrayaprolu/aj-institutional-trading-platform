@@ -33,7 +33,7 @@ const { spawn, spawnSync, execFileSync } = require("node:child_process");
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const LOG_DIR = path.join(ROOT, ".logs");
 const BACKEND_LOG = path.join(LOG_DIR, "backend.log");
-const RUNTIME_DIR = path.join(ROOT, "server", ".aj-runtime");
+const RUNTIME_DIR = path.join(ROOT, "server", ".runtime-state");
 const MANIFEST = path.join(LOG_DIR, "aj-server-processes.json");
 const SHARED_PROXY_METADATA = path.join(ROOT, ".shared-proxy.json");
 const LEGACY_SHARED_PROXY_METADATA = path.join(ROOT, ".aj-shared-proxy-install.json");
@@ -1001,6 +1001,20 @@ async function startMode(mode, options) {
 
   if (!fs.existsSync(path.join(ROOT, "dist", "index.html"))) runBuild();
 
+  // Generate both hostname-specific certificate pairs before the shared proxy
+  // or backend is launched. The generator preserves externally managed routes.
+  const tlsGenerator = path.join(ROOT, "server", "utils", "generate-local-tls.mjs");
+  const tlsEnv = { ...process.env, ...DOTENV, AJ_PUBLIC_ORIGIN: origin };
+  const tlsResult = spawnSync(process.execPath, [tlsGenerator], {
+    cwd: ROOT, env: tlsEnv, encoding: "utf8", windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  if (tlsResult.stdout) process.stdout.write(tlsResult.stdout);
+  if (tlsResult.stderr) process.stderr.write(tlsResult.stderr);
+  if (tlsResult.status !== 0) {
+    throw new Error(`Hostname-specific TLS generation failed (exit ${tlsResult.status ?? "unknown"}).`);
+  }
+
   const previous = readManifest();
   if (previous && path.resolve(previous.root).toLowerCase() === path.resolve(ROOT).toLowerCase()) {
     if (Number(previous.supervisorPid) && processMatches(Number(previous.supervisorPid), "supervisor") &&
@@ -1040,7 +1054,7 @@ async function startMode(mode, options) {
     }
   } else {
     if (options["shared-proxy"]) throw new Error(`Shared proxy mode was selected, but no listener is present on TCP ${httpsPort}. Refusing to start a second/uncoordinated ingress.`);
-    say(`[START] No listener on HTTPS TCP ${httpsPort}. Starting this project's proxy independently.`);
+    // Console output disabled; proxy startup logic remains active.
     proxyStartedPid = await launchProxyProcess(
       process.execPath,
       [path.join(ROOT, "proxy-server.js")],
@@ -1050,7 +1064,7 @@ async function startMode(mode, options) {
     );
     await waitForProxy(httpsPort, proxyStartedPid);
     writeSharedProxyProcess(proxyStartedPid, httpsPort, "started-by-production-start");
-    say(`[PASS] Independent proxy listening on TCP ${httpsPort} (PID ${proxyStartedPid}).`);
+    // Console output disabled; proxy readiness verification remains active.
   }
 
   let supervisorPid = 0;
@@ -1065,11 +1079,16 @@ async function startMode(mode, options) {
       AJ_FRONTEND_PORT: String(frontendPort), FRONTEND_PORT: String(frontendPort), VITE_PORT: String(frontendPort),
       AJ_PUBLIC_ORIGIN: origin,
       AJ_PROXY_EXTERNAL: "1",
+      // The controller has already generated and verified local TLS material.
+      // The production supervisor must not run the generator a second time.
+      AJ_TLS_ALREADY_PREPARED: "1",
+      // Silence dotenv v17's "injected env" banner in all child processes.
+      DOTENV_CONFIG_QUIET: "true",
       AJ_INSTITUTIONAL_ROOT: ROOT,
       AJ_INSTITUTIONAL_BACKEND_PORT: String(backendPort),
       AJ_PO_TRACE: mode === "trace" ? "1" : (process.env.AJ_PO_TRACE || "")
     };
-    say("[START] Starting the production launcher directly in a detached background process.");
+    // Console output disabled; detached production launcher still starts.
     supervisorPid = launchDetached(process.execPath, [path.join(ROOT, "start-production.js")], { env }, BACKEND_LOG, "BACKEND");
   } else {
     say("[REUSE] Backend is already healthy; no second backend process will be started.");
@@ -1078,8 +1097,8 @@ async function startMode(mode, options) {
     else say("[NOTICE] Existing backend is healthy, but its owning launcher cannot be verified; it will be reused without claiming stop ownership.");
   }
 
-  say("[WAIT] Waiting for backend HTTPS health and the selected public website...");
-  say(`[INFO] Streaming backend output live; full log is at ${BACKEND_LOG}`);
+  // Console output disabled; backend and website readiness polling still runs.
+  // Console output disabled; backend output remains captured in .logs/backend.log.
   // Surface the launcher/backend output on the main console while we wait,
   // so there is no need for a separate console window and progress is visible.
   // Filter out shared proxy's expected ECONNREFUSED noise during backend warmup.
@@ -1160,7 +1179,7 @@ async function startMode(mode, options) {
   say("==============================================");
   say(`[INFO] Start command\t\t: node start-production.js`);
   say(`[PASS] Backend HTTPS health	: https://127.0.0.1:${backendPort}/health`);
-  say(`[PASS] Website HTTPS		: ${origin}`);
+  say(`[PASS] Frontend Website		: ${origin}`);
   say(`[PASS] HTTPS ingress		: TCP ${httpsPort}`);
   say(`[INFO] Supervisor PID		: ${supervisorPid || "existing backend reused"}`);
   say(`[INFO] Proxy			: ${proxyStartedPid ? `started PID ${proxyStartedPid}; left running` : "existing listener reused; left running"}`);

@@ -82,6 +82,9 @@
     },
     "typedoc": {
       "minimatch": "^11.0.9"
+    },
+    "engine.io-client": {
+      "ws": "^8.23.1"
     }
   }
 }
