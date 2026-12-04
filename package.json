@@ -14,7 +14,6 @@
     "history:sync": "node --experimental-strip-types --env-file=.env server/utils/Sync-CandleHistory.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
-    "prebuild": "node server/utils/generate-local-tls.mjs",
     "build:binder": "tsc -b && vite build --config vite.config.binder.ts",
     "binder:start": "node binder-launch.mjs"
   },
