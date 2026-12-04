@@ -6,8 +6,9 @@ import path from "node:path";
 import tls from "node:tls";
 
 const ROOT = import.meta.dirname;
-const DEFAULT_KEY = path.resolve(ROOT, "certs", "ajtrade-key.pem");
-const DEFAULT_CERT = path.resolve(ROOT, "certs", "ajtrade.pem");
+const RUNTIME_TLS_DIR = path.resolve(ROOT, process.env.AJ_RUNTIME_TLS_DIR || path.join("server", ".runtime-cert"));
+const DEFAULT_KEY = path.join(RUNTIME_TLS_DIR, "ajtrade-key.pem");
+const DEFAULT_CERT = path.join(RUNTIME_TLS_DIR, "ajtrade.pem");
 const ROUTES_FILE = path.resolve(ROOT, process.env.AJ_PROXY_ROUTES_FILE || "proxy-routes.json");
 const BIND_HOST = process.env.PROXY_HOST || "0.0.0.0";
 const LISTEN_PORT = 443;
@@ -51,8 +52,8 @@ function routeFor(host) {
 }
 
 function certPaths(route) {
-    const key = path.isAbsolute(String(route.tlsKey || "")) ? route.tlsKey : path.resolve(ROOT, String(route.tlsKey || "certs/ajtrade-key.pem"));
-    const cert = path.isAbsolute(String(route.tlsCert || "")) ? route.tlsCert : path.resolve(ROOT, String(route.tlsCert || "certs/ajtrade.pem"));
+    const key = path.isAbsolute(String(route.tlsKey || "")) ? route.tlsKey : path.resolve(ROOT, String(route.tlsKey || path.join("server", ".runtime-cert", "ajtrade-key.pem")));
+    const cert = path.isAbsolute(String(route.tlsCert || "")) ? route.tlsCert : path.resolve(ROOT, String(route.tlsCert || path.join("server", ".runtime-cert", "ajtrade.pem")));
     return { key, cert };
 }
 

@@ -977,6 +977,12 @@ async function startMode(mode, options) {
     throw new Error("Binder runtime detected. Do not start the shared HTTPS proxy on TCP 443 inside Binder. Run `npm run build:binder` once, then `npm run binder:start`; Binder/JupyterHub provides public HTTPS ingress.");
   }
   mkdirs();
+  // Validate an existing proxy route file before launching any production process.
+  // A missing file remains allowed because proxy-server.js supports legacy defaults.
+  const startupRouteData = readProxyRoutes();
+  if (startupRouteData.error && startupRouteData.error.code !== "ENOENT") {
+    throw new Error(`Invalid HTTPS proxy route configuration (${startupRouteData.file}): ${startupRouteData.error.message}`);
+  }
   const pkgPath = path.join(ROOT, "package.json");
   if (!fs.existsSync(pkgPath)) throw new Error(`package.json not found in ${ROOT}`);
   const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
@@ -1173,7 +1179,6 @@ async function startMode(mode, options) {
     say("");
   }
   say("[PASS] Production services continue running in the background.");
-  say("[PASS] Returning to the caller/menu. Ctrl+C is NOT required.");
   say("Stop only this project's backend supervisor with: node AJ-server.js -stop");
   say("The shared HTTPS proxy is deliberately left running.");
 }

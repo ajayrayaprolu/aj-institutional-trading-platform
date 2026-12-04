@@ -4,8 +4,8 @@
     "ajtrade.in": {
       "targetHost": "127.0.0.1",
       "targetPort": 3001,
-      "tlsKey": "C:\\AI-Institutional\\certs\\ajtrade-key.pem",
-      "tlsCert": "C:\\AI-Institutional\\certs\\ajtrade.pem",
+      "tlsKey": "C:\\AI-Institutional\\server\\.runtime-cert\\ajtrade-key.pem",
+      "tlsCert": "C:\\AI-Institutional\\server\\.runtime-cert\\ajtrade.pem",
       "upstreamHostHeader": "localhost:3001",
       "websocketHostHeader": "ajtrade.in",
       "websocketPaths": [
@@ -16,8 +16,8 @@
     "localhost": {
       "targetHost": "127.0.0.1",
       "targetPort": 3001,
-      "tlsKey": "C:\\AI-Institutional\\certs\\ajtrade-key.pem",
-      "tlsCert": "C:\\AI-Institutional\\certs\\ajtrade.pem",
+      "tlsKey": "C:\\AI-Institutional\\server\\.runtime-cert\\ajtrade-key.pem",
+      "tlsCert": "C:\\AI-Institutional\\server\\.runtime-cert\\ajtrade.pem",
       "upstreamHostHeader": "localhost:3001",
       "websocketHostHeader": "ajtrade.in",
       "websocketPaths": [
@@ -28,54 +28,15 @@
     "127.0.0.1": {
       "targetHost": "127.0.0.1",
       "targetPort": 3001,
-      "tlsKey": "C:\\AI-Institutional\\certs\\ajtrade-key.pem",
-      "tlsCert": "C:\\AI-Institutional\\certs\\ajtrade.pem",
+      "tlsKey": "C:\\AI-Institutional\\server\\.runtime-cert\\ajtrade-key.pem",
+      "tlsCert": "C:\\AI-Institutional\\server\\.runtime-cert\\ajtrade.pem",
       "upstreamHostHeader": "localhost:3001",
       "websocketHostHeader": "ajtrade.in",
       "websocketPaths": [
         "/ws/market"
       ],
       "managedBy": "AJ-legacy-default"
-    },
-    "ajalgohomes.in": {
-      "targetHost": "127.0.0.1",
-      "targetPort": 3005,
-      "tlsKey": "C:\\AJMultiAlgo\\AjAlgoHomes\\certs\\ajtrade-key.pem",
-      "tlsCert": "C:\\AJMultiAlgo\\AjAlgoHomes\\certs\\ajtrade.pem",
-      "upstreamHostHeader": "localhost:3005",
-      "websocketHostHeader": "ajalgohomes.in",
-      "websocketPaths": [
-        "/ws/market"
-      ],
-      "managedBy": "AJ-Institutional-Deployment-Kit",
-      "deploymentPath": "C:\\AJMultiAlgo\\AjAlgoHomes"
-    },
-    "ajsmartalgos.in": {
-      "targetHost": "127.0.0.1",
-      "targetPort": 3003,
-      "tlsKey": "C:\\AJMultiAlgo\\AjAlgoHomes\\certs\\ajtrade-key.pem",
-      "tlsCert": "C:\\AJMultiAlgo\\AjAlgoHomes\\certs\\ajtrade.pem",
-      "upstreamHostHeader": "localhost:3003",
-      "websocketHostHeader": "ajsmartalgos.in",
-      "websocketPaths": [
-        "/ws/market"
-      ],
-      "managedBy": "AJ-Institutional-Deployment-Kit",
-      "deploymentPath": "C:\\AJMultiAlgo\\AjAlgoHomes"
-    },
-    "ajaytrades.com": {
-      "targetHost": "127.0.0.1",
-      "targetPort": 3004,
-      "tlsKey": "C:\\AJMultiAlgo\\AjAlgoHomes\\certs\\ajtrade-key.pem",
-      "tlsCert": "C:\\AJMultiAlgo\\AjAlgoHomes\\certs\\ajtrade.pem",
-      "upstreamHostHeader": "localhost:3004",
-      "websocketHostHeader": "ajaytrades.com",
-      "websocketPaths": [
-        "/ws/market"
-      ],
-      "managedBy": "AJ-Institutional-Deployment-Kit",
-      "deploymentPath": "C:\\AJMultiAlgo\\AjAlgoHomes"
     }
   },
-  "updatedAt": "2026-12-04T16:42:31.290593+05:30"
+  "updatedAt": "2026-12-04T12:41:13.378Z"
 }

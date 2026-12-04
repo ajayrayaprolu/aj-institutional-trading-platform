@@ -8,10 +8,9 @@ const ROOT = process.cwd();
 dotenv.config({ path: path.join(ROOT, ".env") });
 
 const DIST_INDEX = path.join(ROOT, "dist", "index.html");
-const TLS_KEY = path.join(ROOT, "certs", "ajtrade-key.pem");
-const TLS_CERT = path.join(ROOT, "certs", "ajtrade.pem");
+const RUNTIME_TLS_DIR = path.join(ROOT, "server", ".runtime-cert");
 
-for (const file of [DIST_INDEX, TLS_KEY, TLS_CERT]) {
+for (const file of [DIST_INDEX]) {
     if (!fs.existsSync(file)) {
         console.error(`[PRODUCTION] Required file missing: ${path.relative(ROOT, file)}`);
         process.exit(1);
@@ -23,7 +22,8 @@ const env = {
     AJ_INSTITUTIONAL_ROOT: ROOT,
     AJ_INSTITUTIONAL_BACKEND_PORT: "3001",
     PORT: "3001",
-    BACKEND_HOST: "127.0.0.1"
+    BACKEND_HOST: "127.0.0.1",
+    AJ_RUNTIME_TLS_DIR: RUNTIME_TLS_DIR
 };
 
 const children = [];
@@ -133,7 +133,7 @@ try {
     console.log("Health   : https://127.0.0.1:3001/health");
     console.log("Vite     : NOT RUNNING");
     console.log("Market WS: wss://<host>/ws/market -> backend:3001");
-    console.log("Press Ctrl+C to stop both production processes.");
+    console.log("Use node AJ-server.js -stop to stop the production backend.");
     console.log("==============================================");
 } catch (error) {
     console.error(error?.stack || error);

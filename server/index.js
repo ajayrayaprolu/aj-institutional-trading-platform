@@ -2888,8 +2888,13 @@ if (IS_BINDER_RUNTIME) {
     server = http.createServer(app);
     console.log("[BINDER] Internal HTTP enabled; Binder/JupyterHub owns public HTTPS.");
 } else {
-    const TLS_KEY = path.resolve(process.cwd(), "certs", "ajtrade-key.pem");
-    const TLS_CERT = path.resolve(process.cwd(), "certs", "ajtrade.pem");
+    // Use the same runtime certificate directory as the production proxy.
+    // AJ_RUNTIME_TLS_DIR may be absolute or relative to the project root.
+    const RUNTIME_TLS_DIR = path.resolve(
+        process.env.AJ_RUNTIME_TLS_DIR || path.join(process.cwd(), "server", ".runtime-cert")
+    );
+    const TLS_KEY = path.join(RUNTIME_TLS_DIR, "ajtrade-key.pem");
+    const TLS_CERT = path.join(RUNTIME_TLS_DIR, "ajtrade.pem");
 
     if (!fs.existsSync(TLS_KEY)) {
         throw new Error(`[HTTPS] TLS key not found: ${TLS_KEY}`);
