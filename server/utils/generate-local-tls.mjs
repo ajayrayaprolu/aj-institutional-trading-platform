@@ -39,6 +39,24 @@ function readDotEnvValue(name) {
     }
 }
 
+function isValidHostname(candidate) {
+    const hostname = String(candidate || "")
+        .trim()
+        .toLowerCase()
+        .replace(/^\[|\]$/g, "")
+        .replace(/\.$/, "");
+
+    if (!hostname || /[\s/\\,;]/.test(hostname) || hostname.includes("..")) return "";
+    if (net.isIP(hostname) !== 0) return hostname;
+
+    const labels = hostname.split(".");
+    if (hostname.length > 253 || labels.some(label =>
+        !label || label.length > 63 ||
+        !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+    )) return "";
+    return hostname;
+}
+
 function resolveHostname() {
     const raw = String(
         process.env.AJ_LOCAL_TLS_HOSTNAME ||
@@ -49,27 +67,27 @@ function resolveHostname() {
         "localhost"
     ).trim();
 
-    let hostname = raw;
-    if (/^https?:\/\//i.test(raw)) {
-        try { hostname = new URL(raw).hostname; }
-        catch { throw new Error(`Invalid AJ local TLS hostname/origin: ${raw}`); }
-    }
-    hostname = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
-    if (!hostname || /[\s/\\]/.test(hostname) || hostname.includes("..")) {
-        throw new Error(`Invalid hostname for local TLS certificate filenames: ${raw}`);
-    }
-    // A hostname may be DNS or an IP address. Reject arbitrary path/filename
-    // characters instead of allowing user input to escape the TLS directory.
-    if (net.isIP(hostname) === 0) {
-        const labels = hostname.split(".");
-        if (hostname.length > 253 || labels.some(label =>
-            !label || label.length > 63 ||
-            !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
-        )) {
-            throw new Error(`Invalid DNS hostname for local TLS certificate: ${hostname}`);
+    // Accept a single hostname, a URL, or comma/semicolon/space-separated
+    // origin lists. For example, "ajtrade.in,https" resolves to ajtrade.in.
+    const candidates = raw.split(/[;,\\s]+/).filter(Boolean);
+    for (const candidate of candidates) {
+        let hostname = candidate;
+        if (/^https?:\/\//i.test(candidate)) {
+            try {
+                hostname = new URL(candidate).hostname;
+            } catch {
+                continue;
+            }
+        } else {
+            // Accept bare hostnames with an optional port.
+            hostname = candidate.replace(/:\d+$/, "");
         }
+        const valid = isValidHostname(hostname);
+        if (valid) return valid;
     }
-    return hostname;
+
+    if (!raw) return "localhost";
+    throw new Error(`No valid DNS hostname or IP address found in AJ_PUBLIC_HOST/AJ_PUBLIC_ORIGIN: ${raw}`);
 }
 
 function filenameSlug(hostname) {
@@ -108,8 +126,14 @@ function generate() {
 
     // Keep an existing complete pair for this exact hostname stable across
     // repeated builds. A partial pair is removed and regenerated as a pair.
-    if (fs.existsSync(KEY_FILE) && fs.existsSync(CERT_FILE)) {
-        console.log(`[LOCAL TLS] Existing certificate for ${hostname} found; keeping it.`);
+    const hasExistingPair =
+        fs.existsSync(KEY_FILE) &&
+        fs.existsSync(CERT_FILE) &&
+        fs.statSync(KEY_FILE).size > 0 &&
+        fs.statSync(CERT_FILE).size > 0;
+
+    if (hasExistingPair) {
+        console.log(`[LOCAL TLS] Existing hostname-specific certificate pair for ${hostname} found; skipping generation.`);
         console.log(`[LOCAL TLS] Private key: ${path.relative(PROJECT_ROOT, KEY_FILE)}`);
         console.log(`[LOCAL TLS] Certificate: ${path.relative(PROJECT_ROOT, CERT_FILE)}`);
         return;
