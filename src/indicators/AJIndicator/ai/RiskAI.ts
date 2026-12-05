@@ -179,9 +179,9 @@ export class RiskAIExtended extends RiskAI {
     //--------------------------------------------------
 
     static override evaluate(
-        portfolio: any,
-        risk: any,
-        exposure: any
+        portfolio: PortfolioEngineResult,
+        risk: RiskEngineResult,
+        exposure: ExposureEngineResult
     ) {
 
         const base = super.evaluate(portfolio, risk, exposure);

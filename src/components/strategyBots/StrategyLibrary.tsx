@@ -7,6 +7,7 @@ import { BOT_TEMPLATES } from '../../strategyBots/templates';
 
 const C = { card: '#0f172a', line: '#1e293b', txt: '#e2e8f0', mut: '#94a3b8', acc: '#3b82f6', ok: '#22c55e', bad: '#ef4444' };
 const b = (c = C.line): React.CSSProperties => ({ background: 'transparent', color: C.txt, border: `1px solid ${c}`, borderRadius: 8, padding: '7px 11px', cursor: 'pointer', fontSize: 12 });
+const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);
 const KIND: Record<string, string> = { ma_cross: 'MA Crossover', momentum: 'Momentum', breakout: 'Breakout', stock_option: 'Signal driven' };
 
 // masterBrokers = the broker ids currently selected in AlgoHome's top master-broker selector.
@@ -29,10 +30,25 @@ export default function StrategyLibrary({ masterBrokers }: { masterBrokers: stri
     if (!broker) { setBots([]); return; }
     listBots(broker).then(setBots).catch((e) => setErr(e.message));
   }, [broker]);
-  useEffect(() => { refresh(); const t = setInterval(refresh, 5000); return () => clearInterval(t); }, [refresh]);
-  useEffect(() => { if (!sel || !broker) { setState(null); return; } const f = () => botState(sel, broker).then(setState).catch(() => {}); f(); const t = setInterval(f, 3000); return () => clearInterval(t); }, [sel, broker]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => { if (active) refresh(); });
+    const t = setInterval(() => { if (active) refresh(); }, 5000);
+    return () => { active = false; clearInterval(t); };
+  }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    if (!sel || !broker) {
+      void Promise.resolve().then(() => { if (active) setState(null); });
+      return () => { active = false; };
+    }
+    const f = () => botState(sel, broker).then((next) => { if (active) setState(next); }).catch(() => {});
+    void Promise.resolve().then(f);
+    const t = setInterval(f, 3000);
+    return () => { active = false; clearInterval(t); };
+  }, [sel, broker]);
 
-  const act = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); refresh(); } catch (e: any) { setErr(e.message); } };
+  const act = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); refresh(); } catch (e: unknown) { setErr(errorMessage(e)); } };
   const start = async (mode: 'paper' | 'live') => {
     if (!startChoice?.id || !broker) return;
     if (mode === 'live' && !liveConfirmed) return;
@@ -41,7 +57,7 @@ export default function StrategyLibrary({ masterBrokers }: { masterBrokers: stri
       await startBot(startChoice.id, broker, mode, mode === 'live' && liveConfirmed);
       setNotice(`${startChoice.name} started in ${mode === 'live' ? 'Live Trade' : 'Paper Trade'}. The matching trade mode was enabled for this broker account.`);
       setSel(startChoice.id); setTab('status'); setStartChoice(null); setLiveConfirmed(false); refresh();
-    } catch (e: any) { setErr(e.message); }
+    } catch (e: unknown) { setErr(errorMessage(e)); }
     finally { setBusy(false); }
   };
 

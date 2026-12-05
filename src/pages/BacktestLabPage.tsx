@@ -1,6 +1,6 @@
 // File : src/pages/BacktestLabPage.tsx
 import { useMemo, useState } from "react";
-import { useTheme } from "../theme/ThemeContext";
+import { useTheme } from "../theme/useTheme";
 import { ArrowLeft, Play, RefreshCw, TrendingUp, Activity, ShieldAlert } from "lucide-react";
 import type { CSSProperties } from "react";
 

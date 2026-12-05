@@ -224,9 +224,9 @@ export default function AJAdvisoryPanel({
                             // rows, but make only the NON-CHART row clickable.
                             const itmNum = Number(debug.itmStrike);
                             const itmSymbol =
-                                (debug as any).itmSymbol &&
-                                (debug as any).itmSymbol !== "-"
-                                    ? (debug as any).itmSymbol
+                                debug.itmSymbol &&
+                                debug.itmSymbol !== "-"
+                                    ? debug.itmSymbol
                                     : "";
 
                             const hasItm =

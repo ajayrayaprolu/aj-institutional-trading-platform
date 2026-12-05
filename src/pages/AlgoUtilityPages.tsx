@@ -4,7 +4,7 @@
 // Uses existing WatchlistPanel / AlertsPanel. No new broker or candle engine.
 import { useMemo, useState, type CSSProperties, useEffect } from "react";
 import { getPuterAuthStatus, PUTER_AI_MODELS } from "../services/puterAI";
-import { useTheme } from "../theme/ThemeContext";
+import { useTheme } from "../theme/useTheme";
 import WatchlistPanel from "../components/WatchlistPanel";
 import AlertsPanel from "../components/AlertsPanel";
 
@@ -123,7 +123,7 @@ export function AiStrategySettingsPanel({ light, panel, border, muted, button }:
     }
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void Promise.resolve().then(load); }, []);
 
   useEffect(() => {
     let active = true;
@@ -570,7 +570,7 @@ function BrokerConfigurationPanel({ light, panel, border, muted, button, setNoti
     }
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void Promise.resolve().then(load); }, []);
 
   async function save() {
     if (busy) return;

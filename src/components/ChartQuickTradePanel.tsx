@@ -146,10 +146,14 @@ export default function ChartQuickTradePanel({
   useEffect(() => {
     const propContractComplete = hasPropLotSize && Boolean(String(instrumentId || "").trim()) && Boolean(String(brokerSymbol || "").trim());
     if (!isOptionChart || !broker || propContractComplete || !underlying || !expiry || !Number.isFinite(Number(strike)) || Number(strike) <= 0 || !/^(CE|PE)$/i.test(String(optionType || ""))) {
-      setResolvedOption(null);
-      setContractLookupError("");
-      setContractLookupLoading(false);
-      return;
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setResolvedOption(null);
+        setContractLookupError("");
+        setContractLookupLoading(false);
+      });
+      return () => { active = false; };
     }
     setResolvedOption(null);
     setContractLookupError("");
@@ -275,14 +279,19 @@ export default function ChartQuickTradePanel({
       window.clearInterval(timer);
       window.removeEventListener("aj:execution-order-updated", refreshChartAccount);
     };
-  }, [selectedMode, broker, accountKey, brokerNativeSymbol, exactExchange, onPositionChange]);
+  }, [selectedMode, broker, accountKey, brokerNativeSymbol, exactExchange, onPositionChange, effectiveLotSize]);
   useEffect(() => {
     if (!priceOrderRequest) return;
     const snappedPrice = Number((Math.round(priceOrderRequest.price / tick) * tick).toFixed(8));
     const selectedPrice = String(snappedPrice);
-    setPriceOrderTriggerInput(selectedPrice);
-    setPriceOrderLimitInput(selectedPrice);
-    setMessage("");
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setPriceOrderTriggerInput(selectedPrice);
+      setPriceOrderLimitInput(selectedPrice);
+      setMessage("");
+    });
+    return () => { active = false; };
   }, [priceOrderRequest, tick]);
 
   const submit = async (

@@ -26,7 +26,7 @@ export function canonicalIndexUnderlying(symbol: string): string | null {
 
     // Handle broker token IDs like "NSE_40000001", "NSE|26000", "256265"
     // These may have the index name embedded or be a numeric ID that needs mapping
-    const brokerIdMatch = raw.match(/^([A-Z]+)[_\|](\d+)$/);
+    const brokerIdMatch = raw.match(/^([A-Z]+)[_|](\d+)$/);
     if (brokerIdMatch) {
         const prefix = brokerIdMatch[1];
         // Map known broker prefixes to index roots
@@ -159,6 +159,10 @@ export async function fetchOIProfile(ctx: IndicatorContext): Promise<OIProfileSn
                     .replace(/^No OI source available\.\s*/, "").slice(0, 70));
             }
         }
-        throw new Error((error as Error).message + " | tried " + tried.join("; "));
+        throw new Error(
+            (error instanceof Error ? error.message : String(error)) +
+            " | tried " + tried.join("; "),
+            { cause: error }
+        );
     }
 }

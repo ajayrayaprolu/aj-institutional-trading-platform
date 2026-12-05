@@ -129,7 +129,10 @@ export type AJPipelineStageName =
     | "smc"
     | "authority"
     | "stateMachine"
-    | "execution";
+    | "execution"
+    | "mode"
+    | "crypto"
+    | "authorization";
 
 //======================================================
 // TRADE MODE
@@ -184,6 +187,9 @@ export interface AJPipelineSnapshot {
     authority: PipelineStage;
     stateMachine: PipelineStage;
     execution: PipelineStage;
+    mode?: PipelineStage;
+    crypto?: PipelineStage;
+    authorization?: PipelineStage;
 
     //--------------------------------------------------
     // SCORE

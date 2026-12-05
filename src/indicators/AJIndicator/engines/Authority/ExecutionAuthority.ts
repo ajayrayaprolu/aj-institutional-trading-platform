@@ -1,4 +1,4 @@
-﻿/****************************************************************************************
+/****************************************************************************************
  * File: ExecutionAuthority.ts
  *
  * Path: src/indicators/AJIndicator/engines/Authority/ExecutionAuthority.ts
@@ -961,9 +961,9 @@ export class ExecutionAuthority {
 		AJLoggingGate.table({
 			flowAndBlocks: {
 				orderFlowConfirmedField: input.orderFlow.confirmed,
-				orderFlowCvdConfirmed: (input.orderFlow as any).cvdConfirmed,
+				orderFlowCvdConfirmed: input.orderFlow.cvdConfirmed,
 				liquidityConfirmedField: input.liquidity.confirmed,
-				liquiditySweepConfirmed: (input.liquidity as any).sweepConfirmed,
+				liquiditySweepConfirmed: input.liquidity.sweepConfirmed,
 				orderBlockAligned: input.marketStructure.orderBlockAligned,
 				fvgAligned: input.marketStructure.fvgAligned
 			}

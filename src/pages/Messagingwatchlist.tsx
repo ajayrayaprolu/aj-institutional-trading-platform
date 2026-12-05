@@ -1,7 +1,7 @@
 // File : src/pages/Messagingwatchlist.tsx
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { BellRing, Bot, Eye, EyeOff, MessageCircle, RefreshCw, Save, ShieldCheck, Trash2, Users, Activity } from "lucide-react";
-import { useTheme } from "../theme/ThemeContext";
+import { useTheme } from "../theme/useTheme";
 import WatchlistPanel from "../components/WatchlistPanel";
 import AlertsPanel from "../components/AlertsPanel";
 import { AiStrategySettingsPanel } from "./AlgoUtilityPages";
@@ -57,7 +57,7 @@ function BroadcastPanel() {
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState("");
 
-  async function loadRecipients() {
+  const loadRecipients = useCallback(async () => {
     setLoading(true); setError("");
     try {
       const response = await fetch("/api/auth/messages/recipients", { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
@@ -73,15 +73,15 @@ function BroadcastPanel() {
       if (data.platformAdmin && t.length && !tenantId) setTenantId(t[0].id);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load recipients."); }
     finally { setLoading(false); }
-  }
-  async function loadSent() {
+  }, [tenantId]);
+  const loadSent = useCallback(async () => {
     try {
       const response = await fetch("/api/auth/messages/sent", { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
       const data = await response.json().catch(() => null) as SentResponse | null;
       if (response.ok && data?.success) setSent(data.sent || []);
     } catch { /* non-fatal */ }
-  }
-  useEffect(() => { void loadRecipients(); void loadSent(); }, []);
+  }, []);
+  useEffect(() => { void Promise.resolve().then(loadRecipients); void Promise.resolve().then(loadSent); }, [loadRecipients, loadSent]);
 
   const userLookup = useMemo(() => { const m = new Map<string, RecipientUser>(); for (const u of users) m.set(u.id, u); return m; }, [users]);
   const filteredUsers = useMemo(() => {
@@ -248,7 +248,7 @@ export default function Messagingwatchlist() {
   const button: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 38, padding: "9px 13px", borderRadius: 10, border: `1px solid ${c.border}`, background: c.solid, color: c.text, fontSize: 12, fontWeight: 750, cursor: "pointer" };
   const field: CSSProperties = { width: "100%", minWidth: 0, minHeight: 42, boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border: `1px solid ${c.border}`, background: c.field, color: c.text, font: "inherit", fontSize: 12, outlineColor: c.blue };
 
-  async function loadStatus() {
+  const loadStatus = useCallback(async () => {
     setLoading(true); setError("");
     try {
       const response = await fetch("/api/config/brokers", { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
@@ -257,8 +257,8 @@ export default function Messagingwatchlist() {
       setStatuses(data.keys || {});
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load Telegram configuration."); }
     finally { setLoading(false); }
-  }
-  useEffect(() => { void loadStatus(); }, []);
+  }, []);
+  useEffect(() => { void Promise.resolve().then(loadStatus); }, [loadStatus]);
 
   async function saveTelegram() {
     const values: Record<string, string> = {};

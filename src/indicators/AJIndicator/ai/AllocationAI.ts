@@ -176,8 +176,8 @@ export class AllocationAIExtended extends AllocationAI {
     //--------------------------------------------------
 
     private static diversificationFactor(
-        portfolio: any,
-        portfolioAI: any
+        portfolio: PortfolioEngineResult,
+        portfolioAI: PortfolioAIResult
     ): number {
 
         const exposure = portfolio.exposure.exposureRisk ?? 0;
@@ -217,9 +217,9 @@ export class AllocationAIExtended extends AllocationAI {
     //--------------------------------------------------
 
     static override evaluate(
-        portfolio: any,
-        portfolioAI: any,
-        signal: any
+        portfolio: PortfolioEngineResult,
+        portfolioAI: PortfolioAIResult,
+        signal: AllocationSignal
     ) {
 
         const base = super.evaluate(portfolio, portfolioAI, signal);

@@ -9,7 +9,7 @@ import AJInstitutionalMasterHeader, {
   type AJBrokerState,
   type AJWorkspacePage,
 } from "../components/AJInstitutionalMasterHeader";
-import { useTheme } from "../theme/ThemeContext";
+import { useTheme } from "../theme/useTheme";
 import { useExecutionModeStatus } from "../utils/useExecutionMode";
 
 const BROKERS: Array<{ id: AJBrokerId; label: string }> = [

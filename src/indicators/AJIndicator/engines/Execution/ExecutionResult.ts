@@ -151,6 +151,10 @@ extends RuntimeExecutionResult {
     // planning-only ExecutionEngine result does not produce this field.
     // Keep it optional so both result paths satisfy the shared contract.
     reentryPrice?: number;
+    reentryAllowed?: boolean;
+    reentryTriggered?: boolean;
+    reEntryStopLoss?: number;
+    trailingActive?: boolean;
 
     //--------------------------------------------------
     // TRADE MANAGEMENT

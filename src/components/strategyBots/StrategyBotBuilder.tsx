@@ -9,6 +9,7 @@ import { loadStrategyBotStrikeGuidance, type StrategyBotStrikeGuidance } from '.
 const ALL_BROKERS: BrokerId[] = ['fyers', 'indstocks', 'aliceblue', 'zerodha'];
 const C = { bg: '#0b1220', card: '#0f172a', line: '#1e293b', txt: '#e2e8f0', mut: '#94a3b8', acc: '#3b82f6', ok: '#22c55e', bad: '#ef4444' };
 const inp: React.CSSProperties = { background: C.bg, border: `1px solid ${C.line}`, color: C.txt, borderRadius: 8, padding: '6px 8px', width: '100%' };
+const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);
 const btn = (primary = false): React.CSSProperties => ({ background: primary ? C.acc : 'transparent', color: primary ? '#fff' : C.txt, border: `1px solid ${primary ? C.acc : C.line}`, borderRadius: 8, padding: '8px 14px', cursor: 'pointer', fontWeight: 600 });
 
 interface Props { open: boolean; onClose: () => void; masterBrokers: string[]; initial?: StrategyBotConfig | null; initialTemplateKey?: string | null; onSaved: (message: string) => void }
@@ -40,14 +41,23 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
   const guideUnderlying = cfg.symbols[0] || '';
 
   const set = <K extends keyof StrategyBotConfig>(k: K, v: StrategyBotConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
-  const sub = (k: 'exit' | 'risk' | 'params' | 'time' | 'option', f: string, v: any) => setCfg((c) => ({ ...c, [k]: { ...(c as any)[k], [f]: v } }));
+  type NestedConfigKey = "exit" | "risk" | "params" | "time" | "option";
+  const sub = <K extends NestedConfigKey, F extends keyof StrategyBotConfig[K]>(
+    k: K,
+    f: F,
+    v: StrategyBotConfig[K][F]
+  ) => setCfg((c) => ({ ...c, [k]: { ...c[k], [f]: v } } as StrategyBotConfig));
 
   useEffect(() => {
     if (!open || step !== 1 || !guideBroker || !guideUnderlying.trim()) {
-      setStrikeGuide(null);
-      setStrikeGuideError('');
-      setStrikeGuideLoading(false);
-      return;
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setStrikeGuide(null);
+        setStrikeGuideError('');
+        setStrikeGuideLoading(false);
+      });
+      return () => { active = false; };
     }
     const controller = new AbortController();
     setStrikeGuideLoading(true);
@@ -101,7 +111,7 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
       await saveBot({ ...cfg, mode: 'paper' }, selectedBroker);
       onSaved('Strategy saved to your broker-specific Strategy Library. No trade mode was enabled and no order was placed.');
       onClose();
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    } catch (e: unknown) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const start = async (mode: 'paper' | 'live') => {
     setBusy(true); setErr('');
@@ -116,7 +126,7 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
         ? 'Live bot started. Quick Trade is enabled for this broker account; orders still require a market signal, open session, valid contract, fresh broker quote, and broker acknowledgement.'
         : 'Paper bot started. Paper Trade is enabled for this broker account; orders require a market signal, open session, valid contract, and fresh quote.');
       onClose();
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    } catch (e: unknown) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,.75)', zIndex: 1000, display: 'grid', placeItems: 'center' }}>
@@ -141,9 +151,9 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
               <input style={inp} value={cfg.symbols.join(',')} onChange={(e) => set('symbols', e.target.value.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean))} /></label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
               <label style={{ fontSize: 12, color: C.mut }}>Timeframe
-                <select style={inp} value={cfg.timeframe} onChange={(e) => set('timeframe', e.target.value as any)}>{['1m', '3m', '5m', '15m'].map((x) => <option key={x}>{x}</option>)}</select></label>
+                <select style={inp} value={cfg.timeframe} onChange={(e) => set('timeframe', e.target.value as StrategyBotConfig["timeframe"])}>{['1m', '3m', '5m', '15m'].map((x) => <option key={x}>{x}</option>)}</select></label>
               <label style={{ fontSize: 12, color: C.mut }}>Direction
-                <select style={inp} value={cfg.direction} onChange={(e) => set('direction', e.target.value as any)}><option value="both">CE + PE</option><option value="ce_only">CE only</option><option value="pe_only">PE only</option></select></label>
+                <select style={inp} value={cfg.direction} onChange={(e) => set('direction', e.target.value as StrategyBotConfig["direction"])}><option value="both">CE + PE</option><option value="ce_only">CE only</option><option value="pe_only">PE only</option></select></label>
               <Num label="Exact option strike (whole number)" value={cfg.option.strike} onChange={(n) => sub('option', 'strike', n)} />
             </div>
             <section aria-label="Live option strike guide" style={{ padding: 12, borderRadius: 10, border: `1px solid ${C.line}`, background: C.bg }}>

@@ -126,7 +126,7 @@ bootstrapRuntime();
   by this file.
 ------------------------------------*/
 
-function AJRoot() {
+export function AJRoot() {
   return (
     <StrictMode>
       <ThemeProvider>

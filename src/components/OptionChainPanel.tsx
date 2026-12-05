@@ -143,7 +143,12 @@ export default function OptionChainPanel({ broker, underlying, underlyingPrice, 
 
   
   useEffect(() => {
-    if (currentExpiry && /^\d{4}-\d{2}-\d{2}$/.test(currentExpiry)) setExpiry(currentExpiry);
+    if (!currentExpiry || !/^\d{4}-\d{2}-\d{2}$/.test(currentExpiry)) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) setExpiry(currentExpiry);
+    });
+    return () => { active = false; };
   }, [currentExpiry]);
 
   useEffect(() => {

@@ -624,7 +624,6 @@ const defaultCharts: ChartConfig[] = [
   const quoteKey = `${activeChart?.id ?? ""}:${quoteProvider}:${quoteAccountKey}:${quoteExchange}:${quoteSymbol}`;
 
   useEffect(() => {
-    setUnderlyingQuote(null);
     if (!activeChart || !activeUnderlying || !["fyers", "aliceblue", "indstocks", "zerodha"].includes(quoteProvider)) {
       reportMarketDiag("WORKSPACE_UNDERLYING_SUBSCRIBE_SKIPPED", { reason: !activeChart ? "no_chart" : !activeUnderlying ? "no_underlying" : "provider_not_broker", provider: quoteProvider, underlying: activeUnderlying }, 30000);
       return;
@@ -641,7 +640,7 @@ const defaultCharts: ChartConfig[] = [
     reportMarketDiag("WORKSPACE_UNDERLYING_SUBSCRIBE", { requestId, provider: quoteProvider, underlying: activeUnderlying, quoteSymbol, exchange: quoteExchange, chartSymbol: String(activeChart?.symbol ?? ""), chartUnderlying: String(activeChart?.underlying ?? ""), chartExchange, chartDatasource: String(activeChart?.datasource ?? "") }, 5000);
     marketSocket.subscribe({ requestId, provider: quoteProvider, symbol: quoteSymbol, exchange: quoteExchange, accountKey: quoteAccountKey }, onQuote);
     return () => { marketSocket.unsubscribe(requestId); };
-  }, [quoteKey, quoteProvider, quoteAccountKey, quoteExchange, activeUnderlying, activeChart?.id]);
+  }, [quoteKey, quoteProvider, quoteAccountKey, quoteExchange, activeUnderlying, activeChart, chartExchange, quoteSymbol]);
 
   // AJ_DIAG_20261104 consolidated refinement: this effect runs after React commits the quote state.
   useEffect(() => {
@@ -653,7 +652,7 @@ const defaultCharts: ChartConfig[] = [
   useEffect(() => {
     if (!optionsChainOpen) return;
     reportMarketDiag("WORKSPACE_OPTIONS_PANEL_STATE", { broker: String(activeChart?.datasource ?? ""), underlying: activeUnderlying, hasUnderlyingPrice: underlyingQuote?.key === quoteKey, state: String(underlyingQuote?.key === quoteKey) }, 10000);
-  }, [optionsChainOpen, quoteKey, underlyingQuote]);
+  }, [optionsChainOpen, quoteKey, underlyingQuote, activeChart?.datasource, activeUnderlying]);
 
   const [
     debugEnabled,
@@ -690,7 +689,7 @@ const defaultCharts: ChartConfig[] = [
     if (activeChart) {
       activateChart(activeChart.id);
     }
-  }, []);
+  }, [activeChart]);
 
   useEffect(() => {
     if (lockedDatasource) {

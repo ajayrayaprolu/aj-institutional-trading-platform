@@ -223,8 +223,11 @@ export default function AJInstitutionalMasterHeader({
       profile?.tenantMembership?.role === "tenant_admin" ||
       profile?.platformRole === "aiops_user");
     if (!canReview) {
-      setPendingRegistrationCount(0);
-      return;
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (active) setPendingRegistrationCount(0);
+      });
+      return () => { active = false; };
     }
     let active = true;
     const refreshPendingCount = async () => {
@@ -255,8 +258,11 @@ export default function AJInstitutionalMasterHeader({
       profile?.tenantMembership?.role === "tenant_admin" ||
       profile?.platformRole === "aiops_user");
     if (!canReceiveNotifications) {
-      setUnreadNotificationsCount(0);
-      return;
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (active) setUnreadNotificationsCount(0);
+      });
+      return () => { active = false; };
     }
     let active = true;
     const refreshNotifications = async () => {

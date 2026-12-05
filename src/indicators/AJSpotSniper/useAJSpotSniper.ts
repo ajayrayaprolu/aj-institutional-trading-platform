@@ -198,8 +198,11 @@ export function useAJSpotSniper(a: UseAJSpotSniperArgs): AJSpotSniperHostResult 
     useEffect(() => {
 
         if (!needSpot) {
-            setSpotCandles(null);
-            return;
+            let active = true;
+            void Promise.resolve().then(() => {
+                if (active) setSpotCandles(null);
+            });
+            return () => { active = false; };
         }
 
         let alive = true;
@@ -217,13 +220,15 @@ export function useAJSpotSniper(a: UseAJSpotSniperArgs): AJSpotSniperHostResult 
             alive = false;
             window.clearInterval(timer);
         };
-    }, [needSpot, ds, spotName]);
+    }, [needSpot, ds, spotName, a.chartId]);
+
+    const visibleSpotCandles = needSpot ? spotCandles : null;
 
     const result = useMemo(() => {
         if (!a.enabled) return null;
         return runAJSpotSniper({
             candles: a.candles,
-            spotCandles,
+            spotCandles: visibleSpotCandles,
             index,
             optionType: a.optionType,
             isOptionChart: a.isOptionChart,
@@ -231,7 +236,7 @@ export function useAJSpotSniper(a: UseAJSpotSniperArgs): AJSpotSniperHostResult 
             expiry: a.expiry,
             settings
         });
-    }, [a.enabled, a.candles, spotCandles, index, a.optionType, a.isOptionChart, a.symbol, a.expiry, settings]);
+    }, [a.enabled, a.candles, visibleSpotCandles, index, a.optionType, a.isOptionChart, a.symbol, a.expiry, settings]);
 
     // Publish the mentor dashboard for the right-side dock (Workspace8).
     // A chart counts as "mentor enabled" only while it has a dashboard here.
@@ -340,7 +345,7 @@ export function useAJSpotSniper(a: UseAJSpotSniperArgs): AJSpotSniperHostResult 
             datasource: ds,
             settings,
             candles: a.candles,
-            spotCandles
+            spotCandles: visibleSpotCandles
         };
         g.ajSniperDump = (): void => {
             const blob = new Blob([JSON.stringify(g.__ajSniperData)], { type: "application/json" });
@@ -349,27 +354,27 @@ export function useAJSpotSniper(a: UseAJSpotSniperArgs): AJSpotSniperHostResult 
             link.download = "aj-sniper-data.json";
             link.click();
         };
-    }, [a.enabled, chartKey, a.symbol, index, a.optionType, a.isOptionChart, a.timeframe, ds, settings, a.candles, spotCandles]);
+    }, [a.enabled, chartKey, a.symbol, index, a.optionType, a.isOptionChart, a.timeframe, ds, settings, a.candles, visibleSpotCandles]);
 
     // logging gate: follows the existing "Enable logging" button (AJLoggingGate). Off = no work at all.
     const logCtx = useRef<Parameters<typeof AJSpotSniperLog.snapshot>[0] | null>(null);
-    logCtx.current = a.enabled ? {
-        chartKey,
-        symbol: a.symbol,
-        index,
-        optionType: a.optionType,
-        timeframe: a.timeframe,
-        datasource: ds,
-        isOptionChart: a.isOptionChart,
-        settings,
-        candles: a.candles,
-        spotCandles,
-        result
-    } : null;
 
     useEffect(() => {
+        logCtx.current = a.enabled ? {
+            chartKey,
+            symbol: a.symbol,
+            index,
+            optionType: a.optionType,
+            timeframe: a.timeframe,
+            datasource: ds,
+            isOptionChart: a.isOptionChart,
+            settings,
+            candles: a.candles,
+            spotCandles: visibleSpotCandles,
+            result
+        } : null;
         if (logCtx.current) AJSpotSniperLog.snapshot(logCtx.current);
-    }, [result, chartKey]);
+    }, [a.enabled, chartKey, a.symbol, index, a.optionType, a.timeframe, ds, a.isOptionChart, settings, a.candles, visibleSpotCandles, result]);
 
     useEffect(() => {
         if (!a.enabled) return;

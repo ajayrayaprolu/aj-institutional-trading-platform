@@ -3,7 +3,7 @@
 //===================================
 
 import Workspace8 from "../layouts/Workspace8";
-import { useTheme } from "../theme/ThemeContext";
+import { useTheme } from "../theme/useTheme";
 import { useExecutionModeStatus } from "../utils/useExecutionMode";
 
 export default function LiveChartsSignals({ feed = "fyers" }: { feed?: string }) {

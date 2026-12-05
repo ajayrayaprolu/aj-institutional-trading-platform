@@ -1,236 +1,78 @@
 //======================================
 // src/theme/ThemeContext.tsx
-// AJ Institutional
-// GLOBAL Theme Context
-//                    ThemeContext
-//                         │
-//                         ▼
-//                 data-theme="dark"
-//                 data-theme="light"
-//                         │
-//                         ▼
-//                    theme.css
-//                         │
-//        ┌────────────────┼────────────────┐
-//        ▼                ▼                ▼
-//   Chart Window     AJ Console       Workspace
-//        │                │                │
-//        ▼                ▼                ▼
-//   toolbar/grid     dashboard       controls/panels
-//        │                │                │
-//        └────────────────┼────────────────┘
-//                         ▼
-//                 GLOBAL THEME
+// AJ Institutional GLOBAL Theme Provider
 //======================================
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode
-} from "react";
-
-//======================================
-// TYPES
-//======================================
-
-export type ThemeMode =
-  | "dark"
-  | "light";
-
-interface ThemeContextValue {
-
-  theme: ThemeMode;
-
-  toggleTheme: () => void;
-
-  setTheme: (
-    theme: ThemeMode
-  ) => void;
-  darkBackgroundColor: string;
-  setDarkBackgroundColor: (color: string) => void;
-
-}
-
-//======================================
-// CONTEXT
-//======================================
-
-const ThemeContext =
-  createContext<
-    ThemeContextValue | undefined
-  >(undefined);
-
-//======================================
-// STORAGE
-//======================================
+import { useEffect, useState, type ReactNode } from "react";
+import { ThemeContext, type ThemeMode } from "./ThemeContextCore";
 
 const DARK_BACKGROUND_STORAGE_KEY = "aj-dark-background-color";
-
-const THEME_STORAGE_KEY =
-  "aj-theme";
-
-//======================================
-// INITIAL THEME
-//======================================
+const THEME_STORAGE_KEY = "aj-theme";
 
 function getInitialTheme(): ThemeMode {
-
-  try {
-
-    const savedTheme =
-      localStorage.getItem(
-        THEME_STORAGE_KEY
-      );
-
-    if (
-      savedTheme === "light" ||
-      savedTheme === "dark"
-    ) {
-
-      return savedTheme;
-
+    try {
+        const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+        if (savedTheme === "light" || savedTheme === "dark") return savedTheme;
+    } catch {
+        // Ignore localStorage errors.
     }
-
-  } catch {
-    // Ignore localStorage errors.
-  }
-
-  return "dark";
+    return "dark";
 }
-
-//======================================
-// PROVIDER
-//======================================
 
 interface ThemeProviderProps {
-
-  children: ReactNode;
-
+    children: ReactNode;
 }
 
-export function ThemeProvider({
-  children
-}: ThemeProviderProps) {
+export function ThemeProvider({ children }: ThemeProviderProps) {
+    const [darkBackgroundColor, setDarkBackgroundColor] = useState<string>(() => {
+        try {
+            const saved = localStorage.getItem(DARK_BACKGROUND_STORAGE_KEY);
+            return saved && /^#[0-9a-f]{6}$/i.test(saved) ? saved : "#040428";
+        } catch {
+            return "#040428";
+        }
+    });
+    const [theme, setThemeState] = useState<ThemeMode>(getInitialTheme);
 
-  const [darkBackgroundColor, setDarkBackgroundColor] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem(DARK_BACKGROUND_STORAGE_KEY);
-      return saved && /^#[0-9a-f]{6}$/i.test(saved) ? saved : "#040428";
-    } catch { return "#040428"; }
-  });
-  const [
-    theme,
-    setThemeState
-  ] = useState<ThemeMode>(
-    getInitialTheme
-  );
+    useEffect(() => {
+        const root = document.documentElement;
+        root.setAttribute("data-theme", theme);
+        try {
+            localStorage.setItem(THEME_STORAGE_KEY, theme);
+        } catch {
+            // Ignore localStorage errors.
+        }
+    }, [theme]);
 
-  //====================================
-  // APPLY GLOBAL THEME
-  //====================================
+    useEffect(() => {
+        document.documentElement.style.setProperty("--dark-surface-color", darkBackgroundColor);
+        try {
+            localStorage.setItem(DARK_BACKGROUND_STORAGE_KEY, darkBackgroundColor);
+        } catch {
+            // Ignore localStorage errors.
+        }
+    }, [darkBackgroundColor]);
 
-  useEffect(() => {
-
-    const root =
-      document.documentElement;
-
-    root.setAttribute(
-      "data-theme",
-      theme
-    );
-
-    try {
-
-      localStorage.setItem(
-        THEME_STORAGE_KEY,
-        theme
-      );
-
-    } catch {
-      // Ignore localStorage errors.
+    function toggleTheme() {
+        setThemeState((previous) => previous === "dark" ? "light" : "dark");
     }
 
-  }, [theme]);
+    function setTheme(nextTheme: ThemeMode) {
+        setThemeState(nextTheme);
+    }
 
-  useEffect(() => {
-    document.documentElement.style.setProperty("--dark-surface-color", darkBackgroundColor);
-    try { localStorage.setItem(DARK_BACKGROUND_STORAGE_KEY, darkBackgroundColor); } catch { /* ignore */ }
-  }, [darkBackgroundColor]);
-
-  //====================================
-  // TOGGLE
-  //====================================
-
-  function toggleTheme() {
-
-    setThemeState(
-      previous =>
-        previous === "dark"
-          ? "light"
-          : "dark"
+    return (
+        <ThemeContext.Provider value={{
+            theme,
+            toggleTheme,
+            setTheme,
+            darkBackgroundColor,
+            setDarkBackgroundColor
+        }}>
+            {children}
+        </ThemeContext.Provider>
     );
-
-  }
-
-  //====================================
-  // EXPLICIT SET
-  //====================================
-
-  function setTheme(
-    nextTheme: ThemeMode
-  ) {
-
-    setThemeState(
-      nextTheme
-    );
-
-  }
-
-  //====================================
-  // RENDER
-  //====================================
-
-  return (
-
-    <ThemeContext.Provider
-      value={{
-        theme,
-        toggleTheme,
-        setTheme,
-        darkBackgroundColor,
-        setDarkBackgroundColor
-      }}
-    >
-
-      {children}
-
-    </ThemeContext.Provider>
-
-  );
-
 }
 
-//======================================
-// HOOK
-//======================================
-
-export function useTheme() {
-
-  const context =
-    useContext(
-      ThemeContext
-    );
-
-  if (!context) {
-
-    throw new Error(
-      "useTheme must be used inside ThemeProvider"
-    );
-
-  }
-
-  return context;
-
-}
+// Compatibility export for existing imports from ThemeContext.
+export { useTheme } from "./useTheme";

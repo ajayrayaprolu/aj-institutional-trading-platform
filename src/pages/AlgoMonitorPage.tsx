@@ -2,7 +2,7 @@
 // AJ_ALGO_MONITOR_STATIC_UI_V1
 // Static UI only: no broker orders, live metrics, or execution calls.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { useTheme } from "../theme/ThemeContext";
+import { useTheme } from "../theme/useTheme";
 
 type ToolItem = {
   id: string;

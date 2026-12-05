@@ -102,6 +102,8 @@ export interface IntelligentModeDecision {
 
 //======================================================
 
+import type { SmartSyncMode } from "../sync/SmartTradeSyncEngine";
+
 export class RuntimeParameters {
 
     //--------------------------------------------------
@@ -270,6 +272,10 @@ export class RuntimeParameters {
         "SWING" |
         "SCALPER" =
         "SCALPER";
+
+    syncMode?: SmartSyncMode;
+    syncBars?: number;
+    desyncBars?: number;
 
     aiScalperEnabled = false;
 

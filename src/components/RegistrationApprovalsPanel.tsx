@@ -112,7 +112,7 @@ export default function RegistrationApprovalsPanel() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
   // Auto-refresh every 30 seconds so all admins see updates when any admin approves/rejects
   useEffect(() => {

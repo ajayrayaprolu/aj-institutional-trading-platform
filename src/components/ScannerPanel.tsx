@@ -62,7 +62,7 @@ export default function ScannerPanel({
 
   useEffect(() => {
 
-    runScan();
+    void Promise.resolve().then(runScan);
 
     const timer =
       setInterval(

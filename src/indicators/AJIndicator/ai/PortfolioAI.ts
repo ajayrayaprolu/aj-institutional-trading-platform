@@ -197,8 +197,8 @@ export class PortfolioAIExtended extends PortfolioAI {
     //--------------------------------------------------
 
     private static diversificationPreference(
-        portfolio: any,
-        riskAI: any
+        portfolio: PortfolioEngineResult,
+        riskAI: RiskAIResult
     ): number {
 
         const base =
@@ -229,9 +229,9 @@ export class PortfolioAIExtended extends PortfolioAI {
     //--------------------------------------------------
 
     static override evaluate(
-        portfolio: any,
-        riskAI: any,
-        signal: any
+        portfolio: PortfolioEngineResult,
+        riskAI: RiskAIResult,
+        signal: AllocationSignal
     ) {
 
         const base = super.evaluate(portfolio, riskAI, signal);

@@ -88,7 +88,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
     const result = await api("/api/auth/admin-access/users");
     setUsers(result.users || []);
   }, []);
-  useEffect(() => { void load().catch(e => setMessage(e.message)); }, [load]);
+  useEffect(() => { void Promise.resolve().then(load).catch(e => setMessage(e instanceof Error ? e.message : String(e))); }, [load]);
   useEffect(() => {
     if (isPlatformAdmin || isAIOpsUser) void loadTenants();
   }, [isPlatformAdmin, isAIOpsUser]);
