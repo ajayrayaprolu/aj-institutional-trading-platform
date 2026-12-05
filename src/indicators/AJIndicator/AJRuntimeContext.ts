@@ -436,7 +436,7 @@ extends RuntimeContext {
         boolean;
 
     cryptoScoreResult?:
-        any;
+        unknown;
 
     //--------------------------------------------------
     // STRATEGY PROFILE

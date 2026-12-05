@@ -3,10 +3,12 @@ import { useMemo } from "react";
 import OpenAlgoChartTest from "../components/OpenAlgoChartTest";
 import type { Candle } from "../types/Candle";
 
+const PREVIEW_BASE_TIME = Math.floor(Date.now() / 1000);
+
 export default function OpenAlgoChartTestPage() {
   const candles = useMemo<Candle[]>(() => {
     const bars: Candle[] = [];
-    const now = Math.floor(Date.now() / 1000);
+    const now = PREVIEW_BASE_TIME;
     const interval = 60;
     let previous = 24500;
     for (let i = 0; i < 180; i++) {

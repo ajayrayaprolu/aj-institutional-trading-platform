@@ -15,7 +15,6 @@ const DEFAULT_CANDLE_COLORS: CandleColors = {
   wickDownColor: "#ef5350"
 };
 
-export { DEFAULT_CANDLE_COLORS };
 const DEFAULT_CHART_BACKGROUND = "#040428";
 
 const DEFAULT_CHART_TIMEZONE = "Asia/Kolkata";

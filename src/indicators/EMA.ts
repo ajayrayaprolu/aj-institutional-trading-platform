@@ -125,7 +125,7 @@ export class EMA {
                 .reduce((a, b) => a + b, 0) /
             period;
 
-        let previousEma = ema;
+        let previousEma: number;
 
         result.push({
             value: ema,

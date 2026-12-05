@@ -174,7 +174,7 @@ function expiryTimestamp(value: unknown, feed: Feed): number {
   if (!raw) return Number.MAX_SAFE_INTEGER;
   let match = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (match) return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  match = raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
+  match = raw.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
   if (match) {
     const first = Number(match[1]);
     const second = Number(match[2]);
@@ -715,7 +715,7 @@ function normalizeInstrument(
       }
     }
 
-    match = value.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
+    match = value.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
 
     if (match) {
       // Broker instrument masters commonly expose expiry as DD/MM/YYYY.
@@ -2911,7 +2911,7 @@ export default function AlgoHome() {
         setSearching(true);
         setSearchError("");
 
-        let instruments: Instrument[] = [];
+        const instruments: Instrument[] = [];
 
         const derivativeQuery = parseDerivativeSearchQuery(query);
         const hasSpecificContract = Boolean(derivativeQuery.hasSpecificContract);
@@ -2953,7 +2953,10 @@ export default function AlgoHome() {
             return payload;
           } catch (error) {
             if (timedOut && !controller.signal.aborted) {
-              throw new Error(`${label} timed out after 8 seconds. Check the broker catalogue service and retry.`);
+              throw new Error(
+                `${label} timed out after 8 seconds. Check the broker catalogue service and retry.`,
+                { cause: error },
+              );
             }
             throw error;
           } finally {

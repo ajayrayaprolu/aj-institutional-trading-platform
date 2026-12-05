@@ -62,11 +62,17 @@ export class ScannerEngine {
 	const searchData =
 		await searchResponse.json();
 	
-	const match =
-		searchData?.results?.find(
-		(item: any) =>
-			item?.yahooSymbol
-		);
+	const searchResults: unknown = searchData?.results;
+	const match = Array.isArray(searchResults)
+		? searchResults.find(
+			(item: unknown): item is { yahooSymbol: string } =>
+				typeof item === "object" &&
+				item !== null &&
+				"yahooSymbol" in item &&
+				typeof item.yahooSymbol === "string" &&
+				item.yahooSymbol.length > 0
+		)
+		: undefined;
 	
 	if (!match) {
 	

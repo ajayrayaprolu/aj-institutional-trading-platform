@@ -60,7 +60,7 @@ export async function loadStrategyBotStrikeGuidance(
   const aliases = underlying === "NIFTY" ? ["NIFTY", "NIFTY 50"]
     : underlying === "BANKNIFTY" ? ["BANKNIFTY", "BANK NIFTY", "NIFTY BANK"]
       : underlying === "SENSEX" ? ["SENSEX", "BSE SENSEX"] : [underlying];
-  const quote = quoteRows.find((row: any) => aliases.includes(canonicalUnderlying(row?.name)) || aliases.includes(String(row?.name ?? "").trim().toUpperCase()));
+  const quote = quoteRows.find((row: Record<string, unknown>) => aliases.includes(canonicalUnderlying(row?.name)) || aliases.includes(String(row?.name ?? "").trim().toUpperCase()));
   const spot = Number(quote?.ltp);
   if (quote?.available !== true || !Number.isFinite(spot) || spot <= 0) {
     throw new Error(`A verified ${underlying} spot quote is unavailable from ${broker.toUpperCase()}.`);
@@ -89,8 +89,8 @@ export async function loadStrategyBotStrikeGuidance(
     getJson(paramsFor("CE"), signal), getJson(paramsFor("PE"), signal),
   ]);
   const listed = [...(Array.isArray(callPayload?.results) ? callPayload.results : []), ...(Array.isArray(putPayload?.results) ? putPayload.results : [])];
-  const strikes = [...new Set<number>(listed.filter((row: any) => canonicalUnderlying(row?.underlying) === underlying && expiryIso(row?.expiry) === selectedExpiry)
-    .map((row: any) => Number(row?.strike)).filter((value: number) => Number.isFinite(value) && value > 0))].sort((a, b) => a - b);
+  const strikes = [...new Set<number>(listed.filter((row: Record<string, unknown>) => canonicalUnderlying(row?.underlying) === underlying && expiryIso(row?.expiry) === selectedExpiry)
+    .map((row: Record<string, unknown>) => Number(row?.strike)).filter((value: number) => Number.isFinite(value) && value > 0))].sort((a, b) => a - b);
   if (!strikes.length) throw new Error(`The ${broker.toUpperCase()} master did not return listed strikes for ${underlying} ${selectedExpiry}.`);
 
   const below = strikes.filter((strike) => strike < spot);

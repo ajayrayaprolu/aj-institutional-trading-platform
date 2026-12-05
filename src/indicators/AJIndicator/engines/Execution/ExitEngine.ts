@@ -124,7 +124,7 @@ export class ExitEngine {
         //--------------------------------------------------
 
         let partialExit = false;
-        let emergencyExit = false;
+        const emergencyExit = false;
 
         let exitLevel:
             ExitResult["exitLevel"] =
@@ -226,8 +226,6 @@ export class ExitEngine {
              ctx.liquiditySweep ?? false
         ){
 
-            emergencyExit = true;
-
             return{
 
                 closeTrade:true,
@@ -276,8 +274,6 @@ export class ExitEngine {
         if(
             structureReversal
         ){
-            emergencyExit = true;
-
             return{
 
                 closeTrade:true,

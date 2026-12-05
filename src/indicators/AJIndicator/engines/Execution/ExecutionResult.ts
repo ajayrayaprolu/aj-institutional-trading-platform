@@ -144,6 +144,15 @@ extends RuntimeExecutionResult {
     trailDistance?:number;
 
     //--------------------------------------------------
+    // RE-ENTRY
+    //--------------------------------------------------
+
+    // Re-entry is populated by the lifecycle/management path, but the
+    // planning-only ExecutionEngine result does not produce this field.
+    // Keep it optional so both result paths satisfy the shared contract.
+    reentryPrice?: number;
+
+    //--------------------------------------------------
     // TRADE MANAGEMENT
     //--------------------------------------------------
 

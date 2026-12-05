@@ -4,6 +4,7 @@
 
 import axios from "axios";
 import { aggregateCandles } from "../utils/candleAggregation.ts";
+import type { Candle } from "../../src/types/Candle";
 
 const YAHOO_BASE_URL =
     "https://query1.finance.yahoo.com/v8/finance/chart";
@@ -116,13 +117,14 @@ export class YahooFeed {
     async start(
         _handler?: (tick: unknown) => void
     ): Promise<void> {
+        void _handler;
         // Yahoo is HTTP based.
     }
 
     async getHistory(
         symbol: string,
         timeframe: string = "1m"
-    ): Promise<any[]> {
+    ): Promise<Candle[]> {
 
         const yahooSymbol =
             resolveYahooSymbol(symbol);
@@ -222,7 +224,7 @@ export class YahooFeed {
                     })
                 )
                 .filter(
-                    (candle: any) =>
+                    (candle: Candle) =>
                         candle.open != null &&
                         candle.high != null &&
                         candle.low != null &&
@@ -246,8 +248,10 @@ export class YahooFeed {
 
     async subscribe(
         _symbol: string,
-        _callback: (candle: any) => void
+        _callback: (candle: Candle) => void
     ): Promise<void> {
+        void _symbol;
+        void _callback;
 
         /*
          * Yahoo chart API is HTTP based.
@@ -260,6 +264,7 @@ export class YahooFeed {
     async unsubscribe(
         _symbol: string
     ): Promise<void> {
+        void _symbol;
     }
 
     async stop(): Promise<void> {

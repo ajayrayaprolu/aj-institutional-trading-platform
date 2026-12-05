@@ -110,11 +110,11 @@ export class AJRuntimeContextBuilder {
 		new Map<
 			string,
 			{
-				demandZones: any[];
-				supplyZones: any[];
-				fvgZones: any[];
-				liquidityZones: any[];
-				orderBlockZones: any[];
+				demandZones: Record<string, unknown>[];
+				supplyZones: Record<string, unknown>[];
+				fvgZones: Record<string, unknown>[];
+				liquidityZones: Record<string, unknown>[];
+				orderBlockZones: Record<string, unknown>[];
 			}
 		>();
 

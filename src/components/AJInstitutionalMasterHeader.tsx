@@ -107,7 +107,7 @@ export default function AJInstitutionalMasterHeader({
   const [pendingRegistrationCount, setPendingRegistrationCount] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
-  const [notifications, setNotifications] = useState<Array<{id: string; type: string; title: string; message: string; data: any; read: boolean; createdAt: number}>>([]);
+  const [notifications, setNotifications] = useState<Array<{id: string; type: string; title: string; message: string; data: unknown; read: boolean; createdAt: number}>>([]);
 
   useEffect(() => {
     let active = true;
@@ -530,7 +530,7 @@ export default function AJInstitutionalMasterHeader({
                               await fetch("/api/auth/notifications/read-all", { method: "PATCH", credentials: "include" });
                               setUnreadNotificationsCount(0);
                               setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-                            } catch {}
+                            } catch { /* Best-effort notification refresh; keep the current UI state. */ }
                           }}
                           style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #34445d", background: "#101e32", color: "#cbd5e1", fontSize: 12, cursor: "pointer" }}
                         >
@@ -580,7 +580,7 @@ export default function AJInstitutionalMasterHeader({
                                       await fetch(`/api/auth/notifications/${encodeURIComponent(n.id)}/read`, { method: "PATCH", credentials: "include" });
                                       setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x));
                                       setUnreadNotificationsCount(prev => Math.max(0, prev - 1));
-                                    } catch {}
+                                    } catch { /* Best-effort notification refresh; keep the current UI state. */ }
                                   }}
                                   style={{ alignSelf: "flex-start", padding: "4px 10px", borderRadius: 6, border: 0, background: "#1e3a5f", color: "#93c5fd", fontSize: 11, cursor: "pointer" }}
                                 >

@@ -81,14 +81,12 @@ function runBacktest(candles: Candle[], strategy: string, startingCapital: numbe
   const trades: Trade[] = []; let entry: { index: number; price: number } | null = null;
   for (let i=1;i<candles.length;i++) {
     // Signals are evaluated using the completed bar; simulated fill is at that bar's close.
-    let buy = false, sell = false;
-    if (strategy === "EMA Crossover") {
-      buy = fast[i-1] <= slow[i-1] && fast[i] > slow[i];
-      sell = fast[i-1] >= slow[i-1] && fast[i] < slow[i];
-    } else {
-      buy = rs[i-1] >= 30 && rs[i] < 30;
-      sell = rs[i-1] <= 70 && rs[i] > 70;
-    }
+    const buy = strategy === "EMA Crossover"
+      ? fast[i-1] <= slow[i-1] && fast[i] > slow[i]
+      : rs[i-1] >= 30 && rs[i] < 30;
+    const sell = strategy === "EMA Crossover"
+      ? fast[i-1] >= slow[i-1] && fast[i] < slow[i]
+      : rs[i-1] <= 70 && rs[i] > 70;
     if (buy && !entry) entry = { index: i, price: candles[i].close };
     else if (sell && entry) {
       const gross = (candles[i].close - entry.price) * quantity;

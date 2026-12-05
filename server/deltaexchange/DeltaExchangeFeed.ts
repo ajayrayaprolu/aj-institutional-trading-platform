@@ -106,7 +106,7 @@ function resolveInterval(timeframe: string): string {
 // Delta candles: { time (epoch seconds), open, high, low, close, volume }
 //==========================================
 
-function mapCandle(c: any): Candle {
+function mapCandle(c: Record<string, unknown>): Candle {
     const time = Number(c.time);
     return {
         time:
@@ -205,13 +205,16 @@ export class DeltaExchangeFeed {
             console.log(`[DELTA] ${pair}: ${requestedCandles.length} candles`);
             return requestedCandles;
 
-        } catch (error: any) {
+        } catch (error: unknown) {
+            const apiError = error && typeof error === "object"
+                ? error as { response?: { status?: unknown; data?: { details?: unknown; [key: string]: unknown } }; message?: unknown }
+                : undefined;
             console.error("[DELTA HISTORY ERROR]", {
                 symbol: pair,
                 timeframe: resolution,
-                status: error?.response?.status,
-                data: error?.response?.data,
-                message: error?.message
+                status: apiError?.response?.status,
+                data: apiError?.response?.data,
+                message: error instanceof Error ? error.message : String(error)
             });
             return [];
         }

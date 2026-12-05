@@ -8,7 +8,7 @@
 //✅ Adds liquidity validation (Open Interest + Volume).
 //✅ Adds expiry validation.
 //✅ Adds institutional validation score (0–100).
-//✅ Uses (input as any) for future-ready fields so it won't break until you expand OptionValidationTypes.ts
+// Future-ready option fields are described by ExtendedOptionValidationInput.
 
 import type {
     OptionValidationInput
@@ -19,6 +19,18 @@ import type {
     OptionValidationResult
 }
 from "./OptionValidationResult";
+
+type ExtendedOptionValidationInput = OptionValidationInput & {
+    premium?: number;
+    minPremium?: number;
+    maxPremium?: number;
+    iv?: number;
+    minIV?: number;
+    maxIV?: number;
+    openInterest?: number;
+    volume?: number;
+    expiryExpired?: boolean;
+};
 
 export class OptionValidationEngine {
 
@@ -214,17 +226,19 @@ export class OptionValidationEngine {
         // PREMIUM
         //--------------------------------------------------
 
+        const extendedInput = input as ExtendedOptionValidationInput;
+
         const premiumOk =
 
             this.premiumValid(
 
-                (input as any).premium,
+                extendedInput.premium,
 
-                (input as any).minPremium ??
+                extendedInput.minPremium ??
 
                     this.DEFAULT_MIN_PREMIUM,
 
-                (input as any).maxPremium ??
+                extendedInput.maxPremium ??
 
                     this.DEFAULT_MAX_PREMIUM
 
@@ -238,13 +252,13 @@ export class OptionValidationEngine {
 
             this.ivValid(
 
-                (input as any).iv,
+                extendedInput.iv,
 
-                (input as any).minIV ??
+                extendedInput.minIV ??
 
                     this.DEFAULT_MIN_IV,
 
-                (input as any).maxIV ??
+                extendedInput.maxIV ??
 
                     this.DEFAULT_MAX_IV
 
@@ -258,9 +272,9 @@ export class OptionValidationEngine {
 
             this.liquidityValid(
 
-                (input as any).openInterest,
+                extendedInput.openInterest,
 
-                (input as any).volume
+                extendedInput.volume
 
             );
 
@@ -270,7 +284,7 @@ export class OptionValidationEngine {
 
         const expiryValid =
 
-            !(input as any).expiryExpired;
+            !extendedInput.expiryExpired;
 
         //--------------------------------------------------
         // VALIDATION SCORE
@@ -324,12 +338,6 @@ export class OptionValidationEngine {
 
         return {
 
-            optionMode,
-
-            greekPass,
-
-            validationPassed,
-
             ...( {
 
                 strikeValid,
@@ -346,7 +354,12 @@ export class OptionValidationEngine {
 
                 validationScore
 
-            } as any )
+            } as unknown as OptionValidationResult ),
+
+            // Keep the authoritative validation flags after the spread.
+            optionMode,
+            greekPass,
+            validationPassed
 
         };
 

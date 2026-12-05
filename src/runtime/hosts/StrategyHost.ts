@@ -120,7 +120,7 @@ export class StrategyHost extends AJHost {
 
     processBar(
         runtimeResult: RuntimeResult
-    ): any {
+    ) {
     
         const result =
             this.execute(

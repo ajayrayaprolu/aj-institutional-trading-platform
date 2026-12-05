@@ -50,7 +50,7 @@ export interface InstrumentSource {
     // Generic
     //--------------------------------------------------
 
-    [key: string]: any;
+    [key: string]: unknown;
 
 }
 
@@ -91,15 +91,15 @@ export function getInstrument(
     }
 
     const source =
-        (item as any)[provider];
-    if (!source) {
+        (item as Record<string, unknown>)[provider];
+    if (!source || typeof source !== "object") {
         AJLoggingGate.warn(
             "[InstrumentMapper]",
             `Provider '${provider}' not configured for ${key}`
         );
         return null;
     }
-    return source;
+    return source as InstrumentSource;
 }
 
 //==================================================

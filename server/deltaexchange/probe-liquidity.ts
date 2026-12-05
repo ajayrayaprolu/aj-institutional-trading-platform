@@ -17,6 +17,19 @@ const REST_API =
 const STRIKE =
     Number(process.argv[2] ?? 83500);
 
+interface DeltaOptionProduct {
+    symbol: string;
+    contract_type?: string;
+    underlying_asset?: { symbol?: string };
+    state?: string;
+    settlement_time?: string;
+    strike_price?: string | number;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
 async function main() {
 
     const prodRes = await axios.get(
@@ -24,15 +37,21 @@ async function main() {
         { timeout: 20000 }
     );
 
-    const puts = prodRes.data.result.filter(
-        (p: any) =>
-            p.contract_type === "put_options" &&
-            p.underlying_asset?.symbol === "BTC" &&
-            p.state === "live"
-    );
+    const productRows: unknown = prodRes.data?.result;
+    const puts: DeltaOptionProduct[] = Array.isArray(productRows)
+        ? productRows.filter(
+            (value: unknown): value is DeltaOptionProduct =>
+                isRecord(value) &&
+                value.contract_type === "put_options" &&
+                isRecord(value.underlying_asset) &&
+                value.underlying_asset.symbol === "BTC" &&
+                value.state === "live" &&
+                typeof value.symbol === "string"
+        )
+        : [];
 
     // Group by expiry, take the strike nearest to STRIKE per expiry
-    const byExpiry = new Map<string, any[]>();
+    const byExpiry = new Map<string, DeltaOptionProduct[]>();
 
     for (const p of puts) {
         const d = String(p.settlement_time ?? "").slice(0, 10);
@@ -46,12 +65,13 @@ async function main() {
     for (const [expiry, rows] of [...byExpiry.entries()].sort()) {
 
         rows.sort(
-            (a: any, b: any) =>
+            (a, b) =>
                 Math.abs(Number(a.strike_price) - STRIKE) -
                 Math.abs(Number(b.strike_price) - STRIKE)
         );
 
         const p = rows[0];
+        if (!p) continue;
 
         try {
 
@@ -77,17 +97,22 @@ async function main() {
                 `candles(7d,5m)=${n}`
             );
 
-        } catch (e: any) {
-
+        } catch (error: unknown) {
+            const response = axios.isAxiosError(error) ? error.response : undefined;
             console.log(
                 `${expiry}  ${p.symbol}  strike=${p.strike_price}  ` +
-                `FAIL ${e?.response?.status ?? ""}`
+                `FAIL ${response?.status ?? ""}`
             );
         }
     }
 }
 
-main().catch(e => {
-    console.error("probe failed:", e?.response?.status, e?.message);
+main().catch((error: unknown) => {
+    const response = axios.isAxiosError(error) ? error.response : undefined;
+    console.error(
+        "probe failed:",
+        response?.status,
+        error instanceof Error ? error.message : String(error)
+    );
     process.exit(1);
 });

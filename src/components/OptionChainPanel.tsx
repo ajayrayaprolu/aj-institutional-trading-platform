@@ -74,7 +74,7 @@ function canonicalExpiryLabel(value?: string): string {
   return String(value ?? "").trim().toUpperCase();
 }
 
-function normalize(raw: any, type: "CE" | "PE", underlying: string, expiry: string): Contract | null {
+function normalize(raw: Record<string, unknown>, type: "CE" | "PE", underlying: string, expiry: string): Contract | null {
   const requestedUnderlying = canonicalUnderlying(underlying);
   const actualUnderlying = canonicalUnderlying(raw?.underlying);
   const actualExpiry = toIsoExpiry(String(raw?.expiry ?? ""));
@@ -97,7 +97,7 @@ function normalize(raw: any, type: "CE" | "PE", underlying: string, expiry: stri
     nativeSymbol,
     brokerNativeId: String(raw?.brokerNativeId ?? raw?.token ?? raw?.securityId ?? nativeSymbol).trim(),
     exchange: String(raw?.exchange ?? "").trim() || undefined,
-    segment: raw?.segment,
+    segment: typeof raw?.segment === "string" ? raw.segment : undefined,
     underlying: actualUnderlying,
     expiry: actualExpiry,
     strike,
@@ -109,7 +109,7 @@ function normalize(raw: any, type: "CE" | "PE", underlying: string, expiry: stri
 }
 
 // AJ_DIAG_20261104
-function explainContractReject(raw: any, type: "CE" | "PE", underlying: string, expiry: string): string {
+function explainContractReject(raw: Record<string, unknown>, type: "CE" | "PE", underlying: string, expiry: string): string {
   if (!raw) return "empty_row";
   const reqU = canonicalUnderlying(underlying), actU = canonicalUnderlying(raw?.underlying);
   if (!actU || actU !== reqU) return "underlying_mismatch:" + actU + "!=" + reqU;
@@ -222,8 +222,8 @@ export default function OptionChainPanel({ broker, underlying, underlyingPrice, 
           const payload = await response.json();
           if (!response.ok || payload?.success === false) throw new Error(payload?.error || `${brokerPath} option search failed (HTTP ${response.status}).`);
           const rows = Array.isArray(payload?.results) ? payload.results : Array.isArray(payload?.contracts) ? payload.contracts : [];
-          const normalizedRows = rows.map((row: any) => normalize(row, type, underlying.trim().toUpperCase(), expiry)).filter(Boolean) as Contract[];
-          const firstRejected = rows.find((row: any) => !normalize(row, type, underlying.trim().toUpperCase(), expiry));
+          const normalizedRows = rows.map((row: Record<string, unknown>) => normalize(row, type, underlying.trim().toUpperCase(), expiry)).filter(Boolean) as Contract[];
+          const firstRejected = rows.find((row: Record<string, unknown>) => !normalize(row, type, underlying.trim().toUpperCase(), expiry));
           reportMarketDiag("OPTIONS_CONTRACT_SEARCH_RESPONSE", { broker: brokerPath, type, httpStatus: response.status, requestedUnderlying: underlying.trim().toUpperCase(), requestedExpiry: params.get("expiry") ?? "", returned: rows.length, accepted: normalizedRows.length, sampleUnderlying: String(rows[0]?.underlying ?? ""), sampleExpiry: String(rows[0]?.expiry ?? ""), sampleType: String(rows[0]?.optionType ?? rows[0]?.type ?? ""), sampleStrike: String(rows[0]?.strike ?? ""), rejectReason: firstRejected ? explainContractReject(firstRejected, type, underlying.trim().toUpperCase(), expiry) : "" }, 10000);
           return normalizedRows;
         };

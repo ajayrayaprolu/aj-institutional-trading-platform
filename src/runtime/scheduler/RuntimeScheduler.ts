@@ -23,6 +23,12 @@ export interface RuntimeSchedule {
     executionCount: number;
 }
 
+export interface RuntimeOptimizationResult {
+    executionAllowed: boolean;
+    recommendation: string;
+    executionScore: number;
+}
+
 export interface RuntimeSchedulerResult {
     shouldExecute: boolean;
     executionMode: ExecutionMode;
@@ -76,7 +82,7 @@ export class RuntimeScheduler {
 
     static schedule(
         runtime: RuntimeContext,
-        optimization: any
+        optimization: RuntimeOptimizationResult
     ): RuntimeSchedulerResult {
 
         //--------------------------------------------------

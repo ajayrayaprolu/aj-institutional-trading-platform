@@ -65,7 +65,7 @@ export class IndicatorLibrary {
     // SAFE GUARDS (VERY IMPORTANT FOR BACKTEST STABILITY)
     //--------------------------------------------------
 
-    static safeNumber(value: any, fallback = 0): number {
+    static safeNumber(value: unknown, fallback = 0): number {
         const num = Number(value);
         return isNaN(num) ? fallback : num;
     }

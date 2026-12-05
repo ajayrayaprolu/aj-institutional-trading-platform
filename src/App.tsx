@@ -649,14 +649,16 @@ function App() {
     }
 
     let finalized = false;
-    let closePoll: number | undefined;
-    let timeout: number | undefined;
-    let onMessage: (event: MessageEvent) => void;
+    const authHandles: {
+      closePoll?: number;
+      timeout?: number;
+      onMessage: (event: MessageEvent) => void;
+    } = { onMessage: () => undefined };
 
     const cleanup = () => {
-      window.removeEventListener("message", onMessage);
-      if (closePoll !== undefined) window.clearInterval(closePoll);
-      if (timeout !== undefined) window.clearTimeout(timeout);
+      window.removeEventListener("message", authHandles.onMessage);
+      if (authHandles.closePoll !== undefined) window.clearInterval(authHandles.closePoll);
+      if (authHandles.timeout !== undefined) window.clearTimeout(authHandles.timeout);
     };
 
     const verify = async () => {
@@ -666,7 +668,7 @@ function App() {
       await verifyBrokerAfterReconnect(nextFeed);
     };
 
-    onMessage = (event: MessageEvent) => {
+    authHandles.onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       const message = event.data as {
         type?: string;
@@ -688,15 +690,15 @@ function App() {
       if (message.status === "success") void verify();
     };
 
-    window.addEventListener("message", onMessage);
+    window.addEventListener("message", authHandles.onMessage);
 
     // The callback pages close the popup after success. This also covers
     // browsers/providers that complete login without delivering postMessage.
-    closePoll = window.setInterval(() => {
+    authHandles.closePoll = window.setInterval(() => {
       if (popup.closed) void verify();
     }, 500);
 
-    timeout = window.setTimeout(() => {
+    authHandles.timeout = window.setTimeout(() => {
       if (finalized) return;
       finalized = true;
       cleanup();

@@ -64,8 +64,9 @@ export class SectorAllocationEngine {
         signal: AllocationSignal
     ): SectorAllocationResult {
     
+        const sectorWeights = (context as PortfolioContext & { sectorWeights?: Record<string, number> }).sectorWeights;
         const sectors =
-            (context as any).sectorWeights ?? {
+            sectorWeights ?? {
                 TECH: 20,
                 BANKING: 15,
                 ENERGY: 10,
@@ -76,7 +77,7 @@ export class SectorAllocationEngine {
             };
     
         const strength =
-            (signal as any).allocationStrength ?? 1;
+            (signal as AllocationSignal & { allocationStrength?: number }).allocationStrength ?? 1;
     
         const sectorExposure: Record<string, number> = {};
         const sectorRiskScore: Record<string, number> = {};

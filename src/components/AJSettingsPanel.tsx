@@ -267,7 +267,7 @@ export default function AJSettingsPanel({
             value={settings.tradeEngineMode}
             onChange={e=>{
                 update({
-                    tradeEngineMode:e.target.value as any
+                    tradeEngineMode:e.target.value as AJIndicatorSettings["tradeEngineMode"]
                 });
 
                 AJSettingsBridge.apply(

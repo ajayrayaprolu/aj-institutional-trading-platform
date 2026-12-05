@@ -335,13 +335,13 @@ export class ScalpingExecutionEngine {
         // LONG
         //--------------------------------------------------
 
-        let stopLoss = 0;
+        let stopLoss: number;
 
-        let breakEven = p.entryPrice;
+        const breakEven = p.entryPrice;
 
-        let target1 = 0;
+        let target1: number;
 
-        let target2 = 0;
+        let target2: number;
 
         if (
 

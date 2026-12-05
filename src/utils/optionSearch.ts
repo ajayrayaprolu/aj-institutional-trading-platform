@@ -79,7 +79,7 @@ function normalizeExpiry(value: unknown): string {
   return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : "";
 }
 
-export function canonicalizeOptionInstrument<T extends Record<string, any>>(input: T): T & Record<string, any> {
+export function canonicalizeOptionInstrument<T extends Record<string, unknown>>(input: T): T & Record<string, any> {
   const native = [input.tradingSymbol, input.tradingsymbol, input.symbol, input.displayName, input.name]
     .map(parseNativeOptionSymbol).find(Boolean);
   const optionType = String(input.optionType ?? input.option_type ?? input.optiontype ?? input.right ?? native?.optionType ?? "").toUpperCase();

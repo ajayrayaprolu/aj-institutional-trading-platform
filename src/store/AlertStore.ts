@@ -66,9 +66,11 @@ function save(state: PriceAlert[]) {
 
 function beep() {
     try {
-        const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
-        if (!Ctx) return;
-        const ctx = new Ctx();
+        const AudioContextConstructor =
+            window.AudioContext ??
+            (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioContextConstructor) return;
+        const ctx = new AudioContextConstructor();
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.connect(gain);

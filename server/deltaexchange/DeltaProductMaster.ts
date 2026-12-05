@@ -267,12 +267,14 @@ export async function deltaCandleDepth(
             }
         );
 
-        const rows = response?.data?.result;
-        const list = Array.isArray(rows) ? rows : [];
+        const rows: unknown = response?.data?.result;
+        const list: Array<Record<string, unknown>> = Array.isArray(rows)
+            ? rows as Array<Record<string, unknown>>
+            : [];
 
         // Depth = candles with real variation or volume.
         // Flat mark-only prints do not count.
-        const depth = list.filter((c: any) =>
+        const depth = list.filter((c) =>
             Number(c.high) !== Number(c.low) ||
             Number(c.volume) > 0
         ).length;

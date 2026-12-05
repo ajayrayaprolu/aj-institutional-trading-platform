@@ -203,13 +203,13 @@ export class RiskModel {
 
             true;
 
-        let confidence =
+        const confidence =
 
             input.confidence ??
 
             0;
 
-        let riskScore =
+        const riskScore =
 
             input.riskScore ??
 

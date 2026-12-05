@@ -67,8 +67,12 @@ async function main() {
         const res = await axios.get(`${REST_API}/v2/products`, { timeout: 15000 });
         const count = Array.isArray(res?.data?.result) ? res.data.result.length : 0;
         console.log(`[OK]   Public API reachable - /v2/products returned ${count} products in ${Date.now() - t0}ms`);
-    } catch (e: any) {
-        console.log("[FAIL] Public API NOT reachable:", e?.response?.status ?? e?.message);
+    } catch (error: unknown) {
+        const response = axios.isAxiosError(error) ? error.response : undefined;
+        console.log(
+            "[FAIL] Public API NOT reachable:",
+            response?.status ?? (error instanceof Error ? error.message : String(error))
+        );
         console.log("       Check internet / firewall. Auth test skipped.");
         process.exit(1);
     }
@@ -108,9 +112,14 @@ async function main() {
         console.log("");
         console.log("RESULT: LOGIN SUCCESSFUL - Delta Exchange connection is ready.");
         process.exit(0);
-    } catch (e: any) {
-        const status = e?.response?.status;
-        const data = e?.response?.data;
+    } catch (error: unknown) {
+        const response = axios.isAxiosError(error) ? error.response : undefined;
+        const status = response?.status;
+        const data = response?.data as {
+            error?: { code?: string };
+            meta?: { error?: { code?: string } };
+        } | undefined;
+        const message = error instanceof Error ? error.message : String(error);
 
         if (status === 401 || status === 403) {
             console.log("[FAIL] AUTH REJECTED (401/403).");
@@ -122,7 +131,7 @@ async function main() {
         } else if (status === 429) {
             console.log("[FAIL] Rate limited (429) - wait a minute and re-run.");
         } else {
-            console.log(`[FAIL] Unexpected error (status=${status ?? "?"}):`, e?.message);
+            console.log(`[FAIL] Unexpected error (status=${status ?? "?"}):`, message);
         }
         process.exit(1);
     }

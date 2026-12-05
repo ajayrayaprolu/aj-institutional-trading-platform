@@ -75,12 +75,20 @@ export class WorkspaceStore {
 
     try {
 
-      const state =
-        JSON.parse(raw);
+      const parsed: unknown = JSON.parse(raw);
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        !("charts" in parsed) ||
+        !Array.isArray(parsed.charts)
+      ) {
+        return null;
+      }
 
+      const state = parsed as WorkspaceState;
       state.charts =
         state.charts.map(
-          (chart: any) => ({
+          (chart: ChartConfig) => ({
 
             ...chart,
 

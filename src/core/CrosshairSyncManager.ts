@@ -50,10 +50,10 @@ export class CrosshairSyncManager {
             .setVisibleRange({
               from: time,
               to: time
-            } as any);
+            });
 
         } catch {
-
+          // A chart may be disposing while another chart broadcasts its crosshair.
         }
 
       }

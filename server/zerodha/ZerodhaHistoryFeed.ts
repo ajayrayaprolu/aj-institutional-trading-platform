@@ -143,15 +143,18 @@ implements IDataFeed {
 		
 		}
 		
-		catch (error: any) {
+		catch (error: unknown) {
+                const apiError = error && typeof error === "object"
+                ? error as { response?: { status?: unknown; data?: { details?: unknown; [key: string]: unknown } }; message?: unknown }
+                : undefined;
 		
 			AJLoggingGate.warn(
 		
 				"[ZERODHA HISTORY]",
 		
-				error?.response?.data?.details ??
+				apiError?.response?.data?.details ??
 		
-				error?.message
+				apiError?.message ?? String(error)
 		
 			);
 		
@@ -182,7 +185,7 @@ implements IDataFeed {
 
                 .map(
 
-                    (row:any) => {
+                    (row: Record<string, unknown>) => {
 
                         //--------------------------------------------------
                         // API returns:
@@ -202,7 +205,7 @@ implements IDataFeed {
                             Math.floor(
 
                                 new Date(
-                                    row.date
+                                    String(row.date)
                                 ).getTime()
 
                                 / 1000
@@ -346,6 +349,8 @@ implements IDataFeed {
 		) => void
 	
 	): void {
+		// The server-side KiteTicker pipeline owns delivery; this client callback is intentionally unused.
+		void callback;
 	
 		AJLoggingGate.log(
 			"[ZERODHA LIVE]",

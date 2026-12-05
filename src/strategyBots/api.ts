@@ -6,8 +6,17 @@ async function req<T>(path: string, broker: string, init?: RequestInit): Promise
   const separator = path.includes('?') ? '&' : '?';
   const url = `${BASE}${path}${separator}broker=${encodeURIComponent(broker)}`;
   const r = await fetch(url, { credentials: 'include', headers: { 'Content-Type': 'application/json' }, ...init });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((j as any).error || `HTTP ${r.status}`);
+  const j: unknown = await r.json().catch((): unknown => ({}));
+  if (!r.ok) {
+    const serverMessage =
+      typeof j === "object" &&
+      j !== null &&
+      "error" in j &&
+      typeof j.error === "string"
+        ? j.error
+        : "";
+    throw new Error(serverMessage || `HTTP ${r.status}`);
+  }
   return j as T;
 }
 export const listBots = (broker: string) => req<StrategyBotConfig[]>('', broker);

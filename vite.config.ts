@@ -15,10 +15,11 @@ const ROOT = import.meta.dirname;
 // All unrelated Vite errors and warnings remain visible in the console.
 const viteLogger = createLogger();
 const originalLoggerError = viteLogger.error.bind(viteLogger);
+const ANSI_ESCAPE_SEQUENCE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 
 viteLogger.error = (message, options) => {
     const plainMessage = String(message)
-        .replace(/\u001b\[[0-9;]*m/g, "")
+        .replace(ANSI_ESCAPE_SEQUENCE, "")
         .replace(/[\r\n]+/g, " ")
         .replace(/\s{2,}/g, " ")
         .trim();
@@ -36,7 +37,9 @@ viteLogger.error = (message, options) => {
                 `${new Date().toISOString()} ${plainMessage}${proxyError?.name ? ` cause=${proxyError.name}` : ""}${proxyError?.code ? ` code=${proxyError.code}` : ""}${nestedCodes.length ? ` causes=${nestedCodes.join(",")}` : ""}\n`,
                 "utf8"
             );
-        } catch {}
+        } catch {
+            // Logging is best-effort; proxy handling must continue if disk writes fail.
+        }
 
         return;
     }
@@ -52,7 +55,9 @@ for (const candidate of configuredTlsHost.split(/[;,\s]+/).filter(Boolean)) {
     try {
         const host = /^https?:\/\//i.test(candidate) ? new URL(candidate).hostname : candidate.replace(/:\d+$/, "");
         if (host && !/[\s/\\,;]/.test(host)) { viteTlsHostname = host.toLowerCase(); break; }
-    } catch {}
+    } catch {
+        // Ignore malformed host candidates and continue checking the remaining values.
+    }
 }
 const FRONTEND_TLS_DIR = path.resolve(ROOT, "server", ".runtime-cert");
 const TLS_KEY = path.join(FRONTEND_TLS_DIR, `${viteTlsHostname}-key.pem`);

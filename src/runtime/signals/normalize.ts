@@ -55,7 +55,12 @@ export class Normalize {
 					: "COVER";
 	
 		const stateResult =
-			d.state as any;
+			d.state !== null && typeof d.state === "object"
+				? d.state as {
+					engineState?: Signal["state"];
+					enteredExecuted?: boolean;
+				}
+				: undefined;
 	
 		return {
 			index,

@@ -111,6 +111,7 @@ export class PositionSizing {
         finalSize: number,
         _portfolio: PortfolioEngineResult
     ): number {
+        void _portfolio;
     
         const maxCap = 100;
     

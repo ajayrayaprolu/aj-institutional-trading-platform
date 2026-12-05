@@ -25,7 +25,7 @@
 //==========================================
 
 import crypto from "crypto";
-import axios from "axios";
+import axios, { type AxiosResponse } from "axios";
 
 const REST_API = process.env.DELTA_API_BASE ?? "https://api.india.delta.exchange";
 
@@ -72,7 +72,7 @@ export async function deltaAuthenticatedRequest(
     method: "GET" | "POST" | "PUT" | "DELETE",
     pathWithQuery: string,
     body?: Record<string, unknown>
-): Promise<any> {
+): Promise<AxiosResponse<unknown>> {
 
     const { apiKey, apiSecret } = getDeltaCredentials();
 
@@ -123,7 +123,7 @@ export async function deltaAuthenticatedRequest(
 export async function checkDeltaCredentials(): Promise<{
     ok: boolean;
     message: string;
-    details?: any;
+    details?: unknown;
 }> {
 
     const { apiKey, apiSecret } = getDeltaCredentials();
@@ -146,10 +146,13 @@ export async function checkDeltaCredentials(): Promise<{
             details: response?.data?.result ?? response?.data
         };
 
-    } catch (error: any) {
+    } catch (error: unknown) {
+        const apiError = error && typeof error === "object"
+                ? error as { response?: { status?: unknown; data?: { details?: unknown; [key: string]: unknown } }; message?: unknown }
+                : undefined;
 
-        const status = error?.response?.status;
-        const data = error?.response?.data;
+        const status = apiError?.response?.status;
+        const data = apiError?.response?.data;
 
         if (status === 401 || status === 403) {
             return {
@@ -177,7 +180,7 @@ export async function checkDeltaCredentials(): Promise<{
             message:
                 "Delta Exchange check failed with an unexpected error - " +
                 "see details in the log.",
-            details: data ?? error?.message
+            details: data ?? (error instanceof Error ? error.message : String(error))
         };
     }
 }

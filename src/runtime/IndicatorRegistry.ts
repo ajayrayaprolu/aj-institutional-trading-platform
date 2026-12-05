@@ -189,7 +189,7 @@ export class IndicatorRegistry {
             calculate(
                 _payload: AJIndicatorPayload
             ) {
-            
+                void _payload;
                 throw new Error(
                     "AJHost is no longer callable from IndicatorRegistry."
                 );

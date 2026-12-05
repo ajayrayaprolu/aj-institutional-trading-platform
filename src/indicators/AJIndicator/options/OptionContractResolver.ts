@@ -184,6 +184,7 @@ export class OptionContractResolver {
         private static monthlyExpiry(
             _symbol:string
         ):Date{
+            void _symbol;
 
             const expiry =
                 new Date();

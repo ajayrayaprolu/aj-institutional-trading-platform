@@ -131,6 +131,7 @@ export class PortfolioAI {
         riskAI: RiskAIResult,
         _signal: AllocationSignal
     ): PortfolioAIResult {
+        void _signal;
 
         const health = this.portfolioHealth(portfolio);
 

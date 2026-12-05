@@ -21,7 +21,7 @@ async function main() {
         { timeout: 20000 }
     );
 
-    const rows: any[] =
+    const rows: Record<string, unknown>[] =
         response?.data?.result ?? [];
 
     console.log(
@@ -135,9 +135,9 @@ async function main() {
     });
     console.log(resolved ? JSON.stringify({
         symbol: resolved.symbol,
-        strike: resolved.strike,
-        expiry: resolved.expiryIso,
-        snapped: (resolved as any).snapped
+        strike: (resolved as unknown as { strike?: unknown }).strike,
+        expiry: (resolved as unknown as { expiryIso?: unknown }).expiryIso,
+        snapped: (resolved as unknown as { snapped?: unknown }).snapped
     }) : "null");
 }
 

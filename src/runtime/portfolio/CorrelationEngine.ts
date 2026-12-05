@@ -132,6 +132,7 @@ export class CorrelationEngine {
         context: PortfolioContext,
         _signal: AllocationSignal
     ): CorrelationEngineResult {
+        void _signal;
     
         const matrix =
             this.buildCorrelationMatrix(context);

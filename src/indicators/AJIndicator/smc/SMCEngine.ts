@@ -84,7 +84,7 @@ export class SMCEngine {
                     ? smcShort
                     : smcLong || smcShort;
 
-        let smcReason = "WAIT";
+        let smcReason: string;
 
         if (smcLong) {
             smcReason =

@@ -140,7 +140,7 @@ function canonicalDate(value: unknown): string {
     const raw = String(value ?? "").trim().toUpperCase();
     let match = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
     if (match) return `${match[1]}-${String(Number(match[2])).padStart(2, "0")}-${String(Number(match[3])).padStart(2, "0")}`;
-    match = raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
+    match = raw.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
     if (match) {
         const a = Number(match[1]), b = Number(match[2]), y = match[3];
         const month = a > 12 ? b : a;
@@ -180,7 +180,7 @@ function compactUnderlying(value: unknown): string {
     return key;
 }
 
-function exactContractMatch(contract: any, canonical: OptionContractIdentity): boolean {
+function exactContractMatch(contract: Record<string, unknown>, canonical: OptionContractIdentity): boolean {
     if (!contract) return false;
     const side = String(contract.optionType ?? contract.option_type ?? contract.optiontype ?? contract.right ?? contract.instrument_type ?? "").toUpperCase();
     const strike = Number(contract.strike ?? contract.strikePrice ?? contract.strike_price);
@@ -290,14 +290,14 @@ export function resolveOptionContract(
         };
         const aliases = underlyingAliases[canonical.underlying] ?? [canonical.underlying];
         const rows = getZerodhaInstruments();
-        const contract = rows.find((row: any) =>
+        const contract = rows.find((row: Record<string, unknown>) =>
             aliases.includes(String(row.name ?? row.underlying ?? "").trim().toUpperCase()) &&
             ["CE", "PE"].includes(String(row.instrument_type ?? "").toUpperCase()) &&
             String(row.instrument_type).toUpperCase() === canonical.optionType &&
             Number(row.strike) === canonical.strike &&
             expiryKey(row.expiry) === expiryKey(canonical.expiry) &&
             (!canonical.exchange || String(row.exchange ?? "").toUpperCase() === canonical.exchange)
-        ) as any;
+        ) as Record<string, unknown> | undefined;
         if (!contract) return null;
         const lotSize = Number(contract.lot_size);
         const tickSize = Number(contract.tick_size);
@@ -310,11 +310,11 @@ export function resolveOptionContract(
         return {
             datasource: "ZERODHA",
             canonical,
-            symbol: contract.tradingsymbol,
-            tradingSymbol: contract.tradingsymbol,
+            symbol: String(contract.tradingsymbol),
+            tradingSymbol: String(contract.tradingsymbol),
             token,
-            exchange: contract.exchange,
-            segment: contract.segment,
+            exchange: String(contract.exchange ?? ""),
+            segment: String(contract.segment ?? ""),
             lotSize,
             tickSize,
             raw: contract
@@ -397,7 +397,7 @@ export function resolveOptionContract(
 
         const contract =
             Array.isArray(matches)
-                ? matches.find((candidate: any) => exactContractMatch(candidate, canonical))
+                ? matches.find((candidate: Record<string, unknown>) => exactContractMatch(candidate, canonical))
                 : null;
 
         if (!contract) {
@@ -458,7 +458,7 @@ export function resolveOptionContract(
 
         const contract =
             Array.isArray(matches)
-                ? matches.find((candidate: any) => exactContractMatch(candidate, canonical))
+                ? matches.find((candidate: Record<string, unknown>) => exactContractMatch(candidate, canonical))
                 : null;
 
         if (!contract) {

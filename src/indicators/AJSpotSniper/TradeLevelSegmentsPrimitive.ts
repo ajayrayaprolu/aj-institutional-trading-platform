@@ -160,7 +160,7 @@ export class TradeLevelSegmentsPrimitive {
             const paneHeight = scope.mediaSize.height;
             const ts = this.chart.timeScale();
 
-            let dataLen = 0;
+            let dataLen: number;
             try {
                 const d = (this.series as unknown as { data?: () => readonly unknown[] }).data;
                 dataLen = typeof d === "function" ? d.call(this.series).length : 0;
@@ -168,7 +168,7 @@ export class TradeLevelSegmentsPrimitive {
                 dataLen = 0;
             }
 
-            let spacing = 6;
+            let spacing: number;
             try {
                 spacing = (ts.options() as { barSpacing?: number }).barSpacing ?? 6;
             } catch {

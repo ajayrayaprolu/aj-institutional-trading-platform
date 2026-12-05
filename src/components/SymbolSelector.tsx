@@ -884,7 +884,7 @@ export default function SymbolSelector({
             const results: SymbolSearchResult[] = Array.isArray(data.results)
                 ? data.results.map((item: any): SymbolSearchResult => {
                     // Format expiry as DDMMM (e.g., 06OCT)
-                    let rawExpiry = String(item.expiry ?? "").trim().toUpperCase();
+                    const rawExpiry = String(item.expiry ?? "").trim().toUpperCase();
                     const MONTH_ABBR = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
 
                     let displayExpiry = rawExpiry;

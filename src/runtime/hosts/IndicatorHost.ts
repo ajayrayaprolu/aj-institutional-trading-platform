@@ -41,7 +41,7 @@ export class IndicatorHost extends AJHost {
 
     process(
         runtimeResult: RuntimeResult
-    ): any {
+    ) {
     
         this.beforeProcess();
     

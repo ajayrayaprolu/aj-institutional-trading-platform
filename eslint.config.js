@@ -15,6 +15,8 @@ export default defineConfig([
     '**/dist/**',
     'node_modules/**',
     '**/node_modules/**',
+	'**/src/indicators/Openalgo/**',
+	
 
     // Deployment / maintenance scripts and archived script snapshots.
     // These are intentionally excluded; src/ and server/ remain linted.

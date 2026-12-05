@@ -139,7 +139,7 @@ export interface AJIndicatorPayload {
     // LEGACY
     //--------------------------------------------------
 
-    candles?: any[];
+    candles?: unknown[];
 
     symbol?: string;
 

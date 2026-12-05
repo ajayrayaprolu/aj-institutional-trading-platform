@@ -74,8 +74,7 @@ export class LifecycleEngine {
         const currentState =
             ctx.state;
 
-        let nextState =
-            currentState;
+        let nextState: EngineState;
 
 		//--------------------------------------------------
 		// FLAGS
@@ -85,7 +84,7 @@ export class LifecycleEngine {
 		
 		let emergencyExit = false;
 		
-		let tradeCancelled = false;
+		const tradeCancelled = false;
 		
 		//--------------------------------------------------
 		// TRANSITION

@@ -174,8 +174,10 @@ function getWebSocketBase(
 // KLINE MAPPER
 //==========================================
 
+type BinanceKline = readonly [number | string, number | string, number | string, number | string, number | string, number | string];
+
 function mapKline(
-    k: any
+    k: BinanceKline
 ): Candle {
 
     return {
@@ -327,7 +329,10 @@ export class BinanceFeed {
                 ? aggregateCandles(candles, 10)
                 : candles;
 
-        } catch (error: any) {
+        } catch (error: unknown) {
+            const apiError = error && typeof error === "object"
+                ? error as { response?: { status?: unknown; data?: { details?: unknown; [key: string]: unknown } }; message?: unknown }
+                : undefined;
 
             console.error(
                 `[BINANCE ${resolvedMarket.toUpperCase()} ` +
@@ -339,13 +344,13 @@ export class BinanceFeed {
                     timeframe: interval,
 
                     status:
-                        error?.response?.status,
+                        apiError?.response?.status,
 
                     data:
-                        error?.response?.data,
+                        apiError?.response?.data,
 
                     message:
-                        error?.message
+                        apiError?.message ?? (error instanceof Error ? error.message : String(error))
                 }
             );
 

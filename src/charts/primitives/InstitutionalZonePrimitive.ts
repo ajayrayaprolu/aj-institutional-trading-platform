@@ -180,7 +180,7 @@ export class InstitutionalZonePrimitive {
                     existing.primitive
                 );
             }
-            catch {}
+            catch { /* A detached primitive may already be unavailable; continue cleanup. */ }
         }
         this.zones =
             this.zones.filter(

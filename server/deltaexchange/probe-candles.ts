@@ -17,6 +17,14 @@ const REST_API =
 const SYMBOL =
     process.argv[2] ?? "P-BTC-83500-231026";
 
+interface DeltaProbeProduct {
+    symbol: string;
+    id: number;
+    contract_type?: string;
+    state?: string;
+    settlement_time?: string;
+}
+
 async function main() {
 
     // 1. Resolve the product
@@ -25,9 +33,18 @@ async function main() {
         { timeout: 20000 }
     );
 
-    const product = prodRes.data.result.find(
-        (x: any) => x.symbol === SYMBOL
-    );
+    const productRows: unknown = prodRes.data?.result;
+    const product = Array.isArray(productRows)
+        ? productRows.find(
+            (value: unknown): value is DeltaProbeProduct =>
+                typeof value === "object" &&
+                value !== null &&
+                "symbol" in value &&
+                value.symbol === SYMBOL &&
+                "id" in value &&
+                typeof value.id === "number"
+        )
+        : undefined;
 
     if (!product) {
         console.log(`product not found: ${SYMBOL}`);
@@ -74,21 +91,26 @@ async function main() {
                     : "")
             );
 
-        } catch (e: any) {
+        } catch (error: unknown) {
+            const response = axios.isAxiosError(error) ? error.response : undefined;
+            const details =
+                response?.data ??
+                (error instanceof Error ? error.message : String(error));
 
             console.log(
-                `${label}: FAIL ${e?.response?.status ?? ""} ` +
-                `${JSON.stringify(e?.response?.data ?? e?.message).slice(0, 300)}`
+                `${label}: FAIL ${response?.status ?? ""} ` +
+                `${JSON.stringify(details).slice(0, 300)}`
             );
         }
     }
 }
 
-main().catch(e => {
+main().catch((error: unknown) => {
+    const response = axios.isAxiosError(error) ? error.response : undefined;
     console.error(
         "probe failed:",
-        e?.response?.status,
-        e?.message
+        response?.status,
+        error instanceof Error ? error.message : String(error)
     );
     process.exit(1);
 });

@@ -48,7 +48,7 @@ interface ZerodhaTick {
     oiHigh:number;
     oiLow:number;
     timestamp:number;
-    raw:any;
+    raw: unknown;
 
 }
 
@@ -114,6 +114,8 @@ implements IDataFeed {
         _symbol:string,
         _timeframe="1m"
     ):Promise<Candle[]> {
+        void _symbol;
+        void _timeframe;
         return [];
     }
 
@@ -183,6 +185,7 @@ implements IDataFeed {
 				return this.loggedIn;
 			}
 			catch (err) {
+                void err;
 				AJLoggingGate.warn(
 					"[ZERODHA LIVE] Session check failed."
 				);

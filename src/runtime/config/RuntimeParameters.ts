@@ -143,6 +143,7 @@ export class RuntimeParameters {
     static setActiveChart(
         _chartId:string
     ){
+        void _chartId;
 
         //--------------------------------------------------
         // Reserved for runtime isolation.

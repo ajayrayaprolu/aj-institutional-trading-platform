@@ -149,8 +149,8 @@ export class TradeManagement {
         // POSITION METRICS
         //--------------------------------------------------
 
-        let remainingPosition = totalPosition;
-        let realizedPosition = 0;
+        let remainingPosition: number;
+
 
         //--------------------------------------------------
         // INITIAL AVERAGE ENTRY
@@ -186,13 +186,7 @@ export class TradeManagement {
         // DEFAULT FLAGS
         //--------------------------------------------------
 
-        let trailingAllowed = false;
-        let trailingActive = false;
-        let breakEvenActive = false;
-        let breakEvenPrice = ctx.entryPrice;
-        let reEntryEligible = false;
-        let executionScore = 0;
-        let managementScore = 0;
+        let executionScore: number;
 
         //--------------------------------------------------
         // PARTIAL EXIT MANAGEMENT
@@ -270,7 +264,7 @@ export class TradeManagement {
         // POSITION UPDATE
         //--------------------------------------------------
 
-        realizedPosition =
+        const realizedPosition =
             Math.min(
                 partialExitQty,
                 totalPosition
@@ -304,23 +298,23 @@ export class TradeManagement {
         // BREAK-EVEN MANAGEMENT
         //--------------------------------------------------
 
-        breakEvenActive =
+        const breakEvenActive =
             tp1Hit &&
             !slHit &&
             !tradeCompleted;
 
-        breakEvenPrice = ctx.entryPrice;
+        const breakEvenPrice = ctx.entryPrice;
 
         //--------------------------------------------------
         // TRAILING MANAGEMENT
         //--------------------------------------------------
 
-        trailingAllowed =
+        const trailingAllowed =
             breakEvenActive &&
             !tp3Hit &&
             !slHit;
 
-        trailingActive =
+        const trailingActive =
             trailingAllowed &&
             (
                 tp2Hit ||
@@ -360,7 +354,7 @@ export class TradeManagement {
         // RE-ENTRY ELIGIBILITY
         //--------------------------------------------------
 
-        reEntryEligible =
+        const reEntryEligible =
             breakEvenActive &&
             trailingAllowed &&
             !tradeCompleted &&
@@ -402,7 +396,7 @@ export class TradeManagement {
             executionScore += 15;
         }
 
-        managementScore =
+        const managementScore =
             Math.min(
                 executionScore,
                 100

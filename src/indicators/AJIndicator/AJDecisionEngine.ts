@@ -1223,10 +1223,8 @@ export class AJDecisionEngine {
 
         noTrade:
             riskQualificationResult.decision === "NO_TRADE" ||
-            !Boolean(
-                riskQualificationResult.approved ??
-                riskQualificationResult.tradeAllowed
-            ),
+            !(riskQualificationResult.approved ??
+                riskQualificationResult.tradeAllowed),
 
         grade: String(
             riskQualificationResult.grade ?? "F"
@@ -1785,7 +1783,7 @@ export class AJDecisionEngine {
                     }
                 }
 
-                const mgmt: any =
+                const mgmt =
                     this.ajExecutionEngine.evaluate({
                         ...executionContext,
                         high: sinceHigh,
@@ -1802,6 +1800,11 @@ export class AJDecisionEngine {
                     diagnostics: _mgmtDiag,
                     ...mgmtFields
                 } = mgmt;
+                // These fields are intentionally excluded from the spread below.
+                void _mgmtInPosition;
+                void _mgmtClosed;
+                void _mgmtSlHit;
+                void _mgmtDiag;
 
                 executionResult = {
                     ...planningResult,

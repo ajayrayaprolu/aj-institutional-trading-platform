@@ -125,6 +125,7 @@ export class RiskEngine {
         sizing: PositionSizingResult,
         _signal: AllocationSignal
     ): RiskEngineResult {
+        void _signal;
 	
     //--------------------------------------------------
     // BASE METRICS

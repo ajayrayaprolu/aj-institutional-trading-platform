@@ -110,6 +110,7 @@ export class AllocationAI {
         portfolioAI: PortfolioAIResult,
         _signal: AllocationSignal
     ): AllocationAIResult {
+        void _signal;
 
         const allocationScore =
             this.baseScore(portfolio, portfolioAI);

@@ -33,6 +33,21 @@ export class AJSettingsBridge {
                 chartId
             );
 
+        const extendedRuntime = runtime as Omit<typeof runtime, "requestedTradeEngineMode"> & {
+            requestedTradeEngineMode?: string;
+            intelligentModeEnabled?: boolean;
+            syncMode?: string;
+            syncBars?: number;
+            desyncBars?: number;
+            spxDetach?: number;
+            spxReattach?: number;
+            bnDetach?: number;
+            bnReattach?: number;
+            enableAMDProtection?: boolean;
+            enableCPRRejection?: boolean;
+            cprBuffer?: number;
+        };
+
         //--------------------------------------------------
         // RESET CHART RUNTIME
         //--------------------------------------------------
@@ -67,12 +82,12 @@ export class AJSettingsBridge {
 			settings.tradeEngineMode
 		);
 		
-		(runtime as any).requestedTradeEngineMode =
+		(extendedRuntime).requestedTradeEngineMode =
 			settings.tradeEngineMode === "SCORE"
 				? "AUTO"
 				: settings.tradeEngineMode;
 		
-		(runtime as any).intelligentModeEnabled =
+		extendedRuntime.intelligentModeEnabled =
 			settings.tradeEngineMode === "SCORE";
 
         //--------------------------------------------------
@@ -210,32 +225,32 @@ export class AJSettingsBridge {
         //--------------------------------------------------
 
         (
-            runtime as any
+            extendedRuntime
         ).syncMode =
             settings.syncMode;
 
         (
-            runtime as any
+            extendedRuntime
         ).syncBars = 3;
 
         (
-            runtime as any
+            extendedRuntime
         ).desyncBars = 2;
 
         (
-            runtime as any
+            extendedRuntime
         ).spxDetach = 3;
 
         (
-            runtime as any
+            extendedRuntime
         ).spxReattach = 2;
 
         (
-            runtime as any
+            extendedRuntime
         ).bnDetach = 3;
 
         (
-            runtime as any
+            extendedRuntime
         ).bnReattach = 2;
 
 		switch(settings.smcProfile){
@@ -274,13 +289,13 @@ export class AJSettingsBridge {
         // NOTE: no engine reads these yet (rules not defined).
         //--------------------------------------------------
 
-        (runtime as any).enableAMDProtection =
+        extendedRuntime.enableAMDProtection =
             settings.enableAMDProtection;
 
-        (runtime as any).enableCPRRejection =
+        extendedRuntime.enableCPRRejection =
             settings.enableCPRRejection;
 
-        (runtime as any).cprBuffer =
+        extendedRuntime.cprBuffer =
             settings.cprBuffer;
 
     }

@@ -68,7 +68,7 @@ export class TradeLevelRenderer {
         // authority is passing right now (imminent execution).
         const stateStr =
             String(
-                (runtime as any).engineState ??
+                runtime.engineState ??
                 ""
             ).toUpperCase();
 
@@ -179,7 +179,7 @@ export class TradeLevelRenderer {
         //--------------------------------------------------
         // AJ TRADE-MGMT: HIT labels, trailing SL, re-entry
         //--------------------------------------------------
-        const mg: any = runtime;
+        const mg = runtime;
 
         const markHit = (id: string, hit: boolean) => {
             const lv = levels.find(l => l.id === id);
