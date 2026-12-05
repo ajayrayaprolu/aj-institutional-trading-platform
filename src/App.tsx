@@ -306,7 +306,8 @@ function App() {
   // Platform admins with role "admin" retain the existing full-catalogue behavior.
   useEffect(() => {
     if (authState !== "signed-in") {
-      setBrokerConnectionStatus({});
+      // Broker status is only rendered for signed-in sessions. Logout clears
+      // it explicitly, avoiding a synchronous state update from this effect.
       return;
     }
 
@@ -417,7 +418,11 @@ function App() {
     }
   }, []);
 
-  useEffect(() => { void checkSession(); }, [checkSession]);
+  useEffect(() => {
+    // Defer the initial session check out of the effect's synchronous body.
+    const timer = window.setTimeout(() => { void checkSession(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [checkSession]);
 
   const logout = useCallback(async () => {
     try {
@@ -435,6 +440,7 @@ function App() {
       setAjWelcomeBack(true);
       setAllowedBrokers([]);
       setAllowedFeatures([]);
+      setBrokerConnectionStatus({});
       const url = new URL(window.location.href);
       url.search = "";
       window.history.replaceState({}, "", url.toString());

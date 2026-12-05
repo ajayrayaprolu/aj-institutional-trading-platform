@@ -202,6 +202,46 @@ function canonicalOptionDisplayName(underlying: unknown, expiry: unknown, strike
     return `${root} ${displayExpiry} ${strikeNumber}${type}`;
 }
 
+// Normalize untrusted broker/API payloads at the network boundary.  The
+// search UI and prioritizers only receive complete, strongly typed rows.
+function normalizeSymbolSearchResult(
+    row: Record<string, unknown>,
+    feedSourceFallback?: string,
+    typeFallback?: string
+): SymbolSearchResult {
+    const metadata = brokerInstrumentMetadata(row);
+    const symbol = String(
+        row.symbol ?? row.tradingSymbol ?? row.trading_symbol ?? row.tradingsymbol ??
+        row.brokerSymbol ?? row.broker_symbol ?? ""
+    ).trim();
+    const exchange = String(row.exchange ?? row.exchangeName ?? row.exchange_name ?? "").trim();
+    const expiry = row.expiry == null ? undefined : String(row.expiry);
+    const strikeValue = row.strike;
+    const strikeNumber = strikeValue == null || strikeValue === "" ? NaN : Number(strikeValue);
+    const optionType = row.optionType ?? row.option_type;
+    const underlying = row.underlying ?? row.underlyingSymbol ?? row.underlying_symbol;
+    const type = String(row.type ?? row.instrumentType ?? row.instrument_type ?? typeFallback ?? "").trim();
+    const feedSource = String(row.feedSource ?? row.feed_source ?? feedSourceFallback ?? "").trim();
+    const canonicalName = canonicalOptionDisplayName(underlying, expiry, strikeNumber, optionType);
+    const displayName = String(row.displayName ?? row.display_name ?? canonicalName ?? symbol).trim() || symbol;
+
+    return {
+        ...metadata,
+        symbol,
+        symbolTicker: row.symbolTicker == null ? undefined : String(row.symbolTicker),
+        yahooSymbol: row.yahooSymbol == null ? (row.yahoo_symbol == null ? undefined : String(row.yahoo_symbol)) : String(row.yahooSymbol),
+        displayName: canonicalName || displayName,
+        exchange,
+        segment: row.segment == null ? undefined : String(row.segment),
+        type,
+        feedSource,
+        expiry,
+        strike: Number.isFinite(strikeNumber) ? strikeNumber : undefined,
+        optionType: optionType == null ? undefined : String(optionType),
+        underlying: underlying == null ? undefined : String(underlying),
+    };
+}
+
 //==================================================
 // FYERS OPTION QUERY PARSER (used for the ALL tab)
 //==================================================
@@ -259,6 +299,33 @@ export default function SymbolSelector({
 
     const requestId = useRef(0);
 	const toolbarInputRef = useRef<HTMLInputElement>(null);
+    const [toolbarBounds, setToolbarBounds] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
+
+    useEffect(() => {
+        if (!open) return;
+
+        let frame = 0;
+        const measure = () => {
+            const rect = toolbarInputRef.current?.getBoundingClientRect();
+            if (!rect) {
+                setToolbarBounds({ left: 8, top: 80, maxHeight: 520 });
+                return;
+            }
+            setToolbarBounds({
+                left: Math.max(8, Math.min(rect.left, window.innerWidth - 488)),
+                top: rect.bottom + 6,
+                maxHeight: Math.max(80, Math.min(520, window.innerHeight - rect.bottom - 14))
+            });
+        };
+        frame = window.requestAnimationFrame(measure);
+        window.addEventListener("resize", measure);
+        window.addEventListener("scroll", measure, true);
+        return () => {
+            window.cancelAnimationFrame(frame);
+            window.removeEventListener("resize", measure);
+            window.removeEventListener("scroll", measure, true);
+        };
+    }, [open]);
     const isFyers = String(datasource ?? "").toLowerCase() === "fyers";
     const isAliceBlue = String(datasource ?? "").toLowerCase() === "aliceblue";
     const isIndstocks = String(datasource ?? "").toLowerCase() === "indstocks";
@@ -301,56 +368,6 @@ export default function SymbolSelector({
 			""
 		);
 	}, [value, displayName]);
-    //==================================================
-    // SEARCH
-    //==================================================
-
-    useEffect(() => {
-
-        const text = query.trim();
-
-        if (!text || !open) {
-            setResults([]);
-            setLoading(false);
-            return;
-        }
-
-        const timer = window.setTimeout(async () => {
-
-            const id = ++requestId.current;
-
-            try {
-                setLoading(true);
-
-                const mapped = await performSearch(category, text, isFyers);
-
-                if (id !== requestId.current) {
-                    return;
-                }
-
-                setResults(mapped);
-
-            } catch (error) {
-
-                console.error("[SYMBOL SEARCH]", error);
-
-                if (id === requestId.current) {
-                    setResults([]);
-                }
-
-            } finally {
-
-                if (id === requestId.current) {
-                    setLoading(false);
-                }
-            }
-
-        }, 250);
-
-        return () => window.clearTimeout(timer);
-
-    }, [query, category, isFyers]);
-
     //==================================================
     // AJ ADD: STRIKE-NUMBER SEARCH PRIORITIZATION
     // "72400 PE" -> exact strike first, nearest expiry
@@ -533,10 +550,10 @@ export default function SymbolSelector({
 
                 const response = await fetch(`/api/fyers/options/search?${params.toString()}`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const data = await response.json();
+                const data = await response.json() as { results?: Record<string, unknown>[]; [key: string]: unknown };
 
                 const results = Array.isArray(data.results)
-                    ? data.results.map((item: any) => {
+                    ? data.results.map((item: Record<string, unknown>) => {
                         // Format expiry as DDMMM (e.g., 06OCT)
                         const rawExpiry = String(item.expiry ?? "").trim();
                         const MONTH_ABBR = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
@@ -568,7 +585,10 @@ export default function SymbolSelector({
                     })
                     : [];
 
-                return prioritizeStrikeResults(results, text);
+                return prioritizeStrikeResults(
+                    results.map((item) => normalizeSymbolSearchResult(item, "FYERS", "OPTION")),
+                    text
+                );
             }
 
             if (isAliceBlue) {
@@ -583,10 +603,10 @@ export default function SymbolSelector({
 
                 const response = await fetch(`/api/aliceblue/options/search?${params.toString()}`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const data = await response.json();
+                const data = await response.json() as { results?: Record<string, unknown>[]; [key: string]: unknown };
 
                 const results = Array.isArray(data.results)
-                    ? data.results.map((item: any) => {
+                    ? data.results.map((item: Record<string, unknown>) => {
                         // Format expiry as DDMMM (e.g., 06OCT)
                         const rawExpiry = String(item.expiry ?? "").trim();
                         const MONTH_ABBR = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
@@ -617,7 +637,10 @@ export default function SymbolSelector({
                         };
                     })
                     : [];
-                return prioritizeStrikeResults(results, text);
+                return prioritizeStrikeResults(
+                    results.map((item) => normalizeSymbolSearchResult(item, "ALICEBLUE", "OPTION")),
+                    text
+                );
             }
 
             if (isZerodha) {
@@ -635,10 +658,10 @@ export default function SymbolSelector({
                 if (categoryType) params.set("type", categoryType);
                 const response = await fetch(`/api/zerodha/options/search?${params.toString()}`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const data = await response.json();
+                const data = await response.json() as { results?: Record<string, unknown>[]; [key: string]: unknown };
 
                 const results = Array.isArray(data.results)
-                    ? data.results.map((item: any) => ({
+                    ? data.results.map((item: Record<string, unknown>) => ({
                         ...brokerInstrumentMetadata(item),
                         symbol: item.symbol,
                         displayName: canonicalOptionDisplayName(item.underlying, item.expiry, item.strike, item.optionType) || item.displayName,
@@ -652,7 +675,10 @@ export default function SymbolSelector({
                         underlying: item.underlying
                     }))
                     : [];
-                return prioritizeStrikeResults(results, text);
+                return prioritizeStrikeResults(
+                    results.map((item) => normalizeSymbolSearchResult(item, "ZERODHA", "OPTION")),
+                    text
+                );
             }
 
             if (isIndstocks) {
@@ -676,10 +702,10 @@ export default function SymbolSelector({
 
                 const response = await fetch(`/api/indstocks/options/search?${params.toString()}`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const data = await response.json();
+                const data = await response.json() as { results?: Record<string, unknown>[]; [key: string]: unknown };
 
 			const resultsInd = Array.isArray(data.results)
-				? data.results.map((item: any) => {
+				? data.results.map((item: Record<string, unknown>) => {
 
 					const rawExpiry =
 						String(item.expiry ?? "")
@@ -746,15 +772,22 @@ export default function SymbolSelector({
 
 			// AJ FIX: nearest-expiry + exact-strike prioritization
 			// for strike-number searches (same as Fyers).
-			return prioritizeMcxExpiryResults(prioritizeStrikeResults(resultsInd, text), text);
+			const normalizedResultsInd = resultsInd.map((item) =>
+                normalizeSymbolSearchResult(item, "INDSTOCKS", "OPTION")
+            );
+            return prioritizeMcxExpiryResults(
+                prioritizeStrikeResults(normalizedResultsInd, text),
+                text
+            );
             }
 
             const response = await fetch(`/api/symbols/search?q=${encodeURIComponent(text)}`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const data = await response.json();
+            const data = await response.json() as { results?: Record<string, unknown>[]; [key: string]: unknown };
 
             return (Array.isArray(data.results) ? data.results : [])
-                .filter((r: SymbolSearchResult) =>
+                .map((row) => normalizeSymbolSearchResult(row))
+                .filter((r) =>
                     ["CE", "PE", "OPTION"].includes(String(r.type ?? "").toUpperCase())
                 );
         }
@@ -772,8 +805,10 @@ export default function SymbolSelector({
                 `/api/indstocks/symbols/search?q=${encodeURIComponent(text)}&limit=200`
             );
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const data = await response.json();
-            const allResults: SymbolSearchResult[] = Array.isArray(data.results) ? data.results : [];
+            const data = await response.json() as { results?: Record<string, unknown>[]; [key: string]: unknown };
+            const allResults: SymbolSearchResult[] = Array.isArray(data.results)
+                ? data.results.map((row) => normalizeSymbolSearchResult(row, "INDSTOCKS"))
+                : [];
 
             return allResults.filter((r: SymbolSearchResult) =>
                 String(r.type ?? "").toUpperCase() === "COMMODITY" ||
@@ -800,9 +835,11 @@ export default function SymbolSelector({
 
             const response = await fetch(url);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const data = await response.json();
+            const data = await response.json() as { results?: Record<string, unknown>[]; [key: string]: unknown };
 
-            const allResults: SymbolSearchResult[] = Array.isArray(data.results) ? data.results : [];
+            const allResults: SymbolSearchResult[] = Array.isArray(data.results)
+                ? data.results.map((row) => normalizeSymbolSearchResult(row))
+                : [];
 
             // Only FYERS, AliceBlue and IndStocks have real separate
             // equity/index endpoints backing this filter. Other
@@ -879,10 +916,10 @@ export default function SymbolSelector({
             }
             const response = await fetch(`${endpoint}?${params.toString()}`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const data = await response.json();
+            const data = await response.json() as { results?: Record<string, unknown>[]; [key: string]: unknown };
 
             const results: SymbolSearchResult[] = Array.isArray(data.results)
-                ? data.results.map((item: any): SymbolSearchResult => {
+                ? data.results.map((item: Record<string, unknown>): SymbolSearchResult => {
                     // Format expiry as DDMMM (e.g., 06OCT)
                     const rawExpiry = String(item.expiry ?? "").trim().toUpperCase();
                     const MONTH_ABBR = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
@@ -915,19 +952,11 @@ export default function SymbolSelector({
                         }
                     }
 
-                    return {
+                    return normalizeSymbolSearchResult({
                         ...brokerInstrumentMetadata(item),
-                        symbol: item.symbol,
+                        ...item,
                         displayName: canonicalOptionDisplayName(item.underlying, item.expiry, item.strike, item.optionType) || `${canonicalOptionUnderlying(item.underlying)} ${displayExpiry} ${item.strike}${item.optionType}`,
-						segment: item.segment,
-                        exchange: item.exchange,
-                        type: "OPTION",
-                        feedSource: feedSourceLabel,
-                        expiry: item.expiry,
-                        strike: item.strike,
-                        optionType: item.optionType,
-                        underlying: item.underlying
-                    };
+                    }, feedSourceLabel, "OPTION");
                 })
                 : [];
 
@@ -949,10 +978,54 @@ export default function SymbolSelector({
 
         const response = await fetch(url);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
+        const data = await response.json() as { results?: Record<string, unknown>[]; [key: string]: unknown };
 
-        return dedupeBrokerSearchResults(Array.isArray(data.results) ? data.results : []);
+        const normalizedResults = Array.isArray(data.results)
+            ? data.results.map((row) => normalizeSymbolSearchResult(row))
+            : [];
+        return dedupeBrokerSearchResults(normalizedResults);
     }
+
+    //==================================================
+    // SEARCH
+    //==================================================
+
+    useEffect(() => {
+        const text = query.trim();
+        const id = ++requestId.current;
+
+        if (!text || !open) {
+            // Defer reset to avoid synchronous state updates in an effect body.
+            const resetTimer = window.setTimeout(() => {
+                if (id === requestId.current) {
+                    setResults([]);
+                    setLoading(false);
+                }
+            }, 0);
+            return () => window.clearTimeout(resetTimer);
+        }
+
+        const timer = window.setTimeout(async () => {
+            try {
+                setLoading(true);
+                const mapped = await performSearch(category, text, isFyers);
+                if (id !== requestId.current) return;
+                setResults(mapped);
+            } catch (error) {
+                console.error("[SYMBOL SEARCH]", error);
+                if (id === requestId.current) setResults([]);
+            } finally {
+                if (id === requestId.current) setLoading(false);
+            }
+        }, 250);
+
+        return () => {
+            window.clearTimeout(timer);
+            if (requestId.current === id) requestId.current += 1;
+        };
+    // performSearch is a local dispatcher; its external inputs are listed below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [query, category, isFyers, isAliceBlue, isIndstocks, isZerodha, open]);
 
     //==================================================
     // Select symbol
@@ -1168,25 +1241,10 @@ export default function SymbolSelector({
 						onMouseDown={(e) => e.stopPropagation()}
 						style={{
 							position: "absolute",
-							left: (() => {
-								const rect = toolbarInputRef.current?.getBoundingClientRect();
-								if (!rect) return 8;
-								return Math.max(
-									8,
-									Math.min(rect.left, window.innerWidth - 488)
-								);
-							})(),
-							top: (() => {
-								const rect = toolbarInputRef.current?.getBoundingClientRect();
-								return rect ? rect.bottom + 6 : 80;
-							})(),
+							left: toolbarBounds?.left ?? 8,
+							top: toolbarBounds?.top ?? 80,
 							width: "min(480px, calc(100vw - 16px))",
-							maxHeight: (() => {
-								const rect = toolbarInputRef.current?.getBoundingClientRect();
-								return rect
-									? Math.max(80, Math.min(520, window.innerHeight - rect.bottom - 14))
-									: 520;
-							})(),
+							maxHeight: toolbarBounds?.maxHeight ?? 520,
 							display: "flex",
 							flexDirection: "column",
 							background: "var(--bg-modal)",

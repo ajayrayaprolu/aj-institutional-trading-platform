@@ -237,7 +237,15 @@ function paperLifecycleRows(data?: Snapshot["data"]): ActivityRow[] {
   return rows;
 }
 
-export default function ChartExecutionPanel({ broker, accountKey = "primary", onClose }: { broker: string; accountKey?: string; onClose: () => void }) {
+type ChartExecutionPanelProps = { broker: string; accountKey?: string; onClose: () => void };
+
+export default function ChartExecutionPanel(props: ChartExecutionPanelProps) {
+  // Remount the broker-scoped panel when its account context changes.
+  // This resets broker-specific snapshots without a cascading state effect.
+  return <ChartExecutionPanelContent key={props.broker.toLowerCase()} {...props} />;
+}
+
+function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }: ChartExecutionPanelProps) {
   const selectedBroker = broker.toLowerCase();
   const [live, setLive] = useState<Snapshot | null>(null);
   const [paper, setPaper] = useState<Snapshot | null>(null);
@@ -246,7 +254,6 @@ export default function ChartExecutionPanel({ broker, accountKey = "primary", on
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busyKey, setBusyKey] = useState("");
-  useEffect(() => { setLive(null); setPaper(null); }, [selectedBroker]);
 
   const refresh = useCallback(async () => {
     if (!["fyers", "indstocks", "aliceblue", "zerodha"].includes(selectedBroker)) {

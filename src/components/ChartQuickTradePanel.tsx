@@ -155,9 +155,6 @@ export default function ChartQuickTradePanel({
       });
       return () => { active = false; };
     }
-    setResolvedOption(null);
-    setContractLookupError("");
-    setContractLookupLoading(true);
     const controller = new AbortController();
     const lookup = async () => {
       try {
@@ -205,8 +202,16 @@ export default function ChartQuickTradePanel({
         if (!controller.signal.aborted) setContractLookupLoading(false);
       }
     };
-    void lookup();
-    return () => controller.abort();
+    const startTimer = window.setTimeout(() => {
+      setResolvedOption(null);
+      setContractLookupError("");
+      setContractLookupLoading(true);
+      void lookup();
+    }, 0);
+    return () => {
+      window.clearTimeout(startTimer);
+      controller.abort();
+    };
   }, [broker, isOptionChart, hasPropLotSize, instrumentId, brokerSymbol, underlying, expiry, strike, optionType]);
 
   useEffect(() => {
