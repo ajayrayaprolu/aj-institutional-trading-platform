@@ -8,9 +8,12 @@
 import type {
     IChartApi,
     ISeriesApi,
+    ISeriesPrimitive,
+    SeriesType,
     Time
 } from "lightweight-charts";
 
+import type { CanvasRenderingTarget2D } from "fancy-canvas";
 import { AJLoggingGate } from "@/indicators/AJIndicator/debug/AJLoggingGate";
 
 //------------------------------------------------------
@@ -77,7 +80,7 @@ interface ZonePrimitive {
 
     zone: InstitutionalZone;
     attached: boolean;
-    primitive: any;
+    primitive: ISeriesPrimitive<Time> | null;
 
 }
 //======================================================
@@ -92,7 +95,7 @@ export class InstitutionalZonePrimitive {
         IChartApi;
 
     private readonly series:
-        ISeriesApi<any>;
+        ISeriesApi<SeriesType>;
 
     //--------------------------------------------------
     // STORAGE
@@ -106,7 +109,7 @@ export class InstitutionalZonePrimitive {
     constructor(
 
         chart: IChartApi,
-        series: ISeriesApi<any>
+        series: ISeriesApi<SeriesType>
     ) {
         this.chart =
             chart;
@@ -294,7 +297,8 @@ private createRectanglePrimitive(
     zone: InstitutionalZone
 ): any {
 
-    const self = this;
+    const priceToCoordinate = (price: number) => this.priceToCoordinate(price);
+    const timeToCoordinate = (time: Time) => this.timeToCoordinate(time);
 
     const isStructureLine =
         zone.type === "bosBullish" ||
@@ -312,10 +316,10 @@ private createRectanglePrimitive(
 
                     return {
 
-                        draw(target: any): void {
+                        draw(target: CanvasRenderingTarget2D): void {
 
                             target.useBitmapCoordinateSpace(
-                                (scope: any) => {
+                                (scope) => {
 
                                     const ctx =
                                         scope.context;
@@ -335,17 +339,17 @@ private createRectanglePrimitive(
                                         }
 
                                         const y =
-                                            self.priceToCoordinate(
+                                            priceToCoordinate(
                                                 zone.level
                                             );
 
                                         const x1 =
-                                            self.timeToCoordinate(
+                                            timeToCoordinate(
                                                 zone.from
                                             );
 
                                         const x2 =
-                                            self.timeToCoordinate(
+                                            timeToCoordinate(
                                                 zone.to
                                             );
 
@@ -425,22 +429,22 @@ private createRectanglePrimitive(
                                     }
 
                                     const x1 =
-                                        self.timeToCoordinate(
+                                        timeToCoordinate(
                                             zone.from
                                         );
 
                                     const x2 =
-                                        self.timeToCoordinate(
+                                        timeToCoordinate(
                                             zone.to
                                         );
 
                                     const y1 =
-                                        self.priceToCoordinate(
+                                        priceToCoordinate(
                                             zone.high
                                         );
 
                                     const y2 =
-                                        self.priceToCoordinate(
+                                        priceToCoordinate(
                                             zone.low
                                         );
 
@@ -667,7 +671,7 @@ private createRectanglePrimitive(
     //--------------------------------------------------
     // AUTOSCALE
     //--------------------------------------------------
-    autoscaleInfo(): any {
+    autoscaleInfo(): null {
         return null;
     }
 

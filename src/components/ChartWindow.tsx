@@ -1841,7 +1841,7 @@ export default function ChartWindow({
 				);
 	
 			}
-			catch (error: any) {
+			catch (error: unknown) {
 	
 				if (!mounted) {
 					return;
@@ -1856,8 +1856,7 @@ export default function ChartWindow({
 				);
 	
 				setFyersMessage(
-					error?.message ??
-					"Unable to contact Fyers service."
+					(error instanceof Error ? error.message : undefined) ?? "Unable to contact Fyers service."
 				);
 	
 			}
@@ -3679,12 +3678,11 @@ useEffect(() => {
                                             ? "FYERS API access verified."
                                             : "FYERS login completed, but API access is not verified."
                             );
-                    } catch (error: any) {
+                    } catch (error: unknown) {
                             setFyersLoggedIn(false);
                             setFyersStatus("server_unavailable");
                             setFyersMessage(
-                                    error?.message ??
-                                            "Unable to verify FYERS API access."
+                                    (error instanceof Error ? error.message : undefined) ?? "Unable to verify FYERS API access."
                             );
                     }
             })();
