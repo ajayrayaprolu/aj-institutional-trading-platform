@@ -147,6 +147,28 @@ export interface DebugData
 
 }
 
+/**
+ * Runtime fields consumed by the debug adapter. This is deliberately a
+ * read-only projection of the canonical runtime/debug payload, rather than
+ * an untyped object.
+ */
+type DebugRuntimeInput = Omit<
+    Partial<DebugData>,
+    "direction" | "bias" | "state" | "engineState"
+> & {
+    debug?: AJDebugResult;
+    lifecycleState?: string | number;
+    state?: string;
+    engineState?: string;
+    tradeDirectionFinal?: number;
+    direction?: number | string;
+    bias?: number | string;
+    executionAllowed?: boolean;
+    executionConfidence?: number;
+    tradeMode?: string;
+    tradeScore?: number;
+};
+
 //======================================================
 // ENGINE
 //======================================================
@@ -211,7 +233,7 @@ export class DebugEngine {
 
         chartId:string,
 
-        runtime:any
+        runtime:DebugRuntimeInput | null | undefined
 
     ){
 
@@ -249,7 +271,7 @@ export class DebugEngine {
             const debug: AJDebugResult =
 				runtime.debug;
 
-            const lifecycle =
+            const lifecycle = String(
                 runtime.lifecycleState
                 ??
                 runtime.engineState
@@ -260,9 +282,10 @@ export class DebugEngine {
                 ??
                 runtime.state
                 ??
-                "SCAN";
+                "SCAN"
+            );
 
-            const direction =
+            const rawDirection =
                 runtime.tradeDirectionFinal
                 ??
                 runtime.direction
@@ -270,13 +293,29 @@ export class DebugEngine {
                 debug.direction
                 ??
                 0;
+            const direction =
+                typeof rawDirection === "number"
+                    ? rawDirection
+                    : rawDirection.toUpperCase() === "LONG"
+                        ? 1
+                        : rawDirection.toUpperCase() === "SHORT"
+                            ? -1
+                            : 0;
 
-            const bias =
+            const rawBias =
                 runtime.bias
                 ??
                 debug.bias
                 ??
                 direction;
+            const bias =
+                typeof rawBias === "number"
+                    ? rawBias
+                    : rawBias.toUpperCase() === "LONG"
+                        ? 1
+                        : rawBias.toUpperCase() === "SHORT"
+                            ? -1
+                            : direction;
 
             this.data.set(
                 chartId,
@@ -484,29 +523,49 @@ export class DebugEngine {
         // AJ HOST FORMAT
         //--------------------------------------------------
 
-        const direction =
-
+        const rawDirection =
             runtime.tradeDirectionFinal
             ??
-            (
-                runtime.direction === "LONG"
-                    ? 1
-                    : runtime.direction === "SHORT"
-                        ? -1
-                        : runtime.direction
-                        ??
-                        0
-            );
+            runtime.direction
+            ??
+            0;
 
-        const lifecycle =
+        const direction =
+            typeof rawDirection === "number" && Number.isFinite(rawDirection)
+                ? rawDirection
+                : typeof rawDirection === "string"
+                    ? rawDirection.toUpperCase() === "LONG"
+                        ? 1
+                        : rawDirection.toUpperCase() === "SHORT"
+                            ? -1
+                            : Number.isFinite(Number(rawDirection))
+                                ? Number(rawDirection)
+                                : 0
+                    : 0;
 
+        const lifecycle = String(
             runtime.lifecycleState
             ??
             runtime.engineState
             ??
             runtime.state
             ??
-            "SCAN";
+            "SCAN"
+        );
+
+        const rawBias = runtime.bias ?? direction;
+        const bias =
+            typeof rawBias === "number" && Number.isFinite(rawBias)
+                ? rawBias
+                : typeof rawBias === "string"
+                    ? rawBias.toUpperCase() === "LONG"
+                        ? 1
+                        : rawBias.toUpperCase() === "SHORT"
+                            ? -1
+                            : Number.isFinite(Number(rawBias))
+                                ? Number(rawBias)
+                                : direction
+                    : direction;
 
         this.data.set(
 
@@ -539,10 +598,7 @@ export class DebugEngine {
                             ? "SHORT"
                             : "NONE",
 
-                bias:
-                    runtime.bias
-                    ??
-                    direction,
+                bias,
 
                 scoreReady:
                     (

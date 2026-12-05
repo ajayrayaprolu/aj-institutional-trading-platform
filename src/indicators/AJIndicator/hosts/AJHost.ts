@@ -88,8 +88,20 @@
  ****************************************************************************************/
 
 import type { RuntimeResult } from "../../../runtime/RuntimeResult";
+import type { AJIndicatorResult, AJVisualZone } from "../AJTypes";
 import { SignalEngine } from "../../../runtime/signals/SignalEngine";
 import { AJSignalBuilder } from "../../../runtime/signals/AJSignalBuilder";
+
+type HostDecision = AJIndicatorResult;
+type HostRuntime = RuntimeResult["runtime"] & {
+    chartId?: string;
+    symbol?: string;
+    current?: { time?: number };
+    barIndex?: number;
+};
+type SignalHistoryEntry = Parameters<typeof SignalEngine.normalize>[0][number];
+type HostSignals = ReturnType<typeof SignalEngine.normalize>;
+type HostMarkers = ReturnType<typeof AJSignalBuilder.build>;
 
 //======================================================
 // HOST TYPES
@@ -111,7 +123,7 @@ export interface HostZone {
 
     type:string;
 
-    zones:any[];
+    zones: AJVisualZone[];
 
 }
 
@@ -183,31 +195,31 @@ export interface HostResult {
 
     runtimeResult:RuntimeResult;
 
-    decisionResult:any;
+    decisionResult: HostDecision;
 
     //--------------------------------------------------
     // VISUALS
     //--------------------------------------------------
 
-    signals:any[];
+    signals: HostSignals;
 
-    markers:any[];
+    markers: HostMarkers;
 
     priceLines:HostPriceLine[];
 
-    demandZones:any[];
+    demandZones: AJVisualZone[];
 
-    supplyZones:any[];
+    supplyZones: AJVisualZone[];
 
-    targetZones:any[];
+    targetZones: AJVisualZone[];
 
-    neutralZones:any[];
+    neutralZones: AJVisualZone[];
 
-    fvgZones:any[];
+    fvgZones: AJVisualZone[];
 
-    liquidityZones:any[];
+    liquidityZones: AJVisualZone[];
 
-    orderBlockZones:any[];
+    orderBlockZones: AJVisualZone[];
 
     overlays:Record<string, unknown>;
 
@@ -221,7 +233,7 @@ export interface HostResult {
     // DEBUG
     //--------------------------------------------------
 
-    debug:any;
+    debug?: HostDecision["debug"];
 
     //--------------------------------------------------
     // STATS
@@ -250,7 +262,7 @@ export class AJHost {
     //--------------------------------------------------
 
     private static decisionHistory:
-        Record<string, { index:number; time:number; decision:any }[]> = {};
+        Record<string, SignalHistoryEntry[]> = {};
 
     //--------------------------------------------------
     // STATIC ENTRY
@@ -363,10 +375,7 @@ export class AJHost {
         //--------------------------------------------------
 
         const debug =
-
-            decisionResult?.debug ??
-
-            null;
+            decisionResult?.debug;
 
         //--------------------------------------------------
         // RUNTIME PANEL
@@ -433,7 +442,7 @@ export class AJHost {
     //--------------------------------------------------
 
     protected buildPriceLines(
-        decisionResult:any
+        decisionResult: HostDecision
     ): HostPriceLine[] {
         const lines:
             HostPriceLine[] = [];
@@ -500,7 +509,7 @@ export class AJHost {
     //--------------------------------------------------
 
     protected buildZones(
-        decisionResult:any
+        decisionResult: HostDecision
     ) {
         return {
             demandZones:
@@ -533,9 +542,9 @@ export class AJHost {
 
     protected buildMarkers(
 
-        signals:any[]
+        signals: HostSignals
 
-    ): any[] {
+    ): HostMarkers {
 
         return AJSignalBuilder.build(
 
@@ -553,13 +562,13 @@ export class AJHost {
 
         runtimeResult:RuntimeResult
 
-    ): any[] {
+    ): HostSignals {
 
         const decision =
             runtimeResult?.decision;
 
         const runtime =
-            runtimeResult?.runtime as any;
+            runtimeResult.runtime as HostRuntime;
 
         if (!decision || !runtime) {
             return [];
@@ -616,7 +625,7 @@ export class AJHost {
     //--------------------------------------------------
 
     protected buildOverlays(
-        decisionResult:any
+        decisionResult: HostDecision
     ): Record<string, unknown> {
         return {
             ...(decisionResult?.overlays ?? {})
@@ -628,11 +637,10 @@ export class AJHost {
     //--------------------------------------------------
 
     protected buildRuntimePanel(
-        decisionResult:any
+        decisionResult: HostDecision
     ): RuntimePanel {
         const tradeDirection =
             decisionResult?.dashboardDirection ??
-            decisionResult?.tradeDirection ??
             decisionResult?.tradeDirectionFinal ??
             0;
 
@@ -648,7 +656,7 @@ export class AJHost {
 
         const chartSymbol =
             decisionResult?.runtimeResult?.symbol ??
-            decisionResult?.symbol ??
+            decisionResult?.debug?.symbol ??
             "";
 
         const isOptionChart =
@@ -665,9 +673,11 @@ export class AJHost {
 
         return {
             engineState:
-                decisionResult?.currentState ??
-                decisionResult?.lifecycleState ??
-                "SCAN",
+                String(
+                    decisionResult?.lifecycleState ??
+                    decisionResult?.debug?.state ??
+                    "SCAN"
+                ),
             direction:
                 tradeDirection > 0
                     ? "LONG"
@@ -679,7 +689,7 @@ export class AJHost {
                 "-",
             confidence:
                 decisionResult?.confidence ??
-                decisionResult?.institutionalConfidence ??
+                decisionResult?.debug?.institutionalConfidence ??
                 0,
             executionAllowed:
                 decisionResult?.executionAllowed ??
@@ -726,7 +736,8 @@ export class AJHost {
             showRRPosition:
                 decisionResult?.showRRPosition ?? true,
             regime:
-                decisionResult?.regime ??
+                decisionResult?.marketRegime ??
+                decisionResult?.debug?.regime ??
                 "-",
             tradeScore:
                 decisionResult?.tradeScore ??

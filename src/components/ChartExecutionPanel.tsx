@@ -4,7 +4,19 @@
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown> & {
+  riskLevels?: Record<string, unknown>;
+  protection?: Record<string, unknown>;
+};
+type LifecycleRow = Row & {
+  initialEntryValue: number;
+  initialEntryPrice: number;
+  initialQuantity: number;
+  netQuantity: number;
+  exitEvents: Row[];
+  targetEvents: Row[];
+  stopEvents: Row[];
+};
 type Snapshot = { success?: boolean; sync?: { resource?: string; lastSuccessAt?: string | null }[]; refresh?: { pending?: boolean }; data?: { orders?: Row[]; trades?: Row[]; positions?: Row[]; positionHistory?: Row[] } };
 type Mode = "PAPER" | "LIVE";
 type ActivityRow = Row & { mode: Mode; kind: "POSITION" | "ORDER" | "FILL"; rowKey: string };
@@ -145,9 +157,9 @@ function paperLifecycleRows(data?: Snapshot["data"]): ActivityRow[] {
   const rows: ActivityRow[] = [];
   for (const [contract, fills] of groups) {
     const [exchange, symbol, product] = contract.split("|");
-    let life: Row | null = null;
-    const completed: Row[] = [];
-    const begin = (trade: Row, quantity: number) => ({
+    let life: LifecycleRow | null = null;
+    const completed: LifecycleRow[] = [];
+    const begin = (trade: Row, quantity: number): LifecycleRow => ({
       exchange, symbol, brokerSymbol: trade.brokerSymbol || trade.tradingSymbol || trade.symbol,
       product, initialSide: String(trade.side ?? "BUY").toUpperCase(), initialEntryValue: Number(trade.price) * quantity,
       initialEntryPrice: Number(trade.price), initialQuantity: quantity, netQuantity: (String(trade.side).toUpperCase() === "BUY" ? 1 : -1) * quantity,

@@ -5,7 +5,17 @@ import { getClientMarketSession } from "../utils/MarketSession";
 
 type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha";
 type Tab = "positions" | "orders" | "history" | "trades" | "performance";
-type AnyRow = Record<string, any>;
+type AnyRow = Record<string, unknown>;
+type PaperSnapshot = {
+  success: boolean;
+  broker?: Broker;
+  data: {
+    orders: AnyRow[];
+    trades: AnyRow[];
+    positions: AnyRow[];
+    pnl?: AnyRow;
+  };
+};
 type Snapshot = {
   success: boolean; broker: Broker; readOnly?: boolean; source?: string;
   returnedAt?: string; data: { orders: AnyRow[]; trades: AnyRow[]; positions: AnyRow[]; pnl?: AnyRow };
@@ -60,7 +70,7 @@ export default function PositionsOrdersPage() {
   );
   const [tab, setTab] = useState<Tab>("history");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [paperSnapshot, setPaperSnapshot] = useState<AnyRow | null>(null);
+  const [paperSnapshot, setPaperSnapshot] = useState<PaperSnapshot | null>(null);
   const [paperSnapshotError, setPaperSnapshotError] = useState("");
   const snapshotRequestRef = useRef(0);
   const [account, setAccount] = useState<AnyRow | null>(null);
@@ -298,21 +308,21 @@ export default function PositionsOrdersPage() {
     return () => window.clearTimeout(timer);
   }, []);
   const rangeCutoff = rangeDays > 0 && pageLoadedAt > 0 ? pageLoadedAt - rangeDays * 86_400_000 : 0;
-  const inDateRange = (value: unknown) => rangeDays === 0 || (Number.isFinite(Date.parse(String(value ?? ""))) && Date.parse(String(value ?? "")) >= rangeCutoff);
+  const inDateRange = useCallback((value: unknown) => rangeDays === 0 || (Number.isFinite(Date.parse(String(value ?? ""))) && Date.parse(String(value ?? "")) >= rangeCutoff), [rangeDays, rangeCutoff]);
   const visibleOrders = useMemo(() => orders.filter((o) => {
     const matchesSearch = !search || [o.symbol, o.brokerOrderId, o.status, o.side, o.product].some((v) => String(v ?? "").toLowerCase().includes(search.toLowerCase()));
     const matchesStatus = statusFilter === "ALL" || normalizeOrderStatus(o.status) === statusFilter;
     const matchesDate = inDateRange(o.orderTime ?? o.createdAt);
     const matchesMode = modeFilter === "ALL" || o.reportMode === modeFilter;
     return matchesSearch && matchesStatus && matchesDate && matchesMode;
-  }), [orders, search, statusFilter, rangeDays, rangeCutoff, modeFilter]);
+  }), [orders, search, statusFilter, rangeDays, rangeCutoff, modeFilter, inDateRange]);
   const activeOrders = visibleOrders.filter((o) => !terminal(o.status));
   const shownOrders = tab === "orders" ? activeOrders : visibleOrders;
   const visibleTrades = useMemo(() => trades.filter((t) =>
     inDateRange(t.timestamp ?? t.tradeTime) &&
     (modeFilter === "ALL" || t.reportMode === modeFilter) &&
     (!search || [t.symbol, t.brokerTradeId, t.tradeKey, t.side].some((v) => String(v ?? "").toLowerCase().includes(search.toLowerCase())))
-  ), [trades, rangeDays, rangeCutoff, modeFilter, search]);
+  ), [trades, rangeDays, rangeCutoff, modeFilter, search, inDateRange]);
   const visiblePositions = positions.filter((p) => (modeFilter === "ALL" || p.reportMode === modeFilter) &&
     (!search || [p.symbol, p.exchange, p.product].some((v) => String(v ?? "").toLowerCase().includes(search.toLowerCase()))));
 

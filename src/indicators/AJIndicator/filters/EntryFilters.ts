@@ -25,7 +25,7 @@ export interface CPRLevels {
 }
 
 export interface EntryFilterInput {
-    candles: FilterCandle[];
+    candles: readonly FilterCandle[];
     direction: number;
     enableAMD: boolean;
     enableCPR: boolean;
@@ -67,7 +67,7 @@ function dayKey(t: number, isCrypto: boolean): number {
 //------------------------------------------------------
 
 export function computeCPR(
-    candles: FilterCandle[],
+    candles: readonly FilterCandle[],
     isCrypto: boolean
 ): CPRLevels | null {
 
@@ -131,7 +131,7 @@ export function computeCPR(
 //------------------------------------------------------
 
 function cprRejection(
-    candles: FilterCandle[],
+    candles: readonly FilterCandle[],
     direction: number,
     cpr: CPRLevels,
     bufferPct: number
@@ -167,7 +167,7 @@ function cprRejection(
 //------------------------------------------------------
 
 function amdManipulation(
-    candles: FilterCandle[],
+    candles: readonly FilterCandle[],
     direction: number
 ): string | null {
 

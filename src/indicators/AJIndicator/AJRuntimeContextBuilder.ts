@@ -97,6 +97,14 @@ import {
 // AJ Runtime Context Builder
 //==============================================================
 
+type CachedZone = Record<string, unknown> & {
+    low: number;
+    high: number;
+    barIndex?: number;
+    bullish?: boolean;
+    type?: string;
+};
+
 export class AJRuntimeContextBuilder {
 
 	//----------------------------------------------------------
@@ -110,11 +118,11 @@ export class AJRuntimeContextBuilder {
 		new Map<
 			string,
 			{
-				demandZones: Record<string, unknown>[];
-				supplyZones: Record<string, unknown>[];
-				fvgZones: Record<string, unknown>[];
-				liquidityZones: Record<string, unknown>[];
-				orderBlockZones: Record<string, unknown>[];
+				demandZones: CachedZone[];
+				supplyZones: CachedZone[];
+				fvgZones: CachedZone[];
+				liquidityZones: CachedZone[];
+				orderBlockZones: CachedZone[];
 			}
 		>();
 
@@ -361,6 +369,11 @@ export class AJRuntimeContextBuilder {
 			RuntimeParameters.forChart(
 				runtime.chartId
 			);
+		const syncConfig = runtimeConfig as typeof runtimeConfig & {
+			syncMode?: string;
+			syncBars?: number;
+			desyncBars?: number;
+		};
 	
 		const runtimeSymbol =
 			(runtime.symbol ?? "")
@@ -1402,7 +1415,7 @@ const hObCandle =
 		//--------------------------------------------------
 
 		const notMitigatedOrExpired = (
-			zone: any,
+			zone: CachedZone,
 			mitigated: boolean
 		): boolean =>
 			!mitigated &&
@@ -1414,7 +1427,7 @@ const hObCandle =
 		
 		cachedZones.demandZones =
 			cachedZones.demandZones
-				.filter((z: any) => {
+				.filter((z: CachedZone) => {
 					const mitigated =
 						current.low <= z.low;
 		
@@ -1427,7 +1440,7 @@ const hObCandle =
 		
 		cachedZones.supplyZones =
 			cachedZones.supplyZones
-				.filter((z: any) => {
+				.filter((z: CachedZone) => {
 					const mitigated =
 						current.high >= z.high;
 		
@@ -1440,7 +1453,7 @@ const hObCandle =
 		
 		cachedZones.fvgZones =
 			cachedZones.fvgZones
-				.filter((z: any) =>
+				.filter((z: CachedZone) =>
 					notMitigatedOrExpired(
 						z,
 						z.bullish
@@ -1452,7 +1465,7 @@ const hObCandle =
 		
 		cachedZones.liquidityZones =
 			cachedZones.liquidityZones
-				.filter((z: any) =>
+				.filter((z: CachedZone) =>
 					notMitigatedOrExpired(
 						z,
 						false
@@ -1462,7 +1475,7 @@ const hObCandle =
 		
 		cachedZones.orderBlockZones =
 			cachedZones.orderBlockZones
-				.filter((z: any) => {
+				.filter((z: CachedZone) => {
 		
 					const mitigated =
 						z.type === "demand"
@@ -1491,7 +1504,7 @@ const hObCandle =
 		// the latest candle (standard SMC zone rendering) and both
 		// endpoints always resolve to real plotted bar times.
 		
-		const extendToCurrent = (zone: any) => ({
+		const extendToCurrent = (zone: CachedZone) => ({
 			...zone,
 			to: current.time
 		});
@@ -1972,21 +1985,21 @@ const hObCandle =
 						runtime.barIndex,
 			
 					mode:
-						(runtimeConfig as any).syncMode ??
+						syncConfig.syncMode ??
 						"Sync OFF",
 			
 					syncBars:
-						(runtimeConfig as any).syncBars ??
+						syncConfig.syncBars ??
 						3,
 			
 					desyncBars:
-						(runtimeConfig as any).desyncBars ??
+						syncConfig.desyncBars ??
 						2
 			
 				}),
 			
 				mode:
-					((runtimeConfig as any).syncMode ?? "Sync OFF") as any
+					syncConfig.syncMode ?? "Sync OFF"
 			},
 	
 			//--------------------------------------------------

@@ -912,8 +912,8 @@ extends RuntimeContext {
             boolean;
 
         mode:
-            | "NSE ? BN"
-            | "SPX ? BTC"
+            | "NSE ↔ BN"
+            | "SPX ↔ BTC"
             | "NSE + SPX (ALL)"
             | "Sync OFF";
 
@@ -1041,19 +1041,19 @@ extends RuntimeContext {
     //--------------------------------------------------
 
     demandZones?:
-        any[];
+        Record<string, unknown>[];
 
     supplyZones?:
-        any[];
+        Record<string, unknown>[];
 
     fvgZones?:
-        any[];
+        Record<string, unknown>[];
 
     liquidityZones?:
-        any[];
+        Record<string, unknown>[];
 
     orderBlockZones?:
-        any[];
+        Record<string, unknown>[];
 
     //--------------------------------------------------
     // FUTURE ENGINE OUTPUTS

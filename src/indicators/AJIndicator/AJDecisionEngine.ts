@@ -70,9 +70,11 @@
  ****************************************************************************************/
 
 import type {
+    AJContextResult,
     AJIndicatorPayload,
     AJIndicatorResult
 } from "./AJTypes";
+import type { AJRuntimeContext } from "./AJRuntimeContext";
 
 import { AJContextEngine } from "./AJContextEngine";
 import { ConfidenceEngine } from "./engines/Confidence";
@@ -97,6 +99,97 @@ import { AJRuntimeParameters } from "./config/AJRuntimeParameters";
 import { CryptoScoreEngine } from "./crypto/CryptoScoreEngine";
 import { SmartTradeSyncEngine } from "../../runtime/sync/SmartTradeSyncEngine";
 import { RiskQualificationEngine } from "./engines/RiskQualification";
+
+type AJContextPipelineResult = AJContextResult & {
+    structureScore?: number;
+    liquidityScore?: number;
+    volatilityScore?: number;
+    volatilityState?: string;
+    trendScore?: number;
+    momentumScore: number;
+    institutionalScore?: number;
+    overallScore: number;
+    emaScore?: number;
+    vwapScore?: number;
+    orderFlowScore?: number;
+    insideBarScore?: number;
+    boostScore?: number;
+    bosBull?: boolean;
+    bosBear?: boolean;
+    chochBull?: boolean;
+    chochBear?: boolean;
+    liquidityGrabConfirmed?: boolean;
+    emaBull?: boolean;
+    emaBear?: boolean;
+    vwapBull?: boolean;
+    vwapBear?: boolean;
+    cvdBull?: boolean;
+    cvdBear?: boolean;
+    retailTrap?: string;
+    marketRegime?: string;
+    marketState?: string;
+};
+
+type AJRuntimePipelineContext = AJRuntimeContext & {
+    requestedTradeEngineMode?: string;
+    effectiveCalculationMode?: string;
+    intelligentModeEnabled?: boolean;
+    intelligentModeReason?: string;
+    intelligentMarketRegime?: string;
+    showRRPosition?: boolean;
+    dashboardDirection?: number;
+    decisionSnapshot?: AJDecisionSnapshot;
+};
+
+type LockedTradePlan = {
+    entryPrice: number;
+    slPrice: number;
+    tp1: number;
+    tp2: number;
+    tp3: number;
+    entryBarIndex: number;
+};
+
+type LastTradeSnapshot = {
+    entryPrice: number;
+    stopLoss: number;
+    tp1: number;
+    tp2: number;
+    tp3: number;
+    optionSymbol: string;
+    direction: number;
+    entryBarIndex: number;
+};
+
+type TradeManagementView = {
+    tp1Hit?: boolean;
+    tp2Hit?: boolean;
+    tp3Hit?: boolean;
+    stopLossHit?: boolean;
+    trailingActive?: boolean;
+    trailingStop?: number | null;
+    trailingMode?: string;
+    reEntryPrice?: number | null;
+    reEntryStopLoss?: number | null;
+    reentryAllowed?: boolean;
+    showRRPosition?: boolean;
+};
+
+type ExecutionManagementFields = {
+    reentryAllowed?: boolean;
+    reentryTriggered?: boolean;
+    reentryPrice?: number;
+    reEntryStopLoss?: number;
+    trailingStop?: number;
+    trailingMode?: string;
+    trailingActive?: boolean;
+};
+
+const isActiveZone = (zone: unknown): boolean =>
+    typeof zone === "object" &&
+    zone !== null &&
+    "active" in zone &&
+    (zone as { active?: unknown }).active === true;
 
 //=========================================================================================
 
@@ -148,7 +241,7 @@ export class AJDecisionEngine {
     private readonly executionEngine =
         new ExecutionEngine();
 		
-	private static mgmtViewByKey: Record<string, any> = {};
+	private static mgmtViewByKey: Record<string, TradeManagementView> = {};
 
     private readonly ajExecutionEngine =
         new AJExecutionEngine();
@@ -168,7 +261,7 @@ export class AJDecisionEngine {
     // until the trade reaches SCAN/CLOSED again.
     //--------------------------------------------------
 
-	private static tradePlanLock: any = {};
+	private static tradePlanLock: Record<string, LockedTradePlan> = {};
 	
 	/**
 	* Last executed trade snapshot.
@@ -185,7 +278,7 @@ export class AJDecisionEngine {
 	* The dashboard must continue displaying this snapshot until
 	* another trade is actually executed.
 	*/
-	private static lastTradeSnapshot: any = {};
+	private static lastTradeSnapshot: Record<string, LastTradeSnapshot> = {};
 
      //--------------------------------------------------
     // EVALUATE
@@ -234,13 +327,19 @@ export class AJDecisionEngine {
 		// Canonical ContextResult creation + typed rich view
 		//--------------------------------------------------
 		
-		const contextResult: any =
-			this.contextEngine.evaluate(
-				payload.contextInputs,
-				payload.scoreInputs
-			)
+		const contextResult =
+            this.contextEngine.evaluate(
+                payload.contextInputs,
+                payload.scoreInputs
+            ) as unknown as AJContextPipelineResult;
 
-        const context: any = contextResult as any;
+        const context = contextResult;
+        const runtimeCompat =
+            payload.ajRuntime as AJRuntimePipelineContext;
+        const stateInputsCompat =
+            payload.stateInputs as typeof payload.stateInputs & {
+                isAdvCryptoSymbol?: boolean;
+            };
 		
 		//--------------------------------------------------
 		// RV-07E
@@ -308,6 +407,12 @@ export class AJDecisionEngine {
                 payload.ajRuntime.symbol ??
                 "GLOBAL"
             );
+        const syncRuntimeOptions =
+            syncRuntime as typeof syncRuntime & {
+                syncMode?: string;
+                syncBars?: number;
+                desyncBars?: number;
+            };
 
         const syncResult =
             SmartTradeSyncEngine.evaluate({
@@ -331,21 +436,15 @@ export class AJDecisionEngine {
                     payload.ajRuntime.barIndex,
 
                 mode:
-                    (
-                        syncRuntime as any
-                    ).syncMode ??
+                    syncRuntimeOptions.syncMode ??
                     "Sync OFF",
 
                 syncBars:
-                    (
-                        syncRuntime as any
-                    ).syncBars ??
+                    syncRuntimeOptions.syncBars ??
                     3,
 
                 desyncBars:
-                    (
-                        syncRuntime as any
-                    ).desyncBars ??
+                    syncRuntimeOptions.desyncBars ??
                     2
 
             });
@@ -535,30 +634,30 @@ export class AJDecisionEngine {
 				context.momentumScore ?? 0,
 	
 			structureScore:
-				(contextResult as any).structureScore ?? 0,
+				contextResult.structureScore ?? 0,
 	
 			liquidityScore:
-				(contextResult as any).liquidityScore ?? 0,
+				contextResult.liquidityScore ?? 0,
 	
 			institutionalScore:
 				context.institutionalScore ?? 0,
 	
 			volatilityScore:
-				(contextResult as any).volatilityScore ?? 0,
+				contextResult.volatilityScore ?? 0,
 				
 			volatilityState:
-				(contextResult as any).volatilityState ?? "NORMAL",
+				contextResult.volatilityState ?? "NORMAL",
 				
 			bosBull:
-				!!(contextResult as any).bosBull ||
-				!!(contextResult as any).bosBear,
+				!!contextResult.bosBull ||
+				!!contextResult.bosBear,
 			
 			chochBull:
-				!!(contextResult as any).chochBull ||
-				!!(contextResult as any).chochBear,
+				!!contextResult.chochBull ||
+				!!contextResult.chochBear,
 			
 			liquiditySweep:
-				!!(contextResult as any).liquidityGrabConfirmed,
+				!!contextResult.liquidityGrabConfirmed,
 	
 			fvgRetest:
 				payload.contextInputs.smcBullFvgRetest ||
@@ -613,19 +712,19 @@ export class AJDecisionEngine {
         payload.ajRuntime.tradeEngineMode =
             intelligentModeDecision.effectiveMode;
 
-        (payload.ajRuntime as any).requestedTradeEngineMode =
+        runtimeCompat.requestedTradeEngineMode =
             intelligentModeDecision.requestedMode;
 
-        (payload.ajRuntime as any).effectiveCalculationMode =
+        runtimeCompat.effectiveCalculationMode =
             intelligentModeDecision.effectiveMode;
 
-        (payload.ajRuntime as any).intelligentModeEnabled =
+        runtimeCompat.intelligentModeEnabled =
             intelligentModeDecision.intelligent;
 
-        (payload.ajRuntime as any).intelligentModeReason =
+        runtimeCompat.intelligentModeReason =
             intelligentModeDecision.reason;
 
-        (payload.ajRuntime as any).intelligentMarketRegime =
+        runtimeCompat.intelligentMarketRegime =
             intelligentModeDecision.regime;
 
         payload.ajRuntime.enableAITradeSafety =
@@ -640,7 +739,7 @@ export class AJDecisionEngine {
 
         AJPipelineTrace.stage(
             traceId,
-            "mode" as any,
+            "mode" as Parameters<typeof AJPipelineTrace.stage>[1],
             {
                 executed: true,
                 passed: true,
@@ -840,30 +939,30 @@ export class AJDecisionEngine {
                 intelligentModeDecision.reason,
 
             tradeScore:
-                (contextResult as any).tradeScore,
+                contextResult.tradeScore,
 
             structureScore:
-                (contextResult as any).structureScore,
+                contextResult.structureScore,
 
             liquidityScore:
-                (contextResult as any).liquidityScore,
+                contextResult.liquidityScore,
 
             volatilityScore:
-                (contextResult as any).volatilityScore,
+                contextResult.volatilityScore,
 
 			volatilityState:
-				(contextResult as any).volatilityState ?? "NORMAL",
+				contextResult.volatilityState ?? "NORMAL",
 
             bos:
-				!!(contextResult as any).bosBull ||
-				!!(contextResult as any).bosBear,
+				!!contextResult.bosBull ||
+				!!contextResult.bosBear,
 
             choch:
-				!!(contextResult as any).chochBull ||
-				!!(contextResult as any).chochBear,
+				!!contextResult.chochBull ||
+				!!contextResult.chochBear,
 
             liquiditySweep:
-                !!(contextResult as any).liquidityGrabConfirmed,
+                !!contextResult.liquidityGrabConfirmed,
 
             fvgRetest:
                 payload.contextInputs.smcBullFvgRetest ||
@@ -1020,60 +1119,60 @@ export class AJDecisionEngine {
                     ).cryptoMinimumScore,
 
                 advTrendOk:
-                    ((contextResult as any).trendScore ?? 0) >= 50,
+                    (contextResult.trendScore ?? 0) >= 50,
 
                 advRegimeOk:
-                    (contextResult as any).volatilityState !== "HIGH",
+                    contextResult.volatilityState !== "HIGH",
 
                 inducementBlock:
-                    (contextResult as any).retailTrap !== "NONE",
+                    contextResult.retailTrap !== "NONE",
 
 				emaBull:
-					!!(contextResult as any).emaBull,
+					!!contextResult.emaBull,
 				
 				emaBear:
-					!!(contextResult as any).emaBear,
+					!!contextResult.emaBear,
 				
 				vwapBull:
-					!!(contextResult as any).vwapBull,
+					!!contextResult.vwapBull,
 				
 				vwapBear:
-					!!(contextResult as any).vwapBear,
+					!!contextResult.vwapBear,
 				
 				cvdBull:
-					!!(contextResult as any).cvdBull,
+					!!contextResult.cvdBull,
 				
 				cvdBear:
-					!!(contextResult as any).cvdBear,
+					!!contextResult.cvdBear,
 				
 				bosBull:
-					!!(contextResult as any).bosBull,
+					!!contextResult.bosBull,
 				
 				bosBear:
-					!!(contextResult as any).bosBear,
+					!!contextResult.bosBear,
 				
 				chochBull:
-					!!(contextResult as any).chochBull,
+					!!contextResult.chochBull,
 				
 				chochBear:
-					!!(contextResult as any).chochBear,
+					!!contextResult.chochBear,
 				
                 liquiditySweepBull:
-                    (contextResult as any).liquidityGrabConfirmed &&
+                    !!contextResult.liquidityGrabConfirmed &&
                     payload.tradeDirectionFinal > 0,
 
                 liquiditySweepBear:
-                    (contextResult as any).liquidityGrabConfirmed &&
+                    !!contextResult.liquidityGrabConfirmed &&
                     payload.tradeDirectionFinal < 0,
 
                 aiConfidence:
                     payload.ajRuntime.aiConfidence,
 
                 volatilityScore:
-                    Number((contextResult as any).volatilityScore ?? 0),
+                    Number(contextResult.volatilityScore ?? 0),
 
                 liquidityScore:
-                    Number((contextResult as any).liquidityScore ?? 0)
+                    Number(contextResult.liquidityScore ?? 0)
 
             });
 
@@ -1090,7 +1189,7 @@ export class AJDecisionEngine {
 
         AJPipelineTrace.stage(
             traceId,
-            "crypto" as any,
+            "crypto" as Parameters<typeof AJPipelineTrace.stage>[1],
             {
                 executed:
                     payload.ajRuntime.enableAdvancedCrypto &&
@@ -1126,7 +1225,7 @@ export class AJDecisionEngine {
 				"GLOBAL"
 			);
 		
-		const riskQualificationResult: any = 
+		const riskQualificationResult = 
 			RiskQualificationEngine.qualify({
 				tradeDirection:
 					payload.tradeDirectionFinal as -1 | 0 | 1,
@@ -1143,16 +1242,14 @@ export class AJDecisionEngine {
 				nearbySupply:
 					payload.ajRuntime.supplyZones
 						?.some(
-							(zone: any) =>
-								zone?.active &&
+							(zone) => isActiveZone(zone) &&
 								payload.tradeDirectionFinal > 0
 						) ?? false,
 		
 				nearbyDemand:
 					payload.ajRuntime.demandZones
 						?.some(
-							(zone: any) =>
-								zone?.active &&
+							(zone) => isActiveZone(zone) &&
 								payload.tradeDirectionFinal < 0
 						) ?? false,
 		
@@ -1189,7 +1286,7 @@ export class AJDecisionEngine {
 					false,
 		
 				marketEnvironment:
-					payload.ajRuntime.marketRegime as any,
+					payload.ajRuntime.marketRegime as Parameters<typeof RiskQualificationEngine.qualify>[0]["marketEnvironment"],
 		
 				confidence:
 					payload.ajRuntime.executionConfidence,
@@ -1216,55 +1313,25 @@ export class AJDecisionEngine {
 			riskQualificationResult.approved;
 		
 		payload.ajRuntime.riskQualification = {
-        qualified: Boolean(
-            riskQualificationResult.approved ??
-            riskQualificationResult.tradeAllowed
-        ),
-
-        noTrade:
-            riskQualificationResult.decision === "NO_TRADE" ||
-            !(riskQualificationResult.approved ??
-                riskQualificationResult.tradeAllowed),
-
-        grade: String(
-            riskQualificationResult.grade ?? "F"
-        ),
-
-		riskScore: Number(
-			riskQualificationResult.riskScore ??
-			riskQualificationResult.qualificationScore ??
-			0
-		),
-
-        trapDetected: Boolean(
-            riskQualificationResult.trapDetected
-        ),
-
-        choppyMarket: Boolean(
-            riskQualificationResult.choppyMarket
-        ),
-
-        conflictingSignals: Boolean(
-            riskQualificationResult.conflictingSignals
-        ),
-
-        nearbyResistance: Boolean(
-            riskQualificationResult.nearbyResistance
-        ),
-
-        nearbySupport: Boolean(
-            riskQualificationResult.nearbySupport
-        ),
-
-        reason: Array.isArray(
-            riskQualificationResult.rejectionReasons
-        )
-            ? riskQualificationResult.rejectionReasons.join(", ")
-            : String(
-                riskQualificationResult.reason ??
-                ""
-            )
-    };
+            qualified: riskQualificationResult.approved,
+            noTrade:
+                riskQualificationResult.decision === "NO_TRADE" ||
+                !riskQualificationResult.approved,
+            grade: String(riskQualificationResult.decision ?? "NO_TRADE"),
+            riskScore: Number(riskQualificationResult.qualificationScore ?? 0),
+            trapDetected: Boolean(
+                context.retailTrap && context.retailTrap !== "NONE"
+            ),
+            choppyMarket: riskQualificationResult.choppyRejected,
+            conflictingSignals: Boolean(
+                riskQualificationResult.liquidityRejected ||
+                riskQualificationResult.structureRejected ||
+                riskQualificationResult.trendRejected
+            ),
+            nearbyResistance: riskQualificationResult.supplyRejected,
+            nearbySupport: riskQualificationResult.demandRejected,
+            reason: riskQualificationResult.rejectionReasons.join(", ")
+        };
         //--------------------------------------------------
         // AUTHORITY ENGINE
         // Phase 1
@@ -1283,18 +1350,18 @@ export class AJDecisionEngine {
             payload.ajRuntime.symbol ??
             "GLOBAL";
 
-        const entryFilterRuntime: any =
+        const entryFilterRuntime =
             RuntimeParameters.forChart(entryFilterKey);
 
         const entryFilter =
             PaperPosition.get(entryFilterKey) === undefined
                 ? evaluateEntryFilters({
-                    candles: payload.ajRuntime.candles as any,
+                    candles: payload.ajRuntime.candles ?? [],
                     direction: payload.tradeDirectionFinal,
                     enableAMD: entryFilterRuntime.enableAMDProtection === true,
                     enableCPR: entryFilterRuntime.enableCPRRejection === true,
                     cprBuffer: Number(entryFilterRuntime.cprBuffer ?? 0.15),
-                    isCrypto: (payload.stateInputs as any)?.isAdvCryptoSymbol === true
+                    isCrypto: stateInputsCompat.isAdvCryptoSymbol === true
                 })
                 : { blocked: false, reasons: [] as string[], cpr: null };
 
@@ -1374,7 +1441,7 @@ export class AJDecisionEngine {
 				
 				riskQualification: {
 					tradeAllowed:
-                        !!riskQualificationResult.tradeAllowed &&
+                        !!riskQualificationResult.approved &&
                         !entryFilter.blocked,
 				
 				approved:
@@ -1389,7 +1456,7 @@ export class AJDecisionEngine {
                     ),
 				
 				qualificationScore:
-					(riskQualificationResult.qualificationScore ?? riskQualificationResult.riskScore ?? 0),
+					(riskQualificationResult.qualificationScore ?? 0),
 				
 				rejectionReasons: [
                     ...(Array.isArray(riskQualificationResult.rejectionReasons)
@@ -1399,7 +1466,7 @@ export class AJDecisionEngine {
                 ],
 				
 				riskScore:
-					riskQualificationResult.riskScore ?? 0
+					riskQualificationResult.qualificationScore
 				},
             });
 			
@@ -1469,7 +1536,7 @@ export class AJDecisionEngine {
 		
 		AJPipelineTrace.stage(
 			traceId,
-            "authorization" as any,
+            "authorization" as Parameters<typeof AJPipelineTrace.stage>[1],
 			{
 				executed: true,
 		
@@ -1515,10 +1582,10 @@ export class AJDecisionEngine {
 						AJRuntimeParameters.confidenceThreshold,
 		
 					riskScore:
-						Number(riskQualificationResult.qualificationScore ?? riskQualificationResult.riskScore ?? 0),
+						Number(riskQualificationResult.qualificationScore ?? 0),
 		
 					requiredRisk:
-						(ExecutionAuthority as any).minRiskScore ??
+						(ExecutionAuthority as unknown as { minRiskScore?: number }).minRiskScore ??
 						80,
 		
 					aiCorePass:
@@ -1699,14 +1766,14 @@ export class AJDecisionEngine {
             state: executionState,
             barIndex: payload.ajRuntime.barIndex,
             entryBarIndex: execEntryBarIndex,
-            tradeMode: (payload.ajRuntime.tradeEngineMode as any) ?? "SCORE",
+            tradeMode: (payload.ajRuntime.tradeEngineMode ?? "SCORE") as ExecutionContext["tradeMode"],
             authorityAction: authorityResult.authorityDecision,
             executionApproved: authorityResult.authorityApproved,
             confidence: confidenceResult.aiConfidence,
             riskApproved: 
 				Boolean(riskQualificationResult.approved ?? payload.riskInputs.riskQualified),
             riskScore:
-				Number(riskQualificationResult.qualificationScore ?? riskQualificationResult.riskScore ?? 0),
+				Number(riskQualificationResult.qualificationScore ?? 0),
             mtfAgreement: payload.ajRuntime.mtfAlignment > 0,
             mtfAlignment: payload.ajRuntime.mtfAlignment,
             trendBull: authorityResult.trendAligned && execDirection > 0,
@@ -1774,7 +1841,7 @@ export class AJDecisionEngine {
                 let sinceHigh = payload.riskInputs.high;
                 let sinceLow = payload.riskInputs.low;
                 if (openTrade) {
-                    const mgmtCandles: any[] = payload.ajRuntime.candles as any[];
+                    const mgmtCandles = payload.ajRuntime.candles;
                     for (let ci = mgmtCandles.length - 1; ci >= 0; ci--) {
                         const mc = mgmtCandles[ci];
                         if (!(mc.time > openTrade.entryTime)) { break; }
@@ -1826,11 +1893,11 @@ export class AJDecisionEngine {
         const paperHits =
             PaperPosition.check(
                 lockKey,
-                payload.ajRuntime.candles as any,
-                { closeOnNewDay: !(payload.stateInputs as any)?.isAdvCryptoSymbol }
+                payload.ajRuntime.candles as Parameters<typeof PaperPosition.check>[1],
+                { closeOnNewDay: !stateInputsCompat.isAdvCryptoSymbol }
             );
 
-        const mgmtEx: any = executionResult;
+        const mgmtEx = executionResult as typeof executionResult & ExecutionManagementFields;
         const reOk =
             mgmtEx.reentryAllowed === true ||
             mgmtEx.reentryTriggered === true;
@@ -1838,7 +1905,7 @@ export class AJDecisionEngine {
         const reSl = Number(mgmtEx.reEntryStopLoss);
         const trailStop = Number(mgmtEx.trailingStop);
 
-        const liveMgmtView: any =
+        const liveMgmtView: TradeManagementView | undefined =
             mgmtOpen
                 ? {
                     tp1Hit: paperHits.tp1Hit,
@@ -1865,14 +1932,14 @@ export class AJDecisionEngine {
             delete AJDecisionEngine.mgmtViewByKey[lockKey];
         }
 
-        const mgmtView: any = {
+        const mgmtView: TradeManagementView = {
             ...(liveMgmtView ??
                 AJDecisionEngine.mgmtViewByKey[lockKey] ??
                 {}),
 
             // AJ RR FLAG: RR Position toggle (default ON when undefined)
             showRRPosition:
-                (payload.ajRuntime as any).showRRPosition !== false
+                runtimeCompat.showRRPosition !== false
         };
 
 		AJPipelineTrace.stage(
@@ -2199,7 +2266,7 @@ export class AJDecisionEngine {
                 )
                 : payload.tradeDirectionFinal;
 
-        (payload.ajRuntime as any).dashboardDirection =
+        runtimeCompat.dashboardDirection =
             dashboardDirection;
 
         //--------------------------------------------------
@@ -2356,10 +2423,10 @@ export class AJDecisionEngine {
 		const paperExit =
 			PaperPosition.check(
 				lockKey,
-				payload.ajRuntime.candles as any,
+				payload.ajRuntime.candles as Parameters<typeof PaperPosition.check>[1],
 				{
 					closeOnNewDay:
-						!(payload.stateInputs as any)?.isAdvCryptoSymbol
+						!stateInputsCompat.isAdvCryptoSymbol
 				}
 			);
 
@@ -2380,8 +2447,7 @@ export class AJDecisionEngine {
 			stateResult.enteredExecuted === true &&
 			execEntryPrice > 0
 		) {
-			const paperCandles: any[] =
-				payload.ajRuntime.candles as any[];
+			const paperCandles = payload.ajRuntime.candles;
 
 			PaperPosition.start(
 				lockKey,
@@ -2486,15 +2552,19 @@ export class AJDecisionEngine {
 		const authTradeActive =
 			stateResult.engineState === "EXECUTED" ||
 			stateResult.engineState === "MANAGE";
+        const authorityDisplay =
+            authorityResult as typeof authorityResult & {
+                authorityText?: string;
+            };
 
 		const authCurrentText =
-			String((authorityResult as any).authorityText ?? "");
+			String(authorityDisplay.authorityText ?? "");
 
 		if (execIsOptionChart && /APPROVED$/.test(authCurrentText)) {
-			(authorityResult as any).authorityText = "BUY APPROVED";
+			authorityDisplay.authorityText = "BUY APPROVED";
 		}
 		else if (authTradeActive && authCurrentText === "WAIT") {
-			(authorityResult as any).authorityText =
+			authorityDisplay.authorityText =
 				(execIsOptionChart || execDirection > 0)
 					? "BUY APPROVED"
 					: "SELL APPROVED";
@@ -2687,13 +2757,13 @@ export class AJDecisionEngine {
 		// field already present on contextResult.
 		
 		const scoreBreakdown = {
-			ema: (contextResult as any).emaScore ?? 0,
-			vwap: (contextResult as any).vwapScore ?? 0,
-			cvd: (contextResult as any).orderFlowScore ?? 0,
+			ema: contextResult.emaScore ?? 0,
+			vwap: contextResult.vwapScore ?? 0,
+			cvd: contextResult.orderFlowScore ?? 0,
 			adx: payload.ajRuntime.adx ?? 0,
 			context: contextResult.contextScore,
-			insideBar: (contextResult as any).insideBarScore ?? 0,
-			boost: (contextResult as any).boostScore ?? 0
+			insideBar: contextResult.insideBarScore ?? 0,
+			boost: contextResult.boostScore ?? 0
 		};
 
 		AJPipelineTrace.update(
@@ -2791,7 +2861,7 @@ export class AJDecisionEngine {
 					: "NORMAL",
 		
 			strategyProfile:
-				(runtimeParameters as any).smcProfile ??
+				runtimeParameters.smcProfile ??
 				"SCALPER",
 		
 			baseScore:
@@ -2804,10 +2874,10 @@ export class AJDecisionEngine {
 				AJRuntimeParameters.confidenceThreshold,
 		
 			riskScore:
-				Number(riskQualificationResult.qualificationScore ?? riskQualificationResult.riskScore ?? 0),
+				Number(riskQualificationResult.qualificationScore ?? 0),
 		
 			requiredRisk:
-				(ExecutionAuthority as any).minRiskScore ??
+				(ExecutionAuthority as unknown as { minRiskScore?: number }).minRiskScore ??
 				80,
 		
 			executionScore:
@@ -2843,7 +2913,7 @@ export class AJDecisionEngine {
 				payload.ajRuntime,
 		
 			context:
-				contextResult as any,
+				contextResult as unknown as AJDecisionSnapshot["context"],
 		
 			confidence:
 				confidenceResult,
@@ -2855,16 +2925,16 @@ export class AJDecisionEngine {
 				executionResult,
 		
 			state:
-				stateResult as any,
+				stateResult as unknown as AJDecisionSnapshot["state"],
 		
 			option:
-				optionResult as any,
+				optionResult as unknown as AJDecisionSnapshot["option"],
 		
 			ai:
-				aiResult as any,
+				aiResult as unknown as AJDecisionSnapshot["ai"],
 		
 			smc:
-				smcResult as any,
+				smcResult as unknown as AJDecisionSnapshot["smc"],
 		
 			diagnostics:
 				pipelineDiagnostics,
@@ -2873,7 +2943,7 @@ export class AJDecisionEngine {
 				authorizationDiagnostics,
 		
 			trace:
-				AJPipelineTrace.get(traceId) as any
+				AJPipelineTrace.get(traceId) as unknown as AJDecisionSnapshot["trace"]
 		
 		};
 		
@@ -2881,7 +2951,7 @@ export class AJDecisionEngine {
         // FINAL ROUTER OUTPUT
         // Pine Decision Router
         //--------------------------------------------------
-		(payload.ajRuntime as any).decisionSnapshot =
+		runtimeCompat.decisionSnapshot =
 			decisionSnapshot;
 		
         //--------------------------------------------------
@@ -2920,10 +2990,7 @@ export class AJDecisionEngine {
             shortSignal: shortSignal,
 
             tradeMode:
-                (
-                    (payload.ajRuntime as any)
-                        .intelligentModeEnabled
-                )
+                runtimeCompat.intelligentModeEnabled
                     ? "SCORE (INTELLIGENT)"
                     : `${payload.ajRuntime.tradeEngineMode} (MANUAL)`,
 
@@ -3025,12 +3092,12 @@ export class AJDecisionEngine {
 						high: Math.max(
 							...payload.ajRuntime.candles
 								.slice(-20)
-								.map((c: any) => c.high)
+								.map((c) => c.high)
 						),
 						low: Math.min(
 							...payload.ajRuntime.candles
 								.slice(-20)
-								.map((c: any) => c.low)
+								.map((c) => c.low)
 						),
 						color: "rgba(255, 255, 255, 0.06)",
 						borderColor: "rgba(255, 255, 255, 0.25)",

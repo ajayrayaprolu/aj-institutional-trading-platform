@@ -2176,6 +2176,11 @@ export default function AlgoHome() {
   // Shared date and mode filters for Orders, Trade Book and Order History.
   // Positions are a current-state snapshot, so only the mode filter applies there.
   const [historyDays, setHistoryDays] = useState(7);
+  const [historyNow, setHistoryNow] = useState(0);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setHistoryNow(Date.now()), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [activityModeFilter, setActivityModeFilter] = useState("ALL");
 
   const [indicatorSnapshots, setIndicatorSnapshots] = useState<{ ajIndicator: unknown; ajSpotSniper: unknown; signalTimestamp: number | null; chartSymbol: string; chartSpotPrice: number | null; chartSpotTimestamp: number | null; isOptionChart: boolean }>({ ajIndicator: null, ajSpotSniper: null, signalTimestamp: null, chartSymbol: "", chartSpotPrice: null, chartSpotTimestamp: null, isOptionChart: false });
@@ -2482,7 +2487,8 @@ export default function AlgoHome() {
   const timestampInRange = (value: unknown) => {
     if (!historyDays) return true;
     const timestamp = Date.parse(String(value ?? ""));
-    return Number.isFinite(timestamp) && timestamp >= Date.now() - historyDays * 86_400_000;
+    return Number.isFinite(timestamp) && historyNow > 0 &&
+      timestamp >= historyNow - historyDays * 86_400_000;
   };
   const filteredOrders = allExecutionOrders.filter((item) =>
     modeMatches(item.reportMode) && timestampInRange(item.orderTime ?? item.createdAt)
@@ -3091,7 +3097,7 @@ export default function AlgoHome() {
             );
           }
 
-          match = value.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
+          match = value.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
 
           if (match) {
             return Date.UTC(

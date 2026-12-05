@@ -184,6 +184,11 @@ export class RuntimeParameters {
 
     showRRPosition = true;
 
+    // Optional entry-protection filters (disabled by default).
+    enableAMDProtection = false;
+    enableCPRRejection = false;
+    cprBuffer = 0.15;
+
     //--------------------------------------------------
     // TREND
     //--------------------------------------------------
@@ -770,6 +775,10 @@ export class RuntimeParameters {
 
         this.showZones = true;
         this.showRRPosition = true;
+
+        this.enableAMDProtection = false;
+        this.enableCPRRejection = false;
+        this.cprBuffer = 0.15;
 
         this.adxTrendThreshold = 25;
         this.rsiBullThreshold = 60;

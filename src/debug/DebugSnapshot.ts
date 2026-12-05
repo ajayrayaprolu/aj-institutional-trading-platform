@@ -103,6 +103,34 @@ export interface DebugSnapshot {
 
 //======================================================
 
+type RuntimeSnapshotInput = {
+    symbol?: string;
+    timeframe?: string;
+    engineState?: string;
+    direction?: string | number;
+    tradeScore?: number;
+    executionAllowed?: boolean;
+    aiConfidence?: number;
+    institutionalConfidence?: number;
+    executionConfidence?: number;
+    trend?: string;
+    trendStrength?: number;
+    regime?: string;
+    bos?: boolean;
+    choch?: boolean;
+    liquidity?: boolean;
+    fvg?: boolean;
+    entryPrice?: number;
+    stopLoss?: number;
+    tp1?: number;
+    tp2?: number;
+    tp3?: number;
+    optionSymbol?: string;
+    markers?: readonly unknown[];
+    signals?: readonly unknown[];
+    zones?: readonly unknown[];
+};
+
 export class DebugSnapshotBuilder {
 
 
@@ -212,7 +240,7 @@ export class DebugSnapshotBuilder {
 
     static fromRuntime(
 
-        runtime: any
+        runtime: RuntimeSnapshotInput
 
     ): DebugSnapshot {
 
@@ -246,8 +274,7 @@ export class DebugSnapshotBuilder {
                 ?? "WAIT",
 
             direction:
-                runtime.direction
-                ?? "NONE",
+                String(runtime.direction ?? "NONE"),
 
             tradeScore:
                 runtime.tradeScore

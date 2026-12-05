@@ -295,7 +295,7 @@ export class InstitutionalZonePrimitive {
 
 private createRectanglePrimitive(
     zone: InstitutionalZone
-): any {
+): ISeriesPrimitive<Time> {
 
     const priceToCoordinate = (price: number) => this.priceToCoordinate(price);
     const timeToCoordinate = (time: Time) => this.timeToCoordinate(time);

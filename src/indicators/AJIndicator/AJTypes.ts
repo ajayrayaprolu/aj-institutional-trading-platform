@@ -268,6 +268,74 @@ export interface AJDecisionResult {
     optionSymbol?: string;
 
 }
+
+//==========================================================
+// PRESENTATION CONTRACTS
+//==========================================================
+
+export interface AJVisualZone {
+    id?: string;
+    type?: string;
+    from?: number;
+    to?: number;
+    high?: number;
+    low?: number;
+    price?: number;
+    color?: string;
+    borderColor?: string;
+    opacity?: number;
+    label?: string;
+    active?: boolean;
+    [key: string]: unknown;
+}
+
+export interface AJVisualMarker {
+    id?: string;
+    time?: number;
+    price?: number;
+    position?: string;
+    color?: string;
+    shape?: string;
+    text?: string;
+    type?: string;
+    direction?: number;
+    [key: string]: unknown;
+}
+
+export interface AJPriceLine {
+    type: string;
+    price: number;
+    color: string;
+    title: string;
+}
+
+export interface AJRuntimePanelData {
+    engineState: string;
+    direction: "LONG" | "SHORT" | "NONE";
+    tradeGrade: string;
+    confidence: number;
+    executionAllowed: boolean;
+    entryPrice: number | null;
+    stopLoss: number | null;
+    tp1: number | null;
+    tp2: number | null;
+    tp3: number | null;
+    reEntryPrice: number | null;
+    reEntryStopLoss: number | null;
+    tp1Hit?: boolean;
+    tp2Hit?: boolean;
+    tp3Hit?: boolean;
+    stopLossHit?: boolean;
+    trailingActive?: boolean;
+    trailingStop?: number | null;
+    trailingMode?: string;
+    showRRPosition?: boolean;
+    regime: string;
+    tradeScore: number;
+    symbol: string;
+    optionSymbol: string;
+}
+
 //==========================================================
 // INDICATOR RESULT
 //==========================================================
@@ -388,6 +456,16 @@ export interface AJIndicatorResult {
 
     reEntryStopLoss?: number | null;
 
+    // Trade-management view fields emitted by AJDecisionEngine.
+    tp1Hit?: boolean;
+    tp2Hit?: boolean;
+    tp3Hit?: boolean;
+    stopLossHit?: boolean;
+    trailingActive?: boolean;
+    trailingStop?: number | null;
+    trailingMode?: string;
+    showRRPosition?: boolean;
+
     //--------------------------------------------------
     // OPTION
     //--------------------------------------------------
@@ -408,55 +486,55 @@ export interface AJIndicatorResult {
     // RUNTIME
     //--------------------------------------------------
 
-    runtimeResult?: any;
+    runtimeResult?: AJRuntimeContext;
 
-    decisionResult?: any;
+    decisionResult?: DecisionResult & { execution?: ExecutionResult; risk?: unknown };
 
-    stats?: any;
+    stats?: Record<string, unknown>;
 
-    overlays?: any;
+    overlays?: Record<string, unknown>;
 
     //--------------------------------------------------
     // ZONES
     //--------------------------------------------------
 
-    demandZones?: any[];
+    demandZones?: AJVisualZone[];
 
-    supplyZones?: any[];
+    supplyZones?: AJVisualZone[];
 
-    fvgZones?: any[];
+    fvgZones?: AJVisualZone[];
 
-    liquidityZones?: any[];
+    liquidityZones?: AJVisualZone[];
 
-    orderBlockZones?: any[];
+    orderBlockZones?: AJVisualZone[];
 
-    targetZones?: any[];
+    targetZones?: AJVisualZone[];
 
-    neutralZones?: any[];
+    neutralZones?: AJVisualZone[];
 
     //--------------------------------------------------
     // VISUALS
     //--------------------------------------------------
 
-    markers?: any[];
+    markers?: AJVisualMarker[];
 
-    priceLines?: any[];
+    priceLines?: AJPriceLine[];
 
-    runtimePanel?: any;
+    runtimePanel?: AJRuntimePanelData;
 
     //--------------------------------------------------
     // LEGACY INDICATORS
     //--------------------------------------------------
 
-    ema?: any[];
+    ema?: unknown[];
 
-    vwap?: any[];
+    vwap?: unknown[];
 
-    rsi?: any[];
+    rsi?: unknown[];
 
-    atr?: any[];
+    atr?: unknown[];
 
-    adx?: any[];
+    adx?: unknown[];
 
     //--------------------------------------------------
     // ENTRY

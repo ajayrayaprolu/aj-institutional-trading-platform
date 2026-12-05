@@ -152,7 +152,7 @@ function nativeIdentity(row: Record<string, unknown>) {
   return row.instrumentId ?? row.instrument_id ?? row.tokenIdentifier ?? row.token ?? row.instrumentToken ?? row.instrument_token ?? row.securityId ?? row.security_id ?? row.fyToken ?? row.fy_token ?? row.brokerNativeId ?? row.nativeSymbol ?? row.tradingSymbol ?? row.tradingsymbol ?? row.symbol;
 }
 
-export function filterOptionResults<T extends Record<string, any>>(
+export function filterOptionResults<T extends Record<string, unknown>>(
   rows: T[], query: ParsedDerivativeQuery, now = new Date(),
 ): T[] {
   if (!query.hasSpecificContract) return [];
@@ -187,7 +187,7 @@ export function filterOptionResults<T extends Record<string, any>>(
     Number(a.strike) - Number(b.strike) || String(a.optionType).localeCompare(String(b.optionType)));
 }
 
-export function chartOptionHandoff<T extends Record<string, any>>(row: T) {
+export function chartOptionHandoff<T extends Record<string, unknown>>(row: T) {
   const normalized = canonicalizeOptionInstrument(row);
   return {
     canonical: {

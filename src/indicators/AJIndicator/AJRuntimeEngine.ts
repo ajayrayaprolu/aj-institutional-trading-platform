@@ -32,7 +32,16 @@
  ****************************************************************************************/
 
 import { AJDashboardAdapter } from "../../dashboard/AJDashboardAdapter";
+import type { DashboardRuntime } from "../../dashboard/DashboardFormatter";
+import type { RuntimeContext } from "../../runtime/RuntimeContext";
 import type { RuntimeResult } from "../../runtime/RuntimeResult";
+import type { AJRuntimeContext } from "./AJRuntimeContext";
+import type { AJIndicatorResult } from "./AJTypes";
+
+type RuntimeResultWithDashboard = RuntimeResult & {
+    ajRuntime?: AJRuntimeContext;
+    runtimePanel?: DashboardRuntime;
+};
 
 export class AJRuntimeEngine {
 
@@ -41,7 +50,7 @@ export class AJRuntimeEngine {
     //--------------------------------------------------
 
     static update(
-        runtimeResult: RuntimeResult | any
+        runtimeResult: RuntimeResultWithDashboard | null | undefined
     ): void {
 
         if (!runtimeResult) {
@@ -89,9 +98,7 @@ export class AJRuntimeEngine {
                 //--------------------------------------------------
 
                 engineState:
-                    decision.lifecycleState ??
-                    decision.state?.engineState ??
-                    "SCAN",
+                    String(decision.lifecycleState ?? "SCAN"),
 
                 //--------------------------------------------------
                 // Direction
@@ -160,15 +167,15 @@ export class AJRuntimeEngine {
     //--------------------------------------------------
 
     static buildRuntimeResult(
-        runtime: any,
-        ajRuntime: any,
-        indicatorResult: any
-    ): RuntimeResult | any {
+        runtime: RuntimeContext,
+        ajRuntime: AJRuntimeContext,
+        indicatorResult: AJIndicatorResult
+    ): RuntimeResult {
         const decision =
             indicatorResult ??
             {};
 
-        return {
+        return ({
 
             //--------------------------------------------------
             // Core
@@ -197,10 +204,7 @@ export class AJRuntimeEngine {
                 //--------------------------------------------------
 
                 engineState:
-                    decision.lifecycleState ??
-                    decision.state?.engineState ??
-                    decision.engineState ??
-                    "SCAN",
+                    String(decision.lifecycleState ?? "SCAN"),
 
                 //--------------------------------------------------
                 // Direction
@@ -260,7 +264,7 @@ export class AJRuntimeEngine {
                     null
             }
 
-        };
+        }) as unknown as RuntimeResult;
 
     }
 
