@@ -75,4 +75,6 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
 }
 
 // Compatibility export for existing imports from ThemeContext.
+// This module intentionally exports the hook alongside its provider for legacy consumers.
+// eslint-disable-next-line react-refresh/only-export-components
 export { useTheme } from "./useTheme";

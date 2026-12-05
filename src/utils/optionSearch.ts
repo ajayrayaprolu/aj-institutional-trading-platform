@@ -79,7 +79,7 @@ function normalizeExpiry(value: unknown): string {
   return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : "";
 }
 
-export function canonicalizeOptionInstrument<T extends Record<string, unknown>>(input: T): T & Record<string, any> {
+export function canonicalizeOptionInstrument<T extends Record<string, unknown>>(input: T): T & Record<string, unknown> {
   const native = [input.tradingSymbol, input.tradingsymbol, input.symbol, input.displayName, input.name]
     .map(parseNativeOptionSymbol).find(Boolean);
   const optionType = String(input.optionType ?? input.option_type ?? input.optiontype ?? input.right ?? native?.optionType ?? "").toUpperCase();
@@ -144,11 +144,11 @@ export function parseDerivativeSearchQuery(query: string): ParsedDerivativeQuery
   };
 }
 
-function rowExpiry(row: Record<string, any>) {
+function rowExpiry(row: Record<string, unknown>) {
   return normalizeExpiry(row.expiry ?? row.expiryDate ?? row.expiry_date ?? row.expiryCode);
 }
 
-function nativeIdentity(row: Record<string, any>) {
+function nativeIdentity(row: Record<string, unknown>) {
   return row.instrumentId ?? row.instrument_id ?? row.tokenIdentifier ?? row.token ?? row.instrumentToken ?? row.instrument_token ?? row.securityId ?? row.security_id ?? row.fyToken ?? row.fy_token ?? row.brokerNativeId ?? row.nativeSymbol ?? row.tradingSymbol ?? row.tradingsymbol ?? row.symbol;
 }
 

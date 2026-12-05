@@ -291,7 +291,14 @@ export default function PositionsOrdersPage() {
 
   // Initial page load is a fast read of the persisted broker snapshot only.
   // Broker reconciliation runs only when the user explicitly clicks Refresh.
-  useEffect(() => { void loadSnapshot(); void loadAccount(); void loadPaperSnapshot(); }, [loadSnapshot, loadAccount, loadPaperSnapshot]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadSnapshot();
+      void loadAccount();
+      void loadPaperSnapshot();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadSnapshot, loadAccount, loadPaperSnapshot]);
   // If the first persisted snapshot read is temporarily unavailable, retry it
   // quietly until the first good snapshot arrives. Never turn a timeout into
   // a user-facing report error or clear a previously loaded snapshot.
@@ -325,7 +332,12 @@ export default function PositionsOrdersPage() {
   }));
   const positions: AnyRow[] = [...brokerPositions, ...paperPositions];
   const pnl = snapshot?.data?.pnl ?? {};
-  const rangeCutoff = rangeDays > 0 ? Date.now() - rangeDays * 86_400_000 : 0;
+  const [pageLoadedAt, setPageLoadedAt] = useState(0);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPageLoadedAt(Date.now()), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const rangeCutoff = rangeDays > 0 && pageLoadedAt > 0 ? pageLoadedAt - rangeDays * 86_400_000 : 0;
   const inDateRange = (value: unknown) => rangeDays === 0 || (Number.isFinite(Date.parse(String(value ?? ""))) && Date.parse(String(value ?? "")) >= rangeCutoff);
   const visibleOrders = useMemo(() => orders.filter((o) => {
     const matchesSearch = !search || [o.symbol, o.brokerOrderId, o.status, o.side, o.product].some((v) => String(v ?? "").toLowerCase().includes(search.toLowerCase()));

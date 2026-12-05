@@ -60,9 +60,9 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
       return () => { active = false; };
     }
     const controller = new AbortController();
-    setStrikeGuideLoading(true);
-    setStrikeGuideError('');
     const timer = window.setTimeout(() => {
+      setStrikeGuideLoading(true);
+      setStrikeGuideError('');
       void loadStrategyBotStrikeGuidance(guideBroker, guideUnderlying, cfg.option.expiry, controller.signal)
         .then((result) => {
           setStrikeGuide(result);

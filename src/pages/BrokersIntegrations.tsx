@@ -191,7 +191,10 @@ export default function BrokersIntegrations() {
     }
   }
 
-  useEffect(() => { void loadStatus(); }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadStatus(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Read the actual Puter SDK sign-in state on page load.
   // This is the current browser account status shown on this user's Integrations page.

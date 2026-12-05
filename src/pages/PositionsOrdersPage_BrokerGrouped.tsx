@@ -260,7 +260,14 @@ export default function PositionsOrdersPage() {
 
   // Initial page load is a fast read of the persisted broker snapshot only.
   // Broker reconciliation runs only when the user explicitly clicks Refresh.
-  useEffect(() => { void loadSnapshot(); void loadAccount(); void loadPaperSnapshot(); }, [loadSnapshot, loadAccount, loadPaperSnapshot]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadSnapshot();
+      void loadAccount();
+      void loadPaperSnapshot();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadSnapshot, loadAccount, loadPaperSnapshot]);
   // Explicit row annotations prevent TypeScript from narrowing spread records
   // to { reportMode: string } and preserve the broker adapter's dynamic fields.
   const brokerOrders: AnyRow[] = (snapshot?.data?.orders ?? []).map((o: AnyRow): AnyRow => ({
@@ -285,7 +292,12 @@ export default function PositionsOrdersPage() {
   }));
   const positions: AnyRow[] = [...brokerPositions, ...paperPositions];
   const pnl = snapshot?.data?.pnl ?? {};
-  const rangeCutoff = rangeDays > 0 ? Date.now() - rangeDays * 86_400_000 : 0;
+  const [pageLoadedAt, setPageLoadedAt] = useState(0);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPageLoadedAt(Date.now()), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const rangeCutoff = rangeDays > 0 && pageLoadedAt > 0 ? pageLoadedAt - rangeDays * 86_400_000 : 0;
   const inDateRange = (value: unknown) => rangeDays === 0 || (Number.isFinite(Date.parse(String(value ?? ""))) && Date.parse(String(value ?? "")) >= rangeCutoff);
   const visibleOrders = useMemo(() => orders.filter((o) => {
     const matchesSearch = !search || [o.symbol, o.brokerOrderId, o.status, o.side, o.product].some((v) => String(v ?? "").toLowerCase().includes(search.toLowerCase()));
