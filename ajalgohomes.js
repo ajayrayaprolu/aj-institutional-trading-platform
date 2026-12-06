@@ -4,14 +4,14 @@
 /*
  * AJ Institutional single-file production lifecycle launcher.
  * Cross-platform: Windows and Linux (Node.js 18+).
- *  File " .\AJ-server.js
+ *  File " .\ajalgohomes.js
  *
  * Commands:
- *   node AJ-server.js -start production
- *   node AJ-server.js -start trace
- *   node AJ-server.js -trace
- *   node AJ-server.js -stop
- *   node AJ-server.js -status
+ *   node ajalgohomes -start production
+ *   node ajalgohomes -start trace
+ *   node ajalgohomes -trace
+ *   node ajalgohomes -stop
+ *   node ajalgohomes -status
  *
  * The HTTPS proxy is deliberately independent from the backend supervisor.
  * Stop only terminates the recorded production supervisor tree; it NEVER
@@ -52,7 +52,7 @@ function say(message) {
   appendLog(line);
 }
 function fail(message, code = 1) {
-  const line = "AJ-SERVER ERROR: " + message;
+  const line = "AJALGOHOMES ERROR: " + message;
   process.stderr.write(line + "\n");
   appendLog(line);
   process.exit(code);
@@ -158,7 +158,7 @@ function parseArgs(argv) {
   if (["-start", "--start"].includes(command)) {
     const target = String(args[0] || "").toLowerCase();
     if (target === "proxy") { args.shift(); mode = "proxy"; }
-    else if (target === "backend") { args.shift(); mode = "production"; options.target = "backend"; }
+    else if (target === "backend") { args.shift(); mode = "backend"; options.target = "backend"; }
     else if (target === "production" || target === "trace") { mode = args.shift().toLowerCase(); }
     else if (!target || target.startsWith("--")) mode = "production";
     else return null;
@@ -188,25 +188,28 @@ function parseArgs(argv) {
 }
 function usage() {
   say("");
-  say("AJ Institutional — one-file production launcher");
-  say("  node AJ-server.js -start production   Start/reuse production");
-  say("  node AJ-server.js -start trace        Start/reuse with AJ_PO_TRACE=1");
-  say("  node AJ-server.js -start proxy        Start shared HTTPS proxy on TCP 443");
-  say("  node AJ-server.js -stop               Stop only this project's backend supervisor");
-  say("  node AJ-server.js -stop proxy         Stop verified shared proxy process tree on TCP 443");
-  say("  node AJ-server.js -status             Show recorded service status");
-  say("  node AJ-server.js -status proxy       Show proxy PIDs, child PIDs, routes, and upstreams");
-  say("  node AJ-server.js -status backend     Show backend API status (running/stopped)");
-  say("  node AJ-server.js -stop backend       Stop backend only (same as -stop)");
+  say("AJAlgoHomes — production lifecycle launcher");
+  say("  node ajalgohomes -start              Start production (backend + shared proxy)");
+  say("  node ajalgohomes -start production   Same as -start");
+  say("  node ajalgohomes -start backend      Start backend only; do not touch proxy");
+  say("  node ajalgohomes -start proxy        Start/reuse shared HTTPS proxy on TCP 443");
+  say("  node ajalgohomes -start trace        Start production with AJ_PO_TRACE=1");
+  say("  node ajalgohomes -stop               Stop this project's backend only");
+  say("  node ajalgohomes -stop backend       Stop this project's backend only");
+  say("  node ajalgohomes -stop proxy         Stop only the verified shared proxy process tree");
+  say("  node ajalgohomes -status             Show backend + proxy + website status");
+  say("  node ajalgohomes -status backend     Show backend API status");
+  say("  node ajalgohomes -status proxy       Show proxy PIDs, routes, and upstreams");
   say("");
-  say("Invalid syntax? Use one of the commands above. Examples:");
-  say("  node AJ-server.js -start proxy");
-  say("  node AJ-server.js -stop proxy");
-  say("  node AJ-server.js -status proxy");
-  say("Windows and Linux use the same Node.js file. Node.js 18+ is required.");
+  say("Examples:");
+  say("  node ajalgohomes -start backend");
+  say("  node ajalgohomes -start proxy");
+  say("  node ajalgohomes -stop backend");
+  say("  node ajalgohomes -stop proxy");
+  say("  node ajalgohomes -status");
+  say("Windows and Linux use the same command. Node.js 18+ is required.");
   say("Production serves dist/; Vite development server is NOT started.");
-  say("Shared HTTPS TCP 443 is reused and is NEVER killed by -stop.");
-  say("Use -start proxy/-stop proxy for manual proxy management.");
+  say("IMPORTANT: -stop stops only the backend. Use -stop proxy to stop the proxy.");
 }
 function atomicJson(file, data) {
   const tmp = file + ".tmp-" + process.pid;
@@ -473,7 +476,7 @@ function getProcessTree(rootPid) {
 function readSharedProxyProcess() {
   try { return JSON.parse(fs.readFileSync(SHARED_PROXY_PROCESS, "utf8")); } catch { return {}; }
 }
-function writeSharedProxyProcess(pid, port, source = "AJ-server.js") {
+function writeSharedProxyProcess(pid, port, source = "ajalgohomes.js") {
   const tree = getProcessTree(pid);
   const record = {
     version: 1,
@@ -973,14 +976,15 @@ function addSetupToken(origin, options) {
   return { url: url.toString(), tokenPath };
 }
 async function startMode(mode, options) {
+  const backendOnly = mode === "backend";
   if (process.env.AJ_BINDER_MODE === "1" || process.env.JUPYTERHUB_SERVICE_PREFIX || process.env.BINDER_REQUEST) {
-    throw new Error("Binder runtime detected. Do not start the shared HTTPS proxy on TCP 443 inside Binder. Run `npm run build:binder` once, then `npm run binder:start`; Binder/JupyterHub provides public HTTPS ingress.");
+    throw new Error("Binder runtime detected. Do not use the production lifecycle launcher inside Binder. Run `npm run build:binder` once, then `npm run binder:start`; Binder/JupyterHub provides public HTTPS ingress.");
   }
   mkdirs();
   // Validate an existing proxy route file before launching any production process.
   // A missing file remains allowed because proxy-server.js supports legacy defaults.
   const startupRouteData = readProxyRoutes();
-  if (startupRouteData.error && startupRouteData.error.code !== "ENOENT") {
+  if (!backendOnly && startupRouteData.error && startupRouteData.error.code !== "ENOENT") {
     throw new Error(`Invalid HTTPS proxy route configuration (${startupRouteData.file}): ${startupRouteData.error.message}`);
   }
   const pkgPath = path.join(ROOT, "package.json");
@@ -1017,8 +1021,10 @@ async function startMode(mode, options) {
 
   const previous = readManifest();
   if (previous && path.resolve(previous.root).toLowerCase() === path.resolve(ROOT).toLowerCase()) {
+    const previousBackendHealthy = await backendHealthy(backendPort);
+    const previousWebsiteHealthy = backendOnly ? true : await originHealthy(origin);
     if (Number(previous.supervisorPid) && processMatches(Number(previous.supervisorPid), "supervisor") &&
-        await backendHealthy(backendPort) && await originHealthy(origin)) {
+        previousBackendHealthy && previousWebsiteHealthy) {
       say(`[REUSE] Production services already healthy: ${origin}`);
       say("[PASS] Vite development server: NOT RUNNING (built assets are served).");
       // Still record the receipt so -status and -stop work; record the actual backend PID
@@ -1044,27 +1050,31 @@ async function startMode(mode, options) {
   }
   if (backendReady) say(`[REUSE] Existing healthy backend on TCP ${backendPort}.`);
 
-  const proxyListener = getListener(httpsPort);
   let proxyStartedPid = 0;
-  if (proxyListener) {
-    say(`[REUSE] TCP ${httpsPort} is already listening (PID ${proxyListener.pid || "unknown"}). It will NOT be stopped or replaced.`);
-    if (proxyListener.pid && processMatches(proxyListener.pid, "proxy")) {
-      writeSharedProxyProcess(proxyListener.pid, httpsPort, "adopted-by-production-start");
-      say(`[INFO] Verified shared proxy process tree recorded under ${SHARED_PROXY_PROCESS}.`);
-    }
+  if (backendOnly) {
+    say("[INFO] Backend-only mode: shared HTTPS proxy will not be started, stopped, or modified.");
   } else {
-    if (options["shared-proxy"]) throw new Error(`Shared proxy mode was selected, but no listener is present on TCP ${httpsPort}. Refusing to start a second/uncoordinated ingress.`);
-    // Console output disabled; proxy startup logic remains active.
-    proxyStartedPid = await launchProxyProcess(
-      process.execPath,
-      [path.join(ROOT, "proxy-server.js")],
-      { env: { ...process.env, ...DOTENV, HTTPS_PORT: String(httpsPort), PROXY_PORT: String(httpsPort) } },
-      BACKEND_LOG,
-      "HTTPS PROXY"
-    );
-    await waitForProxy(httpsPort, proxyStartedPid);
-    writeSharedProxyProcess(proxyStartedPid, httpsPort, "started-by-production-start");
-    // Console output disabled; proxy readiness verification remains active.
+    const proxyListener = getListener(httpsPort);
+    if (proxyListener) {
+      say(`[REUSE] TCP ${httpsPort} is already listening (PID ${proxyListener.pid || "unknown"}). It will NOT be stopped or replaced.`);
+      if (proxyListener.pid && processMatches(proxyListener.pid, "proxy")) {
+        writeSharedProxyProcess(proxyListener.pid, httpsPort, "adopted-by-production-start");
+        say(`[INFO] Verified shared proxy process tree recorded under ${SHARED_PROXY_PROCESS}.`);
+      }
+    } else {
+      if (options["shared-proxy"]) throw new Error(`Shared proxy mode was selected, but no listener is present on TCP ${httpsPort}. Refusing to start a second/uncoordinated ingress.`);
+      // Console output disabled; proxy startup logic remains active.
+      proxyStartedPid = await launchProxyProcess(
+        process.execPath,
+        [path.join(ROOT, "proxy-server.js")],
+        { env: { ...process.env, ...DOTENV, HTTPS_PORT: String(httpsPort), PROXY_PORT: String(httpsPort) } },
+        BACKEND_LOG,
+        "HTTPS PROXY"
+      );
+      await waitForProxy(httpsPort, proxyStartedPid);
+      writeSharedProxyProcess(proxyStartedPid, httpsPort, "started-by-production-start");
+      // Console output disabled; proxy readiness verification remains active.
+    }
   }
 
   let supervisorPid = 0;
@@ -1078,7 +1088,8 @@ async function startMode(mode, options) {
       AJ_HTTPS_PORT: String(httpsPort), AJ_BACKEND_PORT: String(backendPort),
       AJ_FRONTEND_PORT: String(frontendPort), FRONTEND_PORT: String(frontendPort), VITE_PORT: String(frontendPort),
       AJ_PUBLIC_ORIGIN: origin,
-      AJ_PROXY_EXTERNAL: "1",
+      AJ_PROXY_EXTERNAL: backendOnly ? "0" : "1",
+      AJ_BACKEND_ONLY: backendOnly ? "1" : "0",
       // The controller has already generated and verified local TLS material.
       // The production supervisor must not run the generator a second time.
       AJ_TLS_ALREADY_PREPARED: "1",
@@ -1120,19 +1131,24 @@ async function startMode(mode, options) {
   const deadline = Date.now() + 330000;
   let ready = false;
   while (Date.now() < deadline) {
-    const [b, p] = await Promise.all([backendHealthy(backendPort), originHealthy(origin)]);
+    const [b, p] = await Promise.all([
+      backendHealthy(backendPort),
+      backendOnly ? Promise.resolve(true) : originHealthy(origin)
+    ]);
     if (b && p) { ready = true; backendReady = true; break; }
     await new Promise(r => setTimeout(r, 2000));
   }
   clearInterval(tailStream);
   if (!ready) {
-    throw new Error(`Production did not pass both readiness checks within 330 seconds. Backend: https://127.0.0.1:${backendPort}/health ; website: ${origin}. Inspect .logs/backend.log for launcher, backend and proxy output. No unowned process was stopped.`);
+    throw new Error(backendOnly
+      ? `Backend did not pass its readiness check within 330 seconds: https://127.0.0.1:${backendPort}/health. Inspect .logs/backend.log. No unowned process was stopped.`
+      : `Production did not pass both readiness checks within 330 seconds. Backend: https://127.0.0.1:${backendPort}/health ; website: ${origin}. Inspect .logs/backend.log for launcher, backend and proxy output. No unowned process was stopped.`);
   }
 
-  const setup = addSetupToken(origin, options);
+  const setup = backendOnly ? { url: origin, tokenPath: null } : addSetupToken(origin, options);
   const primaryOrigin = origin.includes(",") ? origin.split(",")[0].trim() : origin;
-  const primarySetup = addSetupToken(primaryOrigin, options);
-  const opened = openBrowser(primarySetup.url);
+  const primarySetup = backendOnly ? { url: primaryOrigin, tokenPath: null } : addSetupToken(primaryOrigin, options);
+  const opened = backendOnly ? false : openBrowser(primarySetup.url);
   if (setup.tokenPath && opened) { try { fs.unlinkSync(setup.tokenPath); } catch {} }
 
   const finalBackendListener = getListener(backendPort);
@@ -1151,11 +1167,37 @@ async function startMode(mode, options) {
     backendPort, httpsPort, frontendPort,
     supervisorPid: finalManagedBackend?.verified ? Number(finalManagedBackend.supervisor.pid) : supervisorPid,
     backendPid: finalBackendListener?.pid || 0,
-    proxyPid: proxyStartedPid,
+    proxyPid: backendOnly ? (Number(previous?.proxyPid) || 0) : proxyStartedPid,
     proxyPolicy: "Independent/shared HTTPS proxy is deliberately left running; never stopped by -stop.",
     vite: "NOT RUNNING — built dist assets are served"
   };
   atomicJson(MANIFEST, record);
+
+  if (backendOnly) {
+    appendLog("============================================================");
+    appendLog("AJ INSTITUTIONAL BACKEND-ONLY RUNTIME REPORT");
+    appendLog("Status\t\t\t: RUNNING");
+    appendLog(`Backend/API health\t: https://127.0.0.1:${backendPort}/health`);
+    appendLog(`Working directory\t: ${ROOT}`);
+    appendLog(`Supervisor PID\t: ${supervisorPid || "existing backend reused"}`);
+    appendLog("Proxy\t\t\t: NOT STARTED OR MODIFIED BY THIS COMMAND");
+    appendLog(`Stop command\t\t: node ajalgohomes -stop backend`);
+    appendLog(`Runtime log\t\t: ${BACKEND_LOG}`);
+    appendLog("============================================================");
+    say("");
+    say("==============================================");
+    say(" AJ INSTITUTIONAL BACKEND-ONLY READY");
+    say("==============================================");
+    say(`[PASS] Backend HTTPS health: https://127.0.0.1:${backendPort}/health`);
+    say(`[INFO] Supervisor PID: ${supervisorPid || "existing backend reused"}`);
+    say("[PASS] Shared HTTPS proxy was not started, stopped, or modified.");
+    say("[INFO] Vite development server: NOT RUNNING.");
+    say(`[INFO] Runtime log: ${BACKEND_LOG}`);
+    say("[PASS] Backend continues running in the background.");
+    say("Stop it with: node ajalgohomes -stop backend");
+    say("==============================================");
+    return;
+  }
 
   appendLog("============================================================");
   appendLog("AJ INSTITUTIONAL PRODUCTION RUNTIME REPORT");
@@ -1169,7 +1211,7 @@ async function startMode(mode, options) {
   appendLog("Vite development 	: NOT RUNNING");
   appendLog(`Supervisor PID		: ${supervisorPid || "reused existing backend"}`);
   appendLog(`Proxy PID			: ${proxyStartedPid || "existing proxy reused; left running"}`);
-  appendLog("Stop command		: node AJ-server.js -stop");
+  appendLog("Stop command		: node ajalgohomes -stop");
   appendLog(`Runtime log		: ${BACKEND_LOG}`);
   appendLog("============================================================");
 
@@ -1198,7 +1240,7 @@ async function startMode(mode, options) {
     say("");
   }
   say("[PASS] Production services continue running in the background.");
-  say("Stop only this project's backend supervisor with: node AJ-server.js -stop");
+  say("Stop only this project's backend supervisor with: node ajalgohomes -stop");
   say("The shared HTTPS proxy is deliberately left running.");
 }
 
@@ -1361,7 +1403,7 @@ async function main() {
     return statusMode(parsed.options);
   }
   if (parsed.mode === "proxy") return startProxy(parsed.options);
-  if (parsed.mode !== "production" && parsed.mode !== "trace") {
+  if (parsed.mode !== "production" && parsed.mode !== "trace" && parsed.mode !== "backend") {
     say("[ERROR] Unknown start mode.");
     usage();
     process.exitCode = 2;

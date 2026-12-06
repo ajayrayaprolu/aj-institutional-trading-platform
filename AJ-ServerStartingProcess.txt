@@ -1,48 +1,53 @@
 # AJ Institutional single-file production launcher
 
-This folder contains exactly one runtime launcher: `AJ-server.js`.
+This folder contains exactly one runtime launcher: `ajalgohomes.js`.
 
 ## Install into the existing source project
 
 1. Back up the existing `AJ-server.bat` and `AJ-Server-Production.ps1` files.
-2. Copy `AJ-server.js` into `C:\AI-Institutional` (the project root).
+2. Copy `ajalgohomes.js` into `C:\AI-Institutional` (the project root).
 3. Confirm the file exists before removing the old two launchers.
 4. Remove the old `AJ-server.bat` and `AJ-Server-Production.ps1` after confirming the new file is present.
 #=======================================================================================
-5. From the project root, use:
-	3. New commands — same on Windows and Linux
-	
-	#Start production
-	node .\AJ-server.js -start production # Starts production mode (proxy + backend)
-	
-	
-	#Start with trace mode
-	node .\AJ-server.js -start trace
-	
-	
-	#Stop only this project's recorded backend supervisor: 
-	node .\AJ-server.js -stop    # Stops backend only, leaves proxy on 443
-	
-	
-	#Check status
-	node .\AJ-server.js -status
-	
-	#Check Proxy status
-	node .\AJ-server.js -status proxy
-	
-	#To Restart/To Check Backend Errors
-	#Option 1: Full production restart (recommended if you want everything fresh)
-	node .\AJ-server.js -stop          # Stops backend on 3001, leaves proxy on 443
-	node .\AJ-server.js -start production  # Starts production mode (proxy + backend)
+5. From the project root, use these commands (Windows and Linux):
 
-	#Option 2: Just restart the backend (if proxy on 443 is fine)
-	node .\AJ-server.js -status        # Shows what's running
-	
-	#Option 3: Just to stop only backend (if proxy on 443 is fine)
-	node .\AJ-server.js -stop backend   # Shows what's is stopping and 2nd time stop will show you backend port listening or not
-    node .\AJ-server.js -start backend   # Shows what's running
-	node .\AJ-server.js -status backend   # Shows what's running
-	
+    # Start production (HTTPS proxy + backend)
+    node ajalgohomes -start production
+
+    # Start only the shared HTTPS proxy
+    node ajalgohomes -start proxy
+
+    # Start only the backend
+    node ajalgohomes -start backend
+
+    # Start with trace mode
+    node ajalgohomes -start trace
+
+    # Stop only the backend (the shared proxy on TCP 443 remains running)
+    node ajalgohomes -stop
+    # Equivalent explicit form:
+    node ajalgohomes -stop backend
+
+    # Stop only the shared HTTPS proxy
+    node ajalgohomes -stop proxy
+
+    # Check all service status
+    node ajalgohomes -status
+
+    # Check backend status
+    node ajalgohomes -status backend
+
+    # Check proxy status
+    node ajalgohomes -status proxy
+
+    # Restart only the backend while keeping the proxy running
+    node ajalgohomes -stop backend
+    node ajalgohomes -start backend
+
+    # Restart the complete production stack
+    node ajalgohomes -stop backend
+    node ajalgohomes -start production
+
 #========================================================================================
 The same Node.js command syntax works on Windows and Linux. The single
 cross-platform launcher is a Node.js file.
@@ -56,8 +61,8 @@ at-least-one-broker-API checklist after website and backend readiness.
 For a full log consolidation of the already-running backend process, schedule
 a short restart because an already-running process keeps writing to the file
 handle it opened at its original startup. During the maintenance window:
-     node .\AJ-server.js -stop
-     node .\AJ-server.js -start production
+     node ajalgohomes -stop
+     node ajalgohomes -start production
 
 The stop command stops only this project's verified backend supervisor tree.
 It deliberately leaves the shared HTTPS proxy on TCP 443 running.
@@ -75,7 +80,7 @@ Option A: Run the backend directly (simplest, immediate)
 cd C:\AI-Institutional
 npm run start:production
 
-This runs node start-production.js in the foreground. Its proxy will still hit EADDRINUSE on 443 and exit, but you can see it happen and the backend stays up because you didn’t go through AJ-server.js’s detached supervisor.
+This runs node start-production.js in the foreground. Its proxy will still hit EADDRINUSE on 443 and exit, but you can see it happen and the backend stays up because you didn’t go through ajalgohomes’s detached supervisor.
 
 Actually — better yet, run just the backend without the proxy:
 
@@ -84,21 +89,21 @@ PORT=3001 BACKEND_HOST=127.0.0.1 NODE_ENV=production node server/index.js
 
 This starts the Express backend on 3001 directly. The shared proxy on 443 (PID 20352) already routes ajtrade.in → 3001, so everything works.
 
-Option B: Stop the shared proxy first, then use AJ-server.js normally
+Option B: Stop the shared proxy first, then use ajalgohomes normally
 # Find and kill the shared proxy on 443 (PID 20352)
 taskkill /PID 20352 /F
 
-# Now AJ-server.js will start its own independent proxy on 443
-node .\AJ-server.js -start production
+# Now ajalgohomes will start its own independent proxy on 443
+node ajalgohomes -start production
 
-After this, AJ-server.js owns both the proxy and the backend supervisor cleanly.
+After this, ajalgohomes owns both the proxy and the backend supervisor cleanly.
 
 Future: “Backend Won’t Start” — Quick Checklist
 Step	What to Run / Check	What It Tells You
 1	Get-Content .\.logs\backend.log -Wait	Live launcher + backend + proxy output (interleaved). Look for EADDRINUSE, PROXY exited, backendHealthy, readiness timeouts.
 2	`netstat -ano	findstr “:3001 :443”	findstr LISTEN`	Confirms which PIDs hold which ports.
-3	node .\AJ-server.js -status	Reads the process receipt (.logs/aj-server-processes.json) and does live TCP checks on 3001 and 443.
+3	node ajalgohomes -status	Reads the process receipt (.logs/aj-server-processes.json) and does live TCP checks on 3001 and 443.
 4	If 3001 is down but 443 is up → port 443 collision (this issue). Run backend directly: PORT=3001 NODE_ENV=production node server/index.js	
-5	If both 3001 and 443 are down → run npm run start:production in a terminal you watch, or node .\AJ-server.js -start production after ensuring no stale 443 listener exists.	
+5	If both 3001 and 443 are down → run npm run start:production in a terminal you watch, or node ajalgohomes -start production after ensuring no stale 443 listener exists.	
 6	Broker auth WARNs (401/403 TokenException) in .logs/backend.log → normal session expiry; re-auth in the UI, not a backend startup issue.
 #===========================================================

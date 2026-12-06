@@ -1,0 +1,517 @@
+//@version=5
+indicator("AJSpotSniper—SMCv6", shorttitle="AJSpotSniper—SMCv6", overlay=true, max_boxes_count=200, max_lines_count=200, max_labels_count=200)
+
+// OPTION PREMIUM CHART SCRIPT: SMC Sniper entries, stop loss, targets, trailing and re-entry.
+// V3: synced with the latest AJSpotSniper source engine (IST session close, calibrated sweeps,
+// latest-three-pivot liquidity levels, actual sweep-wick stop, and exact NIFTY/SENSEX targets).
+// Spot Mentor inputs and plots are intentionally excluded so this indicator's Settings
+// contains only Sniper controls. Add AJ Spot Mentor separately to an index chart.
+
+
+// ── Inputs: SMC Sniper ───────────────────────────────────────────────────────
+groupSniper = "SMC Sniper"
+enableSniper = input.bool(true, "Enable Sniper signals", group=groupSniper)
+optionBuyerMode = input.bool(true, "Option buyer mode (long premium)", group=groupSniper)
+entryMode = input.string("SARMA", "Entry mode", options=["SARMA", "Classic"], group=groupSniper)
+confirmMode = input.string("Strict", "Classic confirmation", options=["Strict", "Bull", "Reclaim", "Green", "None"], group=groupSniper)
+obDisplacement = input.float(0.8, "OB displacement (ATR multiple)", minval=0.1, step=0.1, group=groupSniper)
+sweepLookback = input.int(12, "Classic sweep lookback", minval=1, maxval=50, group=groupSniper)
+swingLen = input.int(3, "Sniper pivot length", minval=1, maxval=20, group=groupSniper)
+requireAboveAvgVolume = input.bool(false, "Require above-average volume", group=groupSniper)
+requireAboveVWAP = input.bool(false, "Require close above session VWAP", group=groupSniper)
+minTargetPoints = input.float(10.0, "Minimum T1 target distance", minval=0.1, group=groupSniper)
+cooldownBars = input.int(5, "Signal cooldown bars", minval=0, group=groupSniper)
+waitForTargetSL = input.bool(true, "Wait for target/SL before next entry", group=groupSniper)
+useTrailingSL = input.bool(true, "Use ATR trailing stop after T1", group=groupSniper)
+trailingATRMult = input.float(2.3, "Trailing SL ATR multiple", minval=0.1, step=0.1, group=groupSniper)
+niftyMaxSLCap = input.float(20.0, "NIFTY maximum SL points", minval=2, group=groupSniper)
+sensexMaxSLCap = input.float(60.0, "SENSEX maximum SL points", minval=2, group=groupSniper)
+otherMaxSLCap = input.float(40.0, "Other symbols maximum SL points", minval=2, group=groupSniper)
+t2Mult = input.float(2.0, "T2 multiple (other symbols)", minval=1, step=0.1, group=groupSniper)
+t3Mult = input.float(2.8, "T3 multiple (other symbols)", minval=1, step=0.1, group=groupSniper)
+showFVGOB = input.bool(false, "Show order blocks and FVG (background zones)", group=groupSniper)
+tradesDrawn = input.int(10, "Recent trade levels to retain", minval=1, maxval=50, group=groupSniper)
+showSignals = input.bool(true, "Show entry/exit labels", group=groupSniper)
+showTradeLevels = input.bool(true, "Show active Entry / SL / targets", group=groupSniper)
+maxSniperZones = input.int(4, "Maximum visible zones per side", minval=1, maxval=10, group=groupSniper)
+
+// ── Inputs: Re-entry ─────────────────────────────────────────────────────────
+groupRe = "Re-entry"
+enableReEntry = input.bool(true, "Enable protected-winner re-entry", group=groupRe)
+maxReEntries = input.int(2, "Maximum re-entries per sequence", minval=0, maxval=10, group=groupRe)
+reEntryCooldownBars = input.int(3, "Re-entry cooldown bars", minval=0, group=groupRe)
+reEntryWindowBars = input.int(30, "Re-entry window bars", minval=1, maxval=200, group=groupRe)
+
+// ── Display ──────────────────────────────────────────────────────────────────
+groupDisplay = "Display"
+showVWAP = input.bool(true, "Show session VWAP", group=groupDisplay)
+showPivots = input.bool(false, "Show confirmed sniper pivots", group=groupDisplay)
+
+// ── Core calculations ────────────────────────────────────────────────────────
+atr = ta.atr(14)
+volSma = ta.sma(volume, 20)
+vwapSession = ta.vwap(hlc3)
+plot(showVWAP ? vwapSession : na, "Session VWAP", color=color.new(color.orange, 0), linewidth=2)
+
+tickerUpper = str.upper(syminfo.ticker)
+isNifty = str.contains(tickerUpper, "NIFTY") and not str.contains(tickerUpper, "BANKNIFTY") and not str.contains(tickerUpper, "FINNIFTY") and not str.contains(tickerUpper, "MIDCPNIFTY")
+isSensex = str.contains(tickerUpper, "SENSEX") or str.contains(tickerUpper, "BSX")
+slCap = isNifty ? niftyMaxSLCap : isSensex ? sensexMaxSLCap : otherMaxSLCap
+
+// Exchange/session timestamps use the chart exchange timezone for the session
+// and Asia/Kolkata for the source indicator's intended Indian-market window.
+istHour = hour(time, "Asia/Kolkata")
+istMinute = minute(time, "Asia/Kolkata")
+minsIST = istHour * 60 + istMinute
+inSession = minsIST >= 555 and minsIST <= 1420  // 09:15–23:40 IST
+
+// ── Sniper structure and zones ────────────────────────────────────────────────
+snPH = ta.pivothigh(high, swingLen, swingLen)
+snPL = ta.pivotlow(low, swingLen, swingLen)
+var array<float> pivotHighPrices = array.new_float()
+var array<int> pivotHighBars = array.new_int()
+var array<float> pivotLowPrices = array.new_float()
+var array<int> pivotLowBars = array.new_int()
+if not na(snPH)
+    array.push(pivotHighPrices, snPH)
+    array.push(pivotHighBars, bar_index - swingLen)
+if not na(snPL)
+    array.push(pivotLowPrices, snPL)
+    array.push(pivotLowBars, bar_index - swingLen)
+if array.size(pivotHighPrices) > 20
+    array.shift(pivotHighPrices), array.shift(pivotHighBars)
+if array.size(pivotLowPrices) > 20
+    array.shift(pivotLowPrices), array.shift(pivotLowBars)
+plotshape(showPivots and not na(snPH), "Confirmed pivot high", shape.triangledown, location.abovebar, color=color.red, size=size.large, offset=-swingLen)
+plotshape(showPivots and not na(snPL), "Confirmed pivot low", shape.triangleup, location.belowbar, color=color.lime, size=size.large, offset=-swingLen)
+
+var array<box> demandBoxes = array.new_box()
+var array<float> demandTop = array.new_float()
+var array<float> demandBottom = array.new_float()
+var array<int> demandStart = array.new_int()
+var array<bool> demandActive = array.new_bool()
+var array<box> supplyBoxes = array.new_box()
+var array<float> supplyTop = array.new_float()
+var array<float> supplyBottom = array.new_float()
+var array<bool> supplyActive = array.new_bool()
+
+body = math.abs(close - open)
+rng = high - low
+bullDisplacement = bar_index > 5 and close > open and body >= obDisplacement * nz(atr[1], atr) and close > high[1]
+bearDisplacement = bar_index > 5 and close < open and body >= obDisplacement * nz(atr[1], atr) and close < low[1]
+
+if bullDisplacement
+    found = false
+    for j = 1 to 5
+        if not found and close[j] < open[j]
+            top = high[j]
+            bottom = low[j]
+            array.push(demandTop, top)
+            array.push(demandBottom, bottom)
+            array.push(demandStart, bar_index - j)
+            array.push(demandActive, true)
+            bx = box.new(bar_index - j, top, bar_index, bottom, extend=extend.right, bgcolor=color.new(color.lime, showFVGOB ? 87 : 100), border_color=color.new(color.lime, showFVGOB ? 40 : 100))
+            array.push(demandBoxes, bx)
+            if array.size(demandBoxes) > maxSniperZones
+                oldBox = array.shift(demandBoxes)
+                box.delete(oldBox)
+                array.shift(demandTop)
+                array.shift(demandBottom)
+                array.shift(demandStart)
+                array.shift(demandActive)
+            found := true
+if bearDisplacement
+    found = false
+    for j = 1 to 5
+        if not found and close[j] > open[j]
+            top = high[j]
+            bottom = low[j]
+            array.push(supplyTop, top)
+            array.push(supplyBottom, bottom)
+            array.push(supplyActive, true)
+            bx = box.new(bar_index - j, top, bar_index, bottom, extend=extend.right, bgcolor=color.new(color.red, showFVGOB ? 87 : 100), border_color=color.new(color.red, showFVGOB ? 40 : 100))
+            array.push(supplyBoxes, bx)
+            if array.size(supplyBoxes) > maxSniperZones
+                oldBox = array.shift(supplyBoxes)
+                box.delete(oldBox)
+                array.shift(supplyTop)
+                array.shift(supplyBottom)
+                array.shift(supplyActive)
+            found := true
+
+if bar_index > 5 and low > high[2]
+    top = low
+    bottom = high[2]
+    array.push(demandTop, top)
+    array.push(demandBottom, bottom)
+    array.push(demandStart, bar_index - 2)
+    array.push(demandActive, true)
+    bx = box.new(bar_index - 2, top, bar_index, bottom, extend=extend.right, bgcolor=color.new(color.teal, showFVGOB ? 88 : 100), border_color=color.new(color.teal, showFVGOB ? 45 : 100))
+    array.push(demandBoxes, bx)
+    if array.size(demandBoxes) > maxSniperZones
+        oldBox = array.shift(demandBoxes)
+        box.delete(oldBox)
+        array.shift(demandTop)
+        array.shift(demandBottom)
+        array.shift(demandStart)
+        array.shift(demandActive)
+if bar_index > 5 and high < low[2]
+    top = low[2]
+    bottom = high
+    array.push(supplyTop, top)
+    array.push(supplyBottom, bottom)
+    array.push(supplyActive, true)
+    bx = box.new(bar_index - 2, top, bar_index, bottom, extend=extend.right, bgcolor=color.new(color.maroon, showFVGOB ? 88 : 100), border_color=color.new(color.maroon, showFVGOB ? 45 : 100))
+    array.push(supplyBoxes, bx)
+    if array.size(supplyBoxes) > maxSniperZones
+        oldBox = array.shift(supplyBoxes)
+        box.delete(oldBox)
+        array.shift(supplyTop)
+        array.shift(supplyBottom)
+        array.shift(supplyActive)
+
+if array.size(demandTop) > 0
+    for zi = 0 to array.size(demandTop) - 1
+        if array.get(demandActive, zi) and close < array.get(demandBottom, zi)
+            array.set(demandActive, zi, false)
+            box.set_right(array.get(demandBoxes, zi), bar_index)
+            box.set_extend(array.get(demandBoxes, zi), extend.none)
+if array.size(supplyTop) > 0
+    for zi = 0 to array.size(supplyTop) - 1
+        if array.get(supplyActive, zi) and close > array.get(supplyTop, zi)
+            array.set(supplyActive, zi, false)
+            box.set_right(array.get(supplyBoxes, zi), bar_index)
+            box.set_extend(array.get(supplyBoxes, zi), extend.none)
+
+// Sweep detection against the lowest/highest of the most recent three confirmed pivots, no older than 40 bars.
+float lowLvl = na
+float highLvl = na
+int recentLowCount = 0
+int recentHighCount = 0
+if array.size(pivotLowPrices) > 0
+    for j = array.size(pivotLowPrices) - 1 to 0
+        age = bar_index - array.get(pivotLowBars, j)
+        if age <= 40 and recentLowCount < 3
+            lowLvl := na(lowLvl) ? array.get(pivotLowPrices, j) : math.min(lowLvl, array.get(pivotLowPrices, j))
+            recentLowCount += 1
+if array.size(pivotHighPrices) > 0
+    for j = array.size(pivotHighPrices) - 1 to 0
+        age = bar_index - array.get(pivotHighBars, j)
+        if age <= 40 and recentHighCount < 3
+            highLvl := na(highLvl) ? array.get(pivotHighPrices, j) : math.max(highLvl, array.get(pivotHighPrices, j))
+            recentHighCount += 1
+sweepEvent = not na(lowLvl) and low < lowLvl and close > lowLvl
+trapEvent = not na(highLvl) and high > highLvl and close < highLvl
+var float latestSweepLow = na
+var int latestSweepBar = na
+if sweepEvent
+    latestSweepLow := low
+    latestSweepBar := bar_index
+// Compact text-only event markers: no filled label/shape background.
+if enableSniper and showSignals and sweepEvent
+    label.new(bar_index, low, "SWEEP", xloc=xloc.bar_index, style=label.style_none, textcolor=color.aqua, size=size.small)
+if enableSniper and showSignals and trapEvent
+    label.new(bar_index, high, "TRAP", xloc=xloc.bar_index, style=label.style_none, textcolor=color.orange, size=size.small)
+
+// SARMA entry: a sweep bar 2–4 bars ago pierced one of the previous five lows and closed back above it.
+bool sarmaSweep = false
+for d = 2 to 4
+    if bar_index >= d + 6
+        for x = 1 to 5
+            if low[d] < low[d + x] and close[d] > low[d + x] + 0.1 * nz(atr[d], atr)
+                sarmaSweep := true
+
+// Classic demand-zone tap.
+bool demandTap = false
+float tappedDemandBottom = na
+if array.size(demandTop) > 0
+    for zi = array.size(demandTop) - 1 to 0
+        if not demandTap and array.get(demandActive, zi) and low <= array.get(demandTop, zi) + 0.25 * atr and close > array.get(demandBottom, zi)
+            demandTap := true
+            tappedDemandBottom := array.get(demandBottom, zi)
+
+strictConfirm = close > open and close > high[1] and body >= 0.5 * rng
+bullConfirm = close > open and body >= 0.3 * rng
+reclaimConfirm = close > open and close > close[1] and body >= 0.3 * rng
+greenConfirm = close > open
+confirmOk = confirmMode == "None" ? true : confirmMode == "Green" ? greenConfirm : confirmMode == "Bull" ? bullConfirm : confirmMode == "Reclaim" ? reclaimConfirm : strictConfirm
+
+var int lastSignalBar = na
+var int tradeCountToday = 0
+var int currentDay = na
+dayKey = year(time, "Asia/Kolkata") * 10000 + month(time, "Asia/Kolkata") * 100 + dayofmonth(time, "Asia/Kolkata")
+if na(currentDay) or dayKey != currentDay
+    currentDay := dayKey
+    tradeCountToday := 0
+
+// ── Trade state machine: long premium, stop checked before targets ────────────
+var bool tradeOpen = false
+var float entryPrice = na
+var float stopPrice = na
+var float initialStop = na
+var float target1 = na
+var float target2 = na
+var float target3 = na
+var float highestHigh = na
+var bool tp1Hit = false
+var bool tp2Hit = false
+var bool tp3Hit = false
+var int entryBar = na
+var int tradeDayKey = na
+var int lastExitBar = na
+var bool pendingReEntry = false
+var bool reEntryTouched = false
+var int reEntryExitBar = na
+var float reEntryLow = na
+var int reEntriesUsed = 0
+var float rootEntry = na
+var float rootT1 = na
+var float rootT2 = na
+var float rootT3 = na
+var int rootReEntries = 0
+
+var array<line> historicalLines = array.new_line()
+var array<label> historicalLabels = array.new_label()
+var line entryLine = na
+var line stopLine = na
+var line t1Line = na
+var line t2Line = na
+var line t3Line = na
+var label entryLevelLabel = na
+var label stopLevelLabel = na
+var label t1LevelLabel = na
+var label t2LevelLabel = na
+var label t3LevelLabel = na
+
+bool newEntrySignal = false
+bool exitSignal = false
+string exitReason = ""
+float exitPrice = na
+bool hitT1Now = false
+bool hitT2Now = false
+bool hitT3Now = false
+
+sessionEndExit = tradeOpen and (isNifty or isSensex) and (minsIST >= 930 or (not na(tradeDayKey) and dayKey != tradeDayKey))
+if sessionEndExit
+    // Match the source engine: close at the last completed bar's close before 15:30 / day rollover.
+    exitPrice := nz(close[1], close)
+    exitSignal := true
+    exitReason := "SESSION END"
+    if showSignals
+        label.new(bar_index > 0 ? bar_index - 1 : bar_index, exitPrice, exitReason, xloc=xloc.bar_index, style=label.style_none, textcolor=color.gray, size=size.small)
+    tradeOpen := false
+    pendingReEntry := false
+    reEntryTouched := false
+    lastExitBar := bar_index > 0 ? bar_index - 1 : bar_index
+else if tradeOpen
+    // Conservative ordering: stop is evaluated before target hits on the same bar.
+    if low <= stopPrice
+        exitPrice := stopPrice
+        exitSignal := true
+        exitReason := stopPrice > initialStop ? "TRAIL SL" : "STOP LOSS"
+        if showSignals
+            label.new(bar_index, exitPrice, exitReason, xloc=xloc.bar_index, style=label.style_none, textcolor=color.red, size=size.small)
+        tradeOpen := false
+        lastExitBar := bar_index
+        pendingReEntry := enableReEntry and tp1Hit and reEntriesUsed < maxReEntries
+        reEntryTouched := false
+        reEntryExitBar := bar_index
+        reEntryLow := low
+    else
+        highestHigh := math.max(nz(highestHigh, high), high)
+        if not tp1Hit and high >= target1
+            tp1Hit := true
+            hitT1Now := true
+            stopPrice := math.max(stopPrice, entryPrice)
+            if showSignals
+                label.new(bar_index, target1, "T1 HIT", xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small)
+        if tp1Hit and not tp2Hit and high >= target2
+            tp2Hit := true
+            hitT2Now := true
+            stopPrice := math.max(stopPrice, target1)
+            if showSignals
+                label.new(bar_index, target2, "T2 HIT", xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small)
+        if tp2Hit and not tp3Hit and high >= target3
+            tp3Hit := true
+            hitT3Now := true
+            stopPrice := math.max(stopPrice, target2)
+            if showSignals
+                label.new(bar_index, target3, "T3 HIT — TRAIL", xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small)
+        if useTrailingSL and tp1Hit
+            trailStop = highestHigh - trailingATRMult * atr
+            if trailStop > stopPrice and trailStop < close
+                stopPrice := trailStop
+
+if pendingReEntry and not tradeOpen
+    reEntryLow := math.min(nz(reEntryLow, low), low)
+    if low <= rootEntry
+        reEntryTouched := true
+    if bar_index - reEntryExitBar > reEntryWindowBars
+        pendingReEntry := false
+
+canReEnter = enableSniper and enableReEntry and pendingReEntry and reEntryTouched and not tradeOpen and bar_index - reEntryExitBar >= reEntryCooldownBars and close > open and close > high[1] and body >= 0.5 * rng
+canNormalEnter = enableSniper and not tradeOpen and (not waitForTargetSL or not tradeOpen) and inSession and tradeCountToday < 100 and (na(lastSignalBar) or bar_index - lastSignalBar >= cooldownBars) and (not requireAboveAvgVolume or volume > volSma) and (not requireAboveVWAP or close > vwapSession)
+barsSinceSweep = ta.barssince(sweepEvent)
+classicSweepRecent = not na(barsSinceSweep) and barsSinceSweep <= sweepLookback
+classicCondition = classicSweepRecent and confirmOk and (demandTap or barsSinceSweep <= 1)
+normalCondition = entryMode == "SARMA" ? sarmaSweep and close > open : classicCondition
+sarmaStopLow = ta.lowest(low, 11)
+
+if canReEnter
+    entryPrice := close
+    initialStop := math.max(reEntryLow - 0.05 * atr, entryPrice - slCap)
+    if entryPrice - initialStop < 2
+        initialStop := entryPrice - 2
+    // Re-entry keeps the root targets unless T1 has already been passed.
+    if not na(rootT1) and rootT1 > entryPrice
+        target1 := rootT1
+        target2 := rootT2
+        target3 := rootT3
+        tp1Hit := true
+    else
+        if isNifty
+            target1 := entryPrice + 18.0
+            target2 := entryPrice + 35.0
+            target3 := entryPrice + 50.0
+        else if isSensex
+            target1 := entryPrice + 32.0
+            target2 := entryPrice + 63.0
+            target3 := entryPrice + 90.0
+        else
+            unit = math.max(entryPrice - initialStop, minTargetPoints)
+            target1 := entryPrice + unit
+            target2 := entryPrice + t2Mult * unit
+            target3 := entryPrice + t3Mult * unit
+        tp1Hit := false
+    stopPrice := initialStop
+    tp2Hit := false
+    tp3Hit := false
+    highestHigh := high
+    tradeOpen := true
+    entryBar := bar_index
+    tradeDayKey := dayKey
+    tradeCountToday += 1
+    reEntriesUsed += 1
+    pendingReEntry := false
+    newEntrySignal := true
+    if showSignals
+        label.new(bar_index, low, "RE-ENTRY BUY " + str.tostring(entryPrice, format.mintick), xloc=xloc.bar_index, style=label.style_none, textcolor=color.aqua, size=size.small)
+else if canNormalEnter and normalCondition
+    entryPrice := close
+    float candidateSL = na
+    if entryMode == "SARMA"
+        candidateSL := sarmaStopLow - 0.05 * atr
+    else
+        candidateSL := math.min(math.min(nz(latestSweepLow, low), nz(tappedDemandBottom, low)), low) - 0.05 * atr
+    if entryPrice - candidateSL > slCap
+        candidateSL := entryPrice - slCap
+    if entryPrice - candidateSL < 2
+        candidateSL := entryPrice - 2
+    initialStop := candidateSL
+    stopPrice := candidateSL
+    if isNifty
+        target1 := entryPrice + 18.0
+        target2 := entryPrice + 35.0
+        target3 := entryPrice + 50.0
+    else if isSensex
+        target1 := entryPrice + 32.0
+        target2 := entryPrice + 63.0
+        target3 := entryPrice + 90.0
+    else
+        unit = math.max(entryPrice - initialStop, minTargetPoints)
+        target1 := entryPrice + unit
+        target2 := entryPrice + t2Mult * unit
+        target3 := entryPrice + t3Mult * unit
+    highestHigh := high
+    tp1Hit := false
+    tp2Hit := false
+    tp3Hit := false
+    tradeOpen := true
+    entryBar := bar_index
+    tradeDayKey := dayKey
+    lastSignalBar := bar_index
+    tradeCountToday += 1
+    rootEntry := entryPrice
+    rootT1 := target1
+    rootT2 := target2
+    rootT3 := target3
+    reEntriesUsed := 0
+    pendingReEntry := false
+    newEntrySignal := true
+    if showSignals
+        label.new(bar_index, low, "BUY " + str.tostring(entryPrice, format.mintick), xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small)
+
+// ── Trade levels: horizontal lines + price labels ─────────────────────────────
+// Each trade gets five explicit horizontal line objects. While the trade is live,
+// the right edge follows the newest bar; on exit, the lines are frozen at the exit bar.
+// Older trades remain visible, limited by the "Recent trade levels to retain" input.
+if showTradeLevels and newEntrySignal
+    entryLine := line.new(entryBar, entryPrice, bar_index + 1, entryPrice, xloc=xloc.bar_index, extend=extend.none, color=color.blue, width=2)
+    stopLine := line.new(entryBar, stopPrice, bar_index + 1, stopPrice, xloc=xloc.bar_index, extend=extend.none, color=color.red, width=2)
+    t1Line := line.new(entryBar, target1, bar_index + 1, target1, xloc=xloc.bar_index, extend=extend.none, color=color.lime, width=2)
+    t2Line := line.new(entryBar, target2, bar_index + 1, target2, xloc=xloc.bar_index, extend=extend.none, color=color.new(color.lime, 15), width=2, style=line.style_dashed)
+    t3Line := line.new(entryBar, target3, bar_index + 1, target3, xloc=xloc.bar_index, extend=extend.none, color=color.new(color.green, 20), width=2, style=line.style_dashed)
+
+    entryLevelLabel := label.new(bar_index + 1, entryPrice, "ENTRY: " + str.tostring(entryPrice, format.mintick), xloc=xloc.bar_index, style=label.style_label_left, color=color.blue, textcolor=color.white, size=size.normal)
+    stopLevelLabel := label.new(bar_index + 1, stopPrice, "SL: " + str.tostring(stopPrice, format.mintick), xloc=xloc.bar_index, style=label.style_label_left, color=color.red, textcolor=color.white, size=size.normal)
+    t1LevelLabel := label.new(bar_index + 1, target1, "T1: " + str.tostring(target1, format.mintick), xloc=xloc.bar_index, style=label.style_label_left, color=color.lime, textcolor=color.black, size=size.normal)
+    t2LevelLabel := label.new(bar_index + 1, target2, "T2: " + str.tostring(target2, format.mintick), xloc=xloc.bar_index, style=label.style_label_left, color=color.new(color.lime, 10), textcolor=color.black, size=size.normal)
+    t3LevelLabel := label.new(bar_index + 1, target3, "T3: " + str.tostring(target3, format.mintick), xloc=xloc.bar_index, style=label.style_label_left, color=color.green, textcolor=color.white, size=size.normal)
+
+    array.push(historicalLines, entryLine)
+    array.push(historicalLines, stopLine)
+    array.push(historicalLines, t1Line)
+    array.push(historicalLines, t2Line)
+    array.push(historicalLines, t3Line)
+    array.push(historicalLabels, entryLevelLabel)
+    array.push(historicalLabels, stopLevelLabel)
+    array.push(historicalLabels, t1LevelLabel)
+    array.push(historicalLabels, t2LevelLabel)
+    array.push(historicalLabels, t3LevelLabel)
+
+    while array.size(historicalLines) > tradesDrawn * 5
+        line.delete(array.shift(historicalLines))
+    while array.size(historicalLabels) > tradesDrawn * 5
+        label.delete(array.shift(historicalLabels))
+
+// Update the current trade's line endpoints and labels on each bar.
+if showTradeLevels and not na(entryLine)
+    if tradeOpen
+        line.set_x2(entryLine, bar_index + 1)
+        line.set_x2(stopLine, bar_index + 1)
+        line.set_x2(t1Line, bar_index + 1)
+        line.set_x2(t2Line, bar_index + 1)
+        line.set_x2(t3Line, bar_index + 1)
+        line.set_y1(stopLine, stopPrice)
+        line.set_y2(stopLine, stopPrice)
+        label.set_x(entryLevelLabel, bar_index + 1)
+        label.set_x(stopLevelLabel, bar_index + 1)
+        label.set_x(t1LevelLabel, bar_index + 1)
+        label.set_x(t2LevelLabel, bar_index + 1)
+        label.set_x(t3LevelLabel, bar_index + 1)
+        label.set_y(stopLevelLabel, stopPrice)
+        label.set_text(stopLevelLabel, (stopPrice > initialStop ? "TRAIL SL: " : "SL: ") + str.tostring(stopPrice, format.mintick))
+    if exitSignal
+        exitX = sessionEndExit and bar_index > entryBar ? bar_index - 1 : bar_index
+        line.set_x2(entryLine, exitX)
+        line.set_x2(stopLine, exitX)
+        line.set_x2(t1Line, exitX)
+        line.set_x2(t2Line, exitX)
+        line.set_x2(t3Line, exitX)
+        label.set_x(entryLevelLabel, exitX)
+        label.set_x(stopLevelLabel, exitX)
+        label.set_x(t1LevelLabel, exitX)
+        label.set_x(t2LevelLabel, exitX)
+        label.set_x(t3LevelLabel, exitX)
+
+// Text-only BUY / EXIT markers replace the previous large filled plotshapes.
+if showSignals and newEntrySignal
+    label.new(bar_index, low, "BUY", xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small)
+if showSignals and exitSignal
+    label.new(bar_index, high, "EXIT", xloc=xloc.bar_index, style=label.style_none, textcolor=color.red, size=size.small)
+
+alertcondition(newEntrySignal, "AJ Spot Sniper BUY", "AJ Spot Sniper: BUY signal on {{ticker}} at {{close}}")
+alertcondition(hitT1Now, "AJ Spot Sniper T1", "AJ Spot Sniper: Target 1 hit on {{ticker}}")
+alertcondition(hitT2Now, "AJ Spot Sniper T2", "AJ Spot Sniper: Target 2 hit on {{ticker}}")
+alertcondition(hitT3Now, "AJ Spot Sniper T3", "AJ Spot Sniper: Target 3 hit on {{ticker}}")
+alertcondition(exitSignal, "AJ Spot Sniper Stop/Exit", "AJ Spot Sniper: stop/exit event on {{ticker}}")

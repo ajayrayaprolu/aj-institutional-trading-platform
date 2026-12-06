@@ -320,17 +320,25 @@ export default function PositionsOrdersPage() {
 
   // Explicit row annotations prevent TypeScript from narrowing spread records
   // to { reportMode: string } and preserve the broker adapter's dynamic fields.
-  const brokerOrders: AnyRow[] = (snapshot?.data?.orders ?? []).map((o: AnyRow): AnyRow => ({
+  const brokerOrders: AnyRow[] = useMemo(() => (snapshot?.data?.orders ?? []).map((o: AnyRow): AnyRow => ({
     ...o, reportMode: /^(AJQT-|CHART-QUICK-|AJ53-)/i.test(String(o.clientRequestId ?? "")) ? "QT" : "NORMAL",
-  }));
-  const paperOrders: AnyRow[] = (paperSnapshot?.data?.orders ?? []).map((o: AnyRow): AnyRow => ({ ...o, reportMode: "PT" }));
-  const orders: AnyRow[] = [...brokerOrders, ...paperOrders];
-  const orderModeById = new Map<string, string>();
-  for (const order of brokerOrders) if (order.brokerOrderId) orderModeById.set(String(order.brokerOrderId), String(order.reportMode));
-  const trades: AnyRow[] = [
+  })), [snapshot?.data?.orders]);
+  const paperOrders: AnyRow[] = useMemo(
+    () => (paperSnapshot?.data?.orders ?? []).map((o: AnyRow): AnyRow => ({ ...o, reportMode: "PT" })),
+    [paperSnapshot?.data?.orders],
+  );
+  const orders: AnyRow[] = useMemo(() => [...brokerOrders, ...paperOrders], [brokerOrders, paperOrders]);
+  const orderModeById = useMemo(() => {
+    const result = new Map<string, string>();
+    for (const order of brokerOrders) {
+      if (order.brokerOrderId) result.set(String(order.brokerOrderId), String(order.reportMode));
+    }
+    return result;
+  }, [brokerOrders]);
+  const trades: AnyRow[] = useMemo(() => [
     ...(snapshot?.data?.trades ?? []).map((t: AnyRow): AnyRow => ({ ...t, reportMode: orderModeById.get(String(t.brokerOrderId ?? "")) ?? "NORMAL" })),
     ...(paperSnapshot?.data?.trades ?? []).map((t: AnyRow): AnyRow => ({ ...t, reportMode: "PT" })),
-  ];
+  ], [snapshot?.data?.trades, paperSnapshot?.data?.trades, orderModeById]);
   const brokerPositions: AnyRow[] = (snapshot?.data?.positions ?? []).map((position: AnyRow): AnyRow => {
     const related = brokerOrders.filter((order: AnyRow) => String(order.symbol).toUpperCase() === String(position.symbol).toUpperCase() && String(order.exchange).toUpperCase() === String(position.exchange).toUpperCase());
     const quick = related.some((order) => order.reportMode === "QT");
@@ -355,14 +363,14 @@ export default function PositionsOrdersPage() {
     const matchesDate = inDateRange(o.orderTime ?? o.createdAt);
     const matchesMode = modeFilter === "ALL" || o.reportMode === modeFilter;
     return matchesSearch && matchesStatus && matchesDate && matchesMode;
-  }), [orders, search, statusFilter, rangeDays, rangeCutoff, modeFilter, inDateRange]);
+  }), [orders, search, statusFilter, modeFilter, inDateRange]);
   const activeOrders = visibleOrders.filter((o) => !terminal(o.status));
   const shownOrders = tab === "orders" ? activeOrders : visibleOrders;
   const visibleTrades = useMemo(() => trades.filter((t) =>
     inDateRange(t.timestamp ?? t.tradeTime) &&
     (modeFilter === "ALL" || t.reportMode === modeFilter) &&
     (!search || [t.symbol, t.brokerTradeId, t.tradeKey, t.side].some((v) => String(v ?? "").toLowerCase().includes(search.toLowerCase())))
-  ), [trades, rangeDays, rangeCutoff, modeFilter, search, inDateRange]);
+  ), [trades, modeFilter, search, inDateRange]);
   const visiblePositions = positions.filter((p) => (modeFilter === "ALL" || p.reportMode === modeFilter) &&
     (!search || [p.symbol, p.exchange, p.product].some((v) => String(v ?? "").toLowerCase().includes(search.toLowerCase()))));
 

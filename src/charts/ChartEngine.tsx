@@ -104,7 +104,9 @@
 //**************************************************************************************************/
 
 import {
+    useCallback,
     useEffect,
+    useMemo,
     useRef,
     useState,
     useSyncExternalStore,
@@ -126,9 +128,12 @@ import {
 import type {
     IChartApi,
     ISeriesApi,
-    ISeriesMarkersPluginApi,
+
     IPriceLine,
-    UTCTimestamp
+    UTCTimestamp,
+    Time,
+    LineWidth,
+    ISeriesMarkersPluginApi
 } from "lightweight-charts";
 
 import type { Candle } from "../types/Candle";
@@ -153,6 +158,54 @@ import { useCatalogIndicators } from "./useCatalogIndicators";
 import { AlertStore } from "../store/AlertStore";
 import ChartQuickTradePanel, { type ChartPriceOrderRequest } from "../components/ChartQuickTradePanel";
 import { TelegramNotifier } from "../services/TelegramNotifier";
+import type { HostResult } from "@/indicators/AJIndicator/hosts/AJHost";
+import type { AJVisualMarker, AJVisualZone } from "@/indicators/AJIndicator/AJTypes";
+import type { SeriesDefinition, SeriesMarker, SeriesOptionsMap, SeriesType } from "lightweight-charts";
+
+type ChartLinePointInput = { time: unknown; value: unknown };
+type NormalizedLinePoint = { time: UTCTimestamp; value: number };
+type NormalizedCandlePoint = { time: UTCTimestamp; open: number; high: number; low: number; close: number };
+type ChartExecutionMarker = AJVisualMarker & { action?: string };
+type RenderedChartMarker = SeriesMarker<Time>;
+export type ChartHostResult = HostResult & {
+    orderBlocks?: AJVisualZone[];
+    tradeLevels?: Parameters<TradeLevelSegmentsPrimitive["update"]>[0];
+};
+
+type InstitutionalZoneRenderInput = Parameters<InstitutionalZonePrimitive["update"]>[0][number];
+
+function withRequiredZoneIds(
+    zones: AJVisualZone[],
+    fallbackType: InstitutionalZoneRenderInput["type"]
+): InstitutionalZoneRenderInput[] {
+    // The primitive requires complete geometry and a zone color. Incomplete
+    // visual payloads are omitted; no timestamps, prices, or colors are invented.
+    const renderableZones = zones.filter(
+        (zone): zone is AJVisualZone & {
+            from: number;
+            to: number;
+            high: number;
+            low: number;
+            color: string;
+        } =>
+            typeof zone.from === "number" && Number.isFinite(zone.from) &&
+            typeof zone.to === "number" && Number.isFinite(zone.to) &&
+            typeof zone.high === "number" && Number.isFinite(zone.high) &&
+            typeof zone.low === "number" && Number.isFinite(zone.low) &&
+            typeof zone.color === "string" && zone.color.trim().length > 0
+    );
+
+    return renderableZones.map((zone, index) => ({
+        ...zone,
+        from: zone.from as UTCTimestamp,
+        to: zone.to as UTCTimestamp,
+        high: zone.high,
+        low: zone.low,
+        color: zone.color,
+        id: zone.id ?? `${fallbackType}-${index}`,
+        type: (zone.type ?? fallbackType) as InstitutionalZoneRenderInput["type"]
+    }));
+}
 
 function chartSeriesForStyle(style: ChartStyle) {
     if (style === "bars") return BarSeries;
@@ -166,7 +219,7 @@ function chartSeriesOptionsBase(
     style: ChartStyle,
     colors: { upColor: string; downColor: string; borderUpColor: string; borderDownColor: string; wickUpColor: string; wickDownColor: string },
     background: string
-): Record<string, any> {
+): Record<string, unknown> {
     if (style === "bars") {
         return { upColor: colors.upColor, downColor: colors.downColor, openVisible: true, thinBars: true };
     }
@@ -234,7 +287,7 @@ function chartSeriesOptions(
     style: ChartStyle,
     colors: { upColor: string; downColor: string; borderUpColor: string; borderDownColor: string; wickUpColor: string; wickDownColor: string },
     background: string
-): Record<string, any> {
+): Record<string, unknown> {
     return {
         ...chartSeriesOptionsBase(style, colors, background),
         autoscaleInfoProvider: noNegativeAutoscale
@@ -276,8 +329,8 @@ const CHART_THEME_COLORS: Record<"dark" | "light", {
 //======================================================
 
 function normalizeLineData(
-    points: any[]
-): any[] {
+    points: readonly ChartLinePointInput[]
+): NormalizedLinePoint[] {
 
     const toEpochSeconds = (
         raw: unknown
@@ -317,7 +370,7 @@ function normalizeLineData(
 
     const normalized =
         points
-            .map((point: any) => {
+            .map((point) => {
 
                 const time =
                     toEpochSeconds(
@@ -349,7 +402,7 @@ function normalizeLineData(
                     entry
                 ): entry is readonly [
                     number,
-                    any
+                    NormalizedLinePoint
                 ] =>
                     entry !== null
             );
@@ -372,7 +425,7 @@ function normalizeLineData(
 // drawn on the canvas, so it never clutters the chart.
 //======================================================
 
-function getZoneTooltip(zone: any): string {
+function getZoneTooltip(zone: AJVisualZone): string {
 
     const label =
         (zone.label ?? "").toLowerCase();
@@ -428,7 +481,7 @@ export interface ChartEngineProps {
     symbol:string;
     timeframe:string;
     indicators:ChartIndicators;
-    hostResult:any;
+    hostResult: ChartHostResult | null;
 
     // canonical market identity (set by ChartWindow) used by the session gate
     marketSymbol?: string;
@@ -553,15 +606,17 @@ export default function ChartEngine({
         if (!/^#[0-9a-f]{6}$/i.test(nextColor)) return;
         onBackgroundColorChange?.(nextColor.toUpperCase());
     };
-    const resolvedCandleColors =
-        candleColors ?? {
+    const resolvedCandleColors = useMemo(
+        () => candleColors ?? {
             upColor: "#26a69a",
             downColor: "#ef5350",
             borderUpColor: "#26a69a",
             borderDownColor: "#ef5350",
             wickUpColor: "#26a69a",
             wickDownColor: "#ef5350"
-        };
+        },
+        [candleColors]
+    );
 
     const resolvedChartTimezone =
         chartTimezone ?? "Asia/Kolkata";
@@ -617,7 +672,7 @@ export default function ChartEngine({
         useState<{ x: number; y: number; text: string } | null>(null);
 
     const zonesForHoverRef =
-        useRef<any[]>([]);
+        useRef<AJVisualZone[]>([]);
 
     //--------------------------------------------------
     // CHART
@@ -657,11 +712,11 @@ export default function ChartEngine({
     //--------------------------------------------------
 
     const candleSeries =
-        useRef<ISeriesApi<any> | null>(null);
+        useRef<ISeriesApi<SeriesType> | null>(null);
 
     const [executionPosition, setExecutionPosition] = useState<{ positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; stopLoss?: number | null; tp1?: number | null; tp2?: number | null; tp3?: number | null; stopLossArmed?: boolean; tp1Armed?: boolean; tp2Armed?: boolean; tp3Armed?: boolean; trailingDistance?: number | null; tp1Lots?: number; tp2Lots?: number; tp3Lots?: number; targetAllocationMode?: "WEIGHTED" | "CUSTOM" } | null>(null);
-    const executionEntryLine = useRef<any>(null);
-    const executionRiskLines = useRef<Map<string, any>>(new Map());
+    const executionEntryLine = useRef<IPriceLine | null>(null);
+    const executionRiskLines = useRef<Map<string, IPriceLine>>(new Map());
     const [executionRiskDrag, setExecutionRiskDrag] = useState<{ key: "stopLoss" | "tp1" | "tp2" | "tp3"; price: number } | null>(null);
     const [executionRiskPending, setExecutionRiskPending] = useState<{ key: "stopLoss" | "tp1" | "tp2" | "tp3"; price: number } | null>(null);
     const [executionRiskError, setExecutionRiskError] = useState("");
@@ -671,7 +726,10 @@ export default function ChartEngine({
     const [, setRiskOverlayPulse] = useState(0);
     const paperLotSize = Math.max(1, Math.trunc(Number(quickTrade?.lotSize) || 1));
     const paperLotCount = Math.max(1, Math.ceil(Math.abs(Number(executionPosition?.netQuantity) || 0) / (quickTrade?.isOptionChart ? paperLotSize : 1)));
-    const completedPaperTargets = new Set((executionPosition?.hitTargets ?? []).map(Number));
+    const completedPaperTargets = useMemo(
+        () => new Set((executionPosition?.hitTargets ?? []).map(Number)),
+        [executionPosition?.hitTargets]
+    );
     // AJ_TP_ALLOCATION_MANUAL_PILL_CONTROLS_V1
     const [targetAllocationWeights, setTargetAllocationWeights] = useState(() => {
         try {
@@ -694,7 +752,7 @@ export default function ChartEngine({
         window.addEventListener("aj:tp-allocation-preferences-updated", apply);
         return () => window.removeEventListener("aj:tp-allocation-preferences-updated", apply);
     }, []);
-    const defaultPaperAllocation = (total: number) => {
+    const defaultPaperAllocation = useCallback((total: number) => {
         const active = [1, 2, 3].filter((target) => !completedPaperTargets.has(target));
         const eligible = active.slice(0, Math.max(0, Math.min(active.length, total)));
         const values = [0, 0, 0];
@@ -714,7 +772,7 @@ export default function ChartEngine({
             if (donor !== undefined) { values[donor - 1] -= 1; values[target - 1] += 1; }
         }
         return { tp1: values[0], tp2: values[1], tp3: values[2] };
-    };
+    }, [completedPaperTargets, targetAllocationWeights.tp1, targetAllocationWeights.tp2, targetAllocationWeights.tp3]);
     const fallbackTargetAllocation = defaultPaperAllocation(paperLotCount);
     const [targetLotAllocation, setTargetLotAllocation] = useState(fallbackTargetAllocation);
     useEffect(() => {
@@ -726,22 +784,24 @@ export default function ChartEngine({
         };
         const completed = completedPaperTargets;
         const sum = persisted.tp1 + persisted.tp2 + persisted.tp3;
-        setTargetLotAllocation(
+        const nextAllocation =
             [1,2,3].some((target) => completed.has(target) && persisted[`tp${target}` as "tp1"|"tp2"|"tp3"] !== 0) || sum !== paperLotCount
-                ? fallback : persisted
-        );
-    }, [executionPosition?.positionKey, executionPosition?.initialQuantity, executionPosition?.netQuantity, executionPosition?.tp1Lots, executionPosition?.tp2Lots, executionPosition?.tp3Lots, executionPosition?.hitTargets, paperLotSize, targetAllocationWeights.tp1, targetAllocationWeights.tp2, targetAllocationWeights.tp3]);
+                ? fallback : persisted;
+        const resetTimer = window.setTimeout(() => setTargetLotAllocation(nextAllocation), 0);
+        return () => window.clearTimeout(resetTimer);
+    }, [executionPosition?.positionKey, executionPosition?.initialQuantity, executionPosition?.netQuantity, executionPosition?.tp1Lots, executionPosition?.tp2Lots, executionPosition?.tp3Lots, paperLotSize, paperLotCount, completedPaperTargets, defaultPaperAllocation]);
 
 
     useEffect(() => {
         const series = candleSeries.current;
+        const riskLinesForEffect = executionRiskLines.current;
         if (!series) return;
         if (executionEntryLine.current) {
             try { series.removePriceLine(executionEntryLine.current); } catch { /* chart may be disposing */ }
             executionEntryLine.current = null;
         }
-        executionRiskLines.current.forEach((line) => { try { series.removePriceLine(line); } catch { /* chart may be disposing */ } });
-        executionRiskLines.current.clear();
+        riskLinesForEffect.forEach((line) => { try { series.removePriceLine(line); } catch { /* chart may be disposing */ } });
+        riskLinesForEffect.clear();
         const price = Number(executionPosition?.averagePrice);
         // Paper fills use compact draggable tags below. Drawing another full
         // entry/SL/TP set here duplicates indicator levels and obscures them.
@@ -765,13 +825,13 @@ export default function ChartEngine({
                 try { candleSeries.current?.removePriceLine(executionEntryLine.current); } catch { /* chart may be disposing */ }
                 executionEntryLine.current = null;
             }
-            executionRiskLines.current.forEach((line) => { try { candleSeries.current?.removePriceLine(line); } catch { /* chart may be disposing */ } });
-            executionRiskLines.current.clear();
+            riskLinesForEffect.forEach((line) => { try { candleSeries.current?.removePriceLine(line); } catch { /* chart may be disposing */ } });
+            riskLinesForEffect.clear();
         };
     }, [executionPosition, candles.length, symbol]);
 
     useEffect(() => {
-        if (!executionPosition || executionPosition.mode !== "paper") return;
+        if (executionPosition?.mode !== "paper" || !executionPosition?.positionKey) return;
         const timer = window.setInterval(() => setRiskOverlayPulse((value) => value + 1), 250);
         return () => window.clearInterval(timer);
     }, [executionPosition?.positionKey, executionPosition?.mode]);
@@ -830,8 +890,8 @@ export default function ChartEngine({
         updateFromPointer(event.nativeEvent);
     };
 
-    const savePaperRisk = async (risk: Record<string, number | boolean | null | { tp1: number; tp2: number; tp3: number }>) => {
-        if (!quickTrade || executionPosition?.mode !== "paper" || !executionPosition.positionKey) return false;
+    const savePaperRisk = useCallback(async (risk: Record<string, number | boolean | null | { tp1: number; tp2: number; tp3: number }>) => {
+        if (!quickTrade || executionPosition?.mode !== "paper" || !executionPosition?.positionKey) return false;
         try {
             const response = await fetch(`/api/execution/paper/positions/${encodeURIComponent(executionPosition.positionKey)}/risk`, {
                 method: "PATCH", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -847,7 +907,7 @@ export default function ChartEngine({
             setExecutionRiskError(cause instanceof Error ? cause.message : "Paper protection could not be updated.");
             return false;
         }
-    };
+    }, [quickTrade, executionPosition?.mode, executionPosition?.positionKey, paperLotSize]);
 
     const confirmPaperRisk = async () => {
         if (!executionRiskPending || !executionPosition) return;
@@ -890,9 +950,9 @@ export default function ChartEngine({
     };
 
     useEffect(() => {
-        if (!indicatorTrailingEnabled || !executionPosition || executionPosition.mode !== "paper") return;
+        if (!indicatorTrailingEnabled || executionPosition?.mode !== "paper" || !executionPosition?.positionKey) return;
         if (executionPosition.stopLossArmed !== true) return;
-        const suggested = Number((hostResult?.runtimePanel as any)?.trailingStop);
+        const suggested = Number(hostResult?.runtimePanel?.trailingStop);
         const currentStop = Number(executionPosition.stopLoss);
         const quantity = Number(executionPosition.netQuantity);
         if (![suggested, currentStop, quantity].every(Number.isFinite) ||
@@ -916,12 +976,13 @@ export default function ChartEngine({
         });
     }, [
         indicatorTrailingEnabled,
+        savePaperRisk,
         executionPosition?.positionKey,
         executionPosition?.mode,
         executionPosition?.netQuantity,
         executionPosition?.stopLoss,
         executionPosition?.stopLossArmed,
-        (hostResult?.runtimePanel as any)?.trailingStop
+        hostResult?.runtimePanel?.trailingStop
     ]);
     const saveTargetLotAllocation = () => {
         if (!executionPosition || executionPosition.mode !== "paper") return;
@@ -937,18 +998,22 @@ export default function ChartEngine({
     // AJ_TP_ALLOCATION_WEIGHTED_REFRESH_V2
     const weightedAllocationAppliedRef = useRef<string>("");
     useEffect(() => {
-        if (executionPosition?.mode !== "paper" || !executionPosition.positionKey) return;
+        if (executionPosition?.mode !== "paper" || !executionPosition?.positionKey) return;
         // Existing integer tp*Lots values may be stale legacy defaults. Apply the
         // saved ratio once for this position unless the user explicitly customized it.
         if (executionPosition.targetAllocationMode === "CUSTOM") return;
         const signature = `${executionPosition.positionKey}|${targetAllocationWeights.tp1}:${targetAllocationWeights.tp2}:${targetAllocationWeights.tp3}`;
         if (weightedAllocationAppliedRef.current === signature) return;
         let cancelled = false;
-        void savePaperRisk({ tpAllocationWeights: targetAllocationWeights }).then((ok) => {
+        void savePaperRisk({ tpAllocationWeights: {
+            tp1: targetAllocationWeights.tp1,
+            tp2: targetAllocationWeights.tp2,
+            tp3: targetAllocationWeights.tp3
+        } }).then((ok) => {
             if (ok && !cancelled) weightedAllocationAppliedRef.current = signature;
         });
         return () => { cancelled = true; };
-    }, [executionPosition?.positionKey, executionPosition?.mode, executionPosition?.targetAllocationMode, targetAllocationWeights.tp1, targetAllocationWeights.tp2, targetAllocationWeights.tp3]);
+    }, [savePaperRisk, executionPosition?.positionKey, executionPosition?.mode, executionPosition?.targetAllocationMode, targetAllocationWeights.tp1, targetAllocationWeights.tp2, targetAllocationWeights.tp3]);
 
     const adjustPaperTargetAllocation = async (key: "tp1" | "tp2" | "tp3", direction: -1 | 1) => {
         if (!executionPosition || executionPosition.mode !== "paper" || completedPaperTargets.has(Number(key.slice(2)))) return;
@@ -1010,7 +1075,7 @@ export default function ChartEngine({
     ].join("\n");
 
     const markerPlugin =
-        useRef<ISeriesMarkersPluginApi<any> | null>(null);
+        useRef<ISeriesMarkersPluginApi<Time> | null>(null);
 
     // AJ_CANDLE_COLOR_LIVE_APPLY_V1
     // Changing a setting updates the existing candlestick series immediately.
@@ -1020,12 +1085,7 @@ export default function ChartEngine({
 
         series.applyOptions(chartSeriesOptions(chartStyle, resolvedCandleColors, resolvedChartBackground));
     }, [
-        resolvedCandleColors.upColor,
-        resolvedCandleColors.downColor,
-        resolvedCandleColors.borderUpColor,
-        resolvedCandleColors.borderDownColor,
-        resolvedCandleColors.wickUpColor,
-        resolvedCandleColors.wickDownColor,
+        resolvedCandleColors,
         chartStyle,
         resolvedChartBackground
     ]);
@@ -1129,8 +1189,10 @@ export default function ChartEngine({
     // HOST PAYLOAD
     //--------------------------------------------------
     
-    const markers =
-        hostResult?.markers ?? [];
+    const markers = useMemo(
+        () => (hostResult?.markers ?? []) as unknown as ChartExecutionMarker[],
+        [hostResult?.markers]
+    );
     
     //--------------------------------------------------
     // REMOVE UNUSED VALUES
@@ -1145,35 +1207,36 @@ export default function ChartEngine({
     // ENTRY / SL / TP Renderer
     //--------------------------------------------------
 
-    const priceLines =
-        indicators.ajindicator
+    const priceLines = useMemo(
+        () => indicators.ajindicator
             ? TradeLevelRenderer.build({
-                entryPrice: hostResult?.runtimePanel?.entryPrice,
-                stopLoss: hostResult?.runtimePanel?.stopLoss,
-                tp1: hostResult?.runtimePanel?.tp1,
-                tp2: hostResult?.runtimePanel?.tp2,
-                tp3: hostResult?.runtimePanel?.tp3,
+                entryPrice: hostResult?.runtimePanel?.entryPrice ?? undefined,
+                stopLoss: hostResult?.runtimePanel?.stopLoss ?? undefined,
+                tp1: hostResult?.runtimePanel?.tp1 ?? undefined,
+                tp2: hostResult?.runtimePanel?.tp2 ?? undefined,
+                tp3: hostResult?.runtimePanel?.tp3 ?? undefined,
                 executionAllowed:
                     hostResult?.runtimePanel?.executionAllowed,
                 engineState:
                     hostResult?.runtimePanel?.engineState,
 
                 // TRADE-MGMT forward: hit flags, trailing SL, re-entry
-                tp1Hit: (hostResult?.runtimePanel as any)?.tp1Hit,
-                tp2Hit: (hostResult?.runtimePanel as any)?.tp2Hit,
-                tp3Hit: (hostResult?.runtimePanel as any)?.tp3Hit,
-                stopLossHit: (hostResult?.runtimePanel as any)?.stopLossHit,
-                trailingActive: (hostResult?.runtimePanel as any)?.trailingActive,
-                trailingStop: (hostResult?.runtimePanel as any)?.trailingStop,
-                trailingMode: (hostResult?.runtimePanel as any)?.trailingMode,
-                reEntryPrice: (hostResult?.runtimePanel as any)?.reEntryPrice,
-                reEntryStopLoss: (hostResult?.runtimePanel as any)?.reEntryStopLoss,
+                tp1Hit: hostResult?.runtimePanel?.tp1Hit,
+                tp2Hit: hostResult?.runtimePanel?.tp2Hit,
+                tp3Hit: hostResult?.runtimePanel?.tp3Hit,
+                stopLossHit: hostResult?.runtimePanel?.stopLossHit,
+                trailingActive: hostResult?.runtimePanel?.trailingActive,
+                trailingStop: hostResult?.runtimePanel?.trailingStop,
+                trailingMode: hostResult?.runtimePanel?.trailingMode,
+                reEntryPrice: hostResult?.runtimePanel?.reEntryPrice,
+                reEntryStopLoss: hostResult?.runtimePanel?.reEntryStopLoss,
 
                 // RR flag forward
-                showRRPosition: (hostResult?.runtimePanel as any)?.showRRPosition
+                showRRPosition: hostResult?.runtimePanel?.showRRPosition
             }).levels
-            :
-            [];
+            : [],
+        [indicators.ajindicator, hostResult?.runtimePanel]
+    );
 
     //--------------------------------------------------
     // ZONE DECLUTTER
@@ -1203,7 +1266,7 @@ export default function ChartEngine({
         return text.padStart(mainLabelCharsRef.current, "\u2007");
     };
 
-    function isMitigated(zone: any): boolean {
+    const isMitigated = useCallback((zone: AJVisualZone): boolean => {
 
         if (
             latestClose == null ||
@@ -1212,17 +1275,17 @@ export default function ChartEngine({
             return false;
         }
 
-        return (
-            latestClose <= zone.high &&
-            latestClose >= zone.low
-        );
-    }
+        const high = Number(zone.high);
+        const low = Number(zone.low);
+        return Number.isFinite(high) && Number.isFinite(low) &&
+            latestClose <= high && latestClose >= low;
+    }, [latestClose]);
 
-    function latestUnmitigated(zones: any[]): any[] {
+    const latestUnmitigated = useCallback((zones: AJVisualZone[]): AJVisualZone[] => {
 
         const valid =
             zones.filter(
-                (z: any) =>
+                (z: AJVisualZone) =>
                     z &&
                     z.low != null &&
                     z.high != null &&
@@ -1231,7 +1294,7 @@ export default function ChartEngine({
 
         // AJ FIX: show last 2 zones per type (user prefers less clutter).
         return valid.slice(-2);
-    }
+    }, [isMitigated]);
 	
     //--------------------------------------------------
     // SMC ZONES
@@ -1248,33 +1311,33 @@ export default function ChartEngine({
         (indicators.ajindicator && RuntimeParameters.forChart(chartId).showZones) ||
         !!indicators.ajspotsniper;
 
-    const demandZones =
-        zonesEnabled
-            ? latestUnmitigated(hostResult?.demandZones ?? [])
-            : [];
-    const supplyZones =
-        zonesEnabled
-            ? latestUnmitigated(hostResult?.supplyZones ?? [])
-            : [];
-    const targetZones =
-        zonesEnabled
-            ? hostResult?.targetZones ?? []
-            : [];
-    const neutralZones =
-        zonesEnabled
-            ? hostResult?.neutralZones ?? []
-            : [];
-    const fvgZones =
-        zonesEnabled
-            ? latestUnmitigated(hostResult?.fvgZones ?? [])
-            : [];
-    const liquidityZones =
-        zonesEnabled
-            ? latestUnmitigated(hostResult?.liquidityZones ?? [])
-            : [];
+    const demandZones = useMemo(
+        () => zonesEnabled ? latestUnmitigated(hostResult?.demandZones ?? []) : [],
+        [zonesEnabled, hostResult?.demandZones, latestUnmitigated]
+    );
+    const supplyZones = useMemo(
+        () => zonesEnabled ? latestUnmitigated(hostResult?.supplyZones ?? []) : [],
+        [zonesEnabled, hostResult?.supplyZones, latestUnmitigated]
+    );
+    const targetZones = useMemo(
+        () => zonesEnabled ? hostResult?.targetZones ?? [] : [],
+        [zonesEnabled, hostResult?.targetZones]
+    );
+    const neutralZones = useMemo(
+        () => zonesEnabled ? hostResult?.neutralZones ?? [] : [],
+        [zonesEnabled, hostResult?.neutralZones]
+    );
+    const fvgZones = useMemo(
+        () => zonesEnabled ? latestUnmitigated(hostResult?.fvgZones ?? []) : [],
+        [zonesEnabled, hostResult?.fvgZones, latestUnmitigated]
+    );
+    const liquidityZones = useMemo(
+        () => zonesEnabled ? latestUnmitigated(hostResult?.liquidityZones ?? []) : [],
+        [zonesEnabled, hostResult?.liquidityZones, latestUnmitigated]
+    );
 
-	const orderBlockZones =
-		zonesEnabled
+	const orderBlockZones = useMemo(
+		() => zonesEnabled
 			? latestUnmitigated(
 				(
 					hostResult?.orderBlockZones ??
@@ -1282,19 +1345,21 @@ export default function ChartEngine({
 					[]
 				)
 					.filter(
-						(z: any) =>
+						(z: AJVisualZone) =>
 							z &&
 							z.low != null &&
 							z.high != null
 					)
 					.map(
-						(z: any) => ({
+						(z: AJVisualZone) => ({
 							...z,
 							type: "orderBlock"
 						})
 					)
 			)
-			: [];
+			: [],
+		[zonesEnabled, hostResult?.orderBlockZones, hostResult?.orderBlocks, latestUnmitigated]
+	);
 
     useEffect(() => {
 
@@ -1555,7 +1620,7 @@ export default function ChartEngine({
                 chart.current.resize(chartWidth, chartHeight);
             }
         }
-chart.current.subscribeCrosshairMove((param: any) => {
+chart.current.subscribeCrosshairMove((param) => {
 
             if (
                 !param.point ||
@@ -1587,7 +1652,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
 
             const hovered =
                 zonesForHoverRef.current.find(
-                    (zone: any) => {
+                    (zone: AJVisualZone) => {
 
                         const from =
                             Number(zone.from);
@@ -1598,6 +1663,8 @@ chart.current.subscribeCrosshairMove((param: any) => {
                         return (
                             t >= Math.min(from, to) &&
                             t <= Math.max(from, to) &&
+                            zone.high != null &&
+                            zone.low != null &&
                             price <= zone.high &&
                             price >= zone.low
                         );
@@ -1618,9 +1685,9 @@ chart.current.subscribeCrosshairMove((param: any) => {
         });
         
                 candleSeries.current = chart.current.addSeries(
-                    chartSeriesForStyle(chartStyle) as any,
-                    chartSeriesOptions(chartStyle, resolvedCandleColors, resolvedChartBackground) as any
-                ) as ISeriesApi<any>;
+                    chartSeriesForStyle(chartStyle) as unknown as SeriesDefinition<SeriesType>,
+                    chartSeriesOptions(chartStyle, resolvedCandleColors, resolvedChartBackground) as unknown as SeriesOptionsMap[SeriesType]
+                ) as ISeriesApi<SeriesType>;
         
         // Initial fit is deferred until candle data and usable dimensions are available.
 
@@ -1839,6 +1906,9 @@ chart.current.subscribeCrosshairMove((param: any) => {
 
         };
 
+        // This effect owns the chart instance lifecycle and intentionally runs once.
+        // Live chart options are synchronized by dedicated effects.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     //--------------------------------------------------
@@ -2157,6 +2227,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
 
     useEffect(() => {
 
+        const alertLinesForEffect = alertLinesRef.current;
         const sync = () => {
 
             const series = candleSeries.current;
@@ -2170,20 +2241,20 @@ chart.current.subscribeCrosshairMove((param: any) => {
                     AlertStore.getActive(symbol).map(a => [a.id, a] as const)
                 );
 
-            alertLinesRef.current.forEach((line, id) => {
+            alertLinesForEffect.forEach((line, id) => {
                 if (!wanted.has(id)) {
                     try {
                         series.removePriceLine(line);
                     } catch {
                         // series already disposed
                     }
-                    alertLinesRef.current.delete(id);
+                    alertLinesForEffect.delete(id);
                 }
             });
 
             wanted.forEach((alert, id) => {
-                if (!alertLinesRef.current.has(id)) {
-                    alertLinesRef.current.set(
+                if (!alertLinesForEffect.has(id)) {
+                    alertLinesForEffect.set(
                         id,
                         series.createPriceLine({
                             price: alert.price,
@@ -2207,7 +2278,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
 
             unsubscribe();
 
-            alertLinesRef.current.forEach((line) => {
+            alertLinesForEffect.forEach((line) => {
                 try {
                     candleSeries.current?.removePriceLine(line);
                 } catch {
@@ -2215,7 +2286,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
                 }
             });
 
-            alertLinesRef.current.clear();
+            alertLinesForEffect.clear();
 
         };
 
@@ -2372,7 +2443,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
                             ] as const;
                     })
                     .filter(
-                        (entry): entry is readonly [number, any] =>
+                        (entry): entry is readonly [number, NormalizedCandlePoint] =>
                             entry !== null &&
                             Number.isFinite(entry[1].open) &&
                             Number.isFinite(entry[1].high) &&
@@ -2737,9 +2808,9 @@ chart.current.subscribeCrosshairMove((param: any) => {
 		// text
 		//--------------------------------------------------
 	
-		const executionMarkers =
+		const executionMarkers: RenderedChartMarker[] =
 			(indicators.ajindicator || indicators.ajspotsniper ? (markers ?? []) : [])
-				.filter((marker: any) =>
+				.filter((marker: ChartExecutionMarker) =>
 					marker &&
 					Number.isFinite(Number(marker.time)) &&
 					(
@@ -2751,7 +2822,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
 						marker.shape === "arrowDown"
 					)
 				)
-				.map((marker: any) => ({
+				.map((marker: ChartExecutionMarker): RenderedChartMarker => ({
 	
 					time:
 						Number(marker.time) as UTCTimestamp,
@@ -2789,7 +2860,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
 				? indicators.ema
 				: Boolean(indicators.ema9 && indicators.ema21)
 		);
-		const emaSignalMarkers: any[] = [];
+		const emaSignalMarkers: RenderedChartMarker[] = [];
 		if (showEmaSignals) {
 			const fastLine = OverlayManager.buildEMA(candles, activeEmaSettings.fastPeriod);
 			const slowLine = OverlayManager.buildEMA(candles, activeEmaSettings.slowPeriod);
@@ -2827,16 +2898,16 @@ chart.current.subscribeCrosshairMove((param: any) => {
 		// REMOVE DUPLICATES
 		//--------------------------------------------------
 	
-		const uniqueMarkers =
+		const uniqueMarkers: RenderedChartMarker[] =
 			[...executionMarkers, ...emaSignalMarkers].filter(
 				(
-					marker: any,
+					marker: RenderedChartMarker,
 					index: number,
-					array: any[]
+					array: RenderedChartMarker[]
 				) =>
 					index ===
 					array.findIndex(
-						(m: any) =>
+						(m: RenderedChartMarker) =>
 							Number(m.time) === Number(marker.time) &&
 							m.position === marker.position &&
 							m.shape === marker.shape &&
@@ -2902,7 +2973,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
         );
 
         nativePriceLines.current = [];
-        priceLines.forEach((line: any) => {
+        priceLines.forEach((line) => {
 
             const nativeLine =
 
@@ -2914,7 +2985,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
                     title:
                         line.title,
                     lineWidth:
-                        line.lineWidth ?? 2,
+                        Math.min(4, Math.max(1, Math.round(line.lineWidth ?? 2))) as LineWidth,
 
                     //--------------------------------------------------
                     // TRADINGVIEW STYLE
@@ -2968,12 +3039,12 @@ chart.current.subscribeCrosshairMove((param: any) => {
 		}
 	
 		demandPrimitive.current?.update(
-			demandZones.filter(
-				(z: any) =>
+			withRequiredZoneIds(demandZones.filter(
+				(z: AJVisualZone) =>
 					z &&
 					z.low != null &&
 					z.high != null
-			)
+			), "demand")
 		);
 	
 	}, [
@@ -2996,12 +3067,12 @@ chart.current.subscribeCrosshairMove((param: any) => {
         previousSupply.current = state;
 
         supplyPrimitive.current?.update(
-            supplyZones.filter(
-                (z:any)=>
+            withRequiredZoneIds(supplyZones.filter(
+                (z: AJVisualZone) =>
                     z &&
                     z.low!=null &&
                     z.high!=null
-            )
+            ), "supply")
         );
 
 	}, [
@@ -3024,7 +3095,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
         previousTarget.current = state;
 
         targetPrimitive.current?.update(
-            targetZones
+            withRequiredZoneIds(targetZones, "target")
 
         );
 
@@ -3048,7 +3119,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
         previousNeutral.current = state;
 
         neutralPrimitive.current?.update(
-            neutralZones
+            withRequiredZoneIds(neutralZones, "neutral")
 
         );
 
@@ -3086,12 +3157,12 @@ chart.current.subscribeCrosshairMove((param: any) => {
         previousFVG.current = state;
 
         fvgPrimitive.current?.update(
-            fvgZones.filter(
-                (z:any)=>
+            withRequiredZoneIds(fvgZones.filter(
+                (z: AJVisualZone) =>
                     z &&
                     z.low!=null &&
                     z.high!=null
-            )
+            ), "fvg")
         );
 
 	}, [
@@ -3114,12 +3185,12 @@ chart.current.subscribeCrosshairMove((param: any) => {
         previousLiquidity.current = state;
 
         liquidityPrimitive.current?.update(
-            liquidityZones.filter(
-                (z:any)=>
+            withRequiredZoneIds(liquidityZones.filter(
+                (z: AJVisualZone) =>
                     z &&
                     z.low!=null &&
                     z.high!=null
-            )
+            ), "liquidity")
         );
 		
 	}, [
@@ -3148,14 +3219,14 @@ chart.current.subscribeCrosshairMove((param: any) => {
 	
 		orderBlockPrimitive.current.update(
 			zonesEnabled
-				? orderBlockZones.filter(
-					(z: any) =>
+				? withRequiredZoneIds(orderBlockZones.filter(
+					(z: AJVisualZone) =>
 						z &&
 						Number.isFinite(Number(z.low)) &&
 						Number.isFinite(Number(z.high)) &&
 						Number.isFinite(Number(z.from)) &&
 						Number.isFinite(Number(z.to))
-				)
+				), "orderBlock")
 				: []
 		);
 	
@@ -3325,12 +3396,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
         candleSeries.current.applyOptions(chartSeriesOptions(chartStyle, resolvedCandleColors, resolvedChartBackground));
 
     }, [
-        resolvedCandleColors.upColor,
-        resolvedCandleColors.downColor,
-        resolvedCandleColors.borderUpColor,
-        resolvedCandleColors.borderDownColor,
-        resolvedCandleColors.wickUpColor,
-        resolvedCandleColors.wickDownColor,
+        resolvedCandleColors,
         chartStyle,
         resolvedChartBackground
     ]);
@@ -3375,7 +3441,7 @@ chart.current.subscribeCrosshairMove((param: any) => {
 
         });
 
-    }, [theme, themeOverride]);
+    }, [theme, themeOverride, resolvedChartBackground]);
 
     // AJ_ALGOHOME_CANVAS_FILL_SYNC_V3
     // The embedded AlgoHome chart can keep a stale canvas size after its panel is

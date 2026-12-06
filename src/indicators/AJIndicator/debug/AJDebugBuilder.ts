@@ -222,6 +222,92 @@ export interface AJDebugResult {
 // BUILDER
 //======================================================
 
+/**
+ * Narrow presentation contracts for optional fields emitted by the decision
+ * snapshot. These types are deliberately confined to the debug adapter; they
+ * do not participate in scoring, signal generation, authority, or execution.
+ */
+interface AJDebugOptionFields {
+    underlying?: string;
+    symbol?: string;
+    indexSymbol?: string;
+    optionSymbol?: string;
+    expiry?: string;
+    optionType?: string;
+    strike?: string | number;
+    atmStrike?: string;
+    itmStrike?: string;
+    itmSymbol?: string;
+    otmStrike?: string;
+}
+
+interface AJDebugRuntimeFields {
+    symbol?: string;
+    dashboardDirection?: number;
+    cvdBull?: boolean;
+    cvdBear?: boolean;
+    enableAdvancedCrypto?: boolean;
+    cryptoBTCMode?: boolean;
+    intelligentModeEnabled?: boolean;
+    effectiveCalculationMode?: string;
+    tradeEngineMode?: string;
+    requestedTradeEngineMode?: string;
+    intelligentModeReason?: string;
+}
+
+interface AJDebugTraceStageFields {
+    executed?: boolean;
+    message?: string;
+}
+
+interface AJDebugPipelineTraceFields {
+    lifecycle?: string;
+    direction?: number;
+    longScore?: number;
+    shortScore?: number;
+    tradeScore?: number;
+    aiBestScore?: number;
+    aiBestDir?: number;
+    barIndex?: number | string;
+    tradeMode?: string;
+    scoreBreakdown?: {
+        ema?: number;
+        vwap?: number;
+        cvd?: number;
+        adx?: number;
+        context?: number;
+        insideBar?: number;
+        boost?: number;
+    };
+    context?: AJDebugTraceStageFields;
+    ai?: AJDebugTraceStageFields;
+    smc?: AJDebugTraceStageFields;
+    authority?: AJDebugTraceStageFields;
+    stateMachine?: AJDebugTraceStageFields;
+    execution?: AJDebugTraceStageFields;
+}
+
+interface AJDebugContextFields {
+    tradeDirectionFinal?: number;
+    volumeStatus?: string;
+}
+
+interface AJDebugStateFields {
+    routeAISMC?: boolean;
+    routeAI?: boolean;
+}
+
+interface AJDebugAiFields {
+    aiBestScore?: number;
+}
+
+interface AJDebugSmcFields {
+    smcCorePass?: boolean;
+}
+
+interface AJDebugAuthorityFields {
+    authorityText?: string;
+}
 export class AJDebugBuilder {
 
 	static build(
@@ -247,11 +333,11 @@ export class AJDebugBuilder {
 			snapshotTrace;
 		
 		const chartId =
-		(option as any)?.underlying
+		(option as unknown as AJDebugOptionFields)?.underlying
 		??
-		(option as any)?.symbol
+		(option as unknown as AJDebugOptionFields)?.symbol
 		??
-		(option as any)?.indexSymbol
+		(option as unknown as AJDebugOptionFields)?.indexSymbol
 		??
 		"GLOBAL";
 	
@@ -267,7 +353,7 @@ export class AJDebugBuilder {
 		//--------------------------------------------------
 
 		const debugSymbol =
-			(runtime as any)?.symbol
+			(runtime as unknown as AJDebugRuntimeFields)?.symbol
 			??
 			"";
 
@@ -279,9 +365,9 @@ export class AJDebugBuilder {
 		//--------------------------------------------------
 
         const indexDirection =
-                (runtime as any)?.dashboardDirection
+                (runtime as unknown as AJDebugRuntimeFields)?.dashboardDirection
                 ??
-                (pipelineTrace as any)?.direction
+                (pipelineTrace as unknown as AJDebugPipelineTraceFields)?.direction
                 ??
                 context.tradeDirectionFinal
                 ??
@@ -303,7 +389,7 @@ export class AJDebugBuilder {
 		//--------------------------------------------------
 		
 		const engineState =
-			(pipelineTrace as any)?.lifecycle
+			(pipelineTrace as unknown as AJDebugPipelineTraceFields)?.lifecycle
 			??
 			(
 				typeof state?.engineState === "number"
@@ -329,21 +415,21 @@ export class AJDebugBuilder {
         //--------------------------------------------------
 		
         const runtimeLongScore =
-            (pipelineTrace as any)?.longScore
+            (pipelineTrace as unknown as AJDebugPipelineTraceFields)?.longScore
             ??
             context.longScore
             ??
             0;
 		
         const runtimeShortScore =
-            (pipelineTrace as any)?.shortScore
+            (pipelineTrace as unknown as AJDebugPipelineTraceFields)?.shortScore
             ??
             context.shortScore
             ??
             0;
 		
 		const runtimeTradeScore =
-			(pipelineTrace as any)?.tradeScore
+			(pipelineTrace as unknown as AJDebugPipelineTraceFields)?.tradeScore
 			??
 			context.tradeScore
 			??
@@ -400,7 +486,7 @@ export class AJDebugBuilder {
 			contextRaw: {
 				ctxLong: context.ctxLong,
 				ctxShort: context.ctxShort,
-				contextTradeDirectionFinal: (context as any).tradeDirectionFinal,
+				contextTradeDirectionFinal: (context as unknown as AJDebugContextFields).tradeDirectionFinal,
 				contextLongScore: context.longScore
 			}
 		});
@@ -420,7 +506,7 @@ export class AJDebugBuilder {
                 lifecycleState,
 
 			symbol:
-				(runtime as any).symbol
+				(runtime as unknown as AJDebugRuntimeFields).symbol
 				??
 				"",
 
@@ -455,9 +541,9 @@ export class AJDebugBuilder {
                 "UNKNOWN",
 
             routerMode:
-                (state as any).routeAISMC
+                (state as unknown as AJDebugStateFields).routeAISMC
                     ? "AI_SMC"
-                    : (state as any).routeAI
+                    : (state as unknown as AJDebugStateFields).routeAI
                         ? "AI"
                         : "SCORE",
 
@@ -491,9 +577,9 @@ export class AJDebugBuilder {
 
 			aiConfidence:
 				Number(
-					(ai as any)?.aiBestScore
+					(ai as unknown as AJDebugAiFields)?.aiBestScore
 					??
-					(pipelineTrace as any)?.aiBestScore
+					(pipelineTrace as unknown as AJDebugPipelineTraceFields)?.aiBestScore
 					??
 					0
 				),
@@ -511,64 +597,64 @@ export class AJDebugBuilder {
                 "-",
 
             optionSymbol:
-                    (option as any)?.optionSymbol
+                    (option as unknown as AJDebugOptionFields)?.optionSymbol
                     ?? "-",
 
             optionUnderlying:
-                    (option as any)?.underlying
+                    (option as unknown as AJDebugOptionFields)?.underlying
                     ?? "",
 
             optionExpiry:
-                    (option as any)?.expiry
+                    (option as unknown as AJDebugOptionFields)?.expiry
                     ?? "",
 
             optionType:
-                    (option as any)?.optionType
+                    (option as unknown as AJDebugOptionFields)?.optionType
                     ?? "",
 
             optionStrike:
                     Number.isFinite(
-                        Number((option as any)?.strike)
+                        Number((option as unknown as AJDebugOptionFields)?.strike)
                     )
-                        ? Number((option as any)?.strike)
+                        ? Number((option as unknown as AJDebugOptionFields)?.strike)
                         : undefined,
 
             atmStrike:
-				(option as any)?.atmStrike
+				(option as unknown as AJDebugOptionFields)?.atmStrike
 				?? "-",
 
 			itmStrike:
-				(option as any)?.itmStrike
+				(option as unknown as AJDebugOptionFields)?.itmStrike
 				?? "-",
 
 			// AJ ADD: engine-built ITM symbol (same builder that
 			// produces the ATM symbol — correct format on all feeds).
 			itmSymbol:
-				(option as any)?.itmSymbol
+				(option as unknown as AJDebugOptionFields)?.itmSymbol
 				?? "-",
 
 			otmStrike:
-				(option as any)?.otmStrike
+				(option as unknown as AJDebugOptionFields)?.otmStrike
 				?? "-",
 
 			aiStatus:
-				((pipelineTrace as any)?.ai?.message)
+				((pipelineTrace as unknown as AJDebugPipelineTraceFields)?.ai?.message)
 				?? "BLOCK",
 			
 			smcStatus:
-				(smc as any)?.smcCorePass
+				(smc as unknown as AJDebugSmcFields)?.smcCorePass
 					? "ACTIVE"
 					: "NA",
 			
 			// AJ DISPLAY: authorityStatus - same rule as the AUTH row
 			authorityStatus:
 				(
-					typeof (authority as any)?.authorityText === "string" &&
-					(authority as any).authorityText !== ""
-						? (authority as any).authorityText
+					typeof (authority as unknown as AJDebugAuthorityFields)?.authorityText === "string" &&
+					(authority as unknown as AJDebugAuthorityFields).authorityText !== ""
+						? (authority as unknown as AJDebugAuthorityFields).authorityText
 						: undefined
 				)
-				?? ((pipelineTrace as any)?.authority?.message)
+				?? ((pipelineTrace as unknown as AJDebugPipelineTraceFields)?.authority?.message)
 				?? blockReason,
 
             lines:[]
@@ -579,12 +665,12 @@ export class AJDebugBuilder {
 		//--------------------------------------------------
 	
 		const tradeMode =
-			((pipelineTrace as any)?.tradeMode)
+			((pipelineTrace as unknown as AJDebugPipelineTraceFields)?.tradeMode)
 			??
 			result.routerMode;
 			
 		const scoreBreakdown =
-			((pipelineTrace as any)?.scoreBreakdown)
+			((pipelineTrace as unknown as AJDebugPipelineTraceFields)?.scoreBreakdown)
 			??
 			{
 				ema:0,
@@ -641,7 +727,7 @@ export class AJDebugBuilder {
                                         : "-";
 	
 		const volumeText =
-			(context as any).volumeStatus
+			(context as unknown as AJDebugContextFields).volumeStatus
 			??
 			(
 				authority.executionAllowed
@@ -654,7 +740,7 @@ export class AJDebugBuilder {
 	
 		const barText =
 			String(
-				(pipelineTrace as any)?.barIndex
+				(pipelineTrace as unknown as AJDebugPipelineTraceFields)?.barIndex
 				??
 				"-"
 			);
@@ -668,13 +754,13 @@ export class AJDebugBuilder {
 		// AJDecisionEngine after the pipeline trace was written); fall back to the old chain.
 		const authorityText =
 			(
-				typeof (authority as any)?.authorityText === "string" &&
-				(authority as any).authorityText !== ""
-					? (authority as any).authorityText
+				typeof (authority as unknown as AJDebugAuthorityFields)?.authorityText === "string" &&
+				(authority as unknown as AJDebugAuthorityFields).authorityText !== ""
+					? (authority as unknown as AJDebugAuthorityFields).authorityText
 					: undefined
 			)
 			??
-			((pipelineTrace as any)?.authority?.message)
+			((pipelineTrace as unknown as AJDebugPipelineTraceFields)?.authority?.message)
 			??
 			(
 				authority.executionAllowed
@@ -697,8 +783,8 @@ export class AJDebugBuilder {
 			AJRuntimeParameters.confidenceThreshold;
 
 		const orderFlowConfirmed =
-			(runtime as any)?.cvdBull === true ||
-			(runtime as any)?.cvdBear === true;
+			(runtime as unknown as AJDebugRuntimeFields)?.cvdBull === true ||
+			(runtime as unknown as AJDebugRuntimeFields)?.cvdBear === true;
 
 		const gateConfidence =
 			(confidence.aiConfidence ?? 0) >= reasonThreshold;
@@ -787,25 +873,25 @@ export class AJDebugBuilder {
 			} ${scoreThreshold})`;
 	
 		const advCryptoActive =
-			(runtime as any)?.enableAdvancedCrypto === true;
+			(runtime as unknown as AJDebugRuntimeFields)?.enableAdvancedCrypto === true;
 		
 		const advBTCActive =
-			(runtime as any)?.cryptoBTCMode === true;
+			(runtime as unknown as AJDebugRuntimeFields)?.cryptoBTCMode === true;
 		
         const intelligentMode =
-            (runtime as any)?.intelligentModeEnabled === true;
+            (runtime as unknown as AJDebugRuntimeFields)?.intelligentModeEnabled === true;
 
         const effectiveMode =
-            (runtime as any)?.effectiveCalculationMode
+            (runtime as unknown as AJDebugRuntimeFields)?.effectiveCalculationMode
             ??
-            (runtime as any)?.tradeEngineMode
+            (runtime as unknown as AJDebugRuntimeFields)?.tradeEngineMode
             ??
             tradeMode;
 
         const requestedMode =
-            (runtime as any)?.requestedTradeEngineMode
+            (runtime as unknown as AJDebugRuntimeFields)?.requestedTradeEngineMode
             ??
-            (runtime as any)?.tradeEngineMode
+            (runtime as unknown as AJDebugRuntimeFields)?.tradeEngineMode
             ??
             "SCORE";
 
@@ -864,7 +950,7 @@ export class AJDebugBuilder {
             intelligentMode ? "ON" : "OFF",
             "REASON",
             String(
-                (runtime as any)?.intelligentModeReason ??
+                (runtime as unknown as AJDebugRuntimeFields)?.intelligentModeReason ??
                 "-"
             ).slice(0, 14)
         ),
@@ -882,32 +968,32 @@ export class AJDebugBuilder {
 			"Runtime",
 			runtime != null ? "[OK]" : "[X]",
 			"Context",
-			(pipelineTrace as any)?.context?.executed? "[OK]" : "[X]"
+			(pipelineTrace as unknown as AJDebugPipelineTraceFields)?.context?.executed? "[OK]" : "[X]"
 		),
 		
 		col(
 			"Score",
-			(pipelineTrace as any)?.context?.executed? "[OK]" : "[X]",
+			(pipelineTrace as unknown as AJDebugPipelineTraceFields)?.context?.executed? "[OK]" : "[X]",
 			"AI",
 			tradeMode === "SCORE"
 				? "HIDDEN"
-				: ((pipelineTrace as any)?.ai?.executed? "[OK]" : "[X]")
+				: ((pipelineTrace as unknown as AJDebugPipelineTraceFields)?.ai?.executed? "[OK]" : "[X]")
 		),
 		
 		col(
 			"SMC",
 			tradeMode === "SCORE"
 				? "HIDDEN"
-				: ((pipelineTrace as any)?.smc?.executed? "[OK]" : "[X]"),
+				: ((pipelineTrace as unknown as AJDebugPipelineTraceFields)?.smc?.executed? "[OK]" : "[X]"),
 			"Authority",
-			(pipelineTrace as any)?.authority?.executed? "[OK]" : "[X]"
+			(pipelineTrace as unknown as AJDebugPipelineTraceFields)?.authority?.executed? "[OK]" : "[X]"
 		),
 		
 		col(
 			"State",
-			(pipelineTrace as any)?.stateMachine?.executed? "[OK]" : "[X]",
+			(pipelineTrace as unknown as AJDebugPipelineTraceFields)?.stateMachine?.executed? "[OK]" : "[X]",
 			"Execution",
-			(pipelineTrace as any)?.execution?.executed? "[OK]" : "[X]"
+			(pipelineTrace as unknown as AJDebugPipelineTraceFields)?.execution?.executed? "[OK]" : "[X]"
 		),
 		
 		sep,
@@ -1051,11 +1137,11 @@ export class AJDebugBuilder {
 		
 		col(
 			"AI SCORE",
-			String((pipelineTrace as any)?.aiBestScore?? 0),
+			String((pipelineTrace as unknown as AJDebugPipelineTraceFields)?.aiBestScore?? 0),
 			"AI DIR",
-			((pipelineTrace as any)?.aiBestDir?? 0) > 0
+			((pipelineTrace as unknown as AJDebugPipelineTraceFields)?.aiBestDir?? 0) > 0
 				? "LONG"
-				: ((pipelineTrace as any)?.aiBestDir?? 0) < 0
+				: ((pipelineTrace as unknown as AJDebugPipelineTraceFields)?.aiBestDir?? 0) < 0
 					? "SHORT"
 					: "NONE"
 		),

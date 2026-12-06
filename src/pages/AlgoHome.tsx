@@ -60,6 +60,12 @@ import {
 } from "lucide-react";
 
 type Feed = "fyers" | "indstocks" | "aliceblue" | "zerodha";
+type AjAuthProfileTenantFields = {
+  tenant_name?: string | null;
+  tenantName?: string | null;
+  tenant?: { name?: string | null } | null;
+  tenantMembership?: { tenantName?: string | null } | null;
+};
 type SymbolSearchCategory = "ALL" | "STOCKS" | "F&O" | "INDICES";
 type ActivityTab = "positions" | "orders" | "trades" | "history";
 type TradeSetupSource = "AI_SKILLS" | "AJ_INDICATOR" | "AJ_SPOT_SNIPER";
@@ -1318,7 +1324,9 @@ function useBrokerReadonlyAccount(broker: Feed) {
     let active = true;
     let inFlight = false;
     let controller: AbortController | null = null;
-    setAccount(emptyAccount());
+    queueMicrotask(() => {
+      if (active) setAccount(emptyAccount());
+    });
 
     const asFiniteNumber = (value: unknown): number | null =>
       typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -1500,8 +1508,11 @@ function BrokerLiveMarketCards({ broker }: { broker: Feed }) {
     let controller: AbortController | null = null;
     let closedBootstrapAttempted = false;
 
-    setMarketSessionOpen(ajAlgoHomeMarketIsOpen());
-    setQuotes(ajReadStoredMarketQuotes(broker));
+    queueMicrotask(() => {
+      if (!active) return;
+      setMarketSessionOpen(ajAlgoHomeMarketIsOpen());
+      setQuotes(ajReadStoredMarketQuotes(broker));
+    });
 
     const refresh = async () => {
       const marketOpenNow = ajAlgoHomeMarketIsOpen();
@@ -1949,7 +1960,7 @@ function BrokerStatusIndicator({ broker, compact = false }: {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       controller?.abort();
     };
-  }, [broker]);
+  }, [broker, compact]);
 
   const colors = {
     green: "#22c55e",
@@ -2151,19 +2162,23 @@ export default function AlgoHome() {
     });
 
   useEffect(() => {
+    let cancelled = false;
     if (ajProfileLoading || isPlatformAdmin) return;
     const permitted = ajAuthProfile?.access?.brokers ?? [];
     if (!permitted.includes(feed)) {
       const fallback = (["fyers", "indstocks", "aliceblue", "zerodha"] as Feed[])
         .find(item => permitted.includes(item));
       if (fallback) {
-        setFeed(fallback);
+        queueMicrotask(() => {
+          if (!cancelled) setFeed(fallback);
+        });
         const url = new URL(window.location.href);
         url.searchParams.set("feed", fallback);
         window.history.replaceState({}, "", url.toString());
       }
     }
-  }, [ajProfileLoading, ajAuthProfile, feed]);
+    return () => { cancelled = true; };
+  }, [ajProfileLoading, ajAuthProfile, feed, isPlatformAdmin]);
 
   const [showEmbeddedTerminal, setShowEmbeddedTerminal] =
     useState(false);
@@ -2289,10 +2304,12 @@ export default function AlgoHome() {
   const [searchText, setSearchText] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
     const currentSearchText = String(searchText ?? "").trim();
     if (!currentSearchText) return;
-
-    setMarketAnalysisDiagnostics(previous => {
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setMarketAnalysisDiagnostics(previous => {
       const last = previous[previous.length - 1];
       if (
         last?.stage === "symbol.search" &&
@@ -2309,7 +2326,9 @@ export default function AlgoHome() {
           note: "Context only. Current Market Analysis preset evaluates NIFTY 50 sentiment.",
         },
       }].slice(-60);
+      });
     });
+    return () => { cancelled = true; };
   }, [searchText]);
 
   const [searchCategory, setSearchCategory] = useState<SymbolSearchCategory>("ALL");
@@ -2335,7 +2354,9 @@ export default function AlgoHome() {
               : sourceName.includes("NIFTY") ? "NIFTY"
                 : sourceName || "NIFTY";
     const controller = new AbortController();
-    setBrokerNextExpiry(null);
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) setBrokerNextExpiry(null);
+    });
     const params = new URLSearchParams({ underlying });
     fetch(`${FEED_OPTION_EXPIRY_ENDPOINTS[feed]}?${params.toString()}`, {
       credentials: "include", cache: "no-store", headers: { Accept: "application/json" }, signal: controller.signal,
@@ -2355,7 +2376,9 @@ export default function AlgoHome() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setNiftyNearestExpiry(null);
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) setNiftyNearestExpiry(null);
+    });
     const params = new URLSearchParams({ underlying: "NIFTY" });
     fetch(`${FEED_OPTION_EXPIRY_ENDPOINTS[feed]}?${params.toString()}`, {
       credentials: "include", cache: "no-store", headers: { Accept: "application/json" }, signal: controller.signal,
@@ -2613,9 +2636,12 @@ export default function AlgoHome() {
     let stopped = false;
     let timer: number | undefined;
     let activeController: AbortController | null = null;
-    setPaperExecutionSnapshot(null);
-    setPaperSnapshotError("");
-    setPaperSnapshotLoading(true);
+    queueMicrotask(() => {
+      if (stopped) return;
+      setPaperExecutionSnapshot(null);
+      setPaperSnapshotError("");
+      setPaperSnapshotLoading(true);
+    });
 
     const refreshPaper = async () => {
       const controller = new AbortController();
@@ -2886,6 +2912,7 @@ export default function AlgoHome() {
   // AJ_ALGOHOME_TERMINAL_SEARCH_V2
   // Broker-aware index/equity search plus each broker's native F&O route.
   useEffect(() => {
+    let cancelled = false;
     const query = searchText.trim();
 
     // Do not re-run the catalogue search after an instrument has been selected.
@@ -2895,18 +2922,24 @@ export default function AlgoHome() {
       query === instrumentLabel(selectedInstrument).trim()
     ) {
       searchAbortRef.current?.abort();
-      setSearchResults([]);
-      setSearchError("");
-      setSearching(false);
-      return;
+      queueMicrotask(() => {
+        if (cancelled) return;
+        setSearchResults([]);
+        setSearchError("");
+        setSearching(false);
+      });
+      return () => { cancelled = true; };
     }
 
     if (query.length < 2) {
       searchAbortRef.current?.abort();
-      setSearchResults([]);
-      setSearchError("");
-      setSearching(false);
-      return;
+      queueMicrotask(() => {
+        if (cancelled) return;
+        setSearchResults([]);
+        setSearchError("");
+        setSearching(false);
+      });
+      return () => { cancelled = true; };
     }
 
     const controller = new AbortController();
@@ -3409,6 +3442,7 @@ results.sort((a, b) => {
     }, 280);
 
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
       controller.abort();
     };
@@ -3943,7 +3977,13 @@ results.sort((a, b) => {
     tp3Hit: executionPreview?.tp3Hit === true,
   };
   const optionQuantity = lotSize === null ? null : lotSize * quantityLots;
-  useEffect(() => setQuantityLots(1), [lotSize]);
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) setQuantityLots(1);
+    });
+    return () => { cancelled = true; };
+  }, [lotSize]);
 
   function previewDirectionFrom(value: unknown): "LONG" | "SHORT" | "NONE" {
     const direction = String(value ?? "").toUpperCase();
@@ -8237,10 +8277,10 @@ results.sort((a, b) => {
                   <div style={{ marginBottom: 8 }}>{ajAuthProfile?.email || "Unavailable"}</div>
                       <div style={{ fontSize: 12, opacity: .75, marginTop: 8 }}>Tenant</div>
     <div style={{ marginBottom: 8 }}>
-      {(ajAuthProfile as any)?.tenant_name ||
-       (ajAuthProfile as any)?.tenantName ||
-       (ajAuthProfile as any)?.tenant?.name ||
-       (ajAuthProfile as any)?.tenantMembership?.tenantName ||
+      {(ajAuthProfile as unknown as AjAuthProfileTenantFields)?.tenant_name ||
+       (ajAuthProfile as unknown as AjAuthProfileTenantFields)?.tenantName ||
+       (ajAuthProfile as unknown as AjAuthProfileTenantFields)?.tenant?.name ||
+       (ajAuthProfile as unknown as AjAuthProfileTenantFields)?.tenantMembership?.tenantName ||
        "Unavailable"}
     </div><div style={{ fontSize: 12, opacity: .75, marginTop: 8 }}>Role</div>
                   <div>{ajProfileRoleLabel}</div>

@@ -362,6 +362,8 @@ import { AJDashboardAdapter } from "@/dashboard/AJDashboardAdapter";
 import { RuntimeEngine } from "../runtime/RuntimeEngine";
 import { useAJSpotSniper, type UseAJSpotSniperArgs } from "../indicators/AJSpotSniper/useAJSpotSniper";
 import { AJHost } from "../indicators/AJIndicator/hosts/AJHost";
+import type { HostResult } from "../indicators/AJIndicator/hosts/AJHost";
+import type { ChartHostResult } from "../charts/ChartEngine";
 import type { RuntimeContext } from "../runtime/RuntimeContext";
 import type { RuntimeResult } from "../runtime/RuntimeResult";
 import type { Candle } from "../types/Candle";
@@ -1279,7 +1281,7 @@ export default function ChartWindow({
     const [
         hostResult,
         setHostResult
-    ] = useState<any>(
+    ] = useState<HostResult | null>(
         null
     );
 
@@ -1334,20 +1336,23 @@ export default function ChartWindow({
     const combinedIndicatorHost = useMemo(() => {
         const aj = indicators.ajindicator ? hostResult : null;
         const sniper = indicators.ajspotsniper ? ajSpotSniperResult : null;
-        if (!aj) return sniper;
-        if (!sniper) return aj;
-        const ajPayload = aj as Record<string, any>;
-        const sniperPayload = sniper as unknown as Record<string, any>;
-        const merge = (key: string) => [ ...(Array.isArray(ajPayload[key]) ? ajPayload[key] : []), ...(Array.isArray(sniperPayload[key]) ? sniperPayload[key] : []) ];
-        const ajPanel = aj.runtimePanel;
-        const sniperPanel = sniper.runtimePanel;
+        if (!aj) return sniper as unknown as ChartHostResult | null;
+        if (!sniper) return aj as ChartHostResult;
+        const ajPayload = aj as unknown as Record<string, unknown>;
+        const sniperPayload = sniper as unknown as Record<string, unknown>;
+        const merge = (key: string): unknown[] => [
+            ...(Array.isArray(ajPayload[key]) ? ajPayload[key] as unknown[] : []),
+            ...(Array.isArray(sniperPayload[key]) ? sniperPayload[key] as unknown[] : []),
+        ];
+        const ajPanel = ajPayload.runtimePanel as Record<string, unknown> | null | undefined;
+        const sniperPanel = sniperPayload.runtimePanel as Record<string, unknown> | null | undefined;
         const runtimePanel = ajPanel?.executionAllowed === true
             ? ajPanel
             : sniperPanel?.executionAllowed === true
                 ? sniperPanel
                 : ajPanel ?? sniperPanel;
         return {
-            ...aj,
+            ...ajPayload,
             markers: merge("markers"),
             tradeLevels: merge("tradeLevels"),
             demandZones: merge("demandZones"),
@@ -1358,10 +1363,10 @@ export default function ChartWindow({
             targetZones: merge("targetZones"),
             neutralZones: merge("neutralZones"),
             runtimePanel,
-            spotDashboard: sniper.spotDashboard ?? aj.spotDashboard,
-            sniper: sniper.sniper ?? aj.sniper,
-            spot: sniper.spot ?? aj.spot,
-        };
+            spotDashboard: sniperPayload.spotDashboard ?? ajPayload.spotDashboard,
+            sniper: sniperPayload.sniper ?? ajPayload.sniper,
+            spot: sniperPayload.spot ?? ajPayload.spot,
+        } as unknown as ChartHostResult;
     }, [indicators.ajindicator, indicators.ajspotsniper, hostResult, ajSpotSniperResult]);
 
     const chartTradePanel = combinedIndicatorHost?.runtimePanel as Record<string, unknown> | null | undefined;
@@ -1646,10 +1651,10 @@ export default function ChartWindow({
                     0,
 
                 state:
-                    0 as any,
+                    0 as unknown as RuntimeContext["state"],
 
                 engineState:
-                    0 as any,
+                    0 as unknown as RuntimeContext["engineState"],
 
                 metadata:
                     {},
@@ -1664,13 +1669,8 @@ export default function ChartWindow({
             candles,
             chartSymbol,
 			runtimeSymbol,
-            symbol,
             timeframe,
             datasource,
-            underlying,
-            expiry,
-            strike,
-            optionType,
             exchange,
             feedSource,
             optionIdentity
@@ -1689,15 +1689,15 @@ export default function ChartWindow({
 		if (
 			(datasource as string) === "Fyers"
 		) {
-			setZerodhaLoggedIn(false);
-			setFyersLoggedIn(false);
-			setFyersStatus(
-				"login_required"
-			);
-			setFyersMessage(
-				"Login to Fyers to enable the Fyers market-data feed."
-			);
-			return;
+            let cancelled = false;
+            queueMicrotask(() => {
+                if (cancelled) return;
+                setZerodhaLoggedIn(false);
+                setFyersLoggedIn(false);
+                setFyersStatus("login_required");
+                setFyersMessage("Login to Fyers to enable the Fyers market-data feed.");
+            });
+            return () => { cancelled = true; };
 		}
 	
 		//------------------------------------------------
@@ -1708,11 +1708,9 @@ export default function ChartWindow({
 			datasource !== "Zerodha" &&
 			datasource !== "zerodha"
 		) {
-	
-			setZerodhaLoggedIn(false);
-	
-			return;
-		}
+            queueMicrotask(() => setZerodhaLoggedIn(false));
+            return;
+        }
 	
 		//------------------------------------------------
 		// ZERODHA
@@ -1995,6 +1993,17 @@ useEffect(() => {
 
     let mounted = true;
 
+    // Defer datasource resets until after the effect body. This avoids
+    // synchronous React state updates during effect execution.
+    const resetFeedState = (resetAliceBlueFreshness = false) => {
+        queueMicrotask(() => {
+            if (!mounted) return;
+            setCandles([]);
+            setFeedError(null);
+            if (resetAliceBlueFreshness) setAliceBlueFreshness(null);
+        });
+    };
+
     //--------------------------------------------------
     // Reset Binance resolution whenever the selected
     // symbol changes.
@@ -2020,8 +2029,7 @@ useEffect(() => {
         datasource === "Zerodha"
     ) {
 
-        setCandles([]);
-        setFeedError(null);
+        resetFeedState();
 
         if (!zerodhaLoggedIn) {
             return () => {
@@ -2825,31 +2833,17 @@ useEffect(() => {
             const history =
                 Array.isArray(raw)
                     ? raw
-                        .map(
-                            (k: any) => ({
-
-                                time:
-                                    Math.floor(
-                                        Number(k[0]) / 1000
-                                    ),
-
-                                open:
-                                    Number(k[1]),
-
-                                high:
-                                    Number(k[2]),
-
-                                low:
-                                    Number(k[3]),
-
-                                close:
-                                    Number(k[4]),
-
-                                volume:
-                                    Number(k[5]) || 0
-
-                            })
-                        )
+                        .map((rawKline: unknown) => {
+                            const kline: unknown[] = Array.isArray(rawKline) ? rawKline : [];
+                            return ({
+                                time: Math.floor(Number(kline[0]) / 1000),
+                                open: Number(kline[1]),
+                                high: Number(kline[2]),
+                                low: Number(kline[3]),
+                                close: Number(kline[4]),
+                                volume: Number(kline[5]) || 0
+                            });
+                        })
                         .filter(
                             (c: Candle) =>
                                 Number.isFinite(c.time) &&
@@ -3015,31 +3009,21 @@ useEffect(() => {
             const history =
                 Array.isArray(raw)
                     ? raw
-                        .map(
-                            (k: any) => ({
-
-                                time:
-                                    Number(k.time) > 1e12
-                                        ? Math.floor(Number(k.time) / 1000)
-                                        : Math.floor(Number(k.time)),
-
-                                open:
-                                    Number(k.open),
-
-                                high:
-                                    Number(k.high),
-
-                                low:
-                                    Number(k.low),
-
-                                close:
-                                    Number(k.close),
-
-                                volume:
-                                    Number(k.volume) || 0
-
-                            })
-                        )
+                        .map((rawKline: unknown) => {
+                            const kline = rawKline && typeof rawKline === "object"
+                                ? rawKline as Record<string, unknown>
+                                : {};
+                            return ({
+                                time: Number(kline.time) > 1e12
+                                    ? Math.floor(Number(kline.time) / 1000)
+                                    : Math.floor(Number(kline.time)),
+                                open: Number(kline.open),
+                                high: Number(kline.high),
+                                low: Number(kline.low),
+                                close: Number(kline.close),
+                                volume: Number(kline.volume) || 0
+                            });
+                        })
                         .filter(
                             (c: Candle) =>
                                 Number.isFinite(c.time) &&
@@ -3208,9 +3192,7 @@ useEffect(() => {
     if (
         normalizedDatasource === "fyers"
     ) {
-
-        setCandles([]);
-        setFeedError(null);
+        resetFeedState();
 
         if (!fyersLoggedIn) {
 
@@ -3249,9 +3231,7 @@ useEffect(() => {
         normalizedDatasource === "aliceblue"
     ) {
 
-        setCandles([]);
-        setFeedError(null);
-        setAliceBlueFreshness(null);
+        resetFeedState(true);
 
         if (!aliceBlueLoggedIn) {
 
@@ -3297,8 +3277,7 @@ useEffect(() => {
         normalizedDatasource === "indstocks"
     ) {
 
-        setCandles([]);
-        setFeedError(null);
+        resetFeedState();
 
         loadIndstocksHistory();
 
@@ -3327,8 +3306,7 @@ useEffect(() => {
         normalizedDatasource === "binance"
     ) {
 
-        setCandles([]);
-        setFeedError(null);
+        resetFeedState();
 
         loadBinanceHistory();
 
@@ -3352,8 +3330,7 @@ useEffect(() => {
         normalizedDatasource === "deltaexchange"
     ) {
 
-        setCandles([]);
-        setFeedError(null);
+        resetFeedState();
 
         loadDeltaHistory();
 
@@ -3377,8 +3354,7 @@ useEffect(() => {
         normalizedDatasource !== "yahoo"
     ) {
 
-        setCandles([]);
-        setFeedError(null);
+        resetFeedState();
 
         return () => {
 
@@ -3392,8 +3368,7 @@ useEffect(() => {
     // YAHOO
     //--------------------------------------------------
 
-    setCandles([]);
-    setFeedError(null);
+    resetFeedState();
 
     loadYahooHistory();
 
@@ -3424,25 +3399,28 @@ useEffect(() => {
     underlying,
     expiry,
     strike,
-    optionType
+    optionType,
+    displayName,
+    exchange,
+    optionIdentity.isOptionChart,
+    runtimeSymbol
 ]);
 
     //--------------------------------------------------
     // RUNTIME ENGINE
     //--------------------------------------------------
     useEffect(() => {
+        let cancelled = false;
 
-        if (
-            !runtimeContext
-        ) {
+        if (!runtimeContext) {
             DebugEngine.clear(chartId);
-            setRuntimeResult(
-                null
-            );
-            setHostResult(
-                null
-            );
-            return;
+            queueMicrotask(() => {
+                if (!cancelled) {
+                    setRuntimeResult(null);
+                    setHostResult(null);
+                }
+            });
+            return () => { cancelled = true; };
         }
         const runtime =
             runtimeEngineRef
@@ -3454,7 +3432,8 @@ useEffect(() => {
             runtime
         );
     }, [
-        runtimeContext
+        runtimeContext,
+        chartId
     ]);
 
     //--------------------------------------------------
@@ -3462,14 +3441,13 @@ useEffect(() => {
     //--------------------------------------------------
     
     useEffect(() => {
-    
-        if (
-            !runtimeResult
-        ) {
-            setHostResult(
-                null
-            );
-            return;
+        let cancelled = false;
+
+        if (!runtimeResult) {
+            queueMicrotask(() => {
+                if (!cancelled) setHostResult(null);
+            });
+            return () => { cancelled = true; };
         }
  
     //--------------------------------------------------
@@ -3477,14 +3455,12 @@ useEffect(() => {
     // DO NOT CLEAR GLOBAL DEBUG
     //--------------------------------------------------
     
-    if (
-        !indicators.ajindicator
-    ) {
+    if (!indicators.ajindicator) {
         DebugEngine.clear(chartId);
-        setHostResult(
-            null
-        );
-        return;
+        queueMicrotask(() => {
+            if (!cancelled) setHostResult(null);
+        });
+        return () => { cancelled = true; };
     }
 
     //--------------------------------------------------
@@ -3495,9 +3471,7 @@ useEffect(() => {
         AJHost.run(
             runtimeResult
         );
-    setHostResult(
-        host
-    );
+    queueMicrotask(() => setHostResult(host));
     
     //--------------------------------------------------
     // GLOBAL DEBUG FEED
@@ -3509,7 +3483,8 @@ useEffect(() => {
     );
     },[
         runtimeResult,
-        indicators.ajindicator
+        indicators.ajindicator,
+        chartId
     ]);
 	
 	//--------------------------------------------------

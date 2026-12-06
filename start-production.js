@@ -4,8 +4,8 @@
  *  File " .\start-production.js
  *
  * Commands:
- *   node AJ-server.js -start production
- *   node AJ-server.js -status
+ *   node ajalgohomes -start production
+ *   node ajalgohomes -status
  *
  * The HTTPS proxy is deliberately independent from the backend supervisor.
  * Stop only terminates the recorded production supervisor tree; it NEVER
@@ -110,7 +110,7 @@ process.on("SIGINT", () => stop(0));
 process.on("SIGTERM", () => stop(0));
 
 try {
-    // AJ-server.js prepares hostname-specific certificates before launching
+    // ajalgohomes prepares hostname-specific certificates before launching
     // this detached supervisor. Avoid running the same generator a second time.
     // Direct invocation remains supported and performs TLS preparation here.
     if (process.env.AJ_TLS_ALREADY_PREPARED !== "1") {
@@ -135,42 +135,58 @@ try {
     start("BACKEND", [path.join(ROOT, "server", "index.js")]);
     await waitFor("Express backend health", "https://127.0.0.1:3001/health", 300000);
 
-    // Check if an external proxy is already managing HTTPS ingress (e.g., AJ-server.js shared proxy)
-    const useExternalProxy = process.env.AJ_PROXY_EXTERNAL === "1";
-    if (!useExternalProxy) {
-        console.log("[PRODUCTION] Starting HTTPS reverse proxy on port 443.");
-        start("PROXY", [path.join(ROOT, "proxy-server.js")], {
-            ...env,
-            PROXY_HOST: process.env.PROXY_HOST || "0.0.0.0"
-        });
-
-        await waitFor(
-            "Production frontend through proxy",
-            "https://127.0.0.1/",
-            30000,
-            result => result.ok && result.contentType.toLowerCase().includes("text/html")
-        );
+    const backendOnly = process.env.AJ_BACKEND_ONLY === "1";
+    // Backend-only mode deliberately leaves TCP 443 and all proxy processes untouched.
+    if (backendOnly) {
+        console.log("[PRODUCTION] AJ_BACKEND_ONLY=1 detected — backend is running without starting or waiting for the HTTPS proxy.");
     } else {
-        console.log("[PRODUCTION] AJ_PROXY_EXTERNAL=1 detected — skipping local proxy startup; using shared HTTPS ingress.");
-        // Still verify the frontend is reachable through the external proxy
-        await waitFor(
-            "Production frontend through external proxy",
-            "https://127.0.0.1/",
-            30000,
-            result => result.ok && result.contentType.toLowerCase().includes("text/html")
-        );
+        // Check if an external proxy is already managing HTTPS ingress (e.g., ajalgohomes shared proxy)
+        const useExternalProxy = process.env.AJ_PROXY_EXTERNAL === "1";
+        if (!useExternalProxy) {
+            console.log("[PRODUCTION] Starting HTTPS reverse proxy on port 443.");
+            start("PROXY", [path.join(ROOT, "proxy-server.js")], {
+                ...env,
+                PROXY_HOST: process.env.PROXY_HOST || "0.0.0.0"
+            });
+
+            await waitFor(
+                "Production frontend through proxy",
+                "https://127.0.0.1/",
+                30000,
+                result => result.ok && result.contentType.toLowerCase().includes("text/html")
+            );
+        } else {
+            console.log("[PRODUCTION] AJ_PROXY_EXTERNAL=1 detected — skipping local proxy startup; using shared HTTPS ingress.");
+            // Still verify the frontend is reachable through the external proxy.
+            await waitFor(
+                "Production frontend through external proxy",
+                "https://127.0.0.1/",
+                30000,
+                result => result.ok && result.contentType.toLowerCase().includes("text/html")
+            );
+        }
     }
 
     console.log("");
     console.log("==============================================");
-    console.log(" AJ INSTITUTIONAL PRODUCTION RUNTIME READY");
-    console.log("==============================================");
-    console.log("Frontend : https://localhost/");
-    console.log("Backend  : https://127.0.0.1:3001");
-    console.log("Health   : https://127.0.0.1:3001/health");
-    console.log("Vite     : NOT RUNNING");
-    console.log("Market WS: wss://<host>/ws/market -> backend:3001");
-    console.log("Use node AJ-server.js -stop to stop the production backend.");
+    if (backendOnly) {
+        console.log(" AJ INSTITUTIONAL BACKEND-ONLY READY");
+        console.log("==============================================");
+        console.log("Backend  : https://127.0.0.1:3001");
+        console.log("Health   : https://127.0.0.1:3001/health");
+        console.log("Proxy    : NOT STARTED OR MODIFIED");
+        console.log("Vite     : NOT RUNNING");
+        console.log("Use node ajalgohomes -stop backend to stop the backend.");
+    } else {
+        console.log(" AJ INSTITUTIONAL PRODUCTION RUNTIME READY");
+        console.log("==============================================");
+        console.log("Frontend : https://localhost/");
+        console.log("Backend  : https://127.0.0.1:3001");
+        console.log("Health   : https://127.0.0.1:3001/health");
+        console.log("Vite     : NOT RUNNING");
+        console.log("Market WS: wss://<host>/ws/market -> backend:3001");
+        console.log("Use node ajalgohomes -stop to stop the production backend.");
+    }
     console.log("==============================================");
 } catch (error) {
     console.error(error?.stack || error);

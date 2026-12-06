@@ -1,0 +1,510 @@
+//@version=6
+indicator("AJIndicator — Institutional Trading System-v1", shorttitle="AJIndicator", overlay=true, max_boxes_count=300, max_lines_count=300, max_labels_count=300)
+
+//=============================================================================
+// AJIndicator Pine conversion
+// Source basis: AJIndicator.zip
+// The TypeScript architecture separates context, AI, SMC, authority, lifecycle,
+// execution, options validation, risk, and runtime services. This Pine port
+// implements the chart-computable portions locally. External AI-host inference,
+// broker/portfolio services, cross-chart synchronization and unavailable
+// real-volume/order-book feeds cannot execute inside a standalone Pine script.
+//=============================================================================
+
+// ── Original AJIndicator settings layout
+gFilters = "📊 FILTERS"
+useVwap = input.bool(true, "VWAP", group=gFilters, inline="flt1")
+useCVD = input.bool(true, "CVD", group=gFilters, inline="flt1")
+adxStrength = input.bool(true, "ADX Strength", group=gFilters, inline="flt2")
+amdProtection = input.bool(false, "AMD Protection", group=gFilters, inline="flt2")
+cprRejection = input.bool(false, "CPR Rejection", group=gFilters, inline="flt3")
+
+gTrend = "TREND"
+biasSmaLen = input.int(50, "Bias SMA", minval=1, group=gTrend)
+emaFastLen = input.int(9, "EMA Fast", minval=1, group=gTrend)
+emaSlowLen = input.int(21, "EMA Slow", minval=1, group=gTrend)
+
+// Fixed internal parameters retained from the conversion; not exposed in settings.
+emaMidLen = biasSmaLen
+emaLongLen = 200
+rsiLen = 14
+adxLen = 14
+minAdx = 30.0
+rsiBull = 60.0
+rsiBear = 40.0
+useMTF = false
+mtfTf = "60"
+minScore = 3
+minConfidence = 60.0
+minStructure = 60.0
+minLiquidity = 55.0
+
+gRisk = "RISK"
+slAtr = input.float(1.5, "SL ATR", minval=0.1, step=0.1, group=gRisk, inline="risk1")
+atrLen = input.int(14, "ATR", minval=1, group=gRisk, inline="risk1")
+cprBuffer = input.float(0.15, "CPR Buffer", minval=0, step=0.01, group=gRisk)
+
+// Fixed risk/SMC/option parameters. These are intentionally hidden to match
+// the original compact AJIndicator settings panel.
+riskMode = "ATR"
+slBuffer = 0.0
+tp1RR = 1.0
+tp2RR = 2.0
+tp3RR = 3.0
+advancedRR = false
+scalpRR = false
+partialAtT1 = true
+partialAtT2 = true
+useTrailing = true
+trailAtr = 1.0
+allowReentry = true
+reentryBars = 3
+signalTimeout = 10
+maxTradesDay = 10
+enableOptionValidation = false
+optionPremiumMin = 5.0
+optionPremiumMax = 1000.0
+optionIvMin = 10.0
+optionIvMax = 70.0
+strikeStep = 50.0
+optionSide = "AUTO"
+pivotLen = 5
+zoneExtend = 80
+maxZones = 8
+zoneAtrWidth = 0.65
+sweepLookback = 5
+smcMinSafe = 5
+smcMinSwing = 3
+smcMinScalp = 2
+showZoneLabels = true
+showSignals = true
+showTradeLevels = true
+showDashboard = true
+showEMAs = false
+showVWAP = true
+showConfidence = true
+showMarketState = true
+keepHistory = 2
+
+gZones = "ZONES & STRUCTURE"
+showFVG = input.bool(true, "Display Fair Value Gaps", group=gZones)
+showOB = input.bool(true, "Display Order Blocks", group=gZones)
+showBOS = input.bool(true, "Display BOS / CHOCH", group=gZones)
+
+gAI = "🤖 AI TRADE"
+tradeMode = input.string("SCORE — Intelligent AUTO", "Trade Engine Mode",
+     options=["SCORE — Intelligent AUTO","AI — Manual","AI + SMC — Manual"], group=gAI,
+     tooltip="SCORE — Intelligent AUTO; AI — Manual; AI + SMC — Manual.")
+scoreScalper = input.bool(false, "SCORE SCALPER", group=gAI)
+aiScalper = input.bool(false, "AI SCALPER", group=gAI)
+smcProfile = input.string("SCALPER", "AI+SMC SCALPER",
+     options=["SAFE","SWING","SCALPER"], group=gAI)
+enableAdvancedCrypto = input.bool(false, "Advanced Crypto Mode", group=gAI)
+cryptoBTCMode = true
+
+gSync = "SMART TRADE SYNC"
+syncMode = input.string("NSE + SPX (ALL)", "Sync Mode",
+     options=["NSE ↔ BN","SPX ↔ BTC","NSE + SPX (ALL)","Sync OFF"], group=gSync,
+     tooltip="NSE ↔ BN; SPX ↔ BTC; NSE + SPX (ALL); Sync OFF. Pine runs on the current chart and cannot synchronize separate chart instances.")
+
+gDeveloper = "🛠 Developer Testing Mode"
+devOverride = input.bool(false, "Developer Runtime Override", group=gDeveloper)
+
+gVisibility = "📊 VISIBILITY"
+showZones = input.bool(true, "Zones", group=gVisibility, inline="vis")
+showRRPosition = input.bool(true, "RR Position", group=gVisibility, inline="vis")
+showDashboard = input.bool(true, "Show AJ Dashboard", group=gVisibility)
+showRR = showRRPosition
+
+// Dashboard placement and less-used visual controls are fixed internally.
+dashboardPosition = "Top Right"
+// ── Calculations
+atr = ta.atr(atrLen)
+emaFast = ta.ema(close, emaFastLen)
+emaSlow = ta.ema(close, emaSlowLen)
+emaMid = ta.ema(close, emaMidLen)
+emaLong = ta.ema(close, emaLongLen)
+rsi = ta.rsi(close, rsiLen)
+[diPlus, diMinus, adx] = ta.dmi(adxLen, adxLen)
+vwapVal = ta.vwap(hlc3)
+mtfFast = request.security(syminfo.tickerid, mtfTf, ta.ema(close, emaFastLen), lookahead=barmerge.lookahead_off)
+mtfSlow = request.security(syminfo.tickerid, mtfTf, ta.ema(close, emaSlowLen), lookahead=barmerge.lookahead_off)
+mtfBull = mtfFast > mtfSlow
+mtfBear = mtfFast < mtfSlow
+trendBull = emaFast > emaSlow and close > emaMid
+trendBear = emaFast < emaSlow and close < emaMid
+momentumBull = rsi >= rsiBull and diPlus > diMinus
+momentumBear = rsi <= rsiBear and diMinus > diPlus
+vwapBull = not useVwap or close > vwapVal
+vwapBear = not useVwap or close < vwapVal
+adxPass = not adxStrength or adx >= minAdx
+
+// Structure and liquidity
+ph = ta.pivothigh(high, pivotLen, pivotLen)
+pl = ta.pivotlow(low, pivotLen, pivotLen)
+var float lastSwingHigh = na
+var float lastSwingLow = na
+if not na(ph)
+    lastSwingHigh := ph
+if not na(pl)
+    lastSwingLow := pl
+bosBull = not na(lastSwingHigh) and close > lastSwingHigh and close[1] <= lastSwingHigh
+bosBear = not na(lastSwingLow) and close < lastSwingLow and close[1] >= lastSwingLow
+chochBull = bosBull and trendBear[1]
+chochBear = bosBear and trendBull[1]
+sweepLow = not na(lastSwingLow) and low < lastSwingLow and close > lastSwingLow
+sweepHigh = not na(lastSwingHigh) and high > lastSwingHigh and close < lastSwingHigh
+bullDisplacement = close > open and (close-open) > atr*0.5
+bearDisplacement = close < open and (open-close) > atr*0.5
+
+// Three-candle FVG and primitive swing zones
+bullFvg = low > high[2]
+bearFvg = high < low[2]
+bullFvgRetest = bullFvg[1] and low <= low[1] and close > open
+bearFvgRetest = bearFvg[1] and high >= high[1] and close < open
+volBase = ta.sma(volume, 20)
+bigVolume = volume > volBase * 1.5
+cvdProxy = ta.cum(close > open ? volume : close < open ? -volume : 0.0)
+cvdBull = not useCVD or cvdProxy >= cvdProxy[1]
+cvdBear = not useCVD or cvdProxy <= cvdProxy[1]
+bullOB = close[1] < open[1] and close > high[1] and bullDisplacement
+bearOB = close[1] > open[1] and close < low[1] and bearDisplacement
+
+// Context score: weighted evidence aggregated in source ContextEngine.
+longScore = (trendBull ? 1 : 0) + (momentumBull ? 1 : 0) + (vwapBull ? 1 : 0) + (cvdBull ? 1 : 0) + (bosBull or chochBull ? 1 : 0) + (sweepLow ? 1 : 0) + (bullFvgRetest ? 1 : 0) + (bullDisplacement ? 1 : 0) + (mtfBull or not useMTF ? 1 : 0)
+shortScore = (trendBear ? 1 : 0) + (momentumBear ? 1 : 0) + (vwapBear ? 1 : 0) + (cvdBear ? 1 : 0) + (bosBear or chochBear ? 1 : 0) + (sweepHigh ? 1 : 0) + (bearFvgRetest ? 1 : 0) + (bearDisplacement ? 1 : 0) + (mtfBear or not useMTF ? 1 : 0)
+direction = longScore > shortScore ? 1 : shortScore > longScore ? -1 : 0
+contextScore = math.max(longScore, shortScore)
+confidence = math.min(100.0, contextScore / 8.0 * 100.0)
+structureQuality = (bosBull or bosBear ? 35 : 0) + (chochBull or chochBear ? 25 : 0) + (sweepLow or sweepHigh ? 25 : 0) + (bullDisplacement or bearDisplacement ? 15 : 0)
+liquidityQuality = (sweepLow or sweepHigh ? 50 : 0) + (bigVolume ? 25 : 0) + (bullFvg or bearFvg ? 25 : 0)
+smcConfirmLong = (bosBull ? 1 : 0) + (chochBull ? 1 : 0) + (bullFvgRetest ? 1 : 0) + (sweepLow ? 1 : 0) + (bullDisplacement ? 1 : 0) + (close > high[1] ? 1 : 0)
+smcConfirmShort = (bosBear ? 1 : 0) + (chochBear ? 1 : 0) + (bearFvgRetest ? 1 : 0) + (sweepHigh ? 1 : 0) + (bearDisplacement ? 1 : 0) + (close < low[1] ? 1 : 0)
+smcRequired = smcProfile == "SAFE" ? smcMinSafe : smcProfile == "SWING" ? smcMinSwing : smcMinScalp
+scalpGateLong = (not scoreScalper or (close > emaFast and rsi > 50)) and (not aiScalper or (bullDisplacement or sweepLow))
+scalpGateShort = (not scoreScalper or (close < emaFast and rsi < 50)) and (not aiScalper or (bearDisplacement or sweepHigh))
+
+// Production/development profile defaults from AJRuntimeParameters
+prodConf = devOverride ? 20.0 : 60.0
+prodAdx = devOverride ? 20.0 : minAdx
+prodRsiBull = devOverride ? 50.0 : rsiBull
+prodRsiBear = devOverride ? 50.0 : rsiBear
+modeScore = tradeMode == "SCORE — Intelligent AUTO"
+modeAI = tradeMode == "AI — Manual"
+modeSMC = tradeMode == "AI + SMC — Manual"
+baseLong = longScore >= minScore and confidence >= prodConf and structureQuality >= minStructure and liquidityQuality >= minLiquidity and adxPass and close > emaLong*0.98 and cvdBull
+baseShort = shortScore >= minScore and confidence >= prodConf and structureQuality >= minStructure and liquidityQuality >= minLiquidity and adxPass and close < emaLong*1.02 and cvdBear
+prevDayHigh = request.security(syminfo.tickerid, "D", high[1], lookahead=barmerge.lookahead_off)
+prevDayLow = request.security(syminfo.tickerid, "D", low[1], lookahead=barmerge.lookahead_off)
+prevDayClose = request.security(syminfo.tickerid, "D", close[1], lookahead=barmerge.lookahead_off)
+cprPivot = (prevDayHigh + prevDayLow + prevDayClose) / 3.0
+cprMid = cprPivot
+cprLongBlocked = cprRejection and close < cprMid - atr*cprBuffer
+amdLongBlocked = amdProtection and sweepHigh
+longCandidate = (modeSMC ? smcConfirmLong >= smcRequired and baseLong : modeAI ? baseLong and (momentumBull or sweepLow) : baseLong) and not cprLongBlocked and not amdLongBlocked and scalpGateLong
+cprShortBlocked = cprRejection and close > cprMid + atr*cprBuffer
+amdShortBlocked = amdProtection and sweepLow
+shortCandidate = (modeSMC ? smcConfirmShort >= smcRequired and baseShort : modeAI ? baseShort and (momentumBear or sweepHigh) : baseShort) and not cprShortBlocked and not amdShortBlocked and scalpGateShort
+if useMTF
+    longCandidate := longCandidate and mtfBull
+    shortCandidate := shortCandidate and mtfBear
+
+// Risk plan. AJConstants: base RR 1/2/3, advanced 1.5/3/5, scalp .8/1.5/2.
+rr1 = scalpRR ? 0.8 : advancedRR ? 1.5 : tp1RR
+rr2 = scalpRR ? 1.5 : advancedRR ? 3.0 : tp2RR
+rr3 = scalpRR ? 2.0 : advancedRR ? 5.0 : tp3RR
+slMult = scalpRR ? 1.0 : advancedRR ? 2.0 : slAtr
+longStructSL = math.min(nz(lastSwingLow, low), low) - atr*slBuffer
+shortStructSL = math.max(nz(lastSwingHigh, high), high) + atr*slBuffer
+longAtrSL = close - atr*slMult
+shortAtrSL = close + atr*slMult
+longSL = riskMode == "STRUCTURE" ? longStructSL : riskMode == "HYBRID" ? math.min(longStructSL,longAtrSL) : longAtrSL
+shortSL = riskMode == "STRUCTURE" ? shortStructSL : riskMode == "HYBRID" ? math.max(shortStructSL,shortAtrSL) : shortAtrSL
+longRisk = math.max(close-longSL, syminfo.mintick)
+shortRisk = math.max(shortSL-close, syminfo.mintick)
+longTP1 = close + longRisk*rr1
+longTP2 = close + longRisk*rr2
+longTP3 = close + longRisk*rr3
+shortTP1 = close - shortRisk*rr1
+shortTP2 = close - shortRisk*rr2
+shortTP3 = close - shortRisk*rr3
+
+// Lifecycle and locked trade plan
+var int life = 0 // 0 SCAN, 1 ARMED/ACTIVE, 2 CLOSED
+var int lastExit = na
+var int dayTrades = 0
+var int dayKey = dayofmonth(time)
+if dayofmonth(time) != dayKey
+    dayKey := dayofmonth(time)
+    dayTrades := 0
+    if life == 2
+        life := 0
+var int entryBar = na
+var int side = 0
+var float entry = na
+var float stop = na
+var float t1 = na
+var float t2 = na
+var float t3 = na
+var bool hit1 = false
+var bool hit2 = false
+var bool hit3 = false
+var bool reentryReady = false
+canReenter = na(lastExit) or bar_index-lastExit >= reentryBars
+newLong = barstate.isconfirmed and longCandidate and (life == 0 or (life == 2 and allowReentry and canReenter)) and dayTrades < maxTradesDay
+newShort = barstate.isconfirmed and shortCandidate and (life == 0 or (life == 2 and allowReentry and canReenter)) and dayTrades < maxTradesDay
+if newLong or newShort
+    side := newLong ? 1 : -1
+    entry := close
+    stop := newLong ? longSL : shortSL
+    t1 := newLong ? longTP1 : shortTP1
+    t2 := newLong ? longTP2 : shortTP2
+    t3 := newLong ? longTP3 : shortTP3
+    entryBar := bar_index
+    hit1 := false
+    hit2 := false
+    hit3 := false
+    life := 1
+    dayTrades += 1
+    reentryReady := false
+
+hitStop = life == 1 and (side == 1 ? low <= stop : high >= stop)
+hitT1 = life == 1 and not hit1 and (side == 1 ? high >= t1 : low <= t1)
+hitT2 = life == 1 and not hit2 and (side == 1 ? high >= t2 : low <= t2)
+hitT3 = life == 1 and not hit3 and (side == 1 ? high >= t3 : low <= t3)
+if hitT1
+    hit1 := true
+    if useTrailing
+        stop := side == 1 ? math.max(stop, entry) : math.min(stop, entry)
+if hitT2
+    hit2 := true
+    if useTrailing
+        stop := side == 1 ? math.max(stop, t1) : math.min(stop, t1)
+if hitT3
+    hit3 := true
+if life == 1 and useTrailing and not hitStop
+    trail = side == 1 ? close-atr*trailAtr : close+atr*trailAtr
+    stop := side == 1 ? math.max(stop,trail) : math.min(stop,trail)
+exitNow = life == 1 and (hitStop or hitT3)
+if exitNow
+    life := 2
+    lastExit := bar_index
+    reentryReady := true
+
+// Supply / demand zones, order blocks and a separately managed FVG layer.
+var box[] demandBoxes = array.new_box()
+var box[] supplyBoxes = array.new_box()
+var label[] zoneLabels = array.new_label()
+var box[] bullOBBoxes = array.new_box()
+var box[] bearOBBoxes = array.new_box()
+var box[] bullFvgBoxes = array.new_box()
+var box[] bearFvgBoxes = array.new_box()
+
+// Generic support/resistance zones: no "primitive" terminology on chart.
+f_addZone(_arr,_top,_bot,_bull,_txt) =>
+    _col = _bull ? color.new(color.lime,89) : color.new(color.red,89)
+    _edge = _bull ? color.new(color.green,30) : color.new(color.maroon,30)
+    _b = box.new(bar_index-pivotLen,_top,bar_index+zoneExtend,_bot,xloc=xloc.bar_index,bgcolor=_col,border_color=_edge)
+    array.push(_arr,_b)
+    if array.size(_arr)>2
+        box.delete(array.shift(_arr))
+    if showZoneLabels
+        _y = (_top+_bot)/2
+        _l = label.new(bar_index+2,_y,_txt,xloc=xloc.bar_index,style=label.style_none,textcolor=_bull?color.green:color.red,size=size.small)
+        array.push(zoneLabels,_l)
+        if array.size(zoneLabels)>4
+            label.delete(array.shift(zoneLabels))
+
+// Order blocks have their own queues: max two per direction.
+// A bullish OB is mitigated on a return to its proximal/top boundary;
+// a bearish OB is mitigated on a return to its proximal/bottom boundary.
+f_addOB(_arr,_top,_bot,_bull) =>
+    _fill = _bull ? color.new(color.lime,91) : color.new(color.red,91)
+    _edge = _bull ? color.new(color.green,25) : color.new(color.red,25)
+    _bx = box.new(left=bar_index-1,top=_top,right=bar_index+zoneExtend,bottom=_bot,xloc=xloc.bar_index,bgcolor=_fill,border_color=_edge,border_width=1)
+    array.push(_arr,_bx)
+    if array.size(_arr)>2
+        box.delete(array.shift(_arr))
+
+f_addFvg(_arr,_top,_bot,_bull) =>
+    _fill = _bull ? color.new(color.teal,91) : color.new(color.maroon,91)
+    _edge = _bull ? color.new(color.teal,35) : color.new(color.red,35)
+    _bx = box.new(left=bar_index-2,top=_top,right=bar_index+30,bottom=_bot,xloc=xloc.bar_index,bgcolor=_fill,border_color=_edge,border_width=1)
+    array.push(_arr,_bx)
+    if array.size(_arr)>2
+        box.delete(array.shift(_arr))
+
+// Only named supply/demand zones are drawn from confirmed swing pivots.
+if showZones and not na(pl)
+    f_addZone(demandBoxes, math.max(open[pivotLen],close[pivotLen]), math.min(low[pivotLen],close[pivotLen]), true, "DEMAND ZONE")
+if showZones and not na(ph)
+    f_addZone(supplyBoxes, math.max(high[pivotLen],open[pivotLen]), math.min(open[pivotLen],close[pivotLen]), false, "SUPPLY ZONE")
+
+// Keep the two newest OBs per side; delete older OBs on new formation.
+if showZones and showOB and bullOB
+    f_addOB(bullOBBoxes, open[1], low[1], true)
+if showZones and showOB and bearOB
+    f_addOB(bearOBBoxes, high[1], open[1], false)
+
+// Remove mitigated bullish order blocks.
+if array.size(bullOBBoxes) > 0
+    for i = array.size(bullOBBoxes) - 1 to 0
+        _bx = array.get(bullOBBoxes, i)
+        _obTop = box.get_top(_bx)
+        if bar_index > box.get_left(_bx) + 1 and low <= _obTop
+            box.delete(_bx)
+            array.remove(bullOBBoxes, i)
+
+// Remove mitigated bearish order blocks.
+if array.size(bearOBBoxes) > 0
+    for i = array.size(bearOBBoxes) - 1 to 0
+        _bx = array.get(bearOBBoxes, i)
+        _obBottom = box.get_bottom(_bx)
+        if bar_index > box.get_left(_bx) + 1 and high >= _obBottom
+            box.delete(_bx)
+            array.remove(bearOBBoxes, i)
+
+// Keep only the two newest unmitigated FVGs in each direction.
+if showZones and showFVG and bullFvg
+    f_addFvg(bullFvgBoxes, low, high[2], true)
+if showZones and showFVG and bearFvg
+    f_addFvg(bearFvgBoxes, low[2], high, false)
+
+if array.size(bullFvgBoxes) > 0
+    for i = array.size(bullFvgBoxes) - 1 to 0
+        _bx = array.get(bullFvgBoxes, i)
+        _gapTop = box.get_top(_bx)
+        if bar_index > box.get_left(_bx) + 2 and low <= _gapTop
+            box.delete(_bx)
+            array.remove(bullFvgBoxes, i)
+
+if array.size(bearFvgBoxes) > 0
+    for i = array.size(bearFvgBoxes) - 1 to 0
+        _bx = array.get(bearFvgBoxes, i)
+        _gapBottom = box.get_bottom(_bx)
+        if bar_index > box.get_left(_bx) + 2 and high >= _gapBottom
+            box.delete(_bx)
+            array.remove(bearFvgBoxes, i)
+
+// Neutral / no-trade state: compact label only, no oversized zone box.
+neutralState = not trendBull and not trendBear
+var label neutralLabel = na
+if barstate.islast
+    if not na(neutralLabel)
+        label.delete(neutralLabel)
+    if showZones and neutralState
+        neutralLabel := label.new(bar_index, high + atr*0.25, "NEUTRAL ZONE / NO TRADE ZONE",
+             xloc=xloc.bar_index, style=label.style_label_down,
+             color=color.new(color.gray,75), textcolor=color.white, size=size.tiny)
+
+// BOS / CHOCH markers
+plotshape(showBOS and bosBull, title="BOS Bullish", style=shape.labelup, location=location.belowbar, color=color.new(color.green,0), text="BOS", textcolor=color.white, size=size.tiny)
+plotshape(showBOS and bosBear, title="BOS Bearish", style=shape.labeldown, location=location.abovebar, color=color.new(color.red,0), text="BOS", textcolor=color.white, size=size.tiny)
+plotshape(showBOS and chochBull, title="CHOCH Bullish", style=shape.labelup, location=location.belowbar, color=color.new(color.teal,0), text="CHOCH", textcolor=color.white, size=size.tiny)
+plotshape(showBOS and chochBear, title="CHOCH Bearish", style=shape.labeldown, location=location.abovebar, color=color.new(color.orange,0), text="CHOCH", textcolor=color.white, size=size.tiny)
+plotshape(showSignals and newLong, title="AJ BUY", style=shape.labelup, location=location.belowbar, color=color.lime, text="AJ BUY", textcolor=color.black, size=size.small)
+plotshape(showSignals and newShort, title="AJ SELL", style=shape.labeldown, location=location.abovebar, color=color.red, text="AJ SELL", textcolor=color.white, size=size.small)
+plotshape(showSignals and exitNow, title="AJ EXIT", style=shape.labeldown, location=location.abovebar, color=color.orange, text="EXIT", textcolor=color.black, size=size.tiny)
+
+// Trade level lines and right-side labels
+var line entryLine = na
+var line stopLine = na
+var line tp1Line = na
+var line tp2Line = na
+var line tp3Line = na
+var label entryTag = na
+var label stopTag = na
+var label tp1Tag = na
+var label tp2Tag = na
+var label tp3Tag = na
+var line[] histLines = array.new_line()
+var label[] histLabels = array.new_label()
+if showTradeLevels and showRRPosition and (newLong or newShort)
+    entryLine := line.new(bar_index,entry,bar_index+1,entry,color=color.blue,width=2)
+    stopLine := line.new(bar_index,stop,bar_index+1,stop,color=color.red,width=2)
+    tp1Line := line.new(bar_index,t1,bar_index+1,t1,color=color.lime,width=2)
+    tp2Line := line.new(bar_index,t2,bar_index+1,t2,color=color.new(color.lime,15),width=2,style=line.style_dashed)
+    tp3Line := line.new(bar_index,t3,bar_index+1,t3,color=color.green,width=2,style=line.style_dashed)
+    entryTag := label.new(bar_index+1,entry,"ENTRY "+str.tostring(entry,format.mintick),style=label.style_label_left,color=color.blue,textcolor=color.white,size=size.small)
+    stopTag := label.new(bar_index+1,stop,"SL "+str.tostring(stop,format.mintick),style=label.style_label_left,color=color.red,textcolor=color.white,size=size.small)
+    tp1Tag := label.new(bar_index+1,t1,"TP1 "+str.tostring(t1,format.mintick),style=label.style_label_left,color=color.lime,textcolor=color.black,size=size.small)
+    tp2Tag := label.new(bar_index+1,t2,"TP2 "+str.tostring(t2,format.mintick),style=label.style_label_left,color=color.new(color.lime,10),textcolor=color.black,size=size.small)
+    tp3Tag := label.new(bar_index+1,t3,"TP3 "+str.tostring(t3,format.mintick),style=label.style_label_left,color=color.green,textcolor=color.white,size=size.small)
+    array.push(histLines,entryLine)
+    array.push(histLines,stopLine)
+    array.push(histLines,tp1Line)
+    array.push(histLines,tp2Line)
+    array.push(histLines,tp3Line)
+    array.push(histLabels,entryTag)
+    array.push(histLabels,stopTag)
+    array.push(histLabels,tp1Tag)
+    array.push(histLabels,tp2Tag)
+    array.push(histLabels,tp3Tag)
+    while array.size(histLines)>keepHistory*5
+        line.delete(array.shift(histLines))
+    while array.size(histLabels)>keepHistory*5
+        label.delete(array.shift(histLabels))
+if showTradeLevels and showRRPosition and life == 1 and not na(entryLine)
+    line.set_x2(entryLine,bar_index+1)
+    line.set_x2(stopLine,bar_index+1)
+    line.set_x2(tp1Line,bar_index+1)
+    line.set_x2(tp2Line,bar_index+1)
+    line.set_x2(tp3Line,bar_index+1)
+    line.set_y1(stopLine,stop)
+    line.set_y2(stopLine,stop)
+    label.set_x(entryTag,bar_index+1)
+    label.set_x(stopTag,bar_index+1)
+    label.set_x(tp1Tag,bar_index+1)
+    label.set_x(tp2Tag,bar_index+1)
+    label.set_x(tp3Tag,bar_index+1)
+    label.set_y(stopTag,stop)
+    label.set_text(stopTag,"SL "+str.tostring(stop,format.mintick))
+
+// Indicator overlays
+plot(showEMAs?emaFast:na,"EMA Fast",color=color.aqua)
+plot(showEMAs?emaSlow:na,"EMA Slow",color=color.orange)
+plot(showEMAs?emaMid:na,"EMA Mid",color=color.blue)
+plot(showEMAs?emaLong:na,"EMA Long",color=color.gray,linewidth=2)
+plot(showVWAP and useVwap?vwapVal:na,"VWAP",color=color.orange,linewidth=2)
+
+// Dashboard
+var table dash = na
+pos = dashboardPosition=="Top Left"?position.top_left:dashboardPosition=="Bottom Right"?position.bottom_right:dashboardPosition=="Bottom Left"?position.bottom_left:position.top_right
+if showDashboard and na(dash)
+    dash := table.new(pos,2,11,border_width=1,frame_color=color.gray)
+if not showDashboard and not na(dash) and barstate.islast
+    table.clear(dash, 0, 0, 1, 10)
+if showDashboard and barstate.islast
+    mood = trendBull and momentumBull ? "BULLISH" : trendBear and momentumBear ? "BEARISH" : "NEUTRAL"
+    advice = life==1 ? (side==1?"MANAGE LONG":"MANAGE SHORT") : longCandidate?"BUY SETUP":shortCandidate?"SELL SETUP":"WAIT"
+    stateTxt = life==1?"ACTIVE":life==2?"CLOSED":"SCAN"
+    table.cell(dash,0,0,"AJ INSTITUTIONAL",bgcolor=color.rgb(20,55,105),text_color=color.white)
+    table.cell(dash,1,0,tradeMode,bgcolor=color.rgb(20,55,105),text_color=color.white)
+    table.cell(dash,0,1,"MARKET MOOD",bgcolor=color.black,text_color=color.white)
+    table.cell(dash,1,1,mood,bgcolor=mood=="BULLISH"?color.green:mood=="BEARISH"?color.maroon:color.gray,text_color=color.white)
+    table.cell(dash,0,2,"ADVISORY",bgcolor=color.black,text_color=color.white)
+    table.cell(dash,1,2,advice,bgcolor=longCandidate?color.green:shortCandidate?color.maroon:color.gray,text_color=color.white)
+    table.cell(dash,0,3,"LIFECYCLE",bgcolor=color.black,text_color=color.white)
+    table.cell(dash,1,3,stateTxt,bgcolor=life==1?color.teal:color.gray,text_color=color.white)
+    table.cell(dash,0,4,"CONFIDENCE",bgcolor=color.black,text_color=color.white)
+    table.cell(dash,1,4,showConfidence?str.tostring(confidence,"#.0")+"%":"OFF",bgcolor=confidence>=minConfidence?color.green:color.gray,text_color=color.white)
+    table.cell(dash,0,5,"LONG / SHORT SCORE",bgcolor=color.black,text_color=color.white)
+    table.cell(dash,1,5,str.tostring(longScore)+" / "+str.tostring(shortScore),bgcolor=color.rgb(35,35,35),text_color=color.white)
+    table.cell(dash,0,6,"STRUCTURE / LIQUIDITY",bgcolor=color.black,text_color=color.white)
+    table.cell(dash,1,6,str.tostring(structureQuality)+" / "+str.tostring(liquidityQuality),bgcolor=color.rgb(35,35,35),text_color=color.white)
+    table.cell(dash,0,7,"RISK / RR",bgcolor=color.black,text_color=color.white)
+    table.cell(dash,1,7,riskMode+" / "+str.tostring(rr1)+"R "+str.tostring(rr2)+"R "+str.tostring(rr3)+"R",bgcolor=color.rgb(35,35,35),text_color=color.white)
+    table.cell(dash,0,8,"SPOT / TIMEFRAME",bgcolor=color.black,text_color=color.white)
+    table.cell(dash,1,8,str.tostring(close,format.mintick)+" / "+timeframe.period,bgcolor=color.rgb(70,115,160),text_color=color.white)
+    table.cell(dash,0,9,"ADX / RSI",bgcolor=color.black,text_color=color.white)
+    table.cell(dash,1,9,str.tostring(adx,"#.0")+" / "+str.tostring(rsi,"#.0"),bgcolor=color.rgb(35,35,35),text_color=color.white)
+    table.cell(dash,0,10,"TRADES TODAY",bgcolor=color.black,text_color=color.white)
+    table.cell(dash,1,10,str.tostring(dayTrades)+" / "+str.tostring(maxTradesDay),bgcolor=color.rgb(35,35,35),text_color=color.white)
+
+// Alerts
+alertcondition(newLong,"AJ BUY","AJIndicator BUY signal")
+alertcondition(newShort,"AJ SELL","AJIndicator SELL signal")
+alertcondition(exitNow,"AJ EXIT","AJIndicator exit signal")
+alertcondition(hitT1,"AJ TP1","AJIndicator TP1 reached")
+alertcondition(hitT2,"AJ TP2","AJIndicator TP2 reached")
+alertcondition(hitT3,"AJ TP3","AJIndicator TP3 reached")
