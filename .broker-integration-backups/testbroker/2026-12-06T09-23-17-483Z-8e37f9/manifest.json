@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "brokerId": "testbroker",
+  "runId": "2026-12-06T09-23-17-483Z-8e37f9",
+  "createdAt": "2026-12-06T09:23:17.485Z",
+  "snapshots": [
+    {
+      "path": "server/broker-integrations/testbroker/integration.json",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/testbroker/TestbrokerExecutionAdapter.js",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/testbroker/INTEGRATION.md",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/registered-integrations.json",
+      "existed": false,
+      "content": null
+    }
+  ]
+}

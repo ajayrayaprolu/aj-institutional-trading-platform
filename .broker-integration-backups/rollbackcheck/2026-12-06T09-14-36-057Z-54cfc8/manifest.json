@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "brokerId": "rollbackcheck",
+  "runId": "2026-12-06T09-14-36-057Z-54cfc8",
+  "createdAt": "2026-12-06T09:14:36.062Z",
+  "snapshots": [
+    {
+      "path": "server/broker-integrations/rollbackcheck/integration.json",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/rollbackcheck/RollbackcheckExecutionAdapter.js",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/rollbackcheck/INTEGRATION.md",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/registered-integrations.json",
+      "existed": false,
+      "content": null
+    }
+  ]
+}

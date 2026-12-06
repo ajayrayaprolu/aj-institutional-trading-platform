@@ -47,9 +47,7 @@ import dotenv from "dotenv";
 dotenv.config();
 
 console.log("=================================");
-console.log("AJ v2 ENVIRONMENT CHECK");
-console.log("=================================");
-console.log("PORT    :", process.env.PORT);
+console.log("AJALGOHOMES ENVIRONMENT CHECK");
 console.log("=================================");
 
 // ---------------------------------------------------------------------------

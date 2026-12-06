@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "brokerId": "orchsmoketest",
+  "runId": "2026-12-06T09-25-26-834Z-857312",
+  "createdAt": "2026-12-06T09:25:26.837Z",
+  "snapshots": [
+    {
+      "path": "server/broker-integrations/orchsmoketest/integration.json",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/orchsmoketest/OrchsmoketestExecutionAdapter.js",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/orchsmoketest/INTEGRATION.md",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/registered-integrations.json",
+      "existed": false,
+      "content": null
+    }
+  ]
+}

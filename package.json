@@ -4,18 +4,20 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "backend": "nodemon --config nodemon.json server/index.js",
-    "proxy": "node proxy-server.js",
-    "server": "node start-server.js",
-    "start:production": "node start-production.js",
-    "start:production:build": "npm run build && npm run start:production",
+    "dev": "node ajalgohomes.js -start development",
+    "backend": "node ajalgohomes.js -start backend",
+    "proxy": "node ajalgohomes.js -start proxy",
+    "server": "node ajalgohomes.js -start development",
+    "start:production": "node ajalgohomes.js -start production",
+    "start:production:build": "npm run build && node ajalgohomes.js -start production",
     "build": "tsc -b && vite build",
     "history:sync": "node --experimental-strip-types --env-file=.env server/utils/Sync-CandleHistory.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "build:binder": "tsc -b && vite build --config vite.config.binder.ts",
-    "binder:start": "node binder-launch.mjs"
+    "binder:start": "node binder-launch.mjs",
+    "dev:internal": "vite",
+    "backend:internal": "nodemon --config nodemon.json server/index.js"
   },
   "dependencies": {
     "axios": "^1.20.0",
