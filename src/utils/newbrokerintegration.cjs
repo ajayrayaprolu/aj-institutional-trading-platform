@@ -59,7 +59,8 @@ function usage() {
     'Safety & Guardrails:',
     '  * Never prompts for or saves actual secrets or tokens; only field identifiers.',
     '  * Adapters fail-closed until provider-specific execution contracts are verified.',
-    '  * Backs up every file before touching/modifying; auto-rolls back if build fails.',
+    '  * Adds a scoped runtime registration/removal test; it does not enable a production broker.',
+    '  * Backs up every file before touching/modifying; auto-rolls back if validation fails.',
   ].join('\n');
 }
 
@@ -143,8 +144,16 @@ function targetFiles(brokerId) {
     path.join(base, 'integration.json'),
     path.join(base, `${classNameFor(brokerId)}ExecutionAdapter.js`),
     path.join(base, 'INTEGRATION.md'),
+    path.join(ROOT, 'server', 'brokerexecution', 'brokerstatuscheck', `${brokerId}.runtime.test.js`),
     REGISTRY_FILE,
   ];
+}
+
+// Reusable runtime wiring relies on ExecutionService's scoped adapter registry.
+// Keep it per-service and opt-in: a generated scaffold must never become a
+// supported live broker merely because metadata was generated.
+function runtimeRegistryTestSource(brokerId) {
+  return `import test from "node:test";\nimport assert from "node:assert/strict";\nimport { ExecutionService } from "../../brokerexecution/service.js";\n\nfunction makeStore() {\n  const state = { orders: [], trades: [], positions: [], sync: [] };\n  return {\n    state,\n    getOrders: () => [...state.orders],\n    getTrades: () => [...state.trades],\n    getPositions: (_broker, _account, options = {}) => options.includeFlat ? [...state.positions] : state.positions.filter((row) => row.isOpen),\n    getSyncState: () => [...state.sync],\n    upsertBrokerOrders: (_broker, _account, rows) => { state.orders = [...rows]; return rows.length; },\n    upsertBrokerTrades: (_broker, _account, rows) => { state.trades = [...rows]; return rows.length; },\n    replacePositionSnapshot: (_broker, _account, rows) => { state.positions = [...rows]; return rows.length; },\n    updateSyncState: (next) => state.sync.push({ resource: next.resource, lastAttemptAt: next.attemptedAt, lastSuccessAt: next.success ? next.attemptedAt : null, lastErrorCode: next.success ? null : next.errorCode }),\n  };\n}\n\ntest("generated broker runtime registration is scoped, usable, and removable", async () => {\n  const service = new ExecutionService({ store: makeStore(), minimumSyncIntervalMs: 0 });\n  const scope = { tenantId: "orchestrator-test-tenant", userId: "orchestrator-test-user" };\n  const unregister = service.registerReadAdapter(${JSON.stringify(brokerId)}, (receivedScope) => {\n    assert.equal(receivedScope.tenantId, scope.tenantId);\n    assert.equal(receivedScope.userId, scope.userId);\n    return { broker: ${JSON.stringify(brokerId)}, capabilities: { ordersRead: true, tradesRead: true, positionsRead: true }, getOrders: async () => [{ brokerOrderId: "DEMO-1", symbol: "NSE:DEMO", status: "OPEN", quantity: 1 }], getTrades: async () => [], getPositions: async () => [] };\n  });\n  try {\n    const snapshot = await service.syncSnapshot(${JSON.stringify(brokerId)}, { force: true, scope });\n    assert.equal(snapshot.refresh.hasErrors, false);\n    assert.equal(snapshot.data.orders[0].brokerOrderId, "DEMO-1");\n  } finally { unregister(); }\n  assert.throws(() => service.getStoredSnapshot(${JSON.stringify(brokerId)}, { scope }), (error) => error.code === "BROKER_NOT_SUPPORTED");\n});\n`;
 }
 
 function audit(brokerId) {
@@ -331,6 +340,7 @@ export class ${cls}ExecutionAdapter extends BrokerExecutionAdapter {
     [path.join(BROKER_ROOT, spec.brokerId, 'integration.json'), `${JSON.stringify(spec, null, 2)}\n`],
     [path.join(BROKER_ROOT, spec.brokerId, `${cls}ExecutionAdapter.js`), adapter],
     [path.join(BROKER_ROOT, spec.brokerId, 'INTEGRATION.md'), notes],
+    [path.join(ROOT, 'server', 'brokerexecution', 'brokerstatuscheck', `${spec.brokerId}.runtime.test.js`), runtimeRegistryTestSource(spec.brokerId)],
     [REGISTRY_FILE, registryOutput],
   ]);
 }
@@ -400,6 +410,12 @@ function writeTransaction(contents, brokerId, { dryRun = false, build = true, co
       run(process.execPath, ['--check', file]);
     }
     stdout.write('Syntax checks passed successfully.\n');
+
+    const runtimeTest = targets.find(file => file.endsWith('.runtime.test.js'));
+    if (runtimeTest) {
+      stdout.write('\nExecuting scoped runtime registration and removal test...\n');
+      run(process.execPath, ['--test', runtimeTest]);
+    }
 
     if (build) {
       stdout.write('\nExecuting project build validation (`npm run build`)...\n');

@@ -239,6 +239,9 @@ export class ExecutionService {
   } = {}) {
     this.store = store;
     this.adapterFactory = adapterFactory;
+    // Per-service registry enables explicitly wired adapters without expanding
+    // the built-in broker allowlist or sharing mutable registrations globally.
+    this.adapterRegistry = new Map();
     this.accountKey = accountKey;
     this.minimumSyncIntervalMs = minimumSyncIntervalMs;
     this.clock = clock;
@@ -257,9 +260,35 @@ export class ExecutionService {
     return this.store;
   }
 
+  registerReadAdapter(broker, factory) {
+    const name = String(broker ?? "").trim().toLowerCase();
+    if (!/^[a-z][a-z0-9_-]{1,39}$/.test(name)) {
+      throw new ExecutionServiceError("A valid broker ID is required.", { code: "INVALID_BROKER_ID", httpStatus: 400 });
+    }
+    if (SUPPORTED_READ_BROKERS.includes(name) || this.adapterRegistry.has(name)) {
+      throw new ExecutionServiceError(`An adapter is already registered for ${name}.`, { code: "BROKER_ADAPTER_ALREADY_REGISTERED", httpStatus: 409 });
+    }
+    if (typeof factory !== "function") {
+      throw new ExecutionServiceError("Adapter registration requires a factory function.", { code: "INVALID_ADAPTER_FACTORY", httpStatus: 400 });
+    }
+    this.adapterRegistry.set(name, factory);
+    return () => {
+      if (this.adapterRegistry.get(name) !== factory) return false;
+      return this.adapterRegistry.delete(name);
+    };
+  }
+
+  _createAdapter(broker, scope) {
+    if (!scope?.userId || !scope?.tenantId) {
+      throw new ExecutionServiceError("Authenticated tenant and user scope is required for broker access.", { code: "EXECUTION_SCOPE_REQUIRED", httpStatus: 401 });
+    }
+    const registeredFactory = this.adapterRegistry.get(broker);
+    return registeredFactory ? registeredFactory(scope) : this.adapterFactory(broker, scope);
+  }
+
   _checkBroker(broker) {
     const name = String(broker ?? "fyers").trim().toLowerCase();
-    if (!SUPPORTED_READ_BROKERS.includes(name)) {
+    if (!SUPPORTED_READ_BROKERS.includes(name) && !this.adapterRegistry.has(name)) {
       throw new ExecutionServiceError(
         `The ${name || "requested"} broker has no verified execution adapter enabled.`,
         { code: "BROKER_NOT_SUPPORTED", httpStatus: 501 },
@@ -327,7 +356,7 @@ export class ExecutionService {
     const store = this._store();
     let adapter;
     try {
-      adapter = this.adapterFactory(broker, { ...scope, accountKey: String(accountKey ?? "primary") });
+      adapter = this._createAdapter(broker, { ...scope, accountKey: String(accountKey ?? "primary") });
     } catch (error) {
       throw new ExecutionServiceError("Could not initialize the broker read adapter.", {
         code: "BROKER_ADAPTER_INIT_FAILED", httpStatus: 503,
@@ -400,7 +429,7 @@ export class ExecutionService {
     const name = this._checkBroker(broker);
     resolveScopedAccountKey(scope, accountKey);
     let adapter;
-    try { adapter = this.adapterFactory(name, { ...scope, accountKey:String(accountKey ?? "primary") }); }
+    try { adapter = this._createAdapter(name, { ...scope, accountKey:String(accountKey ?? "primary") }); }
     catch (error) { return { broker:name, apiReachable:false, status:"SESSION_UNAVAILABLE", code:error?.code ?? "BROKER_ADAPTER_INIT_FAILED", message:"Broker adapter could not be initialized for this user and tenant." }; }
     try {
       const orders = await adapter.getOrders();
@@ -426,7 +455,7 @@ export class ExecutionService {
     // A paper fill is only possible with a server-side, validated quote provider.
     // No client-supplied price is trusted and missing/stale prices leave the order open.
     const resolvePrice = typeof priceProvider === "function" ? priceProvider : async ({ broker, symbol, exchange, scope, accountKey }) => {
-      const adapter=this.adapterFactory(broker,{...scope,accountKey:String(accountKey ?? "primary")});
+      const adapter=this._createAdapter(broker,{...scope,accountKey:String(accountKey ?? "primary")});
       if (typeof adapter?.getQuote !== "function") return null;
       return adapter.getQuote(symbol,exchange);
     };
@@ -577,7 +606,7 @@ export class ExecutionService {
     const name = this._checkBroker(broker);
     const clean = String(symbol ?? "").trim();
     if (!clean) throw new ExecutionServiceError("A symbol is required.", { code: "SYMBOL_REQUIRED", httpStatus: 400 });
-    const adapter = this.adapterFactory(name, { ...scope, accountKey: String(accountKey ?? "primary") });
+    const adapter = this._createAdapter(name, { ...scope, accountKey: String(accountKey ?? "primary") });
     if (typeof adapter?.getQuote !== "function") {
       throw new ExecutionServiceError("This broker adapter cannot supply quotes.", { code: "BROKER_QUOTE_UNAVAILABLE", httpStatus: 501 });
     }
@@ -667,7 +696,7 @@ export class ExecutionService {
     let quotes = new Map();
     if (quoteSymbols.length) {
       try {
-        const adapter = this.adapterFactory(name, { ...scope, accountKey: String(accountKey ?? "primary") });
+        const adapter = this._createAdapter(name, { ...scope, accountKey: String(accountKey ?? "primary") });
         if (typeof adapter?.getQuotes === "function") {
           const result = await readWithDeadline(
             () => adapter.getQuotes(quoteSymbols.slice(0, 50)),
@@ -900,7 +929,7 @@ export class ExecutionService {
 
     // Validate the market reference using the same scoped broker session before
     // recording a submission intent. A stale/missing quote blocks market orders.
-    const adapter = this.adapterFactory(name, { ...scope, accountKey: String(accountKey ?? "primary") });
+    const adapter = this._createAdapter(name, { ...scope, accountKey: String(accountKey ?? "primary") });
     try { assertExecutionAdapterContract(adapter, name); }
     catch (error) { throw new ExecutionServiceError(error.message, {code:error.code ?? "INVALID_ADAPTER_CONTRACT",httpStatus:error.httpStatus ?? 503}); }
     let referencePrice = validated.limitPrice ?? validated.triggerPrice;
@@ -956,7 +985,7 @@ export class ExecutionService {
       if (changes.limitPrice !== undefined && (!Number.isFinite(Number(changes.limitPrice)) || Number(changes.limitPrice)<=0)) throw new ExecutionServiceError("Modified limit price must be positive.",{code:"INVALID_LIMIT_PRICE",httpStatus:400});
       if (changes.triggerPrice !== undefined && (!Number.isFinite(Number(changes.triggerPrice)) || Number(changes.triggerPrice)<=0)) throw new ExecutionServiceError("Modified trigger price must be positive.",{code:"INVALID_TRIGGER_PRICE",httpStatus:400});
     }
-    const adapter = this.adapterFactory(name, { ...scope, accountKey: String(accountKey ?? "primary") });
+    const adapter = this._createAdapter(name, { ...scope, accountKey: String(accountKey ?? "primary") });
     try { assertExecutionAdapterContract(adapter, name); }
     catch (error) { throw new ExecutionServiceError(error.message, {code:error.code ?? "INVALID_ADAPTER_CONTRACT",httpStatus:error.httpStatus ?? 503}); }
     const segment = ["NFO","BFO"].includes(String(owned.exchange).toUpperCase()) ? "DERIVATIVE" : String(owned.exchange).toUpperCase()==="MCX" ? "COMMODITY" : "EQUITY";

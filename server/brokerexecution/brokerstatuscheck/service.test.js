@@ -66,6 +66,45 @@ test("one failed broker resource does not replace the prior saved snapshot with 
   assert.equal(result.data.pnl.brokerReportedPnlTotal, null, "stale P&L is not presented as a fresh complete total");
 });
 
+test("sample broker can be registered for scoped reads and removed cleanly", async () => {
+  const store = makeStore({
+    orders: [],
+    trades: [],
+    positions: [],
+  });
+  const scope = { tenantId: "sample-tenant", userId: "sample-user" };
+  const service = new ExecutionService({ store, minimumSyncIntervalMs: 0 });
+  let factoryScope;
+  const remove = service.registerReadAdapter("samplexbroker", (receivedScope) => {
+    factoryScope = receivedScope;
+    return {
+      broker: "samplexbroker",
+      capabilities: { ordersRead: true, tradesRead: true, positionsRead: true },
+      getOrders: async () => [{ brokerOrderId: "SAMPLE-ORDER-1", symbol: "NSE:DEMO", status: "OPEN", quantity: 1 }],
+      getTrades: async () => [],
+      getPositions: async () => [],
+    };
+  });
+
+  try {
+    const result = await service.syncSnapshot("samplexbroker", { force: true, scope });
+    assert.equal(result.refresh.hasErrors, false);
+    assert.equal(result.refresh.resources.every((row) => row.status === "success"), true);
+    assert.equal(result.data.orders[0].brokerOrderId, "SAMPLE-ORDER-1");
+    assert.equal(factoryScope.tenantId, scope.tenantId);
+    assert.equal(factoryScope.userId, scope.userId);
+    assert.equal(factoryScope.accountKey, "primary", "adapter receives the requested account selector; storage uses the hashed tenant scope");
+  } finally {
+    remove();
+  }
+
+  assert.throws(
+    () => service.getStoredSnapshot("samplexbroker", { scope }),
+    (error) => error.code === "BROKER_NOT_SUPPORTED",
+    "removing the registration immediately disables the sample broker",
+  );
+});
+
 test("dry-run intent is explicit and response cannot claim a broker order was submitted", () => {
   const store = makeStore();
   const service = new ExecutionService({ store, accountKey: "test-account" });

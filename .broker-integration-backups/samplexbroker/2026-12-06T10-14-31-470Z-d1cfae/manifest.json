@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "brokerId": "samplexbroker",
+  "runId": "2026-12-06T10-14-31-470Z-d1cfae",
+  "createdAt": "2026-12-06T10:14:31.473Z",
+  "snapshots": [
+    {
+      "path": "server/broker-integrations/samplexbroker/integration.json",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/samplexbroker/SamplexbrokerExecutionAdapter.js",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/samplexbroker/INTEGRATION.md",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/registered-integrations.json",
+      "existed": false,
+      "content": null
+    }
+  ]
+}

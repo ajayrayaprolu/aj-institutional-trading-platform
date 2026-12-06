@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "brokerId": "orchestratorcheck20261206",
+  "runId": "2026-12-06T09-53-06-548Z-a4002a",
+  "createdAt": "2026-12-06T09:53:06.551Z",
+  "snapshots": [
+    {
+      "path": "server/broker-integrations/orchestratorcheck20261206/integration.json",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/orchestratorcheck20261206/Orchestratorcheck20261206ExecutionAdapter.js",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/orchestratorcheck20261206/INTEGRATION.md",
+      "existed": false,
+      "content": null
+    },
+    {
+      "path": "server/broker-integrations/registered-integrations.json",
+      "existed": false,
+      "content": null
+    }
+  ]
+}
