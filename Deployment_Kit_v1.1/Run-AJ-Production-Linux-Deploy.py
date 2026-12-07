@@ -1,123 +1,128 @@
 #!/usr/bin/env python3
 """AJ AlgoHomes cross-platform deployment menu and engine."""
 from __future__ import annotations
-import atexit, base64, csv, datetime as dt, json, os, platform, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request, zipfile, io, stat, socket, secrets, ssl, inspect, time
+import atexit, base64, csv, datetime as dt, json, os, platform, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request, zipfile, io, stat, socket, secrets, ssl, inspect, time, shlex
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
-KIT_VERSION = "6.0-R10-LINUX-HTTPS-READINESS-FIX"
+KIT_VERSION = "6.0-R14-LINUX-SERVER-DIAGNOSTICS-PRESTART-VALIDATION"
 DEPLOYMENT_TARGET = "linux"
 _EMBEDDED_SUPPORT_ZIP_B64 = (
-    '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'
-    'UEsFBgAAAAAEAAQADAEAAOMeAAAAAA=='
+    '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'
 )
 DEFAULT_REPOSITORY = "https://github.com/ajayrayaprolu/aj-institutional-trading-platform.git"
 BRANCH = "main"
@@ -160,6 +165,21 @@ def kit_file(relative: str) -> Path:
     if KIT_SUPPORT_ROOT is None:
         raise RuntimeError(f"Deployment support asset was requested before the selected installation directory was prepared: {relative}")
     return KIT_SUPPORT_ROOT / relative
+
+
+def stage_hostname_tls_generator(host: str, work_root: Path) -> Path:
+    """Stage the TLS helper; its CA filenames are derived from the selected hostname."""
+    source = kit_file("Generate-TLS.py")
+    if not source.is_file():
+        raise RuntimeError(f"TLS generator is missing from the deployment kit: {source}")
+    text = source.read_text(encoding="utf-8-sig")
+    required = ('f"{slug}-local-root-ca-key.pem"', 'f"{slug}-local-root-ca.pem"', '"--aliases"')
+    missing = [marker for marker in required if marker not in text]
+    if missing:
+        raise RuntimeError("TLS generator does not implement domain-specific CA and SAN aliases: " + ", ".join(missing))
+    staged = work_root / "Generate-TLS-hostname.py"
+    staged.write_text(text, encoding="utf-8")
+    return staged
 
 def stamp():
     return dt.datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
@@ -352,18 +372,8 @@ def run(cmd, cwd=None, capture=False, input_text=None, check=True, show_command=
     return p
 
 def menu():
-    print("\n====================================================")
-    print("          AJ ALGOHOMES – PRODUCTION DEPLOYMENT")
-    print("====================================================")
-    print("  1. Audit AjAlgoHomes (Developers only)")
-    print("  2. Deploy AjAlgoHomes (Locally)")
-    print("  3. Deploy AjAlgoHomes (Hosted Server)")
-    print("  4. Exit")
-    print("====================================================")
-    while True:
-        c=input("Select an option [1/2/3/4]: ").strip()
-        if c in ("1","2","3","4"): return int(c)
-        print("Invalid selection. Enter 1, 2, 3, or 4.")
+    """Compatibility wrapper for the canonical five-option menu."""
+    return show_menu()
 
 def _windows_path_matches(buffer):
     """Return matching directory completions for the current Windows path prefix."""
@@ -1249,6 +1259,15 @@ def _print_initial_port_status(ports):
             print("  Listener: " + (details.get("description") or "process identity unavailable"), flush=True)
 
 
+
+def _is_ip_address(value: str) -> bool:
+    import ipaddress
+    try:
+        ipaddress.ip_address(str(value).strip().strip("[]"))
+        return True
+    except ValueError:
+        return False
+
 def ask_local_network_config():
     """Collect ingress settings after displaying the platform's current port state."""
     print("\nLOCAL WEBSITE / HTTPS INGRESS CONFIGURATION", flush=True)
@@ -1285,6 +1304,41 @@ def ask_local_network_config():
     parsed_origin = parse_https_origin(raw, allow_local_test_port=local_only)
     host = parsed_origin["hostname"]
     authority = parsed_origin["authority"]
+    aliases = []
+    if not _is_ip_address(host) and host not in {"localhost"} and "." in host:
+        suggested_alias = ("www." + host) if not host.startswith("www.") else ""
+        if suggested_alias:
+            alias_answer = input(f"Add www alias {suggested_alias} to this website and certificate? [Y/n]: ").strip().lower()
+            if alias_answer not in ("n", "no"):
+                aliases.append(suggested_alias)
+        extra_aliases = input("Additional DNS aliases (comma-separated, optional): ").strip()
+        if extra_aliases:
+            aliases.extend(x.strip().lower().rstrip(".") for x in extra_aliases.split(",") if x.strip())
+    # Validate DNS aliases and optionally include this server's LAN/public IPs.
+    aliases = list(dict.fromkeys(aliases))
+    import ipaddress
+    for alias in aliases:
+        try:
+            ipaddress.ip_address(alias)
+        except ValueError:
+            if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", alias):
+                raise RuntimeError(f"Invalid additional DNS hostname: {alias}")
+    if not local_only and not _is_ip_address(host):
+        add_ip_routes = input("Include detected LAN and public IPv4 addresses as certificate/proxy aliases for direct-IP testing? [Y/n]: ").strip().lower()
+        if add_ip_routes not in ("n", "no"):
+            try:
+                aliases.append(_detect_lan_ipv4())
+            except Exception as exc:
+                print(f"[INFO] LAN IPv4 alias not added: {exc}", flush=True)
+            try:
+                with urllib.request.urlopen("https://api.ipify.org", timeout=5) as response:
+                    detected_public_ip = response.read().decode().strip()
+                ipaddress.ip_address(detected_public_ip)
+                if not ipaddress.ip_address(detected_public_ip).is_private:
+                    aliases.append(detected_public_ip)
+            except Exception as exc:
+                print(f"[INFO] Public egress IPv4 alias not added: {exc}", flush=True)
+    network_aliases = list(dict.fromkeys(aliases))
     if parsed_origin["https_port"] == 8443:
         raise RuntimeError("Do not enter :8443 manually. The installer assigns 8443 only after detecting an occupied 443 listener.")
 
@@ -1361,6 +1415,7 @@ def ask_local_network_config():
     origin = f"https://{authority}" + (f":{https_port}" if https_port != 443 else "") + "/"
     config = {
         "local_only": local_only, "origin": origin, "hostname": host,
+        "host_aliases": network_aliases,
         "https_port": https_port, "frontend_port": frontend_port,
         "backend_port": backend_port, "ingress_mode": ingress_mode,
         "shared_proxy_root": shared_proxy_root,
@@ -3097,6 +3152,7 @@ def prepare_application_env(source: Path, network: dict) -> dict:
     updates = {
         "AJ_PUBLIC_ORIGIN": public_origin,
         "AJ_PUBLIC_HOST": str(network.get("hostname") or urlsplit(str(network["origin"])).hostname or "localhost"),
+        "AJ_ALLOWED_BROWSER_ORIGINS": ",".join([str(network.get("origin") or "").rstrip("/")] + ["https://" + str(a) for a in (network.get("host_aliases") or [])]),
         "AJ_BACKEND_PORT": str(network["backend_port"]),
         "AJ_HTTPS_PORT": str(network["https_port"]),
         "AJ_FRONTEND_PORT": str(network["frontend_port"]),
@@ -3159,6 +3215,13 @@ def prepare_first_run_superadmin(source: Path, email: str, existing_install_path
         raise RuntimeError("The application source is missing the first-run SuperAdmin setup files.")
     auth_text = auth_source.read_text(encoding="utf-8-sig")
     ui_text = ui_source.read_text(encoding="utf-8-sig")
+    # Permit configured apex/www aliases without turning off same-origin protection.
+    origin_anchor = '    const configuredValue = String(process.env.AJ_PUBLIC_ORIGIN || "").trim();'
+    origin_replacement = '    const configuredValue = [process.env.AJ_PUBLIC_ORIGIN || "", process.env.AJ_ALLOWED_BROWSER_ORIGINS || ""].filter(Boolean).join(",").trim();'
+    if origin_anchor in auth_text:
+        auth_text = auth_text.replace(origin_anchor, origin_replacement, 1)
+    elif origin_replacement not in auth_text:
+        raise RuntimeError("authRoutes.js browser-origin policy anchor changed; refusing an unsafe alias/CORS patch.")
     auth_contract = ("first-run-bootstrap.json", "setupToken", "tokenHash", "validFirstRunToken")
     ui_contract = ("setupToken", "/api/auth/register-first", "configuredEmail", "readOnly={mode === \"bootstrap\"}")
     missing_auth = [item for item in auth_contract if item not in auth_text]
@@ -3327,6 +3390,7 @@ router.get("/status", (req, res) => {
     const publicUser = createSessionForUser(user, res);'''
     auth_registration_success_new = '''    try { fs.unlinkSync(path.join(dataDir, "first-run-bootstrap.json")); } catch {}
     try { fs.unlinkSync(path.resolve(dataDir, "../../.runtime-cert/first-run-launch-token.txt")); } catch {}
+    try { fs.unlinkSync(path.resolve(dataDir, "../../../.logs/first-run-launch-token.txt")); } catch {}
     res.setHeader("Set-Cookie", `${FIRST_RUN_COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`);
     const publicUser = createSessionForUser(user, res);'''
     if auth_registration_success_old in auth_text:
@@ -3483,6 +3547,16 @@ def _configure_linux_direct_proxy_route(source: Path, network: dict) -> dict | N
         "deploymentPath": ".",
     })
     routes[route_key] = route
+    alias_routes = []
+    for alias in (network.get("host_aliases") or []):
+        alias_key = str(alias).lower().rstrip(".")
+        alias_existing = routes.get(alias_key)
+        if alias_existing and alias_existing.get("managedBy") != "AJ-Institutional-Deployment-Kit":
+            raise RuntimeError(f"Hostname alias {alias_key} already has an unmanaged proxy route; it was not overwritten.")
+        alias_route = dict(route)
+        alias_route["websocketHostHeader"] = alias_key
+        routes[alias_key] = alias_route
+        alias_routes.append(alias_key)
     config["version"] = 1
     config["routes"] = routes
     config["updatedAt"] = dt.datetime.now().astimezone().isoformat()
@@ -3492,8 +3566,8 @@ def _configure_linux_direct_proxy_route(source: Path, network: dict) -> dict | N
     os.replace(staged, routes_path)
     if removed_inherited_routes:
         print("[HTTPS ROUTE] Removed inherited GitHub template routes not belonging to this deployment: " + ", ".join(removed_inherited_routes), flush=True)
-    print(f"[HTTPS ROUTE] Linux direct proxy route table now contains only {host}; this deployment's generated certificate and backend 127.0.0.1:{int(network['backend_port'])} are assigned exclusively to that hostname.", flush=True)
-    return {"file": "proxy-routes.json", "changed": True, "hostname": host,
+    print(f"[HTTPS ROUTE] Linux routes configured for {host}" + (", " + ", ".join(alias_routes) if alias_routes else "") + f" -> 127.0.0.1:{int(network['backend_port'])}.", flush=True)
+    return {"file": "proxy-routes.json", "changed": True, "hostname": host, "aliases": alias_routes,
             "tls_paths": f"server/.runtime-cert/{re.sub(r'[^a-z0-9.-]', '-', host.lower()).strip('.') or 'aj-host'}-tls-key.pem; server/.runtime-cert/{re.sub(r'[^a-z0-9.-]', '-', host.lower()).strip('.') or 'aj-host'}-tls-cert.pem",
             "removed_inherited_routes": removed_inherited_routes}
 
@@ -3572,13 +3646,22 @@ def _first_run_browser_url(origin: str, installed_root: Path) -> tuple[str, bool
     if not base:
         return "", False
     token_file = installed_root / "server" / ".runtime-cert" / "first-run-launch-token.txt"
+    recovery_file = installed_root / ".logs" / "first-run-launch-token.txt"
     bootstrap_file = installed_root / "server" / "uiauth" / "data" / "first-run-bootstrap.json"
-    if not token_file.is_file() or not bootstrap_file.is_file():
+    if not bootstrap_file.is_file():
         return base, False
     try:
-        token = token_file.read_text(encoding="utf-8").strip()
+        source_file = token_file if token_file.is_file() else recovery_file
+        if not source_file.is_file():
+            return base, False
+        token = source_file.read_text(encoding="utf-8").strip()
         if not token:
             return base, False
+        if source_file == recovery_file:
+            token_file.parent.mkdir(parents=True, exist_ok=True)
+            token_file.write_text(token + "\n", encoding="utf-8")
+            try: os.chmod(token_file, 0o600)
+            except OSError: pass
         parts = urlsplit(base)
         query = dict(parse_qsl(parts.query, keep_blank_values=True))
         query["aj_setup"] = token
@@ -3846,7 +3929,7 @@ def configure_shared_proxy(network: dict, installed_root: Path) -> dict | None:
     if existing and existing.get("managedBy") != "AJ-Institutional-Deployment-Kit":
         raise RuntimeError(f"Hostname {host} already has an unmanaged route in the shared proxy. It was not overwritten.")
 
-    routes[host] = {
+    primary_route = {
         "targetHost": "127.0.0.1",
         "targetPort": int(network["backend_port"]),
         "tlsKey": str(tls_key),
@@ -3857,6 +3940,15 @@ def configure_shared_proxy(network: dict, installed_root: Path) -> dict | None:
         "managedBy": "AJ-Institutional-Deployment-Kit",
         "deploymentPath": str(installed_root.resolve())
     }
+    routes[host] = primary_route
+    for alias in (network.get("host_aliases") or []):
+        alias_key = str(alias).lower().rstrip(".")
+        alias_existing = routes.get(alias_key)
+        if alias_existing and alias_existing.get("managedBy") != "AJ-Institutional-Deployment-Kit":
+            raise RuntimeError(f"Hostname alias {alias_key} already has an unmanaged shared-proxy route; it was not overwritten.")
+        alias_route = dict(primary_route)
+        alias_route["websocketHostHeader"] = alias_key
+        routes[alias_key] = alias_route
     cfg["version"] = 1
     cfg["routes"] = routes
     cfg["updatedAt"] = dt.datetime.now().astimezone().isoformat()
@@ -4039,6 +4131,55 @@ def remember_install_path(dest: Path, shared_proxy_root: str | None = None) -> N
     """Keep install metadata inside the selected installation directory."""
     receipt = {"install_path": str(dest.resolve()), "shared_proxy_root": str(Path(shared_proxy_root).resolve()) if shared_proxy_root else None}
     (dest / ".ajalgohomes-install-state.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+
+def install_linux_management_command(install_root: Path) -> bool:
+    """Install a system-wide `ajalgohomes` command for all Linux users."""
+    if not sys.platform.startswith("linux"):
+        return False
+    launcher = Path(install_root).resolve() / "ajalgohomes.js"
+    if not launcher.is_file():
+        print(f"[WARNING] Management command not installed; launcher not found: {launcher}", flush=True)
+        return False
+    node_candidates = [Path("/usr/bin/node")]
+    detected_node = shutil.which("node")
+    if detected_node:
+        node_candidates.append(Path(detected_node))
+    node_path = None
+    for candidate in node_candidates:
+        if not candidate.is_file():
+            continue
+        version = subprocess.run([str(candidate), "--version"], text=True, capture_output=True, timeout=10)
+        match = re.search(r"v(\d+)\.", (version.stdout or "").strip())
+        if version.returncode == 0 and match and int(match.group(1)) >= 24:
+            node_path = candidate.resolve()
+            break
+    if node_path is None:
+        raise RuntimeError("Could not locate the verified Node.js 24+ runtime for the AJ AlgoHomes command wrapper.")
+    script = (
+        "#!/bin/sh\n"
+        f"exec {shlex.quote(str(node_path))} "
+        f"{shlex.quote(str(launcher))} \"$@\"\n"
+    )
+    fd, temp_name = tempfile.mkstemp(prefix="ajalgohomes-cli-", suffix=".sh")
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(script)
+        os.chmod(temp_path, 0o755)
+        run(
+            ["sudo", "install", "-o", "root", "-g", "root", "-m", "0755",
+             str(temp_path), "/usr/local/bin/ajalgohomes"],
+            capture=False, check=True, show_command=False
+        )
+        print("[PASS] System-wide AJ AlgoHomes command installed: /usr/local/bin/ajalgohomes", flush=True)
+        print("[INFO] Use: sudo ajalgohomes -status | -status proxy | -status backend | -start production | -stop", flush=True)
+        return True
+    finally:
+        try:
+            temp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
 
 def local_deploy():
     if platform.system().lower() not in ("windows", "linux"):
@@ -4268,9 +4409,9 @@ def local_deploy():
             tls_material_dir = certdir / "tls"
             cert = tls_material_dir / f"{host_file_slug}-tls-cert.pem"
             key = tls_material_dir / f"{host_file_slug}-tls-key.pem"
-            windows_ca = tls_material_dir / "aj-local-root-ca.pem"
+            windows_ca = tls_material_dir / f"{host_file_slug}-local-root-ca.pem"
             tls_mode = "local"  # Local deployment uses a locally trusted hostname/IP certificate, including LAN mode.
-            tls_generator = kit_file("Generate-TLS.py")
+            tls_generator = stage_hostname_tls_generator(host, work_root)
 
             # GitHub contains development/test PEMs from the maintainer laptop.
             # They are NEVER deployment inputs. Remove only AJ's known generated
@@ -4282,7 +4423,8 @@ def local_deploy():
             tls_material_dir.mkdir(parents=True, exist_ok=True)
             stale_tls_names = {
                 "ajtrade.pem", "ajtrade-key.pem", "ajtrade.csr", "ajtrade-cert-ext.cnf",
-                "ajtrade.srl", "aj-local-root-ca.pem", "aj-local-root-ca-key.pem",
+                "ajtrade.srl", f"{host_file_slug}-local-root-ca.pem", f"{host_file_slug}-local-root-ca-key.pem",
+                "aj-local-root-ca.pem", "aj-local-root-ca-key.pem",
             }
             # GitHub/template TLS material is never a deployment input. Clear
             # only certificate-like files in the two AJ runtime TLS directories;
@@ -4310,14 +4452,17 @@ def local_deploy():
                     raise RuntimeError("Linux SSL root-certificate installation was declined. Deployment stopped before application build/startup.")
                 # Remove only the prior AJ-managed root CA from Linux trust before
                 # installing this deployment's newly generated root. Do not touch
-                old_aj_ca = Path("/usr/local/share/ca-certificates/aj-algohomes-local-root-ca.crt")
-                run(["sudo", "rm", "-f", str(old_aj_ca)])
+                old_aj_ca = Path("/usr/local/share/ca-certificates") / f"aj-algohomes-{host_file_slug}-local-root-ca.crt"
+                legacy_aj_ca = Path("/usr/local/share/ca-certificates/aj-algohomes-local-root-ca.crt")
+                run(["sudo", "rm", "-f", str(old_aj_ca), str(legacy_aj_ca)])
                 run(["sudo", "update-ca-certificates", "--fresh"])
                 print("[TLS] Previous AJ-managed Linux root CA removed; system trust links refreshed.", flush=True)
 
             print(f"TLS key/certificate and matching CA validation: generating a FRESH {tls_mode} HTTPS certificate for {host}...", flush=True)
-            run([str(uv_python), str(tls_generator), "--host", str(host), "--root", str(source),
-                 "--mode", tls_mode], cwd=source)
+            tls_args = [str(uv_python), str(tls_generator), "--host", str(host), "--root", str(source), "--mode", tls_mode]
+            if local_network.get("host_aliases"):
+                tls_args.extend(["--aliases", ",".join(local_network["host_aliases"])])
+            run(tls_args, cwd=source)
 
             if not (cert.is_file() and key.is_file() and windows_ca.is_file()):
                 raise RuntimeError("TLS provisioning did not produce the fresh leaf certificate, private key, and matching root CA.")
@@ -4606,9 +4751,20 @@ def local_deploy():
         if local_network.get("first_run_setup_token"):
             launch_token_file = dest / "server" / ".runtime-cert" / "first-run-launch-token.txt"
             launch_token_file.parent.mkdir(parents=True, exist_ok=True)
-            launch_token_file.write_text(str(local_network["first_run_setup_token"]), encoding="utf-8")
-            try: os.chmod(launch_token_file, 0o600)
-            except OSError: pass
+            token_tmp = launch_token_file.with_name("." + launch_token_file.name + ".tmp")
+            token_value = str(local_network["first_run_setup_token"]).strip() + "\n"
+            token_tmp.write_text(token_value, encoding="utf-8")
+            os.chmod(token_tmp, 0o600)
+            os.replace(token_tmp, launch_token_file)
+            recovery_token_file = dest / ".logs" / "first-run-launch-token.txt"
+            recovery_token_file.parent.mkdir(parents=True, exist_ok=True)
+            recovery_tmp = recovery_token_file.with_name("." + recovery_token_file.name + ".tmp")
+            recovery_tmp.write_text(token_value, encoding="utf-8")
+            os.chmod(recovery_tmp, 0o600)
+            os.replace(recovery_tmp, recovery_token_file)
+            print(f"[FIRST RUN] Primary token: {launch_token_file}", flush=True)
+            print(f"[FIRST RUN] Protected recovery copy: {recovery_token_file}", flush=True)
+            print("[FIRST RUN] Both token copies are retained until successful SuperAdmin registration, then removed automatically.", flush=True)
             runtime_args.extend(["--first-run-token-file", str(launch_token_file)])
             local_network["first_run_setup_token"] = None
         if network_config_path.is_file():
@@ -4621,6 +4777,7 @@ def local_deploy():
                     if network_config.get(key): runtime_args.extend([flag, str(network_config[key])])
             except (OSError, json.JSONDecodeError) as config_error:
                 raise RuntimeError(f"The selected local proxy URL configuration could not be read: {config_error}") from config_error
+        _r14_prestart_validation(dest, local_network)
         runtime_result = run(runtime_args, cwd=dest, capture=False, check=False, show_command=False,
                              env=linux_runtime_env if sys.platform.startswith("linux") else None)
         if runtime_result.returncode == 130:
@@ -4634,6 +4791,16 @@ def local_deploy():
         runtime_url = str(local_network.get("origin") or "").strip()
         if not runtime_url:
             raise RuntimeError("The selected application URL is missing from the deployment configuration.")
+
+        if sys.platform.startswith("linux"):
+            install_linux_management_command(dest)
+            print("\\nPOST-DEPLOYMENT PRODUCTION STATUS", flush=True)
+            status_result = run(
+                ["sudo", "/usr/local/bin/ajalgohomes", "-status"],
+                cwd=dest, capture=False, check=False, show_command=False
+            )
+            if status_result.returncode != 0:
+                print("[WARNING] The management command is installed, but the immediate status report returned a non-zero exit code.", flush=True)
 
         # The AJ-server launcher normally opens the browser after HTTPS readiness.
         # If it reused an already-running service, or its browser hand-off failed,
@@ -4711,7 +4878,7 @@ def local_deploy():
             f"\nINSTALLATION COMPLETE\nApplication: {runtime_url}\nInstall location: {dest}\n"
             "Application build: complete | HTTPS services: ready\n"
             "Complete the one-time SuperAdmin setup: create and confirm the password, then configure at least one broker API.\n"
-            f"Production services continue in the background. Stop this app backend with: node ajalgohomes -stop\n"
+            f"Production services continue in the background. Manage with: sudo ajalgohomes -status / -start production / -stop\n"
             "The deployment menu is ready for another operation."
         )
     except Exception:
@@ -4817,25 +4984,278 @@ def audit_local(root,out):
     print(f"\nAUDIT COMPLETE — read-only. Files inventoried: {len(rows)}\nReports: {out}")
 
 def show_menu() -> int:
-    """Display the four-option deployment menu shared with the Windows BAT launcher."""
+    """Display the five-option Linux deployment menu."""
     print("\n====================================================")
     print("          AJ ALGOHOMES - PRODUCTION DEPLOYMENT")
     print("====================================================")
-    print("  1. Audit AjAlgoHomes (Developers only)")
+    print("  1. Audit AjAlgoHomes")
     print("  2. Deploy AjAlgoHomes (Locally)")
     print("  3. Deploy AjAlgoHomes (Hosted Server)")
-    print("  4. Exit immediately")
+    print("  4. Diagnostics of Server")
+    print("  5. Exit")
     print("====================================================")
     while True:
         try:
-            choice = input("Select an option [1/2/3/4] (type a number, then press Enter): ").strip()
-            if choice in ("1", "2", "3", "4"):
+            choice = input("Select an option [1/2/3/4/5]: ").strip()
+            if choice in ("1", "2", "3", "4", "5"):
                 return int(choice)
-            print("Invalid selection. Enter one number from 1 to 4, then press Enter.")
+            print("Invalid selection. Enter one number from 1 to 5.")
         except (EOFError, KeyboardInterrupt):
-            print("\nCancelled by user.")
-            return 4
+            print("\\nCancelled by user.")
+            return 5
 
+
+
+def _publish_write_env(path: Path, updates: dict[str, str]) -> None:
+    lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines() if path.is_file() else []
+    seen, output = set(), []
+    for line in lines:
+        m = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=", line)
+        key = m.group(1) if m else None
+        if key in updates:
+            if key not in seen:
+                output.append(f"{key}={updates[key]}")
+                seen.add(key)
+        else:
+            output.append(line)
+    for key, value in updates.items():
+        if key not in seen:
+            output.append(f"{key}={value}")
+    tmp = path.with_name(path.name + ".aj-r14.tmp")
+    tmp.write_text("\n".join(output).rstrip() + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def publish_website_configuration() -> int:
+    """Configure public DNS hostnames, TLS certificate and proxy routes for an installed Linux app."""
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
+        raise RuntimeError("Run the Linux deployment menu with sudo/root to publish HTTPS, install certificates and create renewal hooks.")
+    root_text = input(f"Installed AJ AlgoHomes directory [{DEFAULT_LINUX}]: ").strip() or str(DEFAULT_LINUX)
+    root = Path(root_text).expanduser().resolve()
+    launcher = root / "ajalgohomes.js"
+    env_path = root / ".env"
+    routes_path = root / "proxy-routes.json"
+    if not launcher.is_file() or not env_path.is_file() or not routes_path.is_file():
+        raise RuntimeError(f"A complete AJ installation (.env, ajalgohomes.js, proxy-routes.json) was not found at {root}.")
+    env = _read_env_file(env_path)
+    default_host = env.get("AJ_PUBLIC_HOST", "")
+    host = (input(f"Primary public domain [{default_host}]: ").strip() or default_host).lower().rstrip(".")
+    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))+", host):
+        raise RuntimeError("Enter a fully qualified public DNS hostname (not localhost or an IP address).")
+    aliases = []
+    default_www = "www." + host if not host.startswith("www.") else ""
+    if default_www:
+        ans = input(f"Add alias {default_www}? [Y/n]: ").strip().lower()
+        if ans not in ("n", "no"):
+            aliases.append(default_www)
+    more = input("Other DNS aliases (comma-separated, optional): ").strip()
+    if more:
+        aliases.extend(x.strip().lower().rstrip(".") for x in more.split(",") if x.strip())
+    aliases = list(dict.fromkeys(aliases))
+    for alias in aliases:
+        if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))+", alias):
+            raise RuntimeError(f"Invalid DNS alias: {alias}")
+    email = input("ACME certificate contact email (required for public certificate): ").strip()
+    print("\nCERTIFICATE MODE")
+    print("  1. Publicly trusted Let's Encrypt certificate (recommended for internet users)")
+    print("  2. Private domain-specific CA certificate (testing / controlled clients only)")
+    mode = input("Select [1/2]: ").strip()
+    if mode not in ("1", "2"):
+        raise RuntimeError("Select certificate mode 1 or 2.")
+    names = [host] + aliases
+    ip_aliases = []
+    try:
+        ip_aliases.append(_detect_lan_ipv4())
+    except Exception:
+        pass
+    try:
+        with urllib.request.urlopen("https://api.ipify.org", timeout=5) as response:
+            public_candidate = response.read().decode().strip()
+        import ipaddress
+        if not ipaddress.ip_address(public_candidate).is_private:
+            ip_aliases.append(public_candidate)
+    except Exception:
+        pass
+    ip_aliases = list(dict.fromkeys(ip_aliases))
+    if ip_aliases:
+        print("Detected IP route candidates:", ", ".join(ip_aliases))
+        include_ips = input("Add these IP addresses as proxy routes? [Y/n]: ").strip().lower()
+        if include_ips not in ("n", "no"):
+            names.extend(ip_aliases)
+    slug = re.sub(r"[^a-z0-9.-]", "-", host).strip(".")
+    cert_dir = root / "server" / ".runtime-cert"
+    tls_dir = cert_dir / "tls"
+    cert_dir.mkdir(parents=True, exist_ok=True)
+    tls_dir.mkdir(parents=True, exist_ok=True)
+    cert_path = cert_dir / f"{slug}-tls-cert.pem"
+    key_path = cert_dir / f"{slug}-tls-key.pem"
+    ca_path = tls_dir / f"{slug}-local-root-ca.pem"
+    ca_key_path = tls_dir / f"{slug}-local-root-ca-key.pem"
+
+    if mode == "1":
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+            raise RuntimeError("A valid ACME contact email is required.")
+        for name in [host] + aliases:
+            public_dns_check(name)
+        try:
+            probe = socket.socket()
+            probe.bind(("0.0.0.0", 80))
+            probe.close()
+        except OSError as exc:
+            raise RuntimeError("TCP 80 is occupied. Existing service was preserved. Let's Encrypt HTTP-01 standalone validation needs port 80 reachable; configure an ACME webroot/reverse-proxy challenge or free port 80.") from exc
+        sudo = shutil.which("sudo")
+        if not sudo:
+            raise RuntimeError("sudo is required to install/renew a public certificate.")
+        certbot = shutil.which("certbot")
+        if not certbot:
+            if not shutil.which("apt-get"):
+                raise RuntimeError("Certbot is missing and apt-get is unavailable. Install Certbot for this Linux distribution.")
+            run([sudo, "apt-get", "update"])
+            run([sudo, "apt-get", "install", "-y", "certbot"])
+            certbot = shutil.which("certbot") or "/usr/bin/certbot"
+        cmd = [sudo, certbot, "certonly", "--standalone", "--preferred-challenges", "http", "--non-interactive", "--agree-tos", "--email", email]
+        for name in [host] + aliases:
+            cmd.extend(["-d", name])
+        run(cmd)
+        live = Path("/etc/letsencrypt/live") / host
+        if not (live / "fullchain.pem").is_file() or not (live / "privkey.pem").is_file():
+            raise RuntimeError("Let's Encrypt did not create the expected certificate files.")
+        run([sudo, "install", "-o", "root", "-g", "root", "-m", "0644", str(live / "fullchain.pem"), str(cert_path)])
+        run([sudo, "install", "-o", "root", "-g", "root", "-m", "0640", str(live / "privkey.pem"), str(key_path)])
+        print("[PASS] Publicly trusted Let's Encrypt certificate issued.")
+        print("[INFO] Browsers do not need a private CA download for this certificate.")
+        # Deploy hook copies renewed material to the active route paths.
+        hook_dir = Path("/etc/letsencrypt/renewal-hooks/deploy")
+        hook_dir.mkdir(parents=True, exist_ok=True)
+        hook = hook_dir / f"ajalgohomes-{slug}.sh"
+        hook_text = "#!/bin/sh\nset -eu\n" + f"install -o root -g root -m 0644 /etc/letsencrypt/live/{host}/fullchain.pem {shlex.quote(str(cert_path))}\n" + f"install -o root -g root -m 0640 /etc/letsencrypt/live/{host}/privkey.pem {shlex.quote(str(key_path))}\n"
+        hook.write_text(hook_text, encoding="utf-8")
+        hook.chmod(0o755)
+    else:
+        openssl = shutil.which("openssl")
+        if not openssl:
+            raise RuntimeError("OpenSSL is required for private test certificates.")
+        if not ca_key_path.is_file() or not ca_path.is_file():
+            run([openssl, "req", "-x509", "-new", "-nodes", "-newkey", "rsa:3072", "-sha256", "-days", "3650",
+                 "-keyout", str(ca_key_path), "-out", str(ca_path), "-subj", f"/CN={host} Local Root CA",
+                 "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-addext", "subjectKeyIdentifier=hash"])
+        import ipaddress
+        san = ",".join(("IP:" + name) if _is_ip_address(name) else ("DNS:" + name) for name in names)
+        ext = tls_dir / f"{slug}-publish-san.cnf"
+        ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=" + san + "\nauthorityKeyIdentifier=keyid,issuer\n", encoding="ascii")
+        csr = tls_dir / f"{slug}-publish.csr"
+        run([openssl, "req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key_path), "-out", str(csr), "-subj", f"/CN={host}"])
+        run([openssl, "x509", "-req", "-in", str(csr), "-CA", str(ca_path), "-CAkey", str(ca_key_path), "-CAcreateserial", "-out", str(cert_path), "-days", "397", "-sha256", "-extfile", str(ext)])
+        key_path.chmod(0o600); ca_key_path.chmod(0o600); cert_path.chmod(0o644); ca_path.chmod(0o644)
+        sudo = shutil.which("sudo")
+        if sudo:
+            trust = Path("/usr/local/share/ca-certificates") / f"{slug}-local-root-ca.crt"
+            run([sudo, "install", "-m", "0644", str(ca_path), str(trust)])
+            run([sudo, "update-ca-certificates"])
+        print("[INFO] Private CA is not publicly trusted. Every client device must import the CA certificate.")
+        print(f"[CLIENT CA] Server file: {ca_path}")
+        print(f"[CLIENT CA] FileZilla remote path: {ca_path}")
+        print(f"[CLIENT CA] From Windows PowerShell (replace server/key as appropriate): scp -i C:\\path\\to\\ssh-key ubuntu@SERVER_PUBLIC_IP:{ca_path} $env:USERPROFILE\\Downloads\\{slug}-local-root-ca.pem")
+        print(f"[CLIENT CA] Windows import: certutil -user -addstore Root .\\{slug}-local-root-ca.pem")
+        print("[CLIENT CA] Firefox: Settings > Privacy & Security > Certificates > View Certificates > Authorities > Import; trust websites.")
+
+    # Validate the generated cert for every name before changing the live route file.
+    if mode == "1":
+        verify_cert = cert_path
+        verify_key = key_path
+    else:
+        verify_cert = cert_path
+        verify_key = key_path
+    openssl = shutil.which("openssl")
+    for name in names:
+        if mode == "1" and _is_ip_address(name):
+            print(f"[WARNING] Public certificate does not cover direct IP {name}; use the DNS hostname for browser-trusted HTTPS.")
+            continue
+        if mode == "2" and _is_ip_address(name):
+            result = subprocess.run([openssl, "verify", "-CAfile", str(ca_path), "-verify_ip", name, str(verify_cert)], capture_output=True, text=True)
+        elif mode == "2":
+            result = subprocess.run([openssl, "verify", "-CAfile", str(ca_path), "-verify_hostname", name, str(verify_cert)], capture_output=True, text=True)
+        else:
+            result = subprocess.run([openssl, "x509", "-in", str(verify_cert), "-noout", "-checkhost", name], capture_output=True, text=True)
+        if result.returncode:
+            raise RuntimeError(f"Certificate hostname/IP validation failed for {name}: {(result.stderr or result.stdout).strip()}")
+
+    cfg = json.loads(routes_path.read_text(encoding="utf-8-sig"))
+    routes = cfg.get("routes")
+    if not isinstance(routes, dict):
+        raise RuntimeError("proxy-routes.json has no routes object; it was not modified.")
+    old_route = routes.get(env.get("AJ_PUBLIC_HOST", "")) or routes.get(host)
+    if not isinstance(old_route, dict):
+        raise RuntimeError("Could not locate the existing primary application route; no route was changed.")
+    backup = routes_path.with_name(f"proxy-routes.pre-publish-{stamp()}.json")
+    shutil.copy2(routes_path, backup)
+    backend_port = int(env.get("AJ_BACKEND_PORT", old_route.get("targetPort", 3001)))
+    for name in names:
+        existing = routes.get(name)
+        if existing and existing.get("managedBy") not in ("AJ-Institutional-Deployment-Kit", "AJ-Institutional-Deployment-Kit-R14", "AJ-Temporary-WWW-Test-Fix"):
+            raise RuntimeError(f"Existing unmanaged proxy route {name} was preserved; refusing to overwrite it.")
+        route = dict(old_route)
+        route.update({"targetHost": "127.0.0.1", "targetPort": backend_port,
+                      "tlsKey": str(key_path.relative_to(root)), "tlsCert": str(cert_path.relative_to(root)),
+                      "upstreamHostHeader": f"localhost:{backend_port}", "websocketHostHeader": name,
+                      "websocketPaths": ["/ws/market"], "managedBy": "AJ-Institutional-Deployment-Kit-R14",
+                      "deploymentPath": str(root)})
+        routes[name] = route
+    cfg["routes"] = routes
+    cfg["updatedAt"] = dt.datetime.now().astimezone().isoformat()
+    tmp = routes_path.with_suffix(".json.r14.tmp")
+    tmp.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    os.chmod(tmp, routes_path.stat().st_mode & 0o777)
+    os.replace(tmp, routes_path)
+
+    origins = ["https://" + name for name in names]
+    auth_file = root / "server" / "uiauth" / "authRoutes.js"
+    if auth_file.is_file():
+        auth_text = auth_file.read_text(encoding="utf-8-sig")
+        old_origin = '    const configuredValue = String(process.env.AJ_PUBLIC_ORIGIN || "").trim();'
+        new_origin = '    const configuredValue = [process.env.AJ_PUBLIC_ORIGIN || "", process.env.AJ_ALLOWED_BROWSER_ORIGINS || ""].filter(Boolean).join(",").trim();'
+        if old_origin in auth_text:
+            auth_backup = auth_file.with_name(f"authRoutes.pre-r13-publish-{stamp()}.js")
+            shutil.copy2(auth_file, auth_backup)
+            auth_text = auth_text.replace(old_origin, new_origin, 1)
+            auth_file.write_text(auth_text, encoding="utf-8")
+            print("[PASS] Authentication origin allowlist now accepts configured apex/www origins.")
+        elif new_origin not in auth_text:
+            raise RuntimeError("Unsupported authRoutes.js origin policy. .env/routes were not yet updated; review the auth source before publishing aliases.")
+    _publish_write_env(env_path, {"AJ_PUBLIC_ORIGIN": "https://" + host,
+                                  "AJ_PUBLIC_HOST": host,
+                                  "AJ_ALLOWED_BROWSER_ORIGINS": ",".join(origins),
+                                  "PROXY_HOST": "0.0.0.0"})
+    print("\n[PASS] Hostname routes updated:", ", ".join(names))
+    print("[PASS] HTTPS proxy bind configured for all IPv4 interfaces (0.0.0.0).")
+    print("[INFO] Proxy route reload is dynamic where AJ_MULTI_HOST_PROXY_V1 is installed.")
+    try:
+        import urllib.request
+        with urllib.request.urlopen("https://api.ipify.org", timeout=5) as response:
+            public_ip = response.read().decode().strip()
+    except Exception:
+        public_ip = input("Public IPv4 address assigned/routed to this server (if known): ").strip() or "not detected"
+    print("[NETWORK] Detected public egress IP:", public_ip)
+    print("[NETWORK] Listener target: 0.0.0.0:443 (all IPv4 interfaces).")
+    print("[NETWORK] Ensure DNS A records for all hostnames point to the public IP, and cloud security-list/firewall permits inbound TCP 443 (and TCP 80 for ACME renewals).")
+    print("[NETWORK] Public NAT/VNIC routing is provider-specific; wildcard bind does not create a public IP or open a cloud firewall.")
+    print("[BACKUP] Previous routes:", backup)
+    print("[NEXT] Run: sudo ajalgohomes -status")
+    restart = input("Restart AJ AlgoHomes production services now to load the updated .env and auth origin policy? [Y/n]: ").strip().lower()
+    if restart not in ("n", "no"):
+        node = shutil.which("node") or "/usr/bin/node"
+        stop = subprocess.run([node, str(launcher), "-stop"], cwd=root, text=True)
+        if stop.returncode not in (0, 130):
+            print("[WARNING] Stop command returned", stop.returncode, "; inspect status before retrying.")
+        start = subprocess.run([node, str(launcher), "-start", "production"], cwd=root, text=True)
+        if start.returncode:
+            print("[WARNING] Production restart did not pass. Existing proxy may still be serving; inspect .logs/backend.log.")
+        else:
+            subprocess.run([node, str(launcher), "-status"], cwd=root, check=False)
+    else:
+        print("[INFO] Changes are written; restart later with: sudo ajalgohomes -stop && sudo ajalgohomes -start production")
+    return 0
 
 def show_runtime_status() -> int:
     """Read-only runtime diagnostics for the last/default installation."""
@@ -4846,6 +5266,14 @@ def show_runtime_status() -> int:
         install = DEFAULT_LINUX
     print("\nAJ ALGOHOMES - CURRENT PRODUCTION STATUS")
     print(f"Installation: {install}")
+    bootstrap_state = install / "server" / "uiauth" / "data" / "first-run-bootstrap.json"
+    launch_token = install / "server" / ".runtime-cert" / "first-run-launch-token.txt"
+    if bootstrap_state.is_file():
+        print("FIRST-RUN SUPERADMIN: PENDING")
+        recovery_token = install / ".logs" / "first-run-launch-token.txt"
+        print("SETUP TOKEN FILE:", "PRESENT (protected)" if launch_token.is_file() or recovery_token.is_file() else "MISSING - recovery required")
+    else:
+        print("FIRST-RUN SUPERADMIN: NOT PENDING / ALREADY CONSUMED")
     if not (install / "ajalgohomes.js").is_file():
         print("ajalgohomes.js was not found. No status command was run.")
         return 1
@@ -4941,6 +5369,16 @@ def _configure_linux_launcher_runtime_compatibility(launcher_path: Path) -> None
             "No runtime file was modified."
         )
 
+    # Avoid public-DNS hairpin NAT during local production readiness.
+    # Keep the selected hostname for TLS SNI and HTTP Host while connecting to loopback.
+    readiness_marker = "AJ_LINUX_LOCAL_ORIGIN_READINESS_V1"
+    if readiness_marker not in text:
+        old_origin_healthy = 'function originHealthy(origin) {\n  const origins = String(origin).split(",").map(s => s.trim()).filter(Boolean);\n  if (origins.length === 0) return Promise.resolve(false);\n  return Promise.all(origins.map(o => requestUrl(o, 5000))).then(results => results.some(r => r));\n}'
+        new_origin_healthy = '// AJ_LINUX_LOCAL_ORIGIN_READINESS_V1\nfunction originHealthy(origin) {\n  const origins = String(origin).split(",").map(s => s.trim()).filter(Boolean);\n  if (origins.length === 0) return Promise.resolve(false);\n  // Connect to the local HTTPS listener while retaining each origin hostname\n  // for TLS SNI and the HTTP Host header. Do not depend on public DNS hairpin NAT.\n  return Promise.all(origins.map(o => websiteReachable(o, "127.0.0.1", 5000))).then(results => results.some(r => r));\n}'
+        if old_origin_healthy not in text:
+            raise RuntimeError("Unsupported ajalgohomes.js: originHealthy implementation changed; local-loopback readiness patch was not applied.")
+        text = text.replace(old_origin_healthy, new_origin_healthy, 1)
+
     if "const readinessTimeoutMs = IS_WIN ? 330000 : 90000;" not in text:
         deadline = re.compile(r'const\s+deadline\s*=\s*Date\.now\(\)\s*\+\s*330000\s*;')
         text, count = deadline.subn(
@@ -4961,6 +5399,21 @@ def _configure_linux_launcher_runtime_compatibility(launcher_path: Path) -> None
                 "Unsupported ajalgohomes.js: production readiness timeout error message was not found. "
                 "No runtime file was modified."
             )
+
+    # Force the direct HTTPS proxy to accept connections arriving through every
+    # IPv4 interface (loopback, LAN and cloud/NAT-facing NIC). The backend stays
+    # private on 127.0.0.1; only the TLS proxy is externally reachable.
+    if "AJ_LINUX_PROXY_BIND_ALL_IPV4_V1" not in text:
+        bind_anchor = "PROXY_PORT: String(httpsPort)"
+        if bind_anchor not in text:
+            raise RuntimeError("Unsupported ajalgohomes.js: HTTPS proxy environment no longer exposes its configured port; wildcard bind was not applied.")
+        text, bind_count = re.subn(
+            r'PROXY_PORT: String\(httpsPort\)(?!, PROXY_HOST:)',
+            'PROXY_PORT: String(httpsPort), PROXY_HOST: "0.0.0.0" /* AJ_LINUX_PROXY_BIND_ALL_IPV4_V1 */',
+            text
+        )
+        if bind_count < 1:
+            raise RuntimeError("Unsupported ajalgohomes.js: no proxy bind environment was updated.")
 
     # Linux only: use a dedicated Node copy carrying CAP_NET_BIND_SERVICE for
     # the HTTPS proxy process. The normal Node runtime (backend/installer) stays
@@ -5353,9 +5806,10 @@ async function terminateExactLaunchedProxy(pid) {
   const route = verifyProxyRouteConfigured();
   const selectedHostname = String(hostname || route.hostname).trim().toLowerCase().replace(/\\.$/, "");
   if (selectedHostname !== route.hostname) throw new Error(`TLS readiness hostname ${selectedHostname} does not match configured proxy route ${route.hostname}.`);
+  const caSlug = route.hostname.toLowerCase().replace(/[^a-z0-9.-]/g, "-").replace(/^\\.+|\\.+$/g, "") || "aj-host";
   const caCandidates = [
-    path.join(ROOT, "server", ".runtime-cert", "tls", "aj-local-root-ca.pem"),
-    path.join(path.dirname(route.tlsCertPath), "aj-local-root-ca.pem")
+    path.join(ROOT, "server", ".runtime-cert", "tls", `${caSlug}-local-root-ca.pem`),
+    path.join(path.dirname(route.tlsCertPath), `${caSlug}-local-root-ca.pem`)
   ];
   let deploymentRootCa;
   for (const caPath of [...new Set(caCandidates)]) {
@@ -5535,8 +5989,8 @@ async function terminateExactLaunchedProxy(pid) {
         raise RuntimeError("Linux runtime validation: proxy readiness does not derive the selected hostname from proxy-routes.json.")
     if text.count("httpsCertificateResponds(port, hostname)") < 2:
         raise RuntimeError("Linux runtime validation: HTTPS readiness does not use the selected hostname for both initial and stable probes.")
-    if 'path.join(ROOT, "server", ".runtime-cert", "tls", "aj-local-root-ca.pem")' not in text:
-        raise RuntimeError("Linux runtime validation: generated deployment CA path is not checked under server/.runtime-cert/tls.")
+    if '`${caSlug}-local-root-ca.pem`' not in text or 'route.hostname.toLowerCase().replace(/[^a-z0-9.-]/g, "-")' not in text:
+        raise RuntimeError("Linux runtime validation: hostname-specific deployment CA path is not derived from the selected proxy route.")
 
     # Dedicated direct-443 startup must not be recorded as a shared proxy.
     # Shared bookkeeping is retained only for the explicitly selected shared-proxy mode.
@@ -5853,6 +6307,8 @@ def run_embedded_launcher_validation(source_root: Path, temp_root: Path) -> None
             "PID 0/unknown and multiple owners are never accepted",
             "async function terminateExactLaunchedProxy(pid)",
             "function verifyProxyRouteConfigured()", "async function httpsCertificateResponds(port, hostname)",
+            "AJ_LINUX_LOCAL_ORIGIN_READINESS_V1", 'websiteReachable(o, "127.0.0.1", 5000)',
+            "AJ_LINUX_PROXY_BIND_ALL_IPV4_V1", 'PROXY_HOST: "0.0.0.0"',
             "rejectUnauthorized: true", "checkServerIdentity: (_host, certificate)",
             "parentPid: 0", "status.match(/^PPid:\\s*(\\d+)/m)",
         )
@@ -5869,7 +6325,7 @@ let captured=null;const ca=Buffer.from("AJ-DEPLOYMENT-ROOT-CA");
 const route={targetHost:"127.0.0.1",targetPort:3001,tlsCert:"server/.runtime-cert/ajalgohomes.in-tls-cert.pem",tlsKey:"server/.runtime-cert/ajalgohomes.in-tls-key.pem"};
 const ctx={ROOT:"/opt/AJ",path,URL,Buffer,envValue:(names,fallback)=>names[0]==="AJ_PUBLIC_ORIGIN"?"https://ajalgohomes.in":fallback,
  readProxyRoutes:()=>({routes:{"ajalgohomes.in":route}}),
- fs:{existsSync:p=>p.endsWith("ajalgohomes.in-tls-cert.pem")||p.endsWith("ajalgohomes.in-tls-key.pem")||p.endsWith("/tls/aj-local-root-ca.pem"),readFileSync:p=>{if(!p.endsWith("/tls/aj-local-root-ca.pem"))throw Error("unexpected CA path "+p);return ca;}},
+ fs:{existsSync:p=>p.endsWith("ajalgohomes.in-tls-cert.pem")||p.endsWith("ajalgohomes.in-tls-key.pem")||p.endsWith("/tls/ajalgohomes.in-local-root-ca.pem"),readFileSync:p=>{if(!p.endsWith("/tls/ajalgohomes.in-local-root-ca.pem"))throw Error("unexpected CA path "+p);return ca;}},
  https:{request:(options,callback)=>{captured=options;const req={on(){return req;},end(){callback({resume(){}});}};return req;}},
  require:name=>name==="node:tls"?{checkServerIdentity:()=>undefined}:require(name),appendLog:()=>{}};
 vm.runInNewContext(src.slice(a,b)+"\nthis.api={verifyProxyRouteConfigured,httpsCertificateResponds};",ctx);
@@ -5881,6 +6337,19 @@ vm.runInNewContext(src.slice(a,b)+"\nthis.api={verifyProxyRouteConfigured,httpsC
         tls_harness = subprocess.run([node, str(tls_harness_path), str(launcher)], text=True, capture_output=True, timeout=20)
         if tls_harness.returncode or "SELECTED_HOST_AND_DEPLOYMENT_CA_READINESS_PASS" not in tls_harness.stdout:
             raise RuntimeError("Linux proxy TLS readiness regression test failed: " + (tls_harness.stderr or tls_harness.stdout))
+        local_origin_harness = r"""
+const vm=require("node:vm"),fs=require("node:fs"),assert=require("node:assert/strict"),src=fs.readFileSync(process.argv[2],"utf8");
+const a=src.indexOf("function originHealthy(origin)"),b=src.indexOf("\nfunction getWindowsListeners",a);
+if(a<0||b<0)throw Error("originHealthy helper region missing");
+const calls=[];const ctx={Promise,websiteReachable:(origin,address,timeout)=>{calls.push({origin,address,timeout});return Promise.resolve(true);}};
+vm.runInNewContext(src.slice(a,b)+"\nthis.api={originHealthy};",ctx);
+(async()=>{const ok=await ctx.api.originHealthy("https://ajalgohomes.in");assert.equal(ok,true);assert.equal(calls[0].address,"127.0.0.1");assert.equal(calls[0].origin,"https://ajalgohomes.in");console.log("LOCAL_ORIGIN_READINESS_LOOPBACK_SNI_TARGET_PASS");})().catch(e=>{console.error(e);process.exitCode=1});
+"""
+        local_origin_path = root / "linux-local-origin-readiness-harness.cjs"
+        local_origin_path.write_text(textwrap.dedent(local_origin_harness), encoding="utf-8")
+        local_origin_result = subprocess.run([node, str(local_origin_path), str(launcher)], text=True, capture_output=True, timeout=20)
+        if local_origin_result.returncode or "LOCAL_ORIGIN_READINESS_LOOPBACK_SNI_TARGET_PASS" not in local_origin_result.stdout:
+            raise RuntimeError("Linux local-origin readiness regression test failed: " + (local_origin_result.stderr or local_origin_result.stdout))
         inspector_match = re.search(r"const AJ_LINUX_PROC_INSPECTOR_PY = String.raw`(.*?)`;", patched, re.S)
         if not inspector_match:
             raise RuntimeError("Linux runtime validation failed: embedded privileged Python proc inspector is missing.")
@@ -5984,7 +6453,7 @@ vm.runInNewContext(src.slice(cleanStart,cleanEnd)+"\nthis.cleanup=terminateExact
                 raise RuntimeError("Linux runtime validation failed: direct-443 route is not isolated to the selected hostname.")
 
         shared_source = inspect.getsource(configure_shared_proxy)
-        if 'routes[host] = {' not in shared_source or 'cfg["routes"] = routes' not in shared_source or 'routes.clear()' in shared_source:
+        if not any(anchor in shared_source for anchor in ('routes[host] = {', 'routes[host] = primary_route')) or 'cfg["routes"] = routes' not in shared_source or 'routes.clear()' in shared_source:
             raise RuntimeError("Linux runtime validation failed: shared-proxy route preservation is not present.")
 
         # Confirm the freshly cloned GitHub source provides the canonical launcher,
@@ -6011,26 +6480,28 @@ def main():
         raise RuntimeError("This deployment engine requires a native Linux host.")
     import argparse
     parser = argparse.ArgumentParser(description="AJ AlgoHomes Linux production deployment engine")
-    parser.add_argument("--mode", choices=("1", "2", "3", "4"), required=False,
-                        help="1=audit, 2=local deployment, 3=hosted deployment, 4=exit")
+    parser.add_argument("--mode", choices=("1", "2", "3", "4", "5"), required=False,
+                        help="1=audit, 2=local deployment, 3=hosted deployment, 4=server diagnostics, 5=exit")
     args = parser.parse_args()
     print("AJ ALGOHOMES PRODUCTION DEPLOYMENT", flush=True)
     print(f"OPERATING SYSTEM: {platform.platform()}\\nDEPLOYMENT ROUTE: LINUX", flush=True)
     choices = [int(args.mode)] if args.mode is not None else None
     while True:
         n = choices.pop(0) if choices else show_menu()
-        if n == 4:
+        if n == 5:
             print("Exit selected.")
             return 0
         try:
             if n == 1:
                 root = input(f"Existing AjAlgoHomes project path [{DEFAULT_LINUX}]: ").strip() or str(DEFAULT_LINUX)
                 audit_local(Path(root), KIT_ROOT / "deployment-audit")
-                print("Developer audit complete. No project files or services changed.")
+                print("Audit complete. No project files or services changed.")
             elif n == 2:
                 local_deploy()
             elif n == 3:
                 hosted_deploy()
+            elif n == 4:
+                diagnostics_menu()
         except KeyboardInterrupt:
             print("\\nOperation cancelled by user.", flush=True)
             if args.mode is not None:
@@ -6041,6 +6512,726 @@ def main():
                 return 1
         if args.mode is not None:
             return 0
+
+
+
+# R14 server diagnostics and pre-start validation
+def _r14_auth_state(root: Path) -> dict:
+    """Inspect first-run state using the application's actual SQLite auth database."""
+    import sqlite3, hashlib
+    root = Path(root).expanduser().resolve()
+    data_dir = root / "server" / "uiauth" / "data"
+    bootstrap = data_dir / "first-run-bootstrap.json"
+    db_path = data_dir / "aj-auth.sqlite"
+    token_paths = [
+        root / "server" / ".runtime-cert" / "first-run-launch-token.txt",
+        root / ".logs" / "first-run-launch-token.txt",
+    ]
+    state = {"root": root, "data_dir": data_dir, "bootstrap": bootstrap,
+             "db": db_path, "token_paths": token_paths, "account_count": None,
+             "db_valid": False, "bootstrap_valid": False, "token_valid": False,
+             "email": None, "reason": ""}
+    if db_path.is_file():
+        try:
+            with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5) as db:
+                table = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='aj_users'").fetchone()
+                if table:
+                    state["account_count"] = int(db.execute("SELECT COUNT(*) FROM aj_users").fetchone()[0])
+                    state["db_valid"] = True
+                else:
+                    state["reason"] = "The auth database does not contain the expected aj_users table."
+        except (sqlite3.Error, OSError) as exc:
+            state["reason"] = f"Auth database could not be safely inspected: {exc}"
+    else:
+        state["reason"] = "Auth database is not present."
+    if bootstrap.is_file():
+        try:
+            payload = json.loads(bootstrap.read_text(encoding="utf-8"))
+            email = str(payload.get("email", "")).strip().lower()
+            token_hash = str(payload.get("tokenHash", "")).strip().lower()
+            if (re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
+                    and re.fullmatch(r"[0-9a-f]{64}", token_hash)):
+                state["bootstrap_valid"] = True
+                state["email"] = email
+                state["token_hash"] = token_hash
+            else:
+                state["reason"] = "Bootstrap JSON is missing a valid email or SHA-256 tokenHash."
+        except (OSError, ValueError, AttributeError) as exc:
+            state["reason"] = f"Bootstrap JSON is invalid: {exc}"
+    tokens = []
+    for token_path in token_paths:
+        try:
+            if token_path.is_file():
+                candidate = token_path.read_text(encoding="utf-8").strip()
+                if candidate:
+                    tokens.append(candidate)
+        except OSError:
+            continue
+    if state["bootstrap_valid"]:
+        expected = state["token_hash"]
+        state["token_valid"] = any(
+            secrets.compare_digest(hashlib.sha256(value.encode("utf-8")).hexdigest(), expected)
+            for value in tokens
+        )
+    state["token_present"] = bool(tokens)
+    return state
+
+
+def _r14_print_result(name: str, status: str, detail: str, action: str = "") -> dict:
+    marker = {"PASS": "[PASS]", "WARNING": "[WARNING]", "FAIL": "[FAIL]"}.get(status, "[INFO]")
+    print(f"{marker} {name}: {detail}")
+    if action:
+        print(f"        Recommended action: {action}")
+    return {"name": name, "status": status, "detail": detail, "action": action}
+
+
+def _r14_run(cmd, timeout=12):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return subprocess.CompletedProcess(cmd, 127, "", str(exc))
+
+
+def _r14_runtime_diagnostic():
+    results = []
+    for label, candidates, version_args in (
+        ("Node.js", ("node",), ("--version",)),
+        ("npm", ("npm",), ("--version",)),
+        ("Python 3", ("python3",), ("--version",)),
+        ("pip", ("pip3", "pip"), ("--version",)),
+        ("Astral UV", ("uv",), ("--version",)),
+    ):
+        executable = next((shutil.which(x) for x in candidates if shutil.which(x)), None)
+        if not executable:
+            results.append(_r14_print_result(label, "WARNING", "Not found on the current process PATH.",
+                                             "Install the supported runtime or add its executable directory to the user's persistent login PATH."))
+            continue
+        probe = _r14_run([executable, *version_args], timeout=8)
+        output = (probe.stdout or probe.stderr).strip().splitlines()
+        results.append(_r14_print_result(label, "PASS" if probe.returncode == 0 else "FAIL",
+                                         f"{executable} — {output[0] if output else 'version probe returned no output'}",
+                                         "" if probe.returncode == 0 else "Repair the runtime installation and retry."))
+    path_entries = [x for x in os.environ.get("PATH", "").split(os.pathsep) if x]
+    results.append(_r14_print_result("Current PATH", "PASS" if path_entries else "WARNING",
+                                     f"{len(path_entries)} executable search directories are active in this process."))
+    profile_files = [Path.home() / x for x in (".profile", ".bash_profile", ".bashrc", ".zprofile")]
+    profile_hits = []
+    for profile in profile_files:
+        try:
+            if profile.is_file() and re.search(r"(?im)^\s*(?:export\s+)?PATH\s*=", profile.read_text(errors="replace")):
+                profile_hits.append(profile.name)
+        except OSError:
+            pass
+    results.append(_r14_print_result("Persistent login PATH", "PASS" if profile_hits else "WARNING",
+                                     "PATH entries found in " + ", ".join(profile_hits) if profile_hits else "No explicit PATH assignment found in common login profiles.",
+                                     "Check the login shell profile used by the deployment account; non-interactive sudo sessions may have a different PATH."))
+    return results
+
+
+def _r14_diagnostic_superadmin(root: Path, allow_repair=True):
+    import hashlib
+    print("\nFIRST-TIME SUPERADMIN SETUP")
+    state = _r14_auth_state(root)
+    results = []
+    if state["db_valid"] and state["account_count"] > 0:
+        results.append(_r14_print_result("SuperAdmin setup", "PASS",
+                                         f"Setup is complete; {state['account_count']} account record(s) exist."))
+        # The application invalidates these after successful registration. Remove only
+        # stale first-run authorization artifacts once the database confirms completion.
+        stale = []
+        for path in [state["bootstrap"], *state["token_paths"]]:
+            if path.is_file():
+                stale.append(path)
+        if stale:
+            for path in stale:
+                try:
+                    path.unlink()
+                except OSError as exc:
+                    results.append(_r14_print_result("Stale setup authorization", "WARNING",
+                                                     f"Could not invalidate {path}: {exc}",
+                                                     "Remove the stale authorization file with the application stopped only if it is confirmed unused."))
+            if all(not p.exists() for p in stale):
+                results.append(_r14_print_result("Setup authorization", "PASS",
+                                                 "Stale bootstrap/token files were invalidated because an account already exists."))
+        return results
+    if not state["db_valid"]:
+        results.append(_r14_print_result("Auth database", "FAIL", state["reason"] or "The auth database cannot confirm account state.",
+                                         "Restore/repair the application auth database before attempting token recovery. No token was generated."))
+        return results
+    if state["account_count"] != 0:
+        return results
+    if not state["bootstrap"].is_file() or not state["bootstrap_valid"]:
+        results.append(_r14_print_result("Bootstrap JSON", "FAIL",
+                                         state["reason"] or "Bootstrap JSON is missing or invalid.",
+                                         "Restore the matching bootstrap record from a protected backup. A new bootstrap record is not guessed automatically."))
+        return results
+    results.append(_r14_print_result("Bootstrap JSON", "PASS",
+                                     f"Valid first-run bootstrap exists for {state['email']}."))
+    if state["token_valid"]:
+        results.append(_r14_print_result("First-run token", "PASS",
+                                         "A token file matches the bootstrap SHA-256 hash. Token contents are not displayed."))
+    else:
+        results.append(_r14_print_result("First-run token", "FAIL",
+                                         "Setup is pending, but no existing token matches the bootstrap authorization hash.",
+                                         "Regenerate a token only after confirming the database still contains zero users."))
+        if allow_repair:
+            answer = input("Regenerate the missing/invalid first-run token and update bootstrap authorization? [y/N]: ").strip().lower()
+            if answer in ("y", "yes"):
+                # Re-read immediately before mutation to prevent a race with account creation.
+                fresh = _r14_auth_state(root)
+                if not fresh["db_valid"] or fresh["account_count"] != 0 or not fresh["bootstrap_valid"]:
+                    results.append(_r14_print_result("Token recovery", "FAIL",
+                                                     "Setup state changed or cannot be verified; no token was created."))
+                else:
+                    token = secrets.token_urlsafe(32)
+                    payload = json.loads(fresh["bootstrap"].read_text(encoding="utf-8"))
+                    payload["tokenHash"] = hashlib.sha256(token.encode("utf-8")).hexdigest()
+                    fresh["bootstrap"].parent.mkdir(parents=True, exist_ok=True)
+                    fd, tmp_name = tempfile.mkstemp(prefix=".first-run-bootstrap.", dir=str(fresh["bootstrap"].parent))
+                    try:
+                        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                            json.dump(payload, stream, indent=2)
+                            stream.write("\n")
+                            stream.flush()
+                            os.fsync(stream.fileno())
+                        os.chmod(tmp_name, 0o600)
+                        os.replace(tmp_name, fresh["bootstrap"])
+                    except Exception:
+                        try: os.unlink(tmp_name)
+                        except OSError: pass
+                        raise
+                    for token_path in fresh["token_paths"]:
+                        token_path.parent.mkdir(parents=True, exist_ok=True)
+                        fd, token_tmp = tempfile.mkstemp(prefix=".first-run-token.", dir=str(token_path.parent))
+                        try:
+                            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                                stream.write(token + "\n")
+                                stream.flush()
+                                os.fsync(stream.fileno())
+                            os.chmod(token_tmp, 0o600)
+                            os.replace(token_tmp, token_path)
+                        except Exception:
+                            try: os.unlink(token_tmp)
+                            except OSError: pass
+                            raise
+                    results.append(_r14_print_result("Token recovery", "PASS",
+                                                     "A new protected token was generated and both protected token files were updated. The token itself was not displayed."))
+    return results
+
+
+def _r14_env_values(root: Path) -> dict:
+    env = {}
+    try:
+        env.update(_read_env_file(root / ".env"))
+    except Exception:
+        pass
+    env.update({k: v for k, v in os.environ.items() if k.startswith("AJ_") or k in ("PROXY_HOST",)})
+    return env
+
+
+def _r14_domain_diagnostic(root: Path):
+    print("\nDOMAIN, HOSTNAME AND ORIGIN")
+    env = _r14_env_values(root)
+    host = str(env.get("AJ_PUBLIC_HOST", "")).strip().lower()
+    origin = str(env.get("AJ_PUBLIC_ORIGIN", "")).strip()
+    results = []
+    system_host = socket.gethostname()
+    results.append(_r14_print_result("Server hostname", "PASS" if system_host else "WARNING", system_host or "Unavailable."))
+    if not host:
+        results.append(_r14_print_result("Selected domain", "WARNING", "AJ_PUBLIC_HOST is not configured.",
+                                         "Set AJ_PUBLIC_HOST during deployment/publish configuration."))
+    else:
+        try:
+            parsed = parse_https_origin(origin or host, require_public_hostname=False)
+            status = "PASS" if parsed["hostname"] == host else "FAIL"
+            results.append(_r14_print_result("Selected domain / public origin", status,
+                                             f"Host={host}; origin={origin or '(not set)'}",
+                                             "" if status == "PASS" else "Align AJ_PUBLIC_HOST and AJ_PUBLIC_ORIGIN with the selected certificate and proxy route."))
+        except Exception as exc:
+            results.append(_r14_print_result("Public origin", "FAIL", str(exc),
+                                             "Use a valid HTTPS origin without a path, query or fragment."))
+    for key in ("AJ_BACKEND_PORT", "AJ_FRONTEND_PORT", "AJ_HTTPS_PORT"):
+        value = env.get(key)
+        if value:
+            try:
+                valid = 1 <= int(value) <= 65535
+            except (TypeError, ValueError):
+                valid = False
+            results.append(_r14_print_result(key, "PASS" if valid else "FAIL", str(value),
+                                             "" if valid else "Set a valid TCP port from 1 to 65535."))
+    return results
+
+
+def _r14_encryption_diagnostic(root: Path, allow_repair=True):
+    print("\nCONFIGURATION ENCRYPTION")
+    env = _r14_env_values(root)
+    key = str(env.get("AJ_CONFIG_ENCRYPTION_KEY", "")).strip()
+    # Look for strong indicators of encrypted persisted settings, without dumping values.
+    encrypted_files = []
+    for base in (root / "server", root / "config", root / "data"):
+        if not base.exists():
+            continue
+        for current, dirs, files in os.walk(base):
+            dirs[:] = [d for d in dirs if d not in {"node_modules", ".git", "__pycache__"}]
+            for name in files:
+                path = Path(current) / name
+                if path.stat().st_size > 2_000_000:
+                    continue
+                low = name.lower()
+                if any(token in low for token in ("encrypted", "secrets.enc", "credentials.enc", "settings.enc")):
+                    encrypted_files.append(path)
+                    continue
+                if path.suffix.lower() in {".json", ".json5"}:
+                    try:
+                        sample = path.read_text(encoding="utf-8", errors="ignore")[:500_000].lower()
+                        if re.search(r'"(?:ciphertext|encryptedvalue|encrypted_value|encrypteddata|encrypted_data|sealedvalue)"\s*:', sample):
+                            encrypted_files.append(path)
+                    except OSError:
+                        pass
+    if key:
+        # Never print or hash-display the secret; only report presence and basic strength.
+        good = len(key) >= 32
+        _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "PASS" if good else "WARNING",
+                          "Present; value withheld." if good else "Present but shorter than 32 characters; value withheld.",
+                          "" if good else "Confirm the application's documented key-length requirement before changing it.")
+        return []
+    if encrypted_files:
+        _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "FAIL",
+                          f"Key is missing while {len(encrypted_files)} possible encrypted configuration file(s) exist.",
+                          "Restore the original key from a protected backup. Do not generate a replacement; it cannot decrypt existing data.")
+        return [{"status": "FAIL", "name": "Encryption key", "detail": "Missing while encrypted data may exist."}]
+    _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "WARNING",
+                      "Not configured; no encrypted settings were detected by the conservative file scan.",
+                      "Generate a key only if the application feature requiring configuration encryption is enabled.")
+    if allow_repair:
+        answer = input("Generate and persist AJ_CONFIG_ENCRYPTION_KEY because no encrypted settings were detected? [y/N]: ").strip().lower()
+        if answer in ("y", "yes"):
+            generated = secrets.token_urlsafe(48)
+            env_path = root / ".env"
+            _publish_write_env(env_path, {"AJ_CONFIG_ENCRYPTION_KEY": generated})
+            try: os.chmod(env_path, 0o600)
+            except OSError: pass
+            _r14_print_result("Encryption key generation", "PASS",
+                              "A new key was saved to the protected .env file. The value was not displayed.")
+    return []
+
+
+def _r14_dns_diagnostic(host: str):
+    print("\nDNS DIAGNOSTICS")
+    if not host:
+        return [_r14_print_result("DNS", "WARNING", "No selected public hostname is configured.")]
+    results = []
+    for resolver in ("1.1.1.1", "8.8.8.8"):
+        dig = shutil.which("dig")
+        if dig:
+            for record in ("A", "AAAA"):
+                probe = _r14_run([dig, "+time=3", "+tries=1", "+short", record, host, "@" + resolver], timeout=6)
+                answers = [x.strip() for x in probe.stdout.splitlines() if x.strip()]
+                results.append(_r14_print_result(f"Public DNS {record} via {resolver}",
+                                                 "PASS" if answers else "WARNING",
+                                                 ", ".join(answers) if answers else "No answer or resolver unavailable.",
+                                                 "Check the DNS provider's records and remove stale AAAA records if IPv6 ingress is not configured." if record == "AAAA" else "Confirm the public A record points to this server's public address."))
+        else:
+            results.append(_r14_print_result("Public DNS", "WARNING", "dig is not installed; public recursive DNS could not be queried.",
+                                             "Install dnsutils/bind-utils or use an available DNS diagnostic tool."))
+            break
+    if dig:
+        ns_probe = _r14_run([dig, "+time=3", "+tries=1", "+short", "NS", host], timeout=6)
+        nameservers = [x.strip().rstrip(".") for x in ns_probe.stdout.splitlines() if x.strip()]
+        if nameservers:
+            for nameserver in nameservers[:6]:
+                auth_probe = _r14_run([dig, "+time=3", "+tries=1", "+short", "A", host, "@" + nameserver], timeout=6)
+                answers = [x.strip() for x in auth_probe.stdout.splitlines() if x.strip()]
+                results.append(_r14_print_result(f"Authoritative DNS via {nameserver}",
+                                                 "PASS" if answers else "WARNING",
+                                                 ", ".join(answers) if answers else "No authoritative A answer returned.",
+                                                 "Confirm the authoritative zone contains the expected apex A record." if not answers else ""))
+        else:
+            results.append(_r14_print_result("Authoritative DNS", "WARNING",
+                                             "No authoritative nameservers could be discovered."))
+    try:
+        local = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        local_values = sorted({item[4][0] for item in local})
+        results.append(_r14_print_result("Local resolver", "PASS" if local_values else "WARNING",
+                                         ", ".join(local_values) if local_values else "No local resolver answer."))
+    except OSError as exc:
+        results.append(_r14_print_result("Local resolver", "FAIL", str(exc),
+                                         "Inspect /etc/resolv.conf, systemd-resolved and local DNS overrides."))
+    hosts = Path("/etc/hosts")
+    if hosts.is_file():
+        matches = [line.strip() for line in hosts.read_text(errors="replace").splitlines()
+                   if not line.lstrip().startswith("#") and re.search(rf"(?i)(?:^|\s){re.escape(host)}(?:\s|$)", line)]
+        results.append(_r14_print_result("/etc/hosts override", "WARNING" if matches else "PASS",
+                                         " | ".join(matches) if matches else "No matching local hostname override found.",
+                                         "Review only the matching hostname entry; preserve unrelated host mappings." if matches else ""))
+    return results
+
+
+def _r14_network_diagnostic(root: Path):
+    print("\nPROXY AND NETWORK BINDINGS")
+    env = _r14_env_values(root)
+    routes_path = root / "proxy-routes.json"
+    results = []
+    ss = shutil.which("ss")
+    listener_output = ""
+    if ss:
+        probe = _r14_run([ss, "-lntp"], timeout=10)
+        listener_output = probe.stdout
+        for label, key, fallback in (("Backend", "AJ_BACKEND_PORT", "3001"),
+                                     ("Frontend", "AJ_FRONTEND_PORT", "5173"),
+                                     ("HTTPS ingress", "AJ_HTTPS_PORT", "443")):
+            port = str(env.get(key, fallback))
+            matches = [line.strip() for line in listener_output.splitlines() if re.search(rf":{re.escape(port)}(?:\s|$)", line)]
+            results.append(_r14_print_result(f"{label} listener TCP/{port}", "PASS" if matches else "WARNING",
+                                             " | ".join(matches) if matches else "No listener currently detected.",
+                                             "Confirm the configured service is started and bound to the intended interface." if not matches else ""))
+    else:
+        results.append(_r14_print_result("Socket inspection", "WARNING", "ss is unavailable; listener ownership cannot be inspected.",
+                                         "Install iproute2."))
+    ip_cmd = shutil.which("ip")
+    if ip_cmd:
+        addr_probe = _r14_run([ip_cmd, "-brief", "address"], timeout=8)
+        if addr_probe.returncode == 0:
+            useful = [line.strip() for line in addr_probe.stdout.splitlines()
+                      if "127.0.0.1" not in line and " lo " not in line]
+            results.append(_r14_print_result("LAN interface addresses", "PASS" if useful else "WARNING",
+                                             " | ".join(useful[:8]) if useful else "No non-loopback interface address found."))
+    results.append(_r14_print_result("Public ingress verification", "WARNING",
+                                     "Not independently verifiable from this server alone; local curl/TLS success is not proof of Internet reachability.",
+                                     "Verify from an external network and check cloud security lists/NSGs, provider routing, public IP mapping and inbound TCP 80/443."))
+    if routes_path.is_file():
+        try:
+            cfg = json.loads(routes_path.read_text(encoding="utf-8-sig"))
+            routes = cfg.get("routes")
+            if not isinstance(routes, dict):
+                raise ValueError("routes must be a JSON object")
+            host = str(env.get("AJ_PUBLIC_HOST", "")).strip()
+            route = routes.get(host) if host else None
+            if route is None and routes:
+                route = next(iter(routes.values()))
+            if not isinstance(route, dict):
+                results.append(_r14_print_result("Proxy route", "WARNING", "No route matching the configured public hostname was found."))
+            else:
+                target_host = str(route.get("targetHost", "127.0.0.1"))
+                target_port = int(route.get("targetPort", 0))
+                results.append(_r14_print_result("Proxy upstream", "PASS" if target_host in ("127.0.0.1", "::1", "localhost") and 1 <= target_port <= 65535 else "WARNING",
+                                                 f"{target_host}:{target_port}",
+                                                 "Check the route's upstream host and backend port against the application configuration."))
+                if target_port:
+                    try:
+                        with socket.create_connection((target_host, target_port), timeout=3):
+                            results.append(_r14_print_result("Proxy-to-backend TCP", "PASS", f"Connected to {target_host}:{target_port}."))
+                    except OSError as exc:
+                        results.append(_r14_print_result("Proxy-to-backend TCP", "FAIL", str(exc),
+                                                         "Check backend process status, target port and loopback binding."))
+        except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            results.append(_r14_print_result("Proxy route configuration", "FAIL", str(exc),
+                                             "Validate proxy-routes.json and restore a known-good backup if malformed."))
+    else:
+        results.append(_r14_print_result("Proxy route configuration", "WARNING", "proxy-routes.json is missing."))
+    for command, args in (("ufw", ["status", "verbose"]), ("iptables", ["-S", "INPUT"]), ("nft", ["list", "ruleset"])):
+        exe = shutil.which(command)
+        if not exe:
+            results.append(_r14_print_result(command, "WARNING", "Command not installed; this firewall layer was not inspected."))
+            continue
+        cmd = [exe, *args]
+        if hasattr(os, "geteuid") and os.geteuid() != 0 and shutil.which("sudo"):
+            cmd = [shutil.which("sudo"), "-n", *cmd]
+        probe = _r14_run(cmd, timeout=10)
+        detail = (probe.stdout or probe.stderr).strip().splitlines()
+        results.append(_r14_print_result(command, "PASS" if probe.returncode == 0 else "WARNING",
+                                         (detail[0][:240] if detail else "No output.") +
+                                         (" (read-only inspection)" if probe.returncode == 0 else " (not readable in this session)")))
+    return results
+
+
+def _r14_https_diagnostic(root: Path, allow_export=True):
+    print("\nHTTPS AND CERTIFICATES")
+    env = _r14_env_values(root)
+    routes_path = root / "proxy-routes.json"
+    results = []
+    host = str(env.get("AJ_PUBLIC_HOST", "")).strip()
+    cert_candidates = []
+    if routes_path.is_file():
+        try:
+            cfg = json.loads(routes_path.read_text(encoding="utf-8-sig"))
+            routes = cfg.get("routes", {})
+            route = routes.get(host) if host else None
+            if route is None and routes:
+                route = next(iter(routes.values()))
+            if isinstance(route, dict):
+                for field in ("tlsCert", "tlsKey"):
+                    value = route.get(field)
+                    if value:
+                        p = Path(value)
+                        cert_candidates.append(p if p.is_absolute() else root / p)
+        except Exception:
+            pass
+    cert = next((p for p in cert_candidates if p.name.lower().endswith((".pem", ".crt")) and p.is_file()), None)
+    if cert:
+        openssl = shutil.which("openssl")
+        if openssl:
+            probe = _r14_run([openssl, "x509", "-in", str(cert), "-noout", "-subject", "-issuer", "-dates", "-ext", "subjectAltName"], timeout=10)
+            results.append(_r14_print_result("Certificate inspection", "PASS" if probe.returncode == 0 else "FAIL",
+                                             (probe.stdout or probe.stderr).strip() or "No certificate details.",
+                                             "Replace an invalid certificate with a verified certificate and matching route configuration." if probe.returncode else ""))
+            if host and probe.returncode == 0:
+                check = _r14_run([openssl, "x509", "-in", str(cert), "-noout", "-checkhost", host], timeout=8)
+                results.append(_r14_print_result("Hostname/SAN coverage", "PASS" if check.returncode == 0 else "FAIL",
+                                                 f"Certificate hostname check for {host}: {(check.stdout or check.stderr).strip()}",
+                                                 "Issue or install a certificate whose SAN covers the selected hostname." if check.returncode else ""))
+        else:
+            results.append(_r14_print_result("OpenSSL", "WARNING", "OpenSSL is unavailable; certificate validity was not verified."))
+    else:
+        results.append(_r14_print_result("Certificate file", "WARNING", "No certificate path could be resolved from the active proxy route."))
+    if host:
+        try:
+            with socket.create_connection(("127.0.0.1", int(env.get("AJ_HTTPS_PORT", "443"))), timeout=3) as raw:
+                context = ssl.create_default_context()
+                with context.wrap_socket(raw, server_hostname=host) as tls:
+                    results.append(_r14_print_result("Local loopback HTTPS/SNI", "PASS",
+                                                     f"TLS {tls.version()} negotiated for {host}; this verifies local ingress only."))
+        except Exception as exc:
+            results.append(_r14_print_result("Local loopback HTTPS/SNI", "FAIL", str(exc),
+                                             "Check the HTTPS proxy listener, SNI route, certificate chain and local CA trust."))
+    if cert and allow_export:
+        export = input("Export the public server certificate or local root CA certificate (never a private key)? [y/N]: ").strip().lower()
+        if export in ("y", "yes"):
+            candidates = [cert]
+            for candidate in (root / "server" / ".runtime-cert" / "tls").glob("*root-ca*.pem"):
+                if "key" not in candidate.name.lower() and candidate.is_file():
+                    candidates.append(candidate)
+            print("Available public certificate files:")
+            for idx, candidate in enumerate(dict.fromkeys(candidates), 1):
+                print(f"  {idx}. {candidate}")
+            selection = input("Select certificate number (blank to cancel): ").strip()
+            if selection.isdigit() and 1 <= int(selection) <= len(list(dict.fromkeys(candidates))):
+                chosen = list(dict.fromkeys(candidates))[int(selection)-1]
+                destination = Path(input("Export destination path: ").strip()).expanduser()
+                if not destination:
+                    raise RuntimeError("Export destination is required.")
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(chosen, destination)
+                try: os.chmod(destination, 0o644)
+                except OSError: pass
+                _r14_print_result("Certificate export", "PASS", f"Public certificate copied to {destination}. Private keys are not exportable here.")
+    if cert:
+        print("Browser trust guidance: public Let's Encrypt certificates need no manual CA import.")
+        print("For a locally generated CA, import only the root CA certificate (never its private key). Firefox may use its own certificate store; Chrome, Brave and Edge generally use the OS trust store.")
+    return results
+
+
+def _r14_select_install_root():
+    entered = input(f"AJ AlgoHomes installation directory [{DEFAULT_LINUX}]: ").strip() or str(DEFAULT_LINUX)
+    root = Path(os.path.expandvars(os.path.expanduser(entered))).resolve()
+    if not root.is_dir():
+        raise RuntimeError(f"Installation directory does not exist: {root}")
+    return root
+
+
+def _r14_run_diagnostic_category(choice: int, root: Path):
+    env = _r14_env_values(root)
+    host = str(env.get("AJ_PUBLIC_HOST", "")).strip()
+    if choice == 1: return _r14_diagnostic_superadmin(root)
+    if choice == 2: return _r14_runtime_diagnostic()
+    if choice == 3: return _r14_domain_diagnostic(root)
+    if choice == 4: return _r14_encryption_diagnostic(root)
+    if choice == 5: return _r14_dns_diagnostic(host)
+    if choice == 6: return _r14_network_diagnostic(root)
+    if choice == 7: return _r14_https_diagnostic(root)
+    if choice == 8:
+        combined = []
+        for item in range(1, 8):
+            print("\n" + "=" * 58)
+            print(f"DIAGNOSTIC {item} OF 7")
+            print("=" * 58)
+            try:
+                combined.extend(_r14_run_diagnostic_category(item, root))
+            except Exception as exc:
+                combined.append(_r14_print_result(f"Diagnostic {item}", "FAIL", str(exc),
+                                                  "Review the affected configuration and rerun this diagnostic."))
+        counts = {key: sum(1 for x in combined if x.get("status") == key) for key in ("PASS", "WARNING", "FAIL")}
+        print("\nCONSOLIDATED DIAGNOSTIC REPORT")
+        print("PASS:", counts["PASS"], "| WARNING:", counts["WARNING"], "| FAIL:", counts["FAIL"])
+        if counts["FAIL"]:
+            print("One or more issues require attention. No automatic firewall or service changes were made.")
+        return combined
+    return []
+
+
+def diagnostics_menu():
+    root = _r14_select_install_root()
+    print("\n====================================================")
+    print("             AJ ALGOHOMES SERVER DIAGNOSTICS")
+    print("====================================================")
+    options = (
+        "First-time SuperAdmin setup",
+        "Runtime and user PATH",
+        "Domain, hostname and origin",
+        "Configuration encryption",
+        "DNS diagnostics",
+        "Proxy and network bindings",
+        "HTTPS and certificates",
+        "Run all diagnostics",
+        "Return to main menu",
+    )
+    while True:
+        for index, label in enumerate(options, 1):
+            print(f"  {index}. {label}")
+        choice = input("Select a diagnostic [1-9]: ").strip()
+        if choice == "9":
+            return
+        if choice not in tuple(str(x) for x in range(1, 9)):
+            print("Invalid selection. Enter a number from 1 to 9.")
+            continue
+        try:
+            _r14_run_diagnostic_category(int(choice), root)
+        except KeyboardInterrupt:
+            print("\nDiagnostic cancelled. No service was stopped.")
+        except Exception as exc:
+            print(f"[FAIL] Diagnostic could not complete: {exc}")
+        input("\nPress Enter to return to diagnostics menu...")
+
+
+def _r14_prestart_validation(root: Path, network: dict):
+    """Fail closed on deployment-critical local configuration before starting services."""
+    print("\nPRE-START DEPLOYMENT VALIDATION")
+    failures = []
+    required = ("package.json", "package-lock.json", "ajalgohomes.js",
+                "proxy-server.js", "server/index.js", ".env", "proxy-routes.json")
+    for rel in required:
+        path = root / rel
+        if not path.is_file() or path.stat().st_size == 0:
+            failures.append(f"Required deployment file is missing or empty: {rel}")
+        else:
+            print(f"[PASS] {rel}")
+    env = _r14_env_values(root)
+    node = shutil.which("node")
+    npm = shutil.which("npm")
+    if not node:
+        failures.append("Node.js executable is not available on the deployment PATH.")
+    else:
+        node_probe = _r14_run([node, "--version"], timeout=8)
+        if node_probe.returncode:
+            failures.append("Node.js version probe failed.")
+        else:
+            print(f"[PASS] Node.js runtime: {(node_probe.stdout or node_probe.stderr).strip()}")
+    if not npm:
+        failures.append("npm executable is not available on the deployment PATH.")
+    else:
+        npm_probe = _r14_run([npm, "--version"], timeout=8)
+        if npm_probe.returncode:
+            failures.append("npm version probe failed.")
+        else:
+            print(f"[PASS] npm runtime: {(npm_probe.stdout or npm_probe.stderr).strip()}")
+    python_probe = _r14_run([sys.executable, "--version"], timeout=8)
+    if python_probe.returncode:
+        failures.append("Python runtime version probe failed.")
+    else:
+        print(f"[PASS] Python runtime: {(python_probe.stdout or python_probe.stderr).strip()}")
+    origin = str(network.get("origin") or env.get("AJ_PUBLIC_ORIGIN") or "").strip()
+    host = str(network.get("hostname") or env.get("AJ_PUBLIC_HOST") or "").strip()
+    try:
+        parsed = parse_https_origin(origin or host, require_public_hostname=False,
+                                    allow_local_test_port=bool(network.get("local_test_fallback")))
+        if host and parsed["hostname"] != host.lower().rstrip("."):
+            failures.append("Selected HTTPS origin hostname does not match AJ_PUBLIC_HOST.")
+        print(f"[PASS] Selected HTTPS origin: {parsed['origin']}")
+    except Exception as exc:
+        failures.append(f"Invalid selected HTTPS origin: {exc}")
+    for key in ("backend_port", "frontend_port", "https_port"):
+        value = network.get(key)
+        if value is None:
+            continue
+        try:
+            if not 1 <= int(value) <= 65535:
+                raise ValueError()
+        except (TypeError, ValueError):
+            failures.append(f"Invalid {key}: {value!r}")
+    routes_path = root / "proxy-routes.json"
+    if routes_path.is_file():
+        try:
+            cfg = json.loads(routes_path.read_text(encoding="utf-8-sig"))
+            routes = cfg.get("routes")
+            route = routes.get(host) if isinstance(routes, dict) and host else None
+            if not isinstance(routes, dict) or not routes:
+                failures.append("proxy-routes.json has no valid routes object.")
+            elif host and not isinstance(route, dict):
+                failures.append(f"No proxy route exists for selected hostname {host}.")
+            elif isinstance(route, dict):
+                if int(route.get("targetPort", 0)) != int(network.get("backend_port", route.get("targetPort", 0))):
+                    failures.append("Selected proxy upstream port does not match the configured backend port.")
+                for field in ("tlsCert", "tlsKey"):
+                    value = route.get(field)
+                    if value:
+                        candidate = Path(value)
+                        if not candidate.is_absolute():
+                            candidate = root / candidate
+                        if not candidate.is_file():
+                            failures.append(f"Proxy route {field} file is missing: {candidate}")
+        except Exception as exc:
+            failures.append(f"Proxy route configuration is invalid: {exc}")
+    # Backend/frontend listeners must not be occupied before this installation starts.
+    for key in ("backend_port", "frontend_port"):
+        value = network.get(key)
+        if value is not None:
+            try:
+                port = int(value)
+                if not _is_port_available(port):
+                    failures.append(f"TCP/{port} ({key}) is occupied before production startup.")
+                else:
+                    print(f"[PASS] TCP/{port} ({key}) is available.")
+            except Exception as exc:
+                failures.append(f"Could not verify {key}: {exc}")
+    # Verify the selected route's certificate covers the deployment hostname.
+    if routes_path.is_file() and host and network.get("ingress_mode") != "shared-existing-aj-proxy":
+        try:
+            cfg = json.loads(routes_path.read_text(encoding="utf-8-sig"))
+            route = cfg.get("routes", {}).get(host, {})
+            cert_value = route.get("tlsCert") if isinstance(route, dict) else None
+            key_value = route.get("tlsKey") if isinstance(route, dict) else None
+            if cert_value and key_value:
+                cert_path = Path(cert_value)
+                key_path = Path(key_value)
+                if not cert_path.is_absolute(): cert_path = root / cert_path
+                if not key_path.is_absolute(): key_path = root / key_path
+                if not cert_path.is_file() or not key_path.is_file():
+                    failures.append("Selected HTTPS route certificate or private-key file is missing.")
+                else:
+                    openssl = shutil.which("openssl")
+                    if not openssl:
+                        failures.append("OpenSSL is unavailable to validate the selected HTTPS certificate.")
+                    else:
+                        cert_check = _r14_run([openssl, "x509", "-in", str(cert_path), "-noout", "-checkhost", host, "-checkend", "3600"], timeout=10)
+                        if cert_check.returncode:
+                            failures.append(f"Selected HTTPS certificate is invalid, expires soon or does not cover {host}.")
+                        else:
+                            print(f"[PASS] HTTPS certificate validity and hostname coverage for {host}.")
+            else:
+                failures.append("Selected direct HTTPS proxy route is missing tlsCert/tlsKey configuration.")
+        except Exception as exc:
+            failures.append(f"HTTPS certificate preflight failed: {exc}")
+    auth = _r14_auth_state(root)
+    if auth["db_valid"] and auth["account_count"] == 0:
+        if not auth["bootstrap_valid"]:
+            failures.append("First-run SuperAdmin setup is pending but bootstrap JSON is missing/invalid.")
+        elif not auth["token_valid"]:
+            failures.append("First-run SuperAdmin setup is pending but no valid protected setup token is available.")
+    elif auth["db_valid"] and auth["account_count"] > 0:
+        print("[PASS] SuperAdmin account is already configured.")
+    elif auth["db"].exists():
+        failures.append("Auth database exists but its account state could not be verified.")
+    else:
+        print("[WARNING] Auth database is not present yet; source initialization may create it.")
+    encrypted = _r14_encryption_diagnostic(root, allow_repair=False)
+    if encrypted:
+        failures.append("Configuration encryption key is missing while encrypted data may exist.")
+    if failures:
+        for failure in failures:
+            print("[BLOCKED] " + failure)
+        raise RuntimeError(f"Pre-start validation failed with {len(failures)} blocking issue(s). Production services were not started.")
+    print("[PASS] Mandatory pre-start validation completed.")
+    return True
 
 
 def _relaunch_linux_as_invoking_user() -> None:
