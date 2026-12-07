@@ -101,6 +101,7 @@ server/fyers/data/
 **/scripts
 **/.backup/
 **/backup-*/
+**/.broker-integration-backups/
 *.bak
 *.bak-*
 *.before_*.bak

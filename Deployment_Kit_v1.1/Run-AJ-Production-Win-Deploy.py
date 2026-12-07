@@ -5,7 +5,7 @@ import atexit, base64, csv, datetime as dt, hashlib, json, os, platform, re, shu
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
-KIT_VERSION = "6.0-R6-CONSOLIDATED-AJALGOHOMES-LAUNCHER"
+KIT_VERSION = "6.0-R1-WINDOWS-DEPLOYMENT-PARITY"
 DEPLOYMENT_TARGET = "windows"
 _EMBEDDED_SUPPORT_ZIP_B64 = (
     'UEsDBBQAAAAIAMiRhV0gH2DM1RQAAFc+AAAPAAAAR2VuZXJhdGUtVExTLnB51Vttc9tGkv7OXzGLuE7ghgTpl3gdZbVbjKJsnCi2'
@@ -5832,6 +5832,7 @@ def local_deploy():
             f"Production services continue in the background. Stop this app backend with: node ajalgohomes -stop\n"
             "The deployment menu is ready for another operation."
         )
+        post_deployment_diagnostics(dest)
     except Exception:
         if shared_proxy_manifest:
             if shared_proxy_manifest.get("restartAttempted"):
@@ -5946,13 +5947,14 @@ def show_menu() -> int:
     print("  2. Deploy AjAlgoHomes (Locally)")
     print("  3. Deploy AjAlgoHomes (Hosted Server)")
     print("  4. Exit immediately")
+    print("  5. Server diagnostics")
     print("====================================================")
     while True:
         try:
             choice = input("Select an option [1/2/3/4] (type a number, then press Enter): ").strip()
-            if choice in ("1", "2", "3", "4"):
+            if choice in ("1", "2", "3", "4", "5"):
                 return int(choice)
-            print("Invalid selection. Enter one number from 1 to 4, then press Enter.")
+            print("Invalid selection. Enter one number from 1 to 5, then press Enter.")
         except (EOFError, KeyboardInterrupt):
             print("\nCancelled by user.")
             return 4
@@ -7266,6 +7268,655 @@ def _bootstrap_windows_python_before_main():
     os.execve(python_exe, [python_exe, str(Path(__file__).resolve()), *sys.argv[1:]], child_env)
 
 
+
+def _r14_auth_state(root: Path) -> dict:
+    """Inspect first-run state using the application's actual SQLite auth database."""
+    import sqlite3, hashlib
+    root = Path(root).expanduser().resolve()
+    data_dir = root / "server" / "uiauth" / "data"
+    bootstrap = data_dir / "first-run-bootstrap.json"
+    db_path = data_dir / "aj-auth.sqlite"
+    token_paths = [
+        root / "server" / ".runtime-cert" / "first-run-launch-token.txt",
+        root / ".logs" / "first-run-launch-token.txt",
+    ]
+    state = {"root": root, "data_dir": data_dir, "bootstrap": bootstrap,
+             "db": db_path, "token_paths": token_paths, "account_count": None,
+             "db_valid": False, "bootstrap_valid": False, "token_valid": False,
+             "email": None, "reason": ""}
+    if db_path.is_file():
+        try:
+            with sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True, timeout=5) as db:
+                table = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='aj_users'").fetchone()
+                if table:
+                    state["account_count"] = int(db.execute("SELECT COUNT(*) FROM aj_users").fetchone()[0])
+                    state["db_valid"] = True
+                else:
+                    state["reason"] = "The auth database does not contain the expected aj_users table."
+        except (sqlite3.Error, OSError) as exc:
+            state["reason"] = f"Auth database could not be safely inspected: {exc}"
+    else:
+        state["reason"] = "Auth database is not present."
+    if bootstrap.is_file():
+        try:
+            payload = json.loads(bootstrap.read_text(encoding="utf-8"))
+            email = str(payload.get("email", "")).strip().lower()
+            token_hash = str(payload.get("tokenHash", "")).strip().lower()
+            if (re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
+                    and re.fullmatch(r"[0-9a-f]{64}", token_hash)):
+                state["bootstrap_valid"] = True
+                state["email"] = email
+                state["token_hash"] = token_hash
+            else:
+                state["reason"] = "Bootstrap JSON is missing a valid email or SHA-256 tokenHash."
+        except (OSError, ValueError, AttributeError) as exc:
+            state["reason"] = f"Bootstrap JSON is invalid: {exc}"
+    tokens = []
+    for token_path in token_paths:
+        try:
+            if token_path.is_file():
+                candidate = token_path.read_text(encoding="utf-8").strip()
+                if candidate:
+                    tokens.append(candidate)
+        except OSError:
+            continue
+    if state["bootstrap_valid"]:
+        expected = state["token_hash"]
+        state["token_valid"] = any(
+            secrets.compare_digest(hashlib.sha256(value.encode("utf-8")).hexdigest(), expected)
+            for value in tokens
+        )
+    state["token_present"] = bool(tokens)
+    return state
+
+def _r14_print_result(name: str, status: str, detail: str, action: str = "") -> dict:
+    marker = {"PASS": "[PASS]", "WARNING": "[WARNING]", "FAIL": "[FAIL]"}.get(status, "[INFO]")
+    print(f"{marker} {name}: {detail}")
+    if action:
+        print(f"        Recommended action: {action}")
+    return {"name": name, "status": status, "detail": detail, "action": action}
+
+def _r14_diagnostic_superadmin(root: Path, allow_repair=True):
+    import hashlib
+    print("\nFIRST-TIME SUPERADMIN SETUP")
+    state = _r14_auth_state(root)
+    results = []
+    if state["db_valid"] and state["account_count"] > 0:
+        results.append(_r14_print_result("SuperAdmin setup", "PASS",
+                                         f"Setup is complete; {state['account_count']} account record(s) exist."))
+        # The application invalidates these after successful registration. Remove only
+        # stale first-run authorization artifacts once the database confirms completion.
+        stale = []
+        for path in [state["bootstrap"], *state["token_paths"]]:
+            if path.is_file():
+                stale.append(path)
+        if stale:
+            for path in stale:
+                try:
+                    path.unlink()
+                except OSError as exc:
+                    results.append(_r14_print_result("Stale setup authorization", "WARNING",
+                                                     f"Could not invalidate {path}: {exc}",
+                                                     "Remove the stale authorization file with the application stopped only if it is confirmed unused."))
+            if all(not p.exists() for p in stale):
+                results.append(_r14_print_result("Setup authorization", "PASS",
+                                                 "Stale bootstrap/token files were invalidated because an account already exists."))
+        return results
+    if not state["db_valid"]:
+        results.append(_r14_print_result("Auth database", "FAIL", state["reason"] or "The auth database cannot confirm account state.",
+                                         "Restore/repair the application auth database before attempting token recovery. No token was generated."))
+        return results
+    if state["account_count"] != 0:
+        return results
+    if not state["bootstrap"].is_file() or not state["bootstrap_valid"]:
+        results.append(_r14_print_result("Bootstrap JSON", "FAIL",
+                                         state["reason"] or "Bootstrap JSON is missing or invalid.",
+                                         "Restore the matching bootstrap record from a protected backup. A new bootstrap record is not guessed automatically."))
+        return results
+    results.append(_r14_print_result("Bootstrap JSON", "PASS",
+                                     f"Valid first-run bootstrap exists for {state['email']}."))
+    if state["token_valid"]:
+        results.append(_r14_print_result("First-run token", "PASS",
+                                         "A token file matches the bootstrap SHA-256 hash. Token contents are not displayed."))
+    else:
+        results.append(_r14_print_result("First-run token", "FAIL",
+                                         "Setup is pending, but no existing token matches the bootstrap authorization hash.",
+                                         "Regenerate a token only after confirming the database still contains zero users."))
+        if allow_repair:
+            answer = input("Regenerate the missing/invalid first-run token and update bootstrap authorization? [y/N]: ").strip().lower()
+            if answer in ("y", "yes"):
+                # Re-read immediately before mutation to prevent a race with account creation.
+                fresh = _r14_auth_state(root)
+                if not fresh["db_valid"] or fresh["account_count"] != 0 or not fresh["bootstrap_valid"]:
+                    results.append(_r14_print_result("Token recovery", "FAIL",
+                                                     "Setup state changed or cannot be verified; no token was created."))
+                else:
+                    token = secrets.token_urlsafe(32)
+                    payload = json.loads(fresh["bootstrap"].read_text(encoding="utf-8"))
+                    payload["tokenHash"] = hashlib.sha256(token.encode("utf-8")).hexdigest()
+                    fresh["bootstrap"].parent.mkdir(parents=True, exist_ok=True)
+                    fd, tmp_name = tempfile.mkstemp(prefix=".first-run-bootstrap.", dir=str(fresh["bootstrap"].parent))
+                    try:
+                        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                            json.dump(payload, stream, indent=2)
+                            stream.write("\n")
+                            stream.flush()
+                            os.fsync(stream.fileno())
+                        os.chmod(tmp_name, 0o600)
+                        os.replace(tmp_name, fresh["bootstrap"])
+                    except Exception:
+                        try: os.unlink(tmp_name)
+                        except OSError: pass
+                        raise
+                    for token_path in fresh["token_paths"]:
+                        token_path.parent.mkdir(parents=True, exist_ok=True)
+                        fd, token_tmp = tempfile.mkstemp(prefix=".first-run-token.", dir=str(token_path.parent))
+                        try:
+                            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                                stream.write(token + "\n")
+                                stream.flush()
+                                os.fsync(stream.fileno())
+                            os.chmod(token_tmp, 0o600)
+                            os.replace(token_tmp, token_path)
+                        except Exception:
+                            try: os.unlink(token_tmp)
+                            except OSError: pass
+                            raise
+                    results.append(_r14_print_result("Token recovery", "PASS",
+                                                     "A new protected token was generated and both protected token files were updated. The token itself was not displayed."))
+    return results
+
+def _r14_env_values(root: Path) -> dict:
+    env = {}
+    try:
+        env.update(_read_env_file(root / ".env"))
+    except Exception:
+        pass
+    env.update({k: v for k, v in os.environ.items() if k.startswith("AJ_") or k in ("PROXY_HOST",)})
+    return env
+
+def _r14_domain_diagnostic(root: Path):
+    print("\nDOMAIN, HOSTNAME AND ORIGIN")
+    env = _r14_env_values(root)
+    host = str(env.get("AJ_PUBLIC_HOST", "")).strip().lower()
+    origin = str(env.get("AJ_PUBLIC_ORIGIN", "")).strip()
+    results = []
+    system_host = socket.gethostname()
+    results.append(_r14_print_result("Server hostname", "PASS" if system_host else "WARNING", system_host or "Unavailable."))
+    if not host:
+        results.append(_r14_print_result("Selected domain", "WARNING", "AJ_PUBLIC_HOST is not configured.",
+                                         "Set AJ_PUBLIC_HOST during deployment/publish configuration."))
+    else:
+        try:
+            parsed = parse_https_origin(origin or host, require_public_hostname=False)
+            status = "PASS" if parsed["hostname"] == host else "FAIL"
+            results.append(_r14_print_result("Selected domain / public origin", status,
+                                             f"Host={host}; origin={origin or '(not set)'}",
+                                             "" if status == "PASS" else "Align AJ_PUBLIC_HOST and AJ_PUBLIC_ORIGIN with the selected certificate and proxy route."))
+        except Exception as exc:
+            results.append(_r14_print_result("Public origin", "FAIL", str(exc),
+                                             "Use a valid HTTPS origin without a path, query or fragment."))
+    for key in ("AJ_BACKEND_PORT", "AJ_FRONTEND_PORT", "AJ_HTTPS_PORT"):
+        value = env.get(key)
+        if value:
+            try:
+                valid = 1 <= int(value) <= 65535
+            except (TypeError, ValueError):
+                valid = False
+            results.append(_r14_print_result(key, "PASS" if valid else "FAIL", str(value),
+                                             "" if valid else "Set a valid TCP port from 1 to 65535."))
+    return results
+
+def _r14_encrypted_config_files(root: Path) -> list[Path]:
+    """Find known encrypted-setting stores without exposing stored values."""
+    encrypted_files = []
+    auth_db = root / "server" / "uiauth" / "data" / "aj-auth.sqlite"
+    for base in (root / "server", root / "config", root / "data"):
+        if not base.exists():
+            continue
+        for current, dirs, files in os.walk(base):
+            dirs[:] = [d for d in dirs if d not in {"node_modules", ".git", "__pycache__", ".venv"}]
+            for name in files:
+                path = Path(current) / name
+                try:
+                    size = path.stat().st_size
+                except OSError:
+                    continue
+                low = name.lower()
+                if any(token in low for token in ("encrypted", "secrets.enc", "credentials.enc", "settings.enc")):
+                    encrypted_files.append(path)
+                    continue
+                if path.suffix.lower() in {".json", ".json5"} and size <= 2_000_000:
+                    try:
+                        sample = path.read_text(encoding="utf-8", errors="ignore")[:500_000].lower()
+                        if re.search(r'"(?:ciphertext|encryptedvalue|encrypted_value|encrypteddata|encrypted_data|sealedvalue)"\s*:', sample):
+                            encrypted_files.append(path)
+                    except OSError:
+                        pass
+                elif path.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
+                    # The AJ application stores user/broker configuration in
+                    # server/uiauth/data/aj-auth.sqlite -> aj_user_settings.
+                    # Any row in this table means an existing settings record may
+                    # depend on the original encryption key (as in the supported
+                    # application recovery procedure).
+                    try:
+                        import sqlite3
+                        with sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5) as db:
+                            tables = {str(row[0]) for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+                            if path.resolve() == auth_db.resolve() and "aj_user_settings" in tables:
+                                count = int(db.execute('SELECT COUNT(*) FROM "aj_user_settings"').fetchone()[0])
+                                if count > 0:
+                                    encrypted_files.append(path)
+                                    continue
+                            detected = False
+                            for table_name in tables:
+                                escaped_table = '"' + table_name.replace('"', '""') + '"'
+                                columns = db.execute(f"PRAGMA table_info({escaped_table})").fetchall()
+                                for column in columns:
+                                    column_name = str(column[1]).lower()
+                                    if re.search(r"encrypt|ciphertext|sealed|encrypted_value", column_name):
+                                        escaped_column = '"' + str(column[1]).replace('"', '""') + '"'
+                                        row = db.execute(
+                                            f"SELECT 1 FROM {escaped_table} WHERE {escaped_column} IS NOT NULL "
+                                            f"AND CAST({escaped_column} AS TEXT) <> '' LIMIT 1"
+                                        ).fetchone()
+                                        if row:
+                                            detected = True
+                                            break
+                                if detected:
+                                    break
+                            if detected:
+                                encrypted_files.append(path)
+                    except Exception:
+                        # If the actual AJ auth DB cannot be inspected, fail closed:
+                        # do not rotate a key while user settings may be present.
+                        if path.resolve() == auth_db.resolve():
+                            encrypted_files.append(path)
+    return list(dict.fromkeys(encrypted_files))
+
+def _r14_valid_encryption_key(value: str) -> bool:
+    """Application key contract: 32 raw bytes as 64 hex chars or Base64."""
+    value = str(value or "").strip()
+    if re.fullmatch(r"[0-9a-fA-F]{64}", value):
+        return True
+    try:
+        return len(base64.b64decode(value, validate=True)) == 32
+    except Exception:
+        return False
+
+def _r14_backup_env_before_key_change(env_path: Path) -> Path | None:
+    if not env_path.is_file():
+        return None
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    backup = env_path.with_name(f"{env_path.name}.before-encryption-{stamp}.bak")
+    shutil.copy2(env_path, backup)
+    os.chmod(backup, 0o600)
+    return backup
+
+def _r14_ensure_encryption_key(root: Path, auto_generate: bool = False) -> tuple[bool, str, str | None]:
+    """Validate and persist the application-compatible 32-byte key safely."""
+    env_path = root / ".env"
+    try:
+        env_text = env_path.read_text(encoding="utf-8-sig", errors="replace") if env_path.is_file() else ""
+        key_definitions = re.findall(r"(?im)^\s*AJ_CONFIG_ENCRYPTION_KEY\s*=", env_text)
+        if len(key_definitions) > 1:
+            return False, "Multiple AJ_CONFIG_ENCRYPTION_KEY definitions exist in .env. No changes were made.", None
+        file_env = _read_env_file(env_path) if env_path.is_file() else {}
+    except Exception as exc:
+        return False, f"Could not read .env safely: {exc}", None
+    file_key = str(file_env.get("AJ_CONFIG_ENCRYPTION_KEY", "")).strip()
+    process_key = str(os.environ.get("AJ_CONFIG_ENCRYPTION_KEY", "")).strip()
+    if file_key and process_key and file_key != process_key:
+        return False, "The .env encryption key conflicts with AJ_CONFIG_ENCRYPTION_KEY inherited by this process. No key was changed.", None
+    key = file_key or process_key
+    encrypted_files = _r14_encrypted_config_files(root)
+    key_valid = _r14_valid_encryption_key(key) if key else False
+
+    if key and key_valid:
+        if not file_key:
+            try:
+                _r14_backup_env_before_key_change(env_path)
+                _publish_write_env(env_path, {"AJ_CONFIG_ENCRYPTION_KEY": key})
+                os.chmod(env_path, 0o600)
+            except OSError as exc:
+                return False, f"A valid process key exists but could not be persisted to .env: {exc}", None
+        try:
+            persisted = str(_read_env_file(env_path).get("AJ_CONFIG_ENCRYPTION_KEY", "")).strip()
+        except Exception as exc:
+            return False, f"Could not re-read the persisted encryption key: {exc}", None
+        if persisted != key or not _r14_valid_encryption_key(persisted):
+            return False, "Persisted encryption key verification failed. No production start is allowed.", None
+        try:
+            mode = stat.S_IMODE(env_path.stat().st_mode)
+            if mode & 0o077:
+                os.chmod(env_path, 0o600)
+        except OSError as exc:
+            return False, f"Could not protect .env permissions: {exc}", None
+        return True, "Existing AJ_CONFIG_ENCRYPTION_KEY is valid (32 bytes), persisted and protected; value withheld.", key
+
+    if key and encrypted_files:
+        return False, f"Existing AJ_CONFIG_ENCRYPTION_KEY is invalid while {len(encrypted_files)} possible encrypted configuration file(s) exist. The original key must be restored; it was not replaced.", None
+    if not key and encrypted_files:
+        return False, f"AJ_CONFIG_ENCRYPTION_KEY is missing while {len(encrypted_files)} possible encrypted configuration file(s) exist. Restore the original key; a new key cannot decrypt existing settings.", None
+    if not auto_generate:
+        return False, ("AJ_CONFIG_ENCRYPTION_KEY is missing." if not key else
+                       "AJ_CONFIG_ENCRYPTION_KEY is not a supported 32-byte key (expected 64 hexadecimal characters or Base64 encoding of 32 bytes)."), None
+
+    # No encrypted user settings were detected, so provision a fresh 32-byte key.
+    # Preserve the pre-change .env and never display/log the generated secret.
+    generated = secrets.token_hex(32)
+    try:
+        backup = _r14_backup_env_before_key_change(env_path)
+        _publish_write_env(env_path, {"AJ_CONFIG_ENCRYPTION_KEY": generated})
+        os.chmod(env_path, 0o600)
+        persisted = str(_read_env_file(env_path).get("AJ_CONFIG_ENCRYPTION_KEY", "")).strip()
+        if persisted != generated or not re.fullmatch(r"[0-9a-f]{64}", persisted):
+            return False, "New 32-byte hexadecimal encryption key was written but could not be validated from .env.", None
+        os.environ["AJ_CONFIG_ENCRYPTION_KEY"] = generated
+        backup_note = f" Backup: {backup}." if backup else ""
+        return True, "AJ_CONFIG_ENCRYPTION_KEY generated as 64 hexadecimal characters (32 bytes), persisted and validated; value withheld." + backup_note, generated
+    except Exception as exc:
+        return False, f"Could not generate and persist AJ_CONFIG_ENCRYPTION_KEY: {exc}", None
+
+def _r14_encryption_diagnostic(root: Path, allow_repair=True, mandatory=False):
+    print("\nCONFIGURATION ENCRYPTION")
+    print("If first-time user settings or broker configuration are failing to save, this check verifies the encryption key and can repair a missing key safely.")
+    ok, detail, key = _r14_ensure_encryption_key(root, auto_generate=False)
+    if ok:
+        _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "PASS", detail)
+        return []
+    if "encrypted configuration file(s) exist" in detail or "possible encrypted configuration file(s) exist" in detail:
+        _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "FAIL", detail,
+                          "Restore the original encryption key from a protected backup. Do not generate a replacement key because existing encrypted settings may become permanently unreadable.")
+        return [{"status": "FAIL", "name": "Encryption key", "detail": detail}]
+    if "conflicts with AJ_CONFIG_ENCRYPTION_KEY" in detail or "Multiple AJ_CONFIG_ENCRYPTION_KEY" in detail:
+        _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "FAIL", detail,
+                          "Resolve duplicate or conflicting key definitions using the original production key before restarting services.")
+        return [{"status": "FAIL", "name": "Encryption key", "detail": detail}]
+    if mandatory:
+        ok, final_detail, key = _r14_ensure_encryption_key(root, auto_generate=True)
+        _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "PASS" if ok else "FAIL", final_detail,
+                          "Resolve the key persistence/permission problem before starting production." if not ok else "")
+        return [] if ok else [{"status": "FAIL", "name": "Encryption key", "detail": final_detail}]
+    _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "WARNING", detail,
+                      "A new key can be created only when no previously encrypted settings need the original key.")
+    if allow_repair:
+        answer = input("Are first-time user settings failing to save? Proceed with a safe AJ_CONFIG_ENCRYPTION_KEY check and repair? [y/N]: ").strip().lower()
+        if answer in ("y", "yes"):
+            ok, final_detail, key = _r14_ensure_encryption_key(root, auto_generate=True)
+            _r14_print_result("Encryption key repair", "PASS" if ok else "FAIL", final_detail,
+                              "Restore the original key or repair .env permissions before retrying." if not ok else "")
+            return [] if ok else [{"status": "FAIL", "name": "Encryption key", "detail": final_detail}]
+    return [{"status": "WARNING", "name": "Encryption key", "detail": detail}]
+
+
+
+def _win_ps(script: str, timeout: int = 15):
+    powershell = _find_pwsh_executable() or shutil.which("powershell.exe") or shutil.which("powershell")
+    if not powershell:
+        return subprocess.CompletedProcess(["powershell"], 127, "", "PowerShell was not found.")
+    return _r14_run([powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script], timeout=timeout)
+
+
+def _r14_select_install_root():
+    entered = input(f"AJ AlgoHomes installation directory [{DEFAULT_WINDOWS}]: ").strip() or str(DEFAULT_WINDOWS)
+    root = Path(os.path.expandvars(os.path.expanduser(entered))).resolve()
+    if not root.is_dir():
+        raise RuntimeError(f"Installation directory does not exist: {root}")
+    return root
+
+
+def _r14_runtime_diagnostic(root: Path | None = None):
+    print("\nRUNTIME AND WINDOWS USER PATH")
+    results=[]
+    node=shutil.which("node.exe") or shutil.which("node")
+    uv=_find_uv() if "_find_uv" in globals() else None
+    results.append(_r14_print_result("Node.js runtime", "PASS" if node else "FAIL",
+        (node or "Node.js was not found on PATH."), "Install the supported Node.js 24 runtime and reopen the terminal." if not node else ""))
+    if node:
+        v=_r14_run([node,"--version"],timeout=8)
+        results.append(_r14_print_result("Node.js version","PASS" if v.returncode==0 else "WARNING",(v.stdout or v.stderr).strip() or "Version query failed."))
+    py=sys.executable
+    results.append(_r14_print_result("Python runtime","PASS",f"{platform.python_version()} — {py}"))
+    results.append(_r14_print_result("uv package manager","PASS" if uv else "WARNING",str(uv or "uv was not found; deployment can bootstrap its managed environment.")))
+    user_path=os.environ.get("PATH","")
+    results.append(_r14_print_result("Current process PATH","PASS" if user_path else "WARNING","PATH is available to this process." if user_path else "PATH is empty."))
+    if os.name=="nt":
+        ps=_win_ps("$env:Path -split ';' | Where-Object { $_ } | Select-Object -Unique | ConvertTo-Json -Compress")
+        results.append(_r14_print_result("Windows PowerShell","PASS" if ps.returncode==0 else "WARNING",(ps.stdout or ps.stderr).strip() or "PowerShell path inspection unavailable."))
+    if root:
+        launcher=root/"ajalgohomes.js"
+        results.append(_r14_print_result("AJ AlgoHomes launcher","PASS" if launcher.is_file() else "FAIL",str(launcher) if launcher.is_file() else "ajalgohomes.js is missing.", "Restore the deployment launcher before starting production." if not launcher.is_file() else ""))
+    return results
+
+
+def _r14_domain_diagnostic(root: Path):
+    print("\nDOMAIN, HOSTNAME AND ORIGIN")
+    env=_r14_env_values(root); host=str(env.get("AJ_PUBLIC_HOST","")).strip().lower()
+    origin=str(env.get("AJ_PUBLIC_ORIGIN","")).strip()
+    results=[_r14_print_result("Windows computer name","PASS",platform.node() or "Unavailable")]
+    results.append(_r14_print_result("AJ_PUBLIC_HOST","PASS" if host else "WARNING",host or "No public hostname is configured."))
+    results.append(_r14_print_result("AJ_PUBLIC_ORIGIN","PASS" if origin else "WARNING",origin or "No public origin is configured."))
+    if host and origin:
+        try:
+            parsed=urlsplit(origin)
+            valid=parsed.scheme=="https" and parsed.hostname==host
+        except Exception: valid=False
+        results.append(_r14_print_result("Hostname/origin consistency","PASS" if valid else "WARNING",
+            "HTTPS origin matches the configured hostname." if valid else "Configured origin does not match AJ_PUBLIC_HOST.",
+            "Correct AJ_PUBLIC_ORIGIN and AJ_PUBLIC_HOST in the application environment." if not valid else ""))
+    routes=root/"proxy-routes.json"
+    results.append(_r14_print_result("Proxy route configuration","PASS" if routes.is_file() else "FAIL",
+        str(routes) if routes.is_file() else "proxy-routes.json is missing."))
+    return results
+
+
+def _r14_public_egress_ip(family: int=4):
+    for url in ("https://api.ipify.org","https://checkip.amazonaws.com"):
+        try:
+            req=urllib.request.Request(url,headers={"User-Agent":"AjAlgoHomes-Diagnostics/1.0"})
+            with urllib.request.urlopen(req,timeout=5) as response:
+                value=response.read(128).decode("ascii","ignore").strip()
+            if re.fullmatch(r"[0-9a-fA-F:.]+",value): return value
+        except Exception: pass
+    return None
+
+
+def _r14_dns_diagnostic(host: str, root: Path | None=None, allow_cache_flush: bool=False):
+    print("\nDNS DIAGNOSTICS — PUBLIC DNS, LOCAL RESOLUTION AND WEBSITE REACHABILITY")
+    if not host: return [_r14_print_result("DNS","WARNING","AJ_PUBLIC_HOST is not configured; configure the website hostname first.")]
+    results=[]
+    ps_script=f"$ErrorActionPreference='Continue'; Resolve-DnsName -Name '{host.replace(chr(39),chr(39)*2)}' -Type A -ErrorAction Continue | Select-Object Name,Type,IPAddress,NameHost | ConvertTo-Json -Compress"
+    probe=_win_ps(ps_script,12)
+    results.append(_r14_print_result("Windows DNS resolution","PASS" if probe.returncode==0 and probe.stdout.strip() else "WARNING",
+        probe.stdout.strip() or (probe.stderr.strip() or "No A record returned."),
+        "Verify the domain A record at the active DNS provider." if not probe.stdout.strip() else ""))
+    for resolver in ("1.1.1.1","8.8.8.8"):
+        ps_script=f"Resolve-DnsName -Name '{host.replace(chr(39),chr(39)*2)}' -Type A -Server {resolver} -ErrorAction Stop | Select-Object -ExpandProperty IPAddress | ConvertTo-Json -Compress"
+        r=_win_ps(ps_script,10)
+        results.append(_r14_print_result(f"Public DNS via {resolver}","PASS" if r.returncode==0 and r.stdout.strip() else "WARNING",
+            r.stdout.strip() or (r.stderr.strip() or "No public DNS answer.")))
+    try:
+        local=socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)
+        ips=sorted({x[4][0] for x in local})
+        results.append(_r14_print_result("Local hostname resolution","PASS",", ".join(ips)))
+    except OSError as exc:
+        results.append(_r14_print_result("Local hostname resolution","WARNING",str(exc),"Check DNS records and the Windows hosts file."))
+    if allow_cache_flush:
+        results.append(_r14_print_result("Windows DNS cache","INFO","The DNS client cache was not changed automatically.",
+            "If records were recently changed, run ipconfig /flushdns in an elevated terminal after confirming the authoritative records."))
+    return results
+
+
+def _r14_network_diagnostic(root: Path):
+    print("\nPROXY AND NETWORK BINDINGS — LISTENERS, UPSTREAM AND WINDOWS FIREWALL")
+    env=_r14_env_values(root); results=[]
+    ports=set()
+    try:
+        cfg=json.loads((root/"proxy-routes.json").read_text(encoding="utf-8-sig"))
+        for route in cfg.get("routes",{}).values():
+            if isinstance(route,dict):
+                for key in ("port","backendPort","targetPort"):
+                    value=route.get(key)
+                    if str(value).isdigit(): ports.add(int(value))
+    except Exception: pass
+    ports.update((443,5173,3001))
+    for port in sorted(ports):
+        ps=f"Get-NetTCPConnection -State Listen -LocalPort {port} -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,OwningProcess | ConvertTo-Json -Compress"
+        r=_win_ps(ps,10)
+        active=r.returncode==0 and r.stdout.strip() not in ("","null","[]")
+        detail=r.stdout.strip() or "No TCP listener reported."
+        results.append(_r14_print_result(f"TCP listener {port}","PASS" if active else "WARNING",detail,
+            "Confirm the AJ AlgoHomes proxy/backend is running and the configured port is correct." if not active else ""))
+    fw=_win_ps("Get-NetFirewallProfile | Select-Object Name,Enabled,DefaultInboundAction | ConvertTo-Json -Compress",10)
+    results.append(_r14_print_result("Windows Defender Firewall","PASS" if fw.returncode==0 else "WARNING",
+        fw.stdout.strip() or fw.stderr.strip() or "Firewall profile state unavailable."))
+    if fw.returncode==0:
+        results.append(_r14_print_result("Public port exposure policy","INFO",
+            "Only HTTPS TCP/443 should be exposed publicly; keep frontend 5173 and backend 3001 private."))
+    return results
+
+
+def _r14_https_diagnostic(root: Path, allow_export: bool=True):
+    print("\nHTTPS AND CERTIFICATES")
+    env=_r14_env_values(root); host=str(env.get("AJ_PUBLIC_HOST","")).strip()
+    routes=root/"proxy-routes.json"; results=[]
+    cert_candidates=list((root/".runtime-cert").glob("*.pem")) if (root/".runtime-cert").is_dir() else []
+    cert_candidates += list((root/".certificates").glob("*.pem")) if (root/".certificates").is_dir() else []
+    results.append(_r14_print_result("Local certificate files","PASS" if cert_candidates else "WARNING",
+        f"{len(cert_candidates)} PEM certificate/key file(s) discovered." if cert_candidates else "No PEM files found in the known runtime certificate folders."))
+    if host:
+        try:
+            with socket.create_connection((host,443),timeout=4) as sock:
+                with ssl.create_default_context().wrap_socket(sock,server_hostname=host) as tls:
+                    cert=tls.getpeercert()
+                    expires=cert.get("notAfter","unknown")
+                    results.append(_r14_print_result("HTTPS TLS handshake","PASS","TLS handshake completed; certificate expiry: "+expires))
+        except Exception as exc:
+            results.append(_r14_print_result("HTTPS TLS handshake","WARNING",str(exc),
+                "Confirm the shared proxy is listening on TCP/443 and that DNS resolves to this server."))
+    else:
+        results.append(_r14_print_result("HTTPS TLS handshake","WARNING","AJ_PUBLIC_HOST is not configured; hostname-based TLS check skipped."))
+    certutil=shutil.which("certutil.exe") or shutil.which("certutil")
+    if certutil:
+        results.append(_r14_print_result("Windows certificate utility","PASS",certutil))
+    else:
+        results.append(_r14_print_result("Windows certificate utility","WARNING","certutil was not found on PATH."))
+    return results
+
+
+def _r19_website_accessibility_diagnostic(root: Path):
+    env=_r14_env_values(root); host=str(env.get("AJ_PUBLIC_HOST","")).strip().lower()
+    print("\nAJ ALGOHOMES — WEBSITE ACCESSIBILITY & RECOVERY")
+    print("Separating application health, DNS, Windows host firewall, public ingress and client certificate trust.")
+    results=[]
+    results.extend(_r14_dns_diagnostic(host,root))
+    results.extend(_r14_network_diagnostic(root))
+    results.extend(_r14_https_diagnostic(root,allow_export=False))
+    if host:
+        try:
+            request=urllib.request.Request("https://"+host,headers={"User-Agent":"AjAlgoHomes-Diagnostics/1.0"})
+            with urllib.request.urlopen(request,timeout=8) as response:
+                results.append(_r14_print_result("Website HTTPS response","PASS",f"HTTP {response.status}; URL https://{host}"))
+        except Exception as exc:
+            results.append(_r14_print_result("Website HTTPS response","WARNING",str(exc),
+                "If local HTTPS succeeds but external access fails, inspect router/NAT, cloud ingress or upstream firewall."))
+    else:
+        results.append(_r14_print_result("Website HTTPS response","WARNING","No public hostname is configured."))
+    print("\nEXTERNAL CONNECTIVITY — RUN FROM A DIFFERENT INTERNET CONNECTION")
+    print(f"  Test-NetConnection {host or 'YOUR_DOMAIN'} -Port 443")
+    print("INTERPRETATION")
+    print("  Keep backend TCP/3001 and frontend TCP/5173 private; expose HTTPS TCP/443 only.")
+    print("  Public cloud ingress, router/NAT and DNS-provider changes cannot be repaired from this Windows host.")
+    counts={k:sum(1 for x in results if x.get("status")==k) for k in ("PASS","WARNING","FAIL")}
+    print(f"\nWEBSITE ACCESSIBILITY SUMMARY — PASS: {counts['PASS']} | WARNING: {counts['WARNING']} | FAIL: {counts['FAIL']}")
+    return results
+
+
+def _r14_run_diagnostic_category(choice: int, root: Path):
+    env=_r14_env_values(root); host=str(env.get("AJ_PUBLIC_HOST","")).strip()
+    if choice==1: return _r14_diagnostic_superadmin(root)
+    if choice==2: return _r14_runtime_diagnostic(root)
+    if choice==3: return _r14_domain_diagnostic(root)
+    if choice==4: return _r14_encryption_diagnostic(root)
+    if choice==5: return _r14_dns_diagnostic(host,root,allow_cache_flush=True)
+    if choice==6: return _r14_network_diagnostic(root)
+    if choice==7: return _r14_https_diagnostic(root)
+    if choice==8: return _r19_website_accessibility_diagnostic(root)
+    if choice==9:
+        combined=[]
+        for item in range(1,9):
+            print("\n"+"="*58); print(f"DIAGNOSTIC {item} OF 8"); print("="*58)
+            try: combined.extend(_r14_run_diagnostic_category(item,root))
+            except Exception as exc:
+                combined.append(_r14_print_result(f"Diagnostic {item}","FAIL",str(exc),"Review the affected configuration and rerun this diagnostic."))
+        counts={k:sum(1 for x in combined if x.get("status")==k) for k in ("PASS","WARNING","FAIL")}
+        print("\nCONSOLIDATED DIAGNOSTIC REPORT")
+        print("PASS:",counts["PASS"],"| WARNING:",counts["WARNING"],"| FAIL:",counts["FAIL"])
+        print("Provider-managed DNS and public ingress changes are never claimed as repaired by this server-side tool.")
+        return combined
+    return []
+
+
+def diagnostics_menu(root: Path | None=None):
+    root=Path(root).resolve() if root else _r14_select_install_root()
+    print("\n====================================================")
+    print("             AJ ALGOHOMES SERVER DIAGNOSTICS")
+    print("====================================================")
+    options=("First-time SuperAdmin setup","Runtime and user PATH","Domain, hostname and origin",
+             "Configuration encryption","DNS diagnostics","Proxy and network bindings",
+             "HTTPS and certificates","Website accessibility — diagnose and repair",
+             "Run all diagnostics","Return to main menu")
+    while True:
+        for i,label in enumerate(options,1): print(f"  {i}. {label}")
+        choice=input("Select a diagnostic [1-10]: ").strip()
+        if choice=="10": return
+        if choice not in tuple(str(x) for x in range(1,10)):
+            print("Invalid selection. Enter one number from 1 to 10."); continue
+        try: _r14_run_diagnostic_category(int(choice),root)
+        except KeyboardInterrupt: print("\nDiagnostic cancelled. No service was stopped.")
+        except Exception as exc: print(f"[FAIL] Diagnostic could not complete: {exc}")
+        input("\nPress Enter to return to diagnostics menu...")
+
+
+
+
+def _windows_post_deployment_status(root: Path):
+    print("\nAJ ALGOHOMES — POST-DEPLOYMENT STATUS")
+    print(f"Installation: {root}")
+    state=_r14_auth_state(root)
+    if state["bootstrap"].is_file():
+        print("FIRST-RUN SUPERADMIN: PENDING")
+        token_present=any(p.is_file() for p in state["token_paths"])
+        print("SETUP TOKEN FILE:", "PRESENT (contents protected)" if token_present else "MISSING — recovery available in diagnostics")
+    elif state["db_valid"] and state["account_count"] is not None:
+        print(f"FIRST-RUN SUPERADMIN: COMPLETE / {state['account_count']} account record(s)")
+    else:
+        print("FIRST-RUN SUPERADMIN: NOT CONFIRMED")
+    node=shutil.which("node.exe") or shutil.which("node")
+    launcher=root/"ajalgohomes.js"
+    if not node or not launcher.is_file():
+        print("RUNTIME STATUS: UNAVAILABLE — Node.js or ajalgohomes.js was not found.")
+        return
+    print("\n[AJ ALGOHOMES] Application runtime status")
+    app=_r14_run([node,str(root/"ajalgohomes"),"-status"],timeout=30)
+    if app.stdout: print(app.stdout,end="" if app.stdout.endswith("\n") else "\n")
+    if app.stderr: print(app.stderr,end="" if app.stderr.endswith("\n") else "\n")
+    print("\n[AJ ALGOHOMES] Shared proxy status")
+    proxy=_r14_run([node,str(root/"ajalgohomes"),"-status","proxy"],timeout=30)
+    if proxy.stdout: print(proxy.stdout,end="" if proxy.stdout.endswith("\n") else "\n")
+    if proxy.stderr: print(proxy.stderr,end="" if proxy.stderr.endswith("\n") else "\n")
+    print("\nBoth status reports are diagnostic only. No application or proxy process was started or stopped.")
+
+
+def post_deployment_diagnostics(root: Path):
+    _windows_post_deployment_status(Path(root))
+    print("\nPOST-DEPLOYMENT SERVER DIAGNOSTICS")
+    answer=input("Would you like to run the AJ AlgoHomes server diagnostics now? [Y/n]: ").strip().lower()
+    if answer in ("", "y", "yes"):
+        diagnostics_menu(root)
+
+
 def main():
     expected = DEPLOYMENT_TARGET
     if expected == "windows" and os.name != "nt":
@@ -7292,7 +7943,9 @@ def main():
             print("Exit selected.")
             return 0
         try:
-            if n == 1:
+            if n == 5:
+                diagnostics_menu()
+            elif n == 1:
                 default = str(DEFAULT_WINDOWS if os.name=="nt" else DEFAULT_LINUX)
                 supplied_audit_root = os.environ.get("AJ_AUDIT_PROJECT_DIR", "").strip()
                 root = supplied_audit_root or (input(f"Existing AjAlgoHomes project path [{default}]: ").strip() or default)
