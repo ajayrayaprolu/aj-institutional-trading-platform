@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 
+import { MasterDataAlertSection, MasterDataAlertToasts, MasterDataBrokerLine, useMasterDataAlerts } from "./MasterDataAlerts"; // AJ_MASTER_DATA_ALERT_V1
 import ajInstitutionalLogo from "../visuals/AJ_Institutional_AlgoHomes_Logo_706x91.png";
 import "../theme/aj-institutional-master-header.css";
 
@@ -106,6 +107,12 @@ export default function AJInstitutionalMasterHeader({
   const [profileError, setProfileError] = useState(false);
   const [pendingRegistrationCount, setPendingRegistrationCount] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  // AJ_MASTER_DATA_ALERT_V1 BEGIN -- broker master-contract update alerts
+  const masterData = useMasterDataAlerts(brokers.map((broker) => broker.id));
+  useEffect(() => {
+    if (notificationsOpen) masterData.markAllRead();
+  }, [notificationsOpen, masterData]);
+  // AJ_MASTER_DATA_ALERT_V1 END
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
   const [notifications, setNotifications] = useState<Array<{id: string; type: string; title: string; message: string; data: unknown; read: boolean; createdAt: number}>>([]);
 
@@ -395,6 +402,7 @@ export default function AJInstitutionalMasterHeader({
                       ? "Disconnected"
                       : "Unknown"}
                 </small>
+                <MasterDataBrokerLine broker={broker.id} />
               </span>
 
               {broker.selected && (
@@ -445,6 +453,7 @@ export default function AJInstitutionalMasterHeader({
           )}
 
           {/* Notifications dropdown */}
+          <MasterDataAlertToasts brokerIds={brokers.map((broker) => broker.id)} onOpen={() => setNotificationsOpen(true)} />
           <div style={{ position: "relative" }}>
             <button
               className="aj-master-icon"
@@ -456,8 +465,8 @@ export default function AJInstitutionalMasterHeader({
               aria-haspopup="dialog"
             >
               <Bell size={18} />
-              {(pendingRegistrationCount > 0 || unreadNotificationsCount > 0)
-                ? <span aria-label={`${pendingRegistrationCount + unreadNotificationsCount} unread notifications`} style={{ position: "absolute", top: 2, right: 1, minWidth: 16, height: 16, padding: "0 4px", display: "grid", placeItems: "center", borderRadius: 99, background: "#dc2626", color: "#fff", fontSize: 9, fontWeight: 900, lineHeight: 1 }}>{(pendingRegistrationCount + unreadNotificationsCount) > 99 ? "99+" : (pendingRegistrationCount + unreadNotificationsCount)}</span>
+              {(pendingRegistrationCount + unreadNotificationsCount + masterData.unreadCount) > 0
+                ? <span aria-label={`${pendingRegistrationCount + unreadNotificationsCount + masterData.unreadCount} unread notifications`} style={{ position: "absolute", top: 2, right: 1, minWidth: 16, height: 16, padding: "0 4px", display: "grid", placeItems: "center", borderRadius: 99, background: "#dc2626", color: "#fff", fontSize: 9, fontWeight: 900, lineHeight: 1 }}>{(pendingRegistrationCount + unreadNotificationsCount + masterData.unreadCount) > 99 ? "99+" : (pendingRegistrationCount + unreadNotificationsCount + masterData.unreadCount)}</span>
                 : <i className="aj-master-notification-dot" /> }
             </button>
 
@@ -553,7 +562,8 @@ export default function AJInstitutionalMasterHeader({
                       </div>
                     </div>
                     <div style={{ flex: 1, overflow: "auto", padding: 8 }}>
-                      {notifications.length === 0 ? (
+                      <MasterDataAlertSection alerts={masterData.alerts} />
+                      {notifications.length === 0 && masterData.alerts.length > 0 ? null : notifications.length === 0 ? (
                         <div style={{ padding: 32, textAlign: "center", color: "#91a8c7", fontSize: 13 }}>
                           No notifications yet
                         </div>

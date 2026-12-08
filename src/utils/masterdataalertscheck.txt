@@ -1,0 +1,82 @@
+Test steps (run from C:\AI-Institutional)
+Restart the backend
+powershell
+node ajalgohomes -stop
+node ajalgohomes -start production
+
+npm run build already succeeded and production serves dist, so no other rebuild is needed.
+
+Confirm the watcher started
+powershell
+
+Select-String -Path .\.logs\backend.log -Pattern 'MASTER DATA ALERT' | Select-Object -Last 2
+
+Expect: [MASTER DATA ALERT] Watching .logs\backend.log -> .logs\mastercontractdataupdate.log
+
+Hard-refresh and sign in at https://ajtrade.in (Ctrl+F5). Each broker card should show a grey Master · no update under "Connected".
+Simulate all four brokers (the counts are copied from your startup log):
+powershell
+
+$log = '.\.logs\backend.log'
+Add-Content $log '[INDSTOCKS SYMBOLS] Total contracts loaded: 125604'
+Add-Content $log '[ALICEBLUE SYMBOLS] SQLite contract database updated: 127561 contracts'
+Add-Content $log '[FYERS MASTER] Symbol master updated: 93916 contracts'
+Add-Content $log '[FYERS EQUITY MASTER] Ready: 10249 equities'
+Add-Content $log 'ZERODHA MASTER CONTRACT DOWNLOAD'
+Add-Content $log '[MASTER CONTRACT DATABASE SYNC] SQLite synchronized: 204400'
+Check the log file (within about 3 seconds)
+
+powershell
+
+Get-Content .\.logs\mastercontractdataupdate.log
+
+
+Expect 5 JSON lines: indstocks, aliceblue, fyers (options), fyers (equity) and zerodha.
+
+Check the browser (within 60 seconds, or immediately when you click back into the window)
+Four popups appear, one per broker, e.g. "IndStocks master contract data downloaded and updated".
+The bell shows a red 4.
+Each broker card turns green: Master ✓ HH:MM.
+Opening the bell shows a "Master contract data" section with 4 entries (FYERS shows options 93,916 · equity 10,249), and the badge clears.
+After Ctrl+F5, no popup repeats.
+Negative test: a cache load must not alert
+
+powershell
+
+Add-Content $log '[INDSTOCKS SYMBOLS] Loaded 125604 contracts from SQLite.'
+(Get-Content .\.logs\mastercontractdataupdate.log).Count
+
+The count must still be 5.
+
+Optional API check: in the browser DevTools console, run
+
+js
+
+fetch('/api/master-data-alerts',{credentials:'include'}).then(r=>r.json()).then(console.log)
+
+It should list 4 alerts.
+
+Retesting and cleanup
+Repeat updates merge: a second update for the same broker within 5 minutes merges into the same alert, so it shows no new popup. Wait more than 5 minutes to see a fresh one.
+Remove the fake alerts: run node ajalgohomes -stop, delete .logs\mastercontractdataupdate.log, then node ajalgohomes -start production.
+Replay popups: in the browser console, run localStorage.removeItem('aj.masterData.popup.v1'); localStorage.removeItem('aj.masterData.read.v1').
+Real-world check
+
+Tomorrow after 08:30 IST, FYERS and AliceBlue should raise real alerts on their own. IndStocks and Zerodha won't until their downloads are actually triggered, as I noted earlier. The simulated Zerodha lines above only prove the display works.
+
+Clean up before leaving it
+
+The four alerts are fake, and the header will keep showing green Master ✓ 13:46 for all four brokers, including Zerodha and IndStocks, which didn't actually update. Alerts are kept across restarts, so remove them:
+
+node ajalgohomes -stop
+Remove-Item .\.logs\mastercontractdataupdate.log
+node ajalgohomes -start production
+
+git status --short .patch-backups
+
+Get-Content .\.logs\mastercontractdataupdate.log -Tail 5
+
+fetch('/api/master-data-alerts', { credentials: 'include', cache: 'no-store' })
+  .then(r => r.json().then(d => ({ status: r.status, ...d })))
+  .then(d => { console.log(d); console.table(d.alerts); })
+  .catch(e => console.error('request failed', e));

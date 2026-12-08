@@ -414,6 +414,7 @@ export async function downloadFyersSymbolMaster() {
     buildIndexes();
     loaded = true;
     lastRefresh = Date.parse(downloadedAt);
+    console.log(`[FYERS MASTER] Symbol master updated: ${contracts.length} contracts`); // AJ_MASTER_DATA_ALERT_V1
 
 //    console.log("[FYERS MASTER] Ready:", {
 //        count: contracts.length,

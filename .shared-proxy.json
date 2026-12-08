@@ -11,5 +11,8 @@
   "deploymentPath": "C:\\AJMultiAlgo\\AjAlgoHomes",
   "backendPort": 3002,
   "installedAt": "2026-12-02T18:47:32.552242+05:30",
-  "migratedFrom": ".aj-shared-proxy-install.json"
+  "migratedFrom": ".aj-shared-proxy-install.json",
+  "lastManagedProxyPid": 26304,
+  "lastManagedProxyPort": 443,
+  "lastManagedProxyStartedAt": "2026-12-08T08:21:00.272Z"
 }

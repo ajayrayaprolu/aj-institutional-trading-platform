@@ -68,6 +68,7 @@ import marketAnalysisRouter from "./brokerexecution/marketAnalysisRoutes.js";
 import generateTradeSetupRoute from "./brokerexecution/generateTradeSetupRoute.js";
 import brokerConfigRouter from "./brokerexecution/brokerConfigRoutes.js";
 import backendLogRouter from "./utils/backendLogRoutes.js";
+import { createMasterDataAlertRouter, startMasterDataAlertWatcher } from "./utils/masterdataalert.mjs"; // AJ_MASTER_DATA_ALERT_V1
 const executionRouter = createExecutionRouter();
 import marketDiagnosticRoutes from "./utils/marketDiagnosticRoutes.js";
 import { startCandleHistorySyncScheduler } from "./utils/candleHistorySyncScheduler.js";
@@ -336,6 +337,10 @@ app.use(express.json());
 app.use("/api/auth", authRoutes);
 // AJ_DIAG_20261104 -- authenticated market diagnostics sink.
 app.use("/api/market-diag", marketDiagnosticRoutes);
+// AJ_MASTER_DATA_ALERT_V1 BEGIN -- broker master-contract update alerts (tails .logs/backend.log; bell + header badges)
+startMasterDataAlertWatcher();
+app.use("/api/master-data-alerts", authRoutes.requireAuth, createMasterDataAlertRouter());
+// AJ_MASTER_DATA_ALERT_V1 END
 app.use(
     "/api/broker-readonly",
     authRoutes.requireAuth,

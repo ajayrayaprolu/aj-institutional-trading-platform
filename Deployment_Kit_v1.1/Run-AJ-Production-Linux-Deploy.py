@@ -5,7 +5,7 @@ import atexit, base64, csv, datetime as dt, json, os, platform, re, shutil, subp
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
-KIT_VERSION = "6.0-R24-LINUX-NODE-COMMAND-ACCESS"
+KIT_VERSION = "6.0-R28-END-TO-END-WEBSITE-VALIDATION"
 DEPLOYMENT_TARGET = "linux"
 _EMBEDDED_SUPPORT_ZIP_B64 = (
     'UEsDBBQAAAAIAJFBh11myXRh5BgAAHVSAAAPAAAAR2VuZXJhdGUtVExTLnB51Txrd9u2kt/1K1A2Z002IuU8m7rX7VEd5zatm/jE'
@@ -1787,12 +1787,14 @@ def configure_hosts_entry(network: dict) -> None:
         return
     except ValueError:
         pass
-    if network.get("hosted_public_ip"):
-        address = str(network["hosted_public_ip"]); source = "authoritative DNS lookup (nslookup)"
-    elif network.get("local_only"):
-        address = "127.0.0.1"; source = "local loopback"
-    else:
-        address = _detect_lan_ipv4(); source = "detected local LAN interface"; network["lan_ipv4"] = address
+    if not network.get("local_only"):
+        # Public/LAN hostnames must use their real DNS records. Pinning a
+        # public hostname to this VM's private address makes local diagnostics
+        # and nslookup disagree with the public DNS view and breaks testing
+        # when two VMs intentionally share a multi-address DNS RRset.
+        print(f"[PASS] No /etc/hosts override created for public/external hostname {host}; system DNS remains authoritative.", flush=True)
+        return
+    address = "127.0.0.1"; source = "local loopback"
     if os.name == "nt":
         _configure_windows_hosts(host, address)
     elif sys.platform.startswith("linux"):
@@ -2383,7 +2385,10 @@ def _linux_install_packages(logical_names, *, refresh=True, no_upgrade=True) -> 
     if refresh:
         print(f"[INSTALL] Refreshing {manager_name} package metadata.", flush=True)
         if manager_name == "apt-get":
-            run(prefix + [manager, "update"])
+            # Ubuntu cloud images commonly run unattended-upgrades immediately
+            # after first boot. Wait for the native APT/dpkg lock instead of
+            # failing prerequisite setup and asking the operator to intervene.
+            run(prefix + [manager, "-o", "DPkg::Lock::Timeout=1800", "update"])
         elif manager_name in {"dnf", "microdnf"}:
             run(prefix + [manager, "makecache", "--refresh"])
         elif manager_name == "yum":
@@ -2393,7 +2398,7 @@ def _linux_install_packages(logical_names, *, refresh=True, no_upgrade=True) -> 
     print("[INSTALL] Installing only required packages: " + ", ".join(packages), flush=True)
     if manager_name == "apt-get":
         command = prefix + ["env", "DEBIAN_FRONTEND=noninteractive", "APT_LISTCHANGES_FRONTEND=none",
-                            manager, "install", "-y"]
+                            manager, "-o", "DPkg::Lock::Timeout=1800", "install", "-y"]
         if no_upgrade:
             command.append("--no-upgrade")
         run(command + packages)
@@ -5438,6 +5443,13 @@ def local_deploy():
             )
             if status_result.returncode != 0:
                 print("[WARNING] The management command is installed, but the immediate status report returned a non-zero exit code.", flush=True)
+            print("\nPOST-DEPLOYMENT WEBSITE VALIDATION", flush=True)
+            try:
+                _r28_runtime_website_validation(dest, restart=False)
+            except Exception as validation_error:
+                print(f"[FAIL] Post-deployment website validation could not complete: {validation_error}", flush=True)
+            print("\\n[PRODUCTION] AjAlgoHomes production server startup completed. Use the status report above to review service health.", flush=True)
+            print("[CERTIFICATE] To download/export the HTTPS certificate for your local laptop, return to the main menu, choose 4. Diagnostics of Server, then choose 7. HTTPS and certificates. Export the public certificate requested by that diagnostic. For private/local HTTPS, export and install ONLY the AjAlgoHomes Root CA; never export or share a private key. Let's Encrypt certificates are already publicly trusted and do not need a Root CA import.", flush=True)
 
         # The AJ-server launcher normally opens the browser after HTTPS readiness.
         # If it reused an already-running service, or its browser hand-off failed,
@@ -7882,6 +7894,79 @@ def _r20_flush_local_dns_caches() -> list[dict]:
     return results
 
 
+def _r26_remove_managed_dns_hosts_override(hostnames: list[str]) -> list[dict]:
+    """Remove only this kit's marked /etc/hosts entries for selected DNS names."""
+    hosts_path = Path("/etc/hosts")
+    if not hosts_path.is_file():
+        return [_r14_print_result("Managed /etc/hosts repair", "INFO", "/etc/hosts is unavailable.")]
+    wanted = {str(x).strip().lower().rstrip(".") for x in hostnames if str(x).strip()}
+    try:
+        lines = hosts_path.read_text(errors="replace").splitlines()
+    except OSError as exc:
+        return [_r14_print_result("Managed /etc/hosts repair", "WARNING", str(exc))]
+    kept, removed = [], []
+    for line in lines:
+        body = line.split("#", 1)[0].split()
+        marker = "AJ-ALGOHOMES-MANAGED" in line
+        names = {item.lower().rstrip(".") for item in body[1:]} if len(body) > 1 else set()
+        address = body[0] if body else ""
+        if marker and names.intersection(wanted) and address not in ("127.0.0.1", "::1"):
+            removed.append(line)
+        else:
+            kept.append(line)
+    if not removed:
+        return [_r14_print_result("Managed /etc/hosts repair", "PASS", "No AjAlgoHomes-managed hostname override exists for the selected domain(s).")]
+    print("\n[REPAIR AVAILABLE] The following AjAlgoHomes-managed /etc/hosts override(s) pin public hostname(s) to a local/private address:")
+    for line in removed:
+        print("  " + line)
+    print("Removing these marked lines restores normal DNS resolution. Unmanaged entries and all other host mappings will be preserved.")
+    approval = input("Remove only these AjAlgoHomes-managed hostname overrides? [Y/n]: ").strip().lower()
+    if approval in ("n", "no"):
+        return [_r14_print_result("Managed /etc/hosts repair", "INFO", "Skipped at administrator request.")]
+    payload = __import__("base64").b64encode("\n".join(kept).encode()).decode()
+    code = "import base64,pathlib,sys,os; p=pathlib.Path('/etc/hosts'); data=base64.b64decode(sys.argv[1]).decode(); tmp=p.with_name(p.name+'.ajalgohomes.tmp'); tmp.write_text(data.rstrip(chr(10))+chr(10)); os.chmod(tmp,p.stat().st_mode); os.replace(tmp,p)"
+    probe = _r14_run(["sudo", "python3", "-c", code, payload], timeout=15)
+    if probe.returncode:
+        return [_r14_print_result("Managed /etc/hosts repair", "FAIL", (probe.stderr or probe.stdout or "Could not update /etc/hosts.").strip())]
+    return [_r14_print_result("Managed /etc/hosts repair", "PASS", f"Removed {len(removed)} AjAlgoHomes-managed hostname override(s); unrelated entries were preserved.")]
+
+
+
+def _r27_configure_split_dns(domain: str) -> list[dict]:
+    """Route only the selected public DNS zone through public recursive DNS."""
+    domain = str(domain or "").strip().lower().strip(".")
+    if not domain or not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", domain):
+        return [_r14_print_result("Split DNS resolver repair", "WARNING", "A valid public DNS zone could not be determined; resolver configuration was not changed.")]
+    if not shutil.which("resolvectl") or not shutil.which("systemctl"):
+        return [_r14_print_result("Split DNS resolver repair", "INFO", "systemd-resolved is not available; no resolver configuration was changed.")]
+    dropin = Path("/etc/systemd/resolved.conf.d/90-ajalgohomes-public-dns.conf")
+    marker = "# AJ-ALGOHOMES-MANAGED-PUBLIC-DNS"
+    if dropin.exists():
+        try:
+            current = dropin.read_text(errors="replace")
+        except OSError as exc:
+            return [_r14_print_result("Split DNS resolver repair", "WARNING", str(exc))]
+        if marker not in current:
+            return [_r14_print_result("Split DNS resolver repair", "WARNING",
+                                      f"{dropin} already exists and is not managed by AjAlgoHomes; it was preserved.",
+                                      "Review the existing systemd-resolved drop-in before changing DNS routing.")]
+    config = f"{marker}\n[Resolve]\nDNS=1.1.1.1 1.0.0.1\nDomains=~{domain}\n"
+    payload = __import__("base64").b64encode(config.encode()).decode()
+    code = "import base64,os,pathlib,sys; p=pathlib.Path('/etc/systemd/resolved.conf.d/90-ajalgohomes-public-dns.conf'); p.parent.mkdir(parents=True,exist_ok=True); data=base64.b64decode(sys.argv[1]); t=p.with_name(p.name+'.tmp'); t.write_bytes(data); os.chmod(t,0o644); os.replace(t,p)"
+    probe = _r14_run(["sudo", "python3", "-c", code, payload], timeout=15)
+    if probe.returncode:
+        return [_r14_print_result("Split DNS resolver repair", "FAIL",
+                                  (probe.stderr or probe.stdout or "Could not install the managed resolver drop-in.").strip())]
+    restart = _r14_run(["sudo", "systemctl", "restart", "systemd-resolved"], timeout=20)
+    if restart.returncode:
+        return [_r14_print_result("Split DNS resolver repair", "FAIL",
+                                  (restart.stderr or restart.stdout or "systemd-resolved restart failed.").strip(),
+                                  "The managed drop-in was written but resolver activation failed; inspect systemd-resolved before retrying.")]
+    _r14_run(["sudo", "resolvectl", "flush-caches"], timeout=10)
+    return [_r14_print_result("Split DNS resolver repair", "PASS",
+                              f"Installed persistent public DNS routing for ~{domain} via Cloudflare 1.1.1.1/1.0.0.1. OCI DNS remains available for unrelated VCN/private names.",
+                              "Verify the post-repair resolver answer below.")]
+
 def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: bool = False):
     print("\nDNS DIAGNOSTICS — PUBLIC DNS, LOCAL RESOLUTION AND WEBSITE REACHABILITY")
     if not host:
@@ -7890,6 +7975,7 @@ def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: 
     print("DNS delegation note: child nameserver/glue registration (for example ns1.yourdomain) does not activate those nameservers.")
     print("Only the registrar's active delegation determines which authoritative nameservers serve this domain.")
     print("This diagnostic queries public resolvers and authoritative servers directly; /etc/hosts is inspected separately.")
+    print("Multiple A records are valid for multiple test/application servers; records are compared as unordered DNS RRsets, not by response order.")
     host = host.strip().lower().rstrip(".")
     names_to_check = [host]
     if root:
@@ -8039,9 +8125,12 @@ def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: 
                     ("This resolver differs from the public recursive answers. If authoritative servers agree on the new IP, this is likely a recursive-cache/provider resolver issue; the server cannot flush Oracle's 169.254.169.254 resolver cache." if mismatch else
                      "Check resolver reachability and authoritative DNS if no answer is returned." if not configured_values else "")))
     for query_host in names_to_check:
-        auth_sets = [tuple(values) for values in authoritative_a.get(query_host, {}).values() if values]
+        # DNS RRset ordering is not significant. Canonicalize each server's
+        # CNAME/A RDATA before comparing; BigRock may return the same records
+        # in a different order on different authoritative servers.
+        auth_sets = [tuple(sorted(set(values))) for values in authoritative_a.get(query_host, {}).values() if values]
         unique_auth = sorted({value for values in auth_sets for value in values})
-        if len({values for values in auth_sets}) > 1:
+        if len(set(auth_sets)) > 1:
             results.append(_r14_print_result(
                 f"Authoritative DNS consistency {query_host}", "WARNING",
                 "Different authoritative servers returned different A/CNAME data: " +
@@ -8054,8 +8143,14 @@ def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: 
         try:
             local_info = socket.getaddrinfo(query_host, None, type=socket.SOCK_STREAM)
             local_values = sorted({item[4][0] for item in local_info})
-            results.append(_r14_print_result(f"Local system resolver {query_host}", "PASS" if local_values else "WARNING",
-                                             ", ".join(local_values) if local_values else "No local resolver answer."))
+            expected_for_host = {value for values_by_ns in authoritative_a.get(query_host, {}).values()
+                                 for value in values_by_ns
+                                 if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", value)}
+            local_mismatch = bool(expected_for_host and local_values and not set(local_values).issubset(expected_for_host))
+            results.append(_r14_print_result(f"Local system resolver {query_host}",
+                                             "WARNING" if local_mismatch or not local_values else "PASS",
+                                             ", ".join(local_values) if local_values else "No local resolver answer.",
+                                             "Local resolver answer differs from authoritative public DNS; use the repair action to correct the resolver route." if local_mismatch else ""))
         except OSError as exc:
             results.append(_r14_print_result(f"Local system resolver {query_host}", "FAIL", str(exc),
                                              "Inspect /etc/resolv.conf, systemd-resolved and local DNS overrides."))
@@ -8068,8 +8163,15 @@ def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: 
     nslookup = shutil.which("nslookup")
     if nslookup:
         probe = _r14_run([nslookup, host], timeout=7)
-        results.append(_r14_print_result("nslookup", "PASS" if probe.returncode == 0 else "WARNING",
-                                         " | ".join((probe.stdout or probe.stderr).strip().splitlines()[-4:]) or "No output."))
+        nslookup_text = probe.stdout or probe.stderr
+        nslookup_ips = set(re.findall(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])", nslookup_text))
+        expected_nslookup = {value for values_by_ns in authoritative_a.get(host, {}).values()
+                             for value in values_by_ns
+                             if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", value)}
+        nslookup_mismatch = bool(expected_nslookup and nslookup_ips and not nslookup_ips.issubset(expected_nslookup))
+        results.append(_r14_print_result("nslookup", "WARNING" if probe.returncode != 0 or nslookup_mismatch else "PASS",
+                                         " | ".join(nslookup_text.strip().splitlines()[-4:]) or "No output.",
+                                         "nslookup is using the configured local recursive resolver, which returned data different from the authoritative public DNS RRset. Use the DNS repair action to configure zone-scoped public DNS." if nslookup_mismatch else ""))
     resolv_conf = Path("/etc/resolv.conf")
     if resolv_conf.is_file():
         try:
@@ -8144,13 +8246,14 @@ def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: 
         results.append(_r14_print_result("Public AAAA / IPv6 ingress consistency", "INFO", "No public AAAA record was returned for the selected hostnames."))
     a_values = sorted({ip for per_host in public_a.values() for values in per_host.values() for ip in values})
     if public_v4 and a_values:
-        matched = public_v4 in a_values
-        results.append(_r14_print_result("Public DNS A vs observed egress IP", "PASS" if matched else "WARNING",
-                                         f"DNS A={', '.join(a_values)}; outbound egress={public_v4}.",
-                                         "A difference may be intentional behind NAT/load balancers; confirm the DNS A record targets this server's assigned public IP, not merely its outbound NAT address." if not matched else ""))
+        # Outbound NAT/egress is not authoritative evidence of this VM's
+        # inbound public IP. Multiple A records can intentionally represent
+        # separate deployment/test instances. Report, do not reject, that design.
+        results.append(_r14_print_result("Public DNS A records vs observed egress IP", "INFO",
+                                         f"DNS A RRset={', '.join(a_values)}; this server outbound egress={public_v4}. Multiple public A records are permitted. Egress IP is not assumed to be the inbound public IP.",
+                                         "Inbound target validation uses the cloud instance's assigned public IP when provider metadata is available; otherwise no automatic A-record deletion or rewrite is attempted."))
     else:
-        results.append(_r14_print_result("Public IP mapping comparison", "WARNING", "Could not compare public DNS A records with an observed outbound IPv4 address.",
-                                         "Confirm the server's assigned public IP in the cloud console and compare it with authoritative A records."))
+        results.append(_r14_print_result("Public IP mapping comparison", "INFO", "DNS A records or outbound IPv4 could not be compared. Outbound egress alone is not proof of the assigned inbound public IP."))
 
     # A local server cannot independently prove inbound Internet reachability.
     # These probes are explicitly labelled as server-originated checks.
@@ -8194,7 +8297,46 @@ def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: 
     print(f"    nc -vz {host} 80")
     print("A successful TCP/443 test confirms the external TCP path; then open the HTTPS URL and verify browser trust separately.")
     if allow_cache_flush:
+        repair_results = _r26_remove_managed_dns_hosts_override(names_to_check)
+        results.extend(repair_results)
+        # Detect a stale/private answer from the configured OCI/VPC resolver.
+        zone_candidates = _r14_domain_zone_candidates(host)
+        public_zone = zone_candidates[0] if zone_candidates else ""
+        expected_public = {value for values_by_ns in authoritative_a.get(host, {}).values()
+                           for value in values_by_ns
+                           if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", value)}
+        configured_stub_values = []
+        if dig:
+            stub_probe = _r14_run([dig, "+time=2", "+tries=1", "+noall", "+answer", "@127.0.0.53", host, "A"], timeout=6)
+            configured_stub_values = [line.split()[-1] for line in stub_probe.stdout.splitlines()
+                                      if len(line.split()) >= 5 and line.split()[-2] == "A"]
+        mismatch = bool(expected_public and configured_stub_values and not set(configured_stub_values).issubset(expected_public))
+        if mismatch and public_zone and shutil.which("resolvectl"):
+            print("\n[REPAIR AVAILABLE] The configured resolver returns an address that differs from authoritative public DNS.")
+            print("A persistent zone-scoped DNS route will use public DNS only for this domain and preserve OCI DNS for other VCN/private names.")
+            approval = input(f"Configure split DNS for ~{public_zone} using Cloudflare DNS? [Y/n]: ").strip().lower()
+            if approval not in ("n", "no"):
+                results.extend(_r27_configure_split_dns(public_zone))
+            else:
+                results.append(_r14_print_result("Split DNS resolver repair", "INFO", "Skipped at administrator request."))
         results.extend(_r20_flush_local_dns_caches())
+        # Verify the effective host resolver after the optional local repair.
+        for query_host in names_to_check:
+            try:
+                refreshed = sorted({item[4][0] for item in socket.getaddrinfo(query_host, None, type=socket.SOCK_STREAM)})
+                expected_after = {value for values_by_ns in authoritative_a.get(query_host, {}).values()
+                                  for value in values_by_ns
+                                  if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", value)}
+                after_mismatch = bool(expected_after and refreshed and not set(refreshed).issubset(expected_after))
+                results.append(_r14_print_result(
+                    f"Post-repair local resolution {query_host}",
+                    "WARNING" if after_mismatch or not refreshed else "PASS",
+                    ", ".join(refreshed) if refreshed else "No address returned after local repair.",
+                    "Resolver still differs from authoritative public DNS; upstream resolver policy/cache or authoritative-zone inconsistency remains." if after_mismatch else
+                    "Local resolver now agrees with the authoritative public DNS RRset." if refreshed and expected_after else
+                    "Check the configured resolver and authoritative DNS delegation."))
+            except OSError as exc:
+                results.append(_r14_print_result(f"Post-repair local resolution {query_host}", "FAIL", str(exc)))
     else:
         results.append(_r14_print_result("Local DNS cache flush", "INFO",
                                          "No cache was changed during this read-only/combined diagnostic. Run DNS diagnostics option 5 directly if you want to flush an active local cache service.",
@@ -8511,64 +8653,244 @@ def _r14_https_diagnostic(root: Path, allow_export=True):
     return results
 
 
+def _r28_http_probe(host: str, url: str, resolve_ip: str | None = None, verify_tls: bool = False):
+    """GET the configured website and return a structured HTTP result."""
+    curl = shutil.which("curl")
+    if not curl:
+        return False, "curl is not installed; website HTTP validation cannot run."
+    cmd = [curl, "--silent", "--show-error", "--location", "--max-redirs", "5",
+           "--connect-timeout", "5", "--max-time", "18", "--output", "/dev/null",
+           "--write-out", "%{http_code} %{remote_ip} %{url_effective}"]
+    if not verify_tls:
+        cmd.append("--insecure")
+    if resolve_ip:
+        parsed = urlsplit(url)
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        cmd.extend(["--resolve", f"{host}:{port}:{resolve_ip}"])
+    cmd.append(url)
+    probe = _r14_run(cmd, timeout=22)
+    detail = (probe.stdout or probe.stderr or "No HTTP response.").strip()
+    match = re.match(r"(\d{3})\s*(.*)", detail, re.S)
+    code = int(match.group(1)) if match else 0
+    ok = probe.returncode == 0 and 200 <= code < 400
+    return ok, detail
+
+
+def _r28_runtime_website_validation(root: Path, restart: bool = False):
+    """Validate management status, configured hostname DNS and real HTTP GET responses.
+
+    Public-IP self-probes are informational only: cloud NAT hairpin routing can be
+    unsupported. They are never substituted for a real independent Internet probe.
+    """
+    results = []
+    env = _r14_env_values(root)
+    host = str(env.get("AJ_PUBLIC_HOST", "")).strip().lower().rstrip(".")
+    origin = str(env.get("AJ_PUBLIC_ORIGIN", "")).strip()
+    if not origin and host:
+        origin = "https://" + host
+    if not host and origin:
+        try: host = urllib.parse.urlsplit(origin).hostname or ""
+        except Exception: host = ""
+    if not host or not origin:
+        return [_r14_print_result("Configured website identity", "FAIL",
+                                  "AJ_PUBLIC_HOST/AJ_PUBLIC_ORIGIN is missing or invalid; cannot test the intended website.")]
+    try:
+        parsed = urllib.parse.urlsplit(origin)
+        if not parsed.scheme or not parsed.hostname:
+            raise ValueError("origin must include a scheme and hostname")
+        website_url = origin.rstrip("/") + "/"
+    except Exception as exc:
+        return [_r14_print_result("Configured website identity", "FAIL", str(exc))]
+
+    manager = shutil.which("ajalgohomes") or "/usr/local/bin/ajalgohomes"
+    if restart:
+        print("\nCONTROLLED AJ ALGOHOMES RECOVERY: stop -> start production -> status -> website GET")
+        stop = _r14_run([manager, "-stop"], timeout=35)
+        results.append(_r14_print_result("Managed application stop", "PASS" if stop.returncode == 0 else "FAIL",
+                                         (stop.stdout or stop.stderr or "No stop output.").strip()))
+        if stop.returncode == 0:
+            start = _r14_run([manager, "-start", "production"], timeout=100)
+            results.append(_r14_print_result("Managed production start", "PASS" if start.returncode == 0 else "FAIL",
+                                             (start.stdout or start.stderr or "No start output.").strip()))
+        else:
+            results.append(_r14_print_result("Managed production start", "FAIL",
+                                             "Start was not attempted because the managed stop command failed."))
+
+    status = _r14_run([manager, "-status"], timeout=25)
+    status_text = (status.stdout or status.stderr or "No status output.").strip()
+    status_ok = status.returncode == 0 and bool(status_text)
+    # Require positive evidence of a running backend/service in the status report.
+    status_lower = status_text.lower()
+    status_bad = any(token in status_lower for token in ("not running", "stopped", "unhealthy", "failed", "not listening"))
+    status_good = any(token in status_lower for token in ("backend", "running", "healthy", "listening"))
+    status_ok = status_ok and status_good and not status_bad
+    results.append(_r14_print_result("AjAlgoHomes production status", "PASS" if status_ok else "FAIL",
+                                     status_text[-1800:] if status_text else "Management status returned no output."))
+
+    # Validate the hostname actually configured for this installation, not an example domain.
+    try:
+        local_addresses = sorted({item[4][0] for item in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)})
+    except OSError as dns_error:
+        local_addresses = []
+        local_dns_error = str(dns_error)
+    else:
+        local_dns_error = ""
+    results.append(_r14_print_result(f"Configured-domain system resolution: {host}",
+                                     "PASS" if local_addresses else "FAIL",
+                                     ", ".join(local_addresses) if local_addresses else (local_dns_error or "System resolver returned no addresses.")))
+    dig = shutil.which("dig")
+    public_rrsets = {}
+    if dig:
+        for resolver in ("1.1.1.1", "8.8.8.8"):
+            q = _r14_run([dig, "+time=3", "+tries=1", "+short", "@" + resolver, host, "A"], timeout=8)
+            vals = sorted({x.strip() for x in q.stdout.splitlines()
+                           if re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", x.strip())})
+            public_rrsets[resolver] = vals
+            results.append(_r14_print_result(f"Configured-domain public DNS via {resolver}",
+                                             "PASS" if vals else "FAIL",
+                                             ", ".join(vals) if vals else (q.stderr or "No A records returned.").strip()))
+        nonempty = [set(v) for v in public_rrsets.values() if v]
+        if len(nonempty) >= 2:
+            agree = all(x == nonempty[0] for x in nonempty[1:])
+            results.append(_r14_print_result("Public recursive DNS RRset agreement", "PASS" if agree else "WARNING",
+                                             "Both public resolvers return the same unordered A-record set." if agree else
+                                             "Public recursive resolvers currently return different A-record sets; this may be propagation/cache or authoritative-zone inconsistency."))
+    else:
+        results.append(_r14_print_result("Public recursive DNS", "WARNING", "dig is unavailable; only the operating-system resolver was checked."))
+
+    # Local TLS endpoint: force the configured hostname/SNI to loopback, bypassing DNS.
+    local_ok, local_detail = _r28_http_probe(host, website_url, "127.0.0.1", verify_tls=False)
+    results.append(_r14_print_result("Website HTTPS GET via localhost (Host + SNI)",
+                                     "PASS" if local_ok else "FAIL", local_detail,
+                                     "Inspect proxy route, TLS virtual host, backend health and proxy logs." if not local_ok else ""))
+    # Probe the server's primary LAN source address, if discoverable.
+    ip_cmd = shutil.which("ip")
+    lan_ip = ""
+    if ip_cmd:
+        route = _r14_run([ip_cmd, "-4", "route", "get", "1.1.1.1"], timeout=5)
+        m = re.search(r"\bsrc\s+(\d{1,3}(?:\.\d{1,3}){3})", route.stdout)
+        if m: lan_ip = m.group(1)
+    if lan_ip:
+        lan_ok, lan_detail = _r28_http_probe(host, website_url, lan_ip, verify_tls=False)
+        results.append(_r14_print_result(f"Website HTTPS GET via LAN address {lan_ip}",
+                                         "PASS" if lan_ok else "FAIL", lan_detail,
+                                         "Inspect interface binding, local firewall and proxy virtual-host configuration." if not lan_ok else ""))
+    else:
+        results.append(_r14_print_result("Website HTTPS GET via LAN address", "WARNING",
+                                         "Could not determine a primary IPv4 LAN address for a source-bound probe."))
+
+    # Normal hostname curl follows the machine's actual resolver. This is not
+    # described as an external-client test, even if it reaches a public IP.
+    dns_ok, dns_detail = _r28_http_probe(host, website_url, None, verify_tls=False)
+    results.append(_r14_print_result("Website HTTPS GET using configured hostname resolution",
+                                     "PASS" if dns_ok else "FAIL", dns_detail,
+                                     "Compare local resolver answers with public DNS and inspect routing/NAT if this request fails." if not dns_ok else ""))
+
+    # Public A-record targets are tested individually, but failure from the VM
+    # itself is only a hairpin/NAT diagnostic, not proof of external unreachability.
+    targets = sorted({ip for vals in public_rrsets.values() for ip in vals})
+    for ip in targets[:6]:
+        ok, detail = _r28_http_probe(host, website_url, ip, verify_tls=False)
+        results.append(_r14_print_result(f"Public-IP HTTPS self-probe {ip}:443",
+                                         "PASS" if ok else "WARNING", detail +
+                                         (" (server-originated probe; success is useful, failure may be NAT hairpin limitation)."),
+                                         "A failed self-probe is not enough to conclude external access is blocked; use an independent Internet vantage point." if not ok else ""))
+
+    # Independent Internet vantage-point HTTP probe. Only the public hostname is
+    # submitted to Check-Host; no application data, credentials, tokens or page body
+    # are transmitted by this diagnostic. Its API is asynchronous and returns results
+    # from geographically separate probe nodes.
+    curl = shutil.which("curl")
+    remote_probe_done = False
+    if curl:
+        try:
+            import time as _time
+            from urllib.parse import urlencode as _urlencode
+            api_url = "https://check-host.net/check-http?" + _urlencode({"host": website_url, "max_nodes": "3"})
+            dispatch = _r14_run([curl, "--silent", "--show-error", "--location", "--max-time", "12",
+                                 "-H", "Accept: application/json", api_url], timeout=15)
+            payload = json.loads(dispatch.stdout) if dispatch.returncode == 0 and dispatch.stdout.strip() else {}
+            request_id = str(payload.get("request_id") or "")
+            if payload.get("ok") == 1 and request_id:
+                remote_data = {}
+                for _attempt in range(8):
+                    _time.sleep(2)
+                    result_url = "https://check-host.net/check-result/" + request_id
+                    fetched = _r14_run([curl, "--silent", "--show-error", "--location", "--max-time", "10",
+                                        "-H", "Accept: application/json", result_url], timeout=13)
+                    if fetched.returncode == 0 and fetched.stdout.strip():
+                        try: remote_data = json.loads(fetched.stdout)
+                        except json.JSONDecodeError: remote_data = {}
+                    if remote_data and all(value is not None for value in remote_data.values()):
+                        break
+                outcomes = []
+                for node, node_result in remote_data.items():
+                    if not node_result:
+                        continue
+                    # HTTP result is normally [[success, seconds, message, status, IP]].
+                    rows = node_result if isinstance(node_result, list) else []
+                    for row in rows:
+                        if isinstance(row, list) and len(row) >= 4:
+                            code = str(row[3] or "")
+                            ok = bool(row[0]) and code.isdigit() and 200 <= int(code) < 400
+                            outcomes.append((node, ok, code or "no HTTP status", str(row[2] or "")))
+                if outcomes:
+                    successes = [x for x in outcomes if x[1]]
+                    detail = "; ".join(f"{node}: HTTP {code} {message}" for node, ok, code, message in outcomes[:6])
+                    results.append(_r14_print_result("Independent Internet HTTP probe (Check-Host)",
+                                                     "PASS" if successes else "FAIL", detail,
+                                                     "If all external nodes fail, inspect public DNS, cloud ingress TCP/443, public-IP mapping and upstream firewall." if not successes else ""))
+                    remote_probe_done = True
+                else:
+                    results.append(_r14_print_result("Independent Internet HTTP probe (Check-Host)", "WARNING",
+                                                     "The remote service accepted the request but did not return completed HTTP results within the diagnostic wait window.",
+                                                     "Re-run website accessibility diagnostics; remote probe nodes may be delayed."))
+                    remote_probe_done = True
+            else:
+                results.append(_r14_print_result("Independent Internet HTTP probe (Check-Host)", "WARNING",
+                                                 (dispatch.stderr or dispatch.stdout or "Remote probe service did not accept the request.").strip()[:500],
+                                                 "Check outbound HTTPS access or rerun the diagnostic later."))
+                remote_probe_done = True
+        except Exception as remote_error:
+            results.append(_r14_print_result("Independent Internet HTTP probe (Check-Host)", "WARNING", str(remote_error),
+                                             "Remote probe unavailable; public reachability remains unverified."))
+            remote_probe_done = True
+    if not remote_probe_done:
+        results.append(_r14_print_result("Independent Internet HTTP probe", "WARNING",
+                                         "curl is unavailable; an independent external website request could not be submitted."))
+    counts = {k: sum(1 for x in results if x.get("status") == k) for k in ("PASS", "WARNING", "FAIL")}
+    critical_fail = any(x.get("status") == "FAIL" for x in results)
+    print(f"\nWEBSITE ACCESSIBILITY FINAL RESULT — {'FAIL' if critical_fail else 'LOCAL CHECKS PASS; EXTERNAL ACCESS UNVERIFIED'}")
+    print(f"PASS: {counts['PASS']} | WARNING: {counts['WARNING']} | FAIL: {counts['FAIL']}")
+    print("A website is confirmed publicly accessible only when the configured-domain HTTP GET and an independent Internet HTTP probe both succeed.")
+    return results
+
+
 def _r19_website_accessibility_diagnostic(root: Path):
-    """Guided end-user website diagnosis with explicit, narrowly scoped firewalld repair."""
+    """Full website diagnosis and managed recovery for the selected installation."""
     env = _r14_env_values(root)
     host = str(env.get("AJ_PUBLIC_HOST", "")).strip().lower()
-    print("\nAJ ALGOHOMES — WEBSITE ACCESSIBILITY & RECOVERY")
-    print("Separating application health, DNS, host firewall, cloud ingress and client certificate trust.")
+    print("\nAJ ALGOHOMES — WEBSITE ACCESSIBILITY: DIAGNOSE, REPAIR, RESTART AND VERIFY")
+    print("The diagnostic validates the configured hostname, public DNS, application status and real HTTPS GET responses.")
     results = []
-    results.extend(_r14_dns_diagnostic(host, root))
+    # DNS diagnostics perform scoped local repairs and post-repair resolver checks.
+    results.extend(_r14_dns_diagnostic(host, root, allow_cache_flush=True))
+    # Check service/network/certificate configuration before recovery.
     results.extend(_r14_network_diagnostic(root))
     results.extend(_r14_https_diagnostic(root, allow_export=False))
-
-    firewall_cmd = shutil.which("firewall-cmd")
-    systemctl = shutil.which("systemctl")
-    firewalld_active = False
-    if firewall_cmd and systemctl:
-        state = _r14_run([systemctl, "is-active", "firewalld"], timeout=5)
-        firewalld_active = (state.stdout or "").strip() == "active"
-    if firewalld_active:
-        query = _r14_run([firewall_cmd, "--query-service=https"], timeout=5)
-        if query.returncode == 0:
-            results.append(_r14_print_result("firewalld HTTPS allowance", "PASS",
-                                             "The active firewalld zone already allows HTTPS (TCP/443)."))
-        else:
-            print("\n[REPAIR AVAILABLE] Active firewalld does not report HTTPS as allowed.")
-            print("This changes only the local host firewall; it cannot change OCI security lists/NSGs or public routing.")
-            approval = input("Add HTTPS (TCP/443) permanently to the active firewalld zone and reload? [y/N]: ").strip().lower()
-            if approval == "y":
-                add = _r14_run([firewall_cmd, "--permanent", "--add-service=https"], timeout=12)
-                reload = _r14_run([firewall_cmd, "--reload"], timeout=12) if add.returncode == 0 else add
-                if add.returncode == 0 and reload.returncode == 0:
-                    results.append(_r14_print_result("firewalld HTTPS repair", "PASS",
-                                                     "TCP/443 HTTPS service added permanently and firewalld reloaded."))
-                else:
-                    detail = (add.stderr or add.stdout or reload.stderr or reload.stdout).strip()
-                    results.append(_r14_print_result("firewalld HTTPS repair", "FAIL",
-                                                     detail or "Firewall rule update failed."))
-            else:
-                results.append(_r14_print_result("firewalld HTTPS repair", "WARNING",
-                                                 "No host-firewall change made; administrator deferred the repair."))
+    # Controlled stop/start is deliberately limited to the AjAlgoHomes-managed backend.
+    results.extend(_r28_runtime_website_validation(root, restart=True))
+    counts = {k: sum(1 for x in results if x.get("status") == k) for k in ("PASS", "WARNING", "FAIL")}
+    critical = [x for x in results if x.get("status") == "FAIL"]
+    print("\nWEBSITE ACCESSIBILITY — CONSOLIDATED RESULT")
+    print(f"PASS: {counts['PASS']} | WARNING: {counts['WARNING']} | FAIL: {counts['FAIL']}")
+    if critical:
+        print("[FAIL] Website accessibility has critical failures. The website must not be reported as accessible.")
+        for item in critical:
+            print(f"  - {item.get('name')}: {item.get('detail')}")
     else:
-        results.append(_r14_print_result("Host firewall auto-repair", "INFO",
-                                         "No active firewalld service detected. iptables/nftables were inspected read-only; no firewall manager was installed, enabled, flushed or rewritten.",
-                                         "If the active INPUT policy is restrictive, review its effective TCP/443 rule before changing it. Do not enable multiple firewall managers on the same host."))
-
-    print("\nEXTERNAL CONNECTIVITY — RUN FROM A DIFFERENT INTERNET CONNECTION")
-    print("Windows PowerShell:")
-    print(f"  Test-NetConnection {host or 'YOUR_DOMAIN'} -Port 443")
-    print("  Test-NetConnection YOUR_PUBLIC_IP -Port 443")
-    print("Linux/macOS:")
-    print(f"  nc -vz {host or 'YOUR_DOMAIN'} 443")
-    print("\nINTERPRETATION")
-    print("  Local HTTPS works + external TCP/443 fails: inspect public-IP mapping, subnet route, OCI NSG/security-list ingress and upstream provider firewall.")
-    print("  External TCP/443 works + browser certificate warning: install the AjAlgoHomes LOCAL ROOT CA on that client, or use Hosted deployment with a publicly trusted certificate.")
-    print("  DNS answers differ between authoritative servers: correct the zone at the DNS provider and wait for TTL/cache propagation.")
-    print("  Never expose backend TCP/3001 or frontend TCP/5173 to the public Internet.")
-    counts = {key: sum(1 for item in results if item.get("status") == key) for key in ("PASS", "WARNING", "FAIL")}
-    print(f"\\nWEBSITE ACCESSIBILITY SUMMARY — PASS: {counts['PASS']} | WARNING: {counts['WARNING']} | FAIL: {counts['FAIL']}")
-    print("A successful local probe is not proof of public Internet reachability.")
+        print("[INFO] Local application, DNS and HTTP checks completed. Public Internet accessibility remains unverified until an independent probe succeeds.")
+    print("No DNS-provider records or cloud security rules are claimed as repaired without provider authentication.")
     return results
 
 
