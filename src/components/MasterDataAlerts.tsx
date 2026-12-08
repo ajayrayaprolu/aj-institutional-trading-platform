@@ -1,14 +1,17 @@
 //==================================================
-// src/components/MasterDataAlerts.tsx
+// src/components/MasterDataAlerts.tsx        AJ_MASTER_DATA_ALERT_V2
 //==================================================
 // Broker master-contract update alerts for the shared master header.
 //
 //  - One shared store polls GET /api/master-data-alerts (every 60 s and on
 //    window focus) no matter how many components use it.
-//  - MasterDataBrokerLine  : small status line inside each broker card.
-//  - MasterDataAlertSection: list shown inside the bell dropdown.
-//  - MasterDataAlertToasts : ONE-TIME popup per update (remembered in
-//    localStorage, so a page reload never shows it again).
+//  - MasterDataAlertToasts : ONE-TIME popup per update, green like the
+//    "Login successful" message; disappears by itself after a few seconds.
+//    Remembered in localStorage, so a reload never shows it again.
+//  - MasterDataAlertSection: the alerts inside the bell dropdown. Each one
+//    is UNREAD until the user presses "Mark as read" (or the dropdown's
+//    "Mark all read").
+//  - Nothing is shown on the broker connection cards.
 //==================================================
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
@@ -35,35 +38,13 @@ type StoreState = {
   toasts: MasterDataAlert[];
   read: ReadonlySet<string>;
   loaded: boolean;
-  todayKey: string;
 };
 
 //--------------------------------------------------
-// IST formatting helpers (pure)
+// IST formatting helper (pure)
 //--------------------------------------------------
 
 const IST = "Asia/Kolkata";
-
-function istDateKey(ms: number): string {
-  return new Date(ms).toLocaleDateString("en-CA", { timeZone: IST });
-}
-
-function istTime(ms: number): string {
-  return new Date(ms).toLocaleTimeString("en-GB", {
-    timeZone: IST,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
-
-function istDay(ms: number): string {
-  return new Date(ms).toLocaleDateString("en-GB", {
-    timeZone: IST,
-    day: "2-digit",
-    month: "short",
-  });
-}
 
 function istFull(ms: number): string {
   return `${new Date(ms).toLocaleString("en-GB", {
@@ -93,7 +74,7 @@ function describeCount(alert: MasterDataAlert): string | null {
 const ENDPOINT = "/api/master-data-alerts";
 const POLL_MS = 60_000;
 const FETCH_TIMEOUT_MS = 10_000;
-const TOAST_MS = 12_000;
+const TOAST_MS = 6_000;
 const TOAST_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const READ_KEY = "aj.masterData.read.v1";
 const POPUP_KEY = "aj.masterData.popup.v1";
@@ -103,7 +84,6 @@ let state: StoreState = {
   toasts: [],
   read: new Set<string>(),
   loaded: false,
-  todayKey: "",
 };
 let signature = "";
 let timer: number | undefined;
@@ -165,7 +145,6 @@ async function poll() {
     if (payload?.success !== true || !Array.isArray(payload.alerts)) return;
 
     const alerts = payload.alerts.filter(isAlert);
-    const todayKey = istDateKey(Date.now());
     const nextSignature = JSON.stringify(alerts);
 
     // One-time popup: any alert id never popped before in this browser.
@@ -176,13 +155,13 @@ async function poll() {
       fresh.forEach((a) => popped.add(a.id));
       saveIds(POPUP_KEY, popped);
       const cutoff = Date.now() - TOAST_MAX_AGE_MS;
-      const show = fresh.filter((a) => Date.parse(a.updatedAt) >= cutoff);
+      const show = fresh.filter((a) => Date.parse(a.updatedAt) >= cutoff && !state.read.has(a.id));
       if (show.length > 0) toasts = [...toasts, ...show];
     }
 
-    if (!state.loaded || nextSignature !== signature || toasts !== state.toasts || todayKey !== state.todayKey) {
+    if (!state.loaded || nextSignature !== signature || toasts !== state.toasts) {
       signature = nextSignature;
-      state = { ...state, alerts, toasts, loaded: true, todayKey };
+      state = { ...state, alerts, toasts, loaded: true };
       emit();
     }
   } catch {
@@ -229,20 +208,25 @@ function getSnapshot(): StoreState {
   return state;
 }
 
-function markAllRead() {
-  const ids = new Set(state.read);
+function markRead(ids: readonly string[]) {
+  const next = new Set(state.read);
   let changed = false;
-  for (const alert of state.alerts) {
-    if (!ids.has(alert.id)) {
-      ids.add(alert.id);
+  for (const id of ids) {
+    if (!next.has(id)) {
+      next.add(id);
       changed = true;
     }
   }
-  if (changed || state.toasts.length > 0) {
-    if (changed) saveIds(READ_KEY, ids);
-    state = { ...state, read: ids, toasts: [] };
+  const toasts = state.toasts.filter((t) => !ids.includes(t.id));
+  if (changed || toasts.length !== state.toasts.length) {
+    if (changed) saveIds(READ_KEY, next);
+    state = { ...state, read: next, toasts };
     emit();
   }
+}
+
+function markAllRead() {
+  markRead(state.alerts.map((a) => a.id));
 }
 
 function dismissToast(id: string) {
@@ -274,7 +258,6 @@ export function useMasterDataAlerts(brokerIds?: readonly string[]) {
     return {
       alerts,
       loaded: snapshot.loaded,
-      todayKey: snapshot.todayKey,
       unreadCount: alerts.filter((a) => !snapshot.read.has(a.id)).length,
       markAllRead,
     };
@@ -282,35 +265,11 @@ export function useMasterDataAlerts(brokerIds?: readonly string[]) {
 }
 
 //--------------------------------------------------
-// Broker card line  ("Master ✓ 08:30")
-//--------------------------------------------------
-
-/** Renders a <small> that inherits the broker card's existing status-line styling. */
-export function MasterDataBrokerLine({ broker }: { broker: string }) {
-  const { alerts, todayKey } = useMasterDataAlerts();
-  const alert = alerts.find((a) => a.broker === broker);
-  const ms = alert ? Date.parse(alert.updatedAt) : Number.NaN;
-  const known = alert !== undefined && Number.isFinite(ms);
-  const today = known && istDateKey(ms) === todayKey;
-
-  const text = !known ? "Master · no update" : today ? `Master ✓ ${istTime(ms)}` : `Master · ${istDay(ms)}`;
-  const color = !known ? undefined : today ? "#17d99a" : "#eab308";
-  const title = known
-    ? `${alert.message} · ${istFull(ms)}${describeCount(alert) ? ` · ${describeCount(alert)}` : ""}`
-    : "No master contract download has been recorded since alerts were enabled";
-
-  return (
-    <small data-master-data-broker={broker} title={title} style={color ? { color } : undefined}>
-      {text}
-    </small>
-  );
-}
-
-//--------------------------------------------------
 // Bell dropdown section
 //--------------------------------------------------
 
 export function MasterDataAlertSection({ alerts }: { alerts: MasterDataAlert[] }) {
+  const { read } = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   if (alerts.length === 0) return null;
 
   return (
@@ -330,28 +289,52 @@ export function MasterDataAlertSection({ alerts }: { alerts: MasterDataAlert[] }
       {alerts.map((alert) => {
         const ms = Date.parse(alert.updatedAt);
         const detail = describeCount(alert);
+        const unread = !read.has(alert.id);
         return (
           <article
             key={alert.id}
             style={{
               padding: 12,
-              border: "1px solid rgba(23,217,154,.35)",
+              border: unread ? "1px solid rgba(23,217,154,.45)" : "1px solid #263b58",
               borderRadius: 10,
-              background: "rgba(10,32,40,.7)",
+              background: unread ? "rgba(10,32,40,.7)" : "rgba(16,30,50,.5)",
+              opacity: unread ? 1 : 0.7,
               display: "grid",
               gap: 6,
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
               <strong style={{ fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <CheckCircle2 size={14} color="#17d99a" />
+                <CheckCircle2 size={14} color={unread ? "#17d99a" : "#91a8c7"} />
                 {alert.message}
               </strong>
               <span style={{ fontSize: 10, color: "#91a8c7", whiteSpace: "nowrap" }}>
                 {Number.isFinite(ms) ? istFull(ms) : ""}
               </span>
             </div>
-            {detail && <p style={{ margin: 0, fontSize: 12, color: "#cbd5e1", lineHeight: 1.5 }}>{detail}</p>}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 12, color: "#cbd5e1" }}>{detail ?? ""}</span>
+              {unread ? (
+                <button
+                  type="button"
+                  onClick={() => markRead([alert.id])}
+                  style={{
+                    padding: "4px 10px",
+                    borderRadius: 6,
+                    border: "1px solid #34445d",
+                    background: "#101e32",
+                    color: "#cbd5e1",
+                    fontSize: 11,
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Mark as read
+                </button>
+              ) : (
+                <span style={{ fontSize: 11, color: "#91a8c7" }}>Read</span>
+              )}
+            </div>
           </article>
         );
       })}
@@ -360,7 +343,7 @@ export function MasterDataAlertSection({ alerts }: { alerts: MasterDataAlert[] }
 }
 
 //--------------------------------------------------
-// One-time popup
+// One-time popup (green, like "Login successful")
 //--------------------------------------------------
 
 function MasterDataToast({ item, onOpen }: { item: MasterDataAlert; onOpen?: () => void }) {
@@ -371,55 +354,60 @@ function MasterDataToast({ item, onOpen }: { item: MasterDataAlert; onOpen?: () 
     return () => window.clearTimeout(handle);
   }, [id]);
 
-  const ms = Date.parse(item.updatedAt);
-  const detail = describeCount(item);
-
   return (
     <div
       role="status"
+      onClick={
+        onOpen
+          ? () => {
+              dismissToast(id);
+              onOpen();
+            }
+          : undefined
+      }
+      title={onOpen ? "Click to view in notifications" : undefined}
       style={{
-        display: "grid",
-        gap: 6,
-        padding: "12px 14px",
-        border: "1px solid #263b58",
-        borderLeft: "4px solid #17d99a",
-        borderRadius: 12,
-        background: "#0b1424",
-        color: "#e8eef9",
-        boxShadow: "0 18px 55px #0009",
+        position: "relative",
+        display: "flex",
+        alignItems: "center",
+        gap: 12,
+        padding: "14px 20px",
+        border: "1px solid #bfe9d0",
+        borderRadius: 14,
+        background: "#eafbf1",
+        color: "#16803c",
+        boxShadow: "0 12px 32px rgba(0,0,0,.28)",
         fontFamily: "inherit",
+        cursor: onOpen ? "pointer" : "default",
       }}
     >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-        <strong style={{ fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }}>
-          <CheckCircle2 size={15} color="#17d99a" />
-          {item.message}
-        </strong>
-        <button
-          type="button"
-          aria-label="Dismiss"
-          onClick={() => dismissToast(id)}
-          style={{ display: "grid", placeItems: "center", width: 22, height: 22, padding: 0, border: 0, background: "transparent", color: "#91a8c7", cursor: "pointer" }}
-        >
-          <X size={14} />
-        </button>
-      </div>
-      <div style={{ fontSize: 11, color: "#91a8c7" }}>
-        {Number.isFinite(ms) ? istFull(ms) : ""}
-        {detail ? ` · ${detail}` : ""}
-      </div>
-      {onOpen && (
-        <button
-          type="button"
-          onClick={() => {
-            dismissToast(id);
-            onOpen();
-          }}
-          style={{ justifySelf: "start", padding: "4px 10px", borderRadius: 6, border: 0, background: "#1e3a5f", color: "#93c5fd", fontSize: 11, cursor: "pointer" }}
-        >
-          View in notifications
-        </button>
-      )}
+      <CheckCircle2 size={20} />
+      <span style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.3 }}>{item.message}</span>
+      <button
+        type="button"
+        aria-label="Dismiss"
+        onClick={(event: { stopPropagation: () => void }) => {
+          event.stopPropagation();
+          dismissToast(id);
+        }}
+        style={{
+          position: "absolute",
+          top: -9,
+          left: -9,
+          display: "grid",
+          placeItems: "center",
+          width: 20,
+          height: 20,
+          padding: 0,
+          border: "1px solid #bfe9d0",
+          borderRadius: "50%",
+          background: "#ffffff",
+          color: "#16803c",
+          cursor: "pointer",
+        }}
+      >
+        <X size={12} />
+      </button>
     </div>
   );
 }
@@ -446,13 +434,13 @@ export function MasterDataAlertToasts({
       aria-label="Master contract data updates"
       style={{
         position: "fixed",
-        top: 76,
-        right: 20,
+        top: 104,
+        right: 24,
         zIndex: 20002,
-        width: 380,
-        maxWidth: "calc(100vw - 24px)",
+        maxWidth: "calc(100vw - 48px)",
         display: "grid",
-        gap: 8,
+        justifyItems: "end",
+        gap: 12,
       }}
     >
       {visible.map((item) => (

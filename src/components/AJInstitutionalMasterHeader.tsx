@@ -24,7 +24,7 @@ import {
   X,
 } from "lucide-react";
 
-import { MasterDataAlertSection, MasterDataAlertToasts, MasterDataBrokerLine, useMasterDataAlerts } from "./MasterDataAlerts"; // AJ_MASTER_DATA_ALERT_V1
+import { MasterDataAlertSection, MasterDataAlertToasts, useMasterDataAlerts } from "./MasterDataAlerts"; // AJ_MASTER_DATA_ALERT_V2
 import ajInstitutionalLogo from "../visuals/AJ_Institutional_AlgoHomes_Logo_706x91.png";
 import "../theme/aj-institutional-master-header.css";
 
@@ -109,9 +109,7 @@ export default function AJInstitutionalMasterHeader({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   // AJ_MASTER_DATA_ALERT_V1 BEGIN -- broker master-contract update alerts
   const masterData = useMasterDataAlerts(brokers.map((broker) => broker.id));
-  useEffect(() => {
-    if (notificationsOpen) masterData.markAllRead();
-  }, [notificationsOpen, masterData]);
+  // AJ_MASTER_DATA_ALERT_V2: alerts stay unread until the user presses "Mark as read" / "Mark all read"
   // AJ_MASTER_DATA_ALERT_V1 END
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
   const [notifications, setNotifications] = useState<Array<{id: string; type: string; title: string; message: string; data: unknown; read: boolean; createdAt: number}>>([]);
@@ -402,7 +400,6 @@ export default function AJInstitutionalMasterHeader({
                       ? "Disconnected"
                       : "Unknown"}
                 </small>
-                <MasterDataBrokerLine broker={broker.id} />
               </span>
 
               {broker.selected && (
@@ -542,6 +539,7 @@ export default function AJInstitutionalMasterHeader({
                           type="button"
                           onClick={async () => {
                             try {
+                              masterData.markAllRead(); // AJ_MASTER_DATA_ALERT_V2
                               await fetch("/api/auth/notifications/read-all", { method: "PATCH", credentials: "include" });
                               setUnreadNotificationsCount(0);
                               setNotifications(prev => prev.map(n => ({ ...n, read: true })));

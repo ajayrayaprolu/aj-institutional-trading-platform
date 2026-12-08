@@ -1,8 +1,16 @@
+
+
 Test steps (run from C:\AI-Institutional)
 Restart the backend
 powershell
 node ajalgohomes -stop
 node ajalgohomes -start production
+
+pwsh -NoProfile -File .\scripts\Check-MasterDataAlerts.ps1 -Simulate indstocks
+Brokers that already have an alert, such as the Zerodha one, show a table row but no new popup. Use -Simulate aliceblue or -Simulate fyers to see popups for those. The same broker within 5 minutes just merges into its existing alert.
+
+Cleanup: the simulated alerts are fake. Stop the backend, delete .logs\mastercontractdataupdate.log, then start it again.
+===============================================================================================================================
 
 npm run build already succeeded and production serves dist, so no other rebuild is needed.
 

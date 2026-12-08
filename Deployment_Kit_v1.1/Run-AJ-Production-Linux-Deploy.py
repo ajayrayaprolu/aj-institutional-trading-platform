@@ -9196,6 +9196,417 @@ def _relaunch_linux_as_invoking_user() -> None:
             print("[INFO] Root deployment session detected (entered from root).", flush=True)
 
 
+
+
+# ---------------------------------------------------------------------------
+# R29: end-user website reachability orchestration and scoped firewall repair
+# ---------------------------------------------------------------------------
+KIT_VERSION = "6.0-R29-END-TO-END-FIREWALL-DNS-TLS-VALIDATION"
+
+
+def _r29_privileged(command, timeout=15):
+    """Run a narrowly scoped system command with existing root/sudo privileges."""
+    cmd = [str(x) for x in command]
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
+        sudo = shutil.which("sudo")
+        if not sudo:
+            return subprocess.CompletedProcess(cmd, 127, "", "sudo is unavailable")
+        cmd = [sudo, "-n", *cmd]
+    return _r14_run(cmd, timeout=timeout)
+
+
+def _r29_firewall_web_ingress(root: Path | None = None, remediate: bool = True):
+    """Inspect Linux firewall stacks and add only missing public web ingress rules.
+
+    Backend/frontend application ports are deliberately never opened. Existing
+    firewall chains and unrelated rules are not flushed, reset or reordered.
+    """
+    results=[]
+    if not sys.platform.startswith("linux"):
+        return results
+    print("\nR29 FIREWALL AUDIT — UFW / FIREWALLD / NFTABLES / IPTABLES / IPCHAINS")
+    uid = os.geteuid() if hasattr(os, "geteuid") else 1
+    sudo = shutil.which("sudo")
+    can_admin = uid == 0 or bool(sudo and _r14_run([sudo, "-n", "true"], timeout=5).returncode == 0)
+    if remediate and not can_admin and sudo and sys.stdin.isatty():
+        # Let the administrator authorize one sudo session interactively; all
+        # subsequent commands use sudo -n and never hang on hidden prompts.
+        try:
+            can_admin = subprocess.run([sudo, "-v"], check=False).returncode == 0
+        except OSError:
+            can_admin = False
+    if not can_admin:
+        results.append(_r14_print_result("Firewall remediation privilege", "WARNING",
+            "Read-only checks may run, but passwordless sudo/root is unavailable; automatic rule changes were not attempted.",
+            "Run diagnostics from the deployment's authorized sudo/root session to permit scoped web-ingress repair."))
+
+    # Detect active high-level firewall managers first; their own persistent APIs
+    # are preferred over writing low-level rules behind their back.
+    ufw_active=False; firewalld_active=False
+    ufw=shutil.which("ufw")
+    if ufw:
+        q=_r29_privileged([ufw,"status","verbose"])
+        ufw_active=q.returncode==0 and "status: active" in (q.stdout+q.stderr).lower()
+        results.append(_r14_print_result("UFW inspection", "PASS" if q.returncode==0 else "WARNING",
+            (q.stdout or q.stderr or "No output").strip()[:900]))
+    else:
+        results.append(_r14_print_result("UFW inspection", "INFO", "ufw is not installed."))
+    fwcmd=shutil.which("firewall-cmd")
+    if fwcmd:
+        q=_r29_privileged([fwcmd,"--state"])
+        firewalld_active=q.returncode==0 and "running" in (q.stdout+q.stderr).lower()
+        results.append(_r14_print_result("firewalld inspection", "PASS" if firewalld_active else "INFO",
+            (q.stdout or q.stderr or "not running").strip()[:500]))
+    else:
+        results.append(_r14_print_result("firewalld inspection", "INFO", "firewall-cmd is not installed."))
+
+    if ufw_active:
+        for port in (80,443):
+            check=_r29_privileged([ufw,"status","numbered"])
+            exists=check.returncode==0 and re.search(rf"\b{port}\s*(?:/tcp)?\b.*ALLOW|ALLOW.*\b{port}\b",check.stdout,re.I)
+            if not exists and remediate and can_admin:
+                add=_r29_privileged([ufw,"allow",f"{port}/tcp"])
+                results.append(_r14_print_result(f"UFW TCP/{port} ingress", "PASS" if add.returncode==0 else "FAIL",
+                    (add.stdout or add.stderr or "allow rule requested").strip(),
+                    "Review UFW status and rule ordering." if add.returncode else ""))
+            else:
+                results.append(_r14_print_result(f"UFW TCP/{port} ingress", "PASS" if exists else "FAIL",
+                    "An allow rule is present." if exists else "No allow rule found; no remediation privilege or remediation disabled.",
+                    "Allow this port using the UFW-managed ruleset." if not exists else ""))
+    elif firewalld_active:
+        for port in (80,443):
+            check=_r29_privileged([fwcmd,"--query-port",f"{port}/tcp"])
+            exists=check.returncode==0
+            if not exists and remediate and can_admin:
+                add=_r29_privileged([fwcmd,"--permanent","--add-port",f"{port}/tcp"])
+                reload=_r29_privileged([fwcmd,"--reload"]) if add.returncode==0 else add
+                ok=add.returncode==0 and reload.returncode==0
+                results.append(_r14_print_result(f"firewalld TCP/{port} ingress", "PASS" if ok else "FAIL",
+                    (reload.stdout or reload.stderr or add.stdout or add.stderr or "rule update").strip(),
+                    "Inspect the active zone and permanent rules." if not ok else ""))
+            else:
+                results.append(_r14_print_result(f"firewalld TCP/{port} ingress", "PASS" if exists else "FAIL",
+                    "An active-zone allow rule is present." if exists else "No active-zone allow rule found.",
+                    "Add a permanent allow rule in the active firewalld zone." if not exists else ""))
+    else:
+        iptables=shutil.which("iptables")
+        if not iptables:
+            results.append(_r14_print_result("iptables web-ingress remediation", "WARNING", "iptables is unavailable; no low-level rule change attempted."))
+        else:
+            # Read current INPUT chain and insert before terminal reject/drop rules.
+            listing=_r29_privileged([iptables,"-S","INPUT"])
+            rules=listing.stdout.splitlines() if listing.returncode==0 else []
+            if listing.returncode:
+                results.append(_r14_print_result("iptables INPUT inspection", "WARNING",
+                    (listing.stderr or "Cannot read INPUT chain").strip(),
+                    "Run diagnostics with authorized root/sudo access."))
+            else:
+                for port in (80,443):
+                    accept_positions=[i for i,line in enumerate(rules) if re.search(rf"--dport\s+{port}(?:\s|$)",line) and "-j ACCEPT" in line]
+                    reject_positions=[i for i,line in enumerate(rules) if "-j REJECT" in line or "-j DROP" in line]
+                    exists=bool(accept_positions) and (not reject_positions or min(accept_positions)<min(reject_positions))
+                    if not exists and remediate and can_admin:
+                        add=_r29_privileged([iptables,"-I","INPUT","1","-p","tcp","--dport",str(port),"-m","conntrack","--ctstate","NEW","-j","ACCEPT"])
+                        ok=add.returncode==0
+                        results.append(_r14_print_result(f"iptables TCP/{port} ingress", "PASS" if ok else "FAIL",
+                            "Inserted an ACCEPT rule at the start of INPUT, ahead of terminal reject/drop rules." if ok else (add.stderr or "iptables insertion failed").strip(),
+                            "Inspect iptables/nftables INPUT chain and provider firewall." if not ok else ""))
+                    else:
+                        results.append(_r14_print_result(f"iptables TCP/{port} ingress", "PASS" if exists else "FAIL",
+                            "An ACCEPT rule is present." if exists else "No matching ACCEPT rule exists before the chain policy/reject.",
+                            "Add a narrowly scoped TCP allow rule before terminal reject/drop rules." if not exists else ""))
+                # Verify after remediation; do not assume insertion succeeded.
+                verify=_r29_privileged([iptables,"-S","INPUT"])
+                vlines=verify.stdout.splitlines() if verify.returncode==0 else []
+                for port in (80,443):
+                    accepts=[i for i,line in enumerate(vlines) if re.search(rf"--dport\s+{port}(?:\s|$)",line) and "-j ACCEPT" in line]
+                    rejects=[i for i,line in enumerate(vlines) if "-j REJECT" in line or "-j DROP" in line]
+                    verified=bool(accepts) and (not rejects or min(accepts)<min(rejects))
+                    results.append(_r14_print_result(f"iptables TCP/{port} effective rule order", "PASS" if verified else "FAIL",
+                        "Allow rule is present before the first terminal reject/drop." if verified else "Allow rule is missing or appears after a terminal reject/drop."))
+
+                # Persist only through an installed persistence manager. If absent,
+                # create a dedicated idempotent systemd unit; never overwrite the
+                # complete machine firewall snapshot or flush unrelated rules.
+                netfilter=shutil.which("netfilter-persistent")
+                if remediate and can_admin and netfilter:
+                    save=_r29_privileged([netfilter,"save"],timeout=20)
+                    results.append(_r14_print_result("Firewall rule persistence", "PASS" if save.returncode==0 else "WARNING",
+                        (save.stdout or save.stderr or "netfilter-persistent save").strip(),
+                        "Check /etc/iptables/rules.v4 and persistence service." if save.returncode else ""))
+                elif remediate and can_admin and shutil.which("systemctl"):
+                    unit=Path("/etc/systemd/system/ajalgohomes-web-ingress-firewall.service")
+                    helper=Path("/usr/local/sbin/ajalgohomes-web-ingress-firewall")
+                    helper_text="""#!/bin/sh
+set -eu
+iptables -C INPUT -p tcp --dport 80 -m conntrack --ctstate NEW -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p tcp --dport 80 -m conntrack --ctstate NEW -j ACCEPT
+iptables -C INPUT -p tcp --dport 443 -m conntrack --ctstate NEW -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p tcp --dport 443 -m conntrack --ctstate NEW -j ACCEPT
+"""
+                    unit_text="""[Unit]
+Description=AjAlgoHomes minimal HTTP/HTTPS firewall ingress rules
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ajalgohomes-web-ingress-firewall
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+"""
+                    temps=[]
+                    ins=subprocess.CompletedProcess(["install"],0,"","")
+                    try:
+                        for content,mode,suffix in ((helper_text,"0755",".sh"),(unit_text,"0644",".service")):
+                            fd,tmpname=tempfile.mkstemp(prefix="aj-web-fw-",suffix=suffix); os.close(fd)
+                            tmp=Path(tmpname); temps.append(tmp); tmp.write_text(content,encoding="utf-8")
+                            destination=helper if suffix==".sh" else unit
+                            ins=_r29_privileged(["install","-o","root","-g","root","-m",mode,str(tmp),str(destination)])
+                            if ins.returncode: break
+                    finally:
+                        for tmp in temps:
+                            try: tmp.unlink()
+                            except OSError: pass
+                    if ins.returncode==0:
+                        daemon=_r29_privileged(["systemctl","daemon-reload"])
+                        enable=_r29_privileged(["systemctl","enable","--now",unit.name]) if daemon.returncode==0 else daemon
+                        ok=daemon.returncode==0 and enable.returncode==0
+                        results.append(_r14_print_result("Firewall rule persistence", "PASS" if ok else "WARNING",
+                            "Installed and enabled an idempotent AjAlgoHomes systemd unit for TCP/80 and TCP/443 only." if ok else (enable.stderr or daemon.stderr or "systemd persistence failed").strip(),
+                            "The runtime allow rules remain active; review systemd unit persistence." if not ok else ""))
+                    else:
+                        results.append(_r14_print_result("Firewall rule persistence", "WARNING",(ins.stderr or "Could not install dedicated systemd unit").strip()))
+                else:
+                    results.append(_r14_print_result("Firewall rule persistence", "WARNING",
+                        "No supported persistence manager was available or no administrative permission was granted; runtime rules may be lost at reboot.",
+                        "Configure persistence using the host distribution's firewall manager."))
+
+    # Explicitly inspect legacy/parallel firewall layers. ipchains is obsolete and
+    # must not be silently modified; if active, flag it for operator review.
+    for tool,args in (("ipchains",["-L","-n"]),("ip6tables",["-S","INPUT"])):
+        exe=shutil.which(tool)
+        if not exe:
+            results.append(_r14_print_result(f"{tool} inspection","INFO",f"{tool} is not installed."))
+            continue
+        q=_r29_privileged([exe,*args])
+        out=(q.stdout or q.stderr or "No output").strip()
+        if tool=="ipchains":
+            active=q.returncode==0 and bool(out) and "no chain" not in out.lower()
+            results.append(_r14_print_result("Legacy ipchains inspection","WARNING" if active else "PASS",
+                out[:700] if active else "No active legacy ipchains rules detected." ,
+                "Legacy ipchains is not modified automatically; inspect and migrate its rules deliberately." if active else ""))
+        else:
+            results.append(_r14_print_result("IPv6 INPUT firewall inspection","PASS" if q.returncode==0 else "WARNING",out[:700]))
+    return results
+
+
+def _r29_http_probe(host: str, url: str, resolve_ip: str | None = None, verify_tls: bool = True):
+    """Return HTTP reachability and certificate verification as separate facts."""
+    curl=shutil.which("curl")
+    if not curl: return False,"curl is not installed; HTTP validation unavailable."
+    cmd=[curl,"--silent","--show-error","--location","--max-redirs","5","--connect-timeout","6","--max-time","20","--output","/dev/null","--write-out","%{http_code} %{remote_ip} %{url_effective}"]
+    if not verify_tls: cmd.append("--insecure")
+    if resolve_ip:
+        parsed=urlsplit(url); port=parsed.port or (443 if parsed.scheme=="https" else 80)
+        cmd.extend(["--resolve",f"{host}:{port}:{resolve_ip}"])
+    cmd.append(url)
+    q=_r14_run(cmd,timeout=24)
+    detail=(q.stdout or q.stderr or "No HTTP response").strip()
+    m=re.match(r"(\d{3})\s*(.*)",detail,re.S); code=int(m.group(1)) if m else 0
+    return q.returncode==0 and 200<=code<400,detail
+
+
+def _r29_runtime_website_validation(root: Path, restart: bool=False):
+    """R29 validator: service, local routes, each DNS target, TLS trust and remote vantage."""
+    results=[]
+    env=_r14_env_values(root)
+    host=str(env.get("AJ_PUBLIC_HOST","")).strip().lower().rstrip(".")
+    origin=str(env.get("AJ_PUBLIC_ORIGIN","")).strip() or ("https://"+host if host else "")
+    if not host or not origin:
+        return [_r14_print_result("Configured website identity","FAIL","AJ_PUBLIC_HOST/AJ_PUBLIC_ORIGIN is missing.")]
+    try:
+        parsed=urlsplit(origin); host=parsed.hostname or host
+        if parsed.scheme.lower()!="https" or not host: raise ValueError("Configured production origin must be HTTPS with a hostname.")
+        url=origin.rstrip("/")+"/"
+    except Exception as exc: return [_r14_print_result("Configured website identity","FAIL",str(exc))]
+    manager=shutil.which("ajalgohomes") or "/usr/local/bin/ajalgohomes"
+    if restart:
+        stop=_r14_run([manager,"-stop"],timeout=40)
+        results.append(_r14_print_result("Managed application stop","PASS" if stop.returncode==0 else "FAIL",(stop.stdout or stop.stderr or "No output").strip()))
+        if stop.returncode==0:
+            start=_r14_run([manager,"-start","production"],timeout=120)
+            results.append(_r14_print_result("Managed production start","PASS" if start.returncode==0 else "FAIL",(start.stdout or start.stderr or "No output").strip()))
+        else: results.append(_r14_print_result("Managed production start","FAIL","Not attempted because stop failed."))
+    status=_r14_run([manager,"-status"],timeout=30)
+    status_text=(status.stdout or status.stderr or "No status output").strip()
+    bad=any(x in status_text.lower() for x in ("not running","stopped","unhealthy","failed","not listening"))
+    good=any(x in status_text.lower() for x in ("backend","running","healthy","listening"))
+    results.append(_r14_print_result("AjAlgoHomes production status","PASS" if status.returncode==0 and good and not bad else "FAIL",status_text[-1800:]))
+
+    # DNS: query recursive and each delegated authoritative nameserver, both A and AAAA.
+    targets=set(); dig=shutil.which("dig")
+    if dig:
+        nsq=_r14_run([dig,"+time=3","+tries=1","+short","NS",host],timeout=8)
+        nameservers=sorted({x.strip().rstrip(".") for x in nsq.stdout.splitlines() if re.fullmatch(r"[A-Za-z0-9.-]+\.",x.strip())})
+        if not nameservers:
+            # Discover zone from existing helper, then query NS at zone apex.
+            for zone in _r14_domain_zone_candidates(host):
+                q=_r14_run([dig,"+time=3","+tries=1","+short","NS",zone],timeout=8)
+                nameservers=sorted({x.strip().rstrip(".") for x in q.stdout.splitlines() if re.fullmatch(r"[A-Za-z0-9.-]+\.",x.strip())})
+                if nameservers: break
+        results.append(_r14_print_result("Delegated authoritative nameservers","PASS" if nameservers else "WARNING",", ".join(nameservers) if nameservers else "No delegated NS set discovered."))
+        for rr in ("A","AAAA"):
+            per={}
+            for resolver in ("1.1.1.1","8.8.8.8"):
+                q=_r14_run([dig,"+time=3","+tries=1","+short","@"+resolver,host,rr],timeout=8)
+                vals=sorted({x.strip() for x in q.stdout.splitlines() if x.strip()})
+                if rr=="A": vals=[x for x in vals if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}",x)]
+                per[resolver]=vals
+                results.append(_r14_print_result(f"Public DNS {rr} via {resolver}","PASS" if vals else ("INFO" if rr=="AAAA" else "FAIL"),", ".join(vals) if vals else "No records returned."))
+                if rr=="A": targets.update(vals)
+            if per.get("1.1.1.1") and per.get("8.8.8.8") and set(per["1.1.1.1"])!=set(per["8.8.8.8"]):
+                results.append(_r14_print_result(f"Public DNS {rr} resolver agreement","WARNING","Recursive resolvers return different RRsets."))
+        for ns in nameservers:
+            q=_r14_run([dig,"+time=3","+tries=1","+short","@"+ns,host,"A"],timeout=8)
+            vals=sorted({x.strip() for x in q.stdout.splitlines() if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}",x.strip())})
+            results.append(_r14_print_result(f"Authoritative A answer via {ns}","PASS" if vals else "FAIL",", ".join(vals) if vals else "No A answer."))
+            if vals: targets.update(vals)
+        # Include configured hostname aliases from proxy route map, then test every A target.
+    else:
+        results.append(_r14_print_result("Public DNS/authoritative inspection","WARNING","dig is unavailable; cannot enumerate authoritative nameservers and per-resolver RRsets."))
+        try: targets.update(x[4][0] for x in socket.getaddrinfo(host,None,type=socket.SOCK_STREAM) if ":" not in x[4][0])
+        except OSError: pass
+
+    # Verify TLS and also perform an insecure HTTP GET to separate trust failure
+    # from TCP/proxy/application failure.
+    for label,ip in [("loopback","127.0.0.1")]:
+        trusted,td=_r29_http_probe(host,url,ip,True)
+        insecure,idetail=_r29_http_probe(host,url,ip,False)
+        results.append(_r14_print_result(f"Local HTTPS certificate validation ({label})","PASS" if trusted else "FAIL",td,
+            "Inspect certificate chain, hostname SAN, validity, issuer and configured proxy route. Do not tell end users to bypass certificate warnings." if not trusted else ""))
+        results.append(_r14_print_result(f"Local HTTPS application GET ({label})","PASS" if insecure else "FAIL",idetail))
+    # Test LAN address with SNI, if discoverable.
+    lan=""
+    ipcmd=shutil.which("ip")
+    if ipcmd:
+        q=_r14_run([ipcmd,"-4","route","get","1.1.1.1"],timeout=6); m=re.search(r"\bsrc\s+(\d{1,3}(?:\.\d{1,3}){3})",q.stdout)
+        if m: lan=m.group(1)
+    if lan:
+        ok,detail=_r29_http_probe(host,url,lan,False)
+        results.append(_r14_print_result(f"LAN HTTPS GET {lan}","PASS" if ok else "FAIL",detail))
+
+    # Test each public A record independently with SNI preserved. This is a
+    # server-originated NAT/hairpin test, so classify failures as WARNING only;
+    # independent external probes determine public reachability.
+    for ip in sorted(targets):
+        trusted, tls_detail = _r29_http_probe(host,url,ip,True)
+        reachable, detail = _r29_http_probe(host,url,ip,False)
+        results.append(_r14_print_result(f"Public DNS endpoint {ip} HTTPS transport/application self-test","PASS" if reachable else "WARNING",
+            detail+(" (server-originated test; NAT hairpin restrictions may affect this result)."),
+            "This IP must also be tested from an independent external network; remove stale/unserved DNS records at the DNS provider if this endpoint is not intended to serve the site." if not reachable else ""))
+        results.append(_r14_print_result(f"Public DNS endpoint {ip} TLS certificate trust","PASS" if trusted else "FAIL",
+            tls_detail,
+            "Correct the certificate chain, hostname SAN, validity or public CA trust on the server serving this IP." if not trusted else ""))
+
+    # External test: only hostname URL is disclosed, never setup token or page content.
+    curl=shutil.which("curl"); remote_ok=False
+    if curl:
+        try:
+            from urllib.parse import urlencode
+            import time as _time
+            dispatch=_r14_run([curl,"--silent","--show-error","--location","--max-time","15","-H","Accept: application/json",
+                "https://check-host.net/check-http?"+urlencode({"host":url,"max_nodes":"3"})],timeout=18)
+            payload=json.loads(dispatch.stdout) if dispatch.returncode==0 and dispatch.stdout.strip() else {}
+            rid=str(payload.get("request_id") or "")
+            if payload.get("ok")==1 and rid:
+                data={}
+                for _ in range(8):
+                    _time.sleep(2)
+                    got=_r14_run([curl,"--silent","--show-error","--location","--max-time","10","-H","Accept: application/json","https://check-host.net/check-result/"+rid],timeout=13)
+                    if got.returncode==0:
+                        try: data=json.loads(got.stdout)
+                        except Exception: data={}
+                    if data and all(v is not None for v in data.values()): break
+                rows=[]
+                for node,items in data.items():
+                    for row in (items if isinstance(items,list) else []):
+                        if isinstance(row,list) and len(row)>=4:
+                            code=str(row[3] or ""); success=bool(row[0]) and code.isdigit() and 200<=int(code)<400
+                            rows.append((node,success,code,str(row[2] or "")))
+                if rows:
+                    passed=[r for r in rows if r[1]]; remote_ok=bool(passed)
+                    results.append(_r14_print_result("Independent external HTTP probe","PASS" if remote_ok else "FAIL",
+                        "; ".join(f"{n}: HTTP {c} {msg}" for n,_,c,msg in rows[:6]),
+                        "External probes failed; inspect cloud NSG/security lists, route table, public IP association and host firewall." if not remote_ok else ""))
+                else: results.append(_r14_print_result("Independent external HTTP probe","WARNING","Probe request accepted but no completed node results returned."))
+            else: results.append(_r14_print_result("Independent external HTTP probe","WARNING",(dispatch.stderr or dispatch.stdout or "Probe service unavailable")[:500]))
+        except Exception as exc: results.append(_r14_print_result("Independent external HTTP probe","WARNING",str(exc)))
+    else: results.append(_r14_print_result("Independent external HTTP probe","WARNING","curl is unavailable."))
+    return results
+
+
+def _r29_website_accessibility_diagnostic(root: Path):
+    print("\nAJ ALGOHOMES — R29 END-TO-END WEBSITE DIAGNOSIS AND AUTO-REMEDIATION")
+    print("Checks DNS delegation, every authoritative nameserver, A/AAAA records, local firewall stacks, listeners, TLS, every public A target, app status and independent external HTTP.")
+    results=[]
+    env=_r14_env_values(root); host=str(env.get("AJ_PUBLIC_HOST","")).strip().lower().rstrip(".")
+    results.extend(_r14_dns_diagnostic(host,root,allow_cache_flush=True))
+    results.extend(_r29_firewall_web_ingress(root,remediate=True))
+    results.extend(_r14_network_diagnostic(root))
+    results.extend(_r14_https_diagnostic(root,allow_export=False))
+    results.extend(_r29_runtime_website_validation(root,restart=True))
+    counts={k:sum(1 for x in results if x.get("status")==k) for k in ("PASS","WARNING","FAIL")}
+    critical=[x for x in results if x.get("status")=="FAIL"]
+    print("\nR29 WEBSITE ACCESSIBILITY FINAL REPORT")
+    print(f"PASS: {counts['PASS']} | WARNING: {counts['WARNING']} | FAIL: {counts['FAIL']}")
+    if critical:
+        print("[FAIL] Website is not confirmed healthy. Critical checks failed:")
+        for x in critical: print(f" - {x.get('name')}: {x.get('detail')}")
+    elif not any(x.get("name")=="Independent external HTTP probe" and x.get("status")=="PASS" for x in results):
+        print("[WARNING] Local checks passed, but public Internet accessibility is NOT verified. Do not report website as publicly reachable.")
+    else:
+        print("[PASS] Independent external HTTP probe succeeded; review per-IP endpoint and TLS results for all DNS records.")
+    print("Provider DNS records and OCI ingress/NSG/security-list rules are inspected where possible but are not claimed as repaired without provider control-plane access.")
+    print("END-USER NOTE: If external HTTPS still fails, provide the exact public IP, TCP/443 test, curl -v output, and OCI VNIC/NSG/security-list ingress rules. Ping timeout alone does not prove the host is down.")
+    print("FROM A WINDOWS WORKSTATION (PowerShell), test EACH public A-record IP separately:")
+    print("  Test-NetConnection <PUBLIC_IP> -Port 443")
+    print("  curl.exe -4 -v --connect-timeout 15 https://<CONFIGURED_HOST>/")
+    print("  curl.exe -4 -v --connect-timeout 15 --resolve <CONFIGURED_HOST>:443:<PUBLIC_IP> https://<CONFIGURED_HOST>/")
+    print("Repeat the --resolve command once for every A-record IP. This preserves the configured Host header and TLS SNI while pinning the connection to one endpoint.")
+    print("DNS authoritative nameservers answer DNS queries; they do not serve the website. The A-record IPs are the web endpoints and each must serve the configured hostname if it remains published in DNS.")
+    return results
+
+
+# Preserve all pre-existing deployment behavior while adding the firewall gate
+# before production starts. Only TCP/80 and TCP/443 may be opened automatically.
+_r29_original_prestart_validation = _r14_prestart_validation
+def _r14_prestart_validation(root: Path, network: dict):
+    if sys.platform.startswith("linux"):
+        fw = _r29_firewall_web_ingress(root, remediate=True)
+        failed = [x for x in fw if x.get("status")=="FAIL" and ("TCP/80" in x.get("name","") or "TCP/443" in x.get("name",""))]
+        if failed:
+            raise RuntimeError("Linux host firewall does not permit required web ingress. See R29 firewall diagnostics above.")
+    return _r29_original_prestart_validation(root,network)
+
+_r29_original_run_diagnostic_category = _r14_run_diagnostic_category
+
+# Keep the public menu structure and all original diagnostics; route item 8 to R29.
+def _r14_run_diagnostic_category(choice: int, root: Path):
+    if choice == 8:
+        return _r29_website_accessibility_diagnostic(root)
+    if choice == 9:
+        combined=[]
+        for item in range(1,9):
+            print("\n"+"="*58+f"\nDIAGNOSTIC {item} OF 8\n"+"="*58)
+            try: combined.extend(_r14_run_diagnostic_category(item,root))
+            except Exception as exc: combined.append(_r14_print_result(f"Diagnostic {item}","FAIL",str(exc)))
+        return combined
+    return _r29_original_run_diagnostic_category(choice,root)
+
+
 if __name__=="__main__":
     try:
         _relaunch_linux_as_invoking_user()

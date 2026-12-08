@@ -1,5 +1,5 @@
 //@version=5
-indicator("AJSpotSniper—SMCv6", shorttitle="AJSpotSniper—SMCv6", overlay=true, max_boxes_count=200, max_lines_count=200, max_labels_count=200)
+indicator("AJSpotSniper—SMCv6", shorttitle="AJSpotSniper—SMCv6", overlay=true, scale=scale.none, max_boxes_count=200, max_lines_count=100, max_labels_count=200)
 
 // OPTION PREMIUM CHART SCRIPT: SMC Sniper entries, stop loss, targets, trailing and re-entry.
 // V3: synced with the latest AJSpotSniper source engine (IST session close, calibrated sweeps,
