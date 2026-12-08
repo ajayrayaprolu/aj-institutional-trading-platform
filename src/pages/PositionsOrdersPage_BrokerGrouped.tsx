@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { useTheme } from "../theme/ThemeContext";
 import { getClientMarketSession } from "../utils/MarketSession";
 
-type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha";
+type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 type Tab = "positions" | "orders" | "history" | "trades" | "performance";
 type AnyRow = Record<string, unknown>;
 type PaperSnapshot = {
@@ -251,7 +251,7 @@ export default function PositionsOrdersPage() {
   useEffect(() => {
     const readMasterBroker = () => {
       const value = new URLSearchParams(window.location.search).get("feed")?.toLowerCase();
-      if (value === "fyers" || value === "indstocks" || value === "aliceblue" || value === "zerodha") {
+      if (value === "fyers" || value === "indstocks" || value === "aliceblue" || value === "zerodha" || value === "dhan") {
         snapshotRequestRef.current += 1;
         setSnapshot(null);
         setPaperSnapshot(null);

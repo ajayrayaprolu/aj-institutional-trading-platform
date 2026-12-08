@@ -1,6 +1,6 @@
 // File : src/strategyBots/types.ts
 export type BotKind = 'ma_cross' | 'momentum' | 'breakout' | 'stock_option';
-export type BrokerId = 'fyers' | 'indstocks' | 'aliceblue' | 'zerodha';
+export type BrokerId = 'fyers' | 'indstocks' | 'aliceblue' | 'zerodha' | "dhan";
 
 export interface StrategyBotConfig {
   id?: string;

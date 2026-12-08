@@ -539,6 +539,7 @@ function BrokerConfigurationPanel({ light, panel, border, muted, button, setNoti
   const groups = [
     { title: "FYERS", keys: [["FYERS_APP_ID", "App ID"], ["FYERS_SECRET_KEY", "Secret key"], ["FYERS_REDIRECT_URI", "Redirect URI"], ["FYERS_PIN", "PIN"]] },
     { title: "INDSTOCKS", keys: [["INDSTOCKS_CLIENT_ID", "Client ID"], ["INDSTOCKS_MPIN", "MPIN"], ["INDSTOCKS_TOTP_SECRET", "TOTP secret"]] },
+    { title: "DHAN", keys: [["DHAN_CLIENT_ID", "Client ID"], ["DHAN_ACCESS_TOKEN", "Access token (24h)"], ["DHAN_PIN", "PIN (optional, auto-login)"], ["DHAN_TOTP_SECRET", "TOTP secret (optional)"]] },
     { title: "AliceBlue", keys: [["ALICEBLUE_APPCODE", "App code"], ["ALICEBLUE_API_SECRET", "API secret"], ["ALICEBLUE_REDIRECT_URI", "Redirect URI"]] },
     { title: "Zerodha", keys: [["ZERODHA_API_KEY", "API key"], ["ZERODHA_API_SECRET", "API secret"], ["ZERODHA_CALLBACK_URL", "Callback URL"]] },
     { title: "Delta Exchange", keys: [["DELTA_API_KEY", "API key"], ["DELTA_API_SECRET", "API secret"]] },

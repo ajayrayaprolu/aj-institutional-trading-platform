@@ -10,10 +10,11 @@ import { createExecutionGateStore } from "./executionGateStore.js";
 import { getExchangeSessionStatus, assertExchangeSessionOpen } from "./marketSession.js";
 import { getTokenStatus as getFyersTokenStatus } from "../fyers/token.js";
 import { getTokenStatus as getIndstocksTokenStatus } from "../indstocks/token.js";
+import { getTokenStatus as getDhanTokenStatus } from "../dhan/token.js";
 import { sizeLongOption } from "./skills/strategies/optionLongStrategy.js";
 import authRoutes from "../uiauth/authRoutes.js";
 
-const SUPPORTED_EXECUTION_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+const SUPPORTED_EXECUTION_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
 
 
 function resolveExecutionScope(req) {
@@ -346,7 +347,7 @@ export function createExecutionRouter({ service = null } = {}) {
       const scope={userId:req.executionScope.userId,tenantId:req.executionScope.tenantId,accountKey:String(req.query?.accountKey ?? "primary")};
       const api=await (await resolveService()).probeBroker(broker,{scope,accountKey:scope.accountKey});
       let session=null;
-      try { if (broker==="fyers") session=getFyersTokenStatus(scope); else if (broker==="indstocks") session=getIndstocksTokenStatus(scope); } catch { session=null; }
+      try { if (broker==="fyers") session=getFyersTokenStatus(scope); else if (broker==="indstocks") session=getIndstocksTokenStatus(scope); else if (broker==="dhan") session=getDhanTokenStatus(scope); } catch { session=null; }
       const configured=session ? Boolean(session.configured) : Boolean(api.apiReachable);
       const sessionAvailable=session ? (broker==="fyers" ? Boolean(session.loggedIn) : Boolean(session.hasToken)) : Boolean(api.apiReachable);
       const state=api.apiReachable ? "AUTHENTICATED_API_REACHABLE" : session && !configured ? "CREDENTIALS_NOT_CONFIGURED" : !sessionAvailable ? "LOGIN_REQUIRED" : api.status;

@@ -59,7 +59,7 @@ import {
   X,
 } from "lucide-react";
 
-type Feed = "fyers" | "indstocks" | "aliceblue" | "zerodha";
+type Feed = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 type AjAuthProfileTenantFields = {
   tenant_name?: string | null;
   tenantName?: string | null;
@@ -378,15 +378,17 @@ type ExecutionUiState = {
 };
 
 const FEED_LABELS: Record<Feed, string> = {
-  fyers: "FYERS",
-  indstocks: "INDSTOCKS",
-  aliceblue: "ALICEBLUE",
-  zerodha: "ZERODHA",
+  fyers: "Fyers",
+  indstocks: "IndStocks",
+  dhan: "Dhan",
+  aliceblue: "AliceBlue",
+  zerodha: "Zerodha",
 };
 
 const FEED_DATASOURCES: Record<Feed, string> = {
   fyers: "Fyers",
   indstocks: "IndStocks",
+  dhan: "Dhan",
   aliceblue: "AliceBlue",
   zerodha: "Zerodha",
 };
@@ -394,6 +396,7 @@ const FEED_DATASOURCES: Record<Feed, string> = {
 const FEED_SEARCH_ENDPOINTS: Record<Feed, string> = {
   fyers: "/api/fyers/symbols/search",
   indstocks: "/api/indstocks/symbols/search",
+  dhan: "/api/dhan/symbols/search",
   aliceblue: "/api/aliceblue/symbols/search",
   zerodha: "/api/zerodha/symbols/search",
 };
@@ -403,6 +406,7 @@ const FEED_SEARCH_ENDPOINTS: Record<Feed, string> = {
 const FEED_OPTION_SEARCH_ENDPOINTS: Record<Feed, string> = {
   fyers: "/api/fyers/options/search",
   indstocks: "/api/indstocks/options/search",
+  dhan: "/api/dhan/options/search",
   aliceblue: "/api/aliceblue/options/search",
   zerodha: "/api/zerodha/options/search",
 };
@@ -410,6 +414,7 @@ const FEED_OPTION_SEARCH_ENDPOINTS: Record<Feed, string> = {
 const FEED_OPTION_EXPIRY_ENDPOINTS: Record<Feed, string> = {
   fyers: "/api/fyers/options/expiries",
   indstocks: "/api/indstocks/options/expiries",
+  dhan: "/api/dhan/options/expiries",
   aliceblue: "/api/aliceblue/options/expiries",
   zerodha: "/api/zerodha/options/expiries",
 };
@@ -2072,7 +2077,7 @@ export default function AlgoHome() {
     requestedFeed === "fyers" ||
     requestedFeed === "indstocks" ||
     requestedFeed === "aliceblue" ||
-    requestedFeed === "zerodha"
+    requestedFeed === "zerodha" || requestedFeed === "dhan"
       ? requestedFeed
       : "fyers";
 
@@ -2082,7 +2087,7 @@ export default function AlgoHome() {
   useEffect(() => {
     const syncFeedFromUrl = () => {
       const value = new URLSearchParams(window.location.search).get("feed")?.toLowerCase();
-      if (value === "fyers" || value === "indstocks" || value === "aliceblue" || value === "zerodha") {
+      if (value === "fyers" || value === "indstocks" || value === "aliceblue" || value === "zerodha" || value === "dhan") {
         setFeed(value as Feed);
       }
     };
@@ -2154,7 +2159,7 @@ export default function AlgoHome() {
       ["primary_admin", "secondary_admin"].includes(ajAuthProfile.platform_role)),
   );
 
-  const visibleBrokerTabs: Feed[] = (["fyers", "indstocks", "aliceblue", "zerodha"] as Feed[])
+  const visibleBrokerTabs: Feed[] = (["fyers", "indstocks", "aliceblue", "zerodha", "dhan"] as Feed[])
     .filter((item) => {
       if (ajProfileLoading) return false;
       if (isPlatformAdmin) return true;
@@ -2166,7 +2171,7 @@ export default function AlgoHome() {
     if (ajProfileLoading || isPlatformAdmin) return;
     const permitted = ajAuthProfile?.access?.brokers ?? [];
     if (!permitted.includes(feed)) {
-      const fallback = (["fyers", "indstocks", "aliceblue", "zerodha"] as Feed[])
+      const fallback = (["fyers", "indstocks", "aliceblue", "zerodha", "dhan"] as Feed[])
         .find(item => permitted.includes(item));
       if (fallback) {
         queueMicrotask(() => {
@@ -6990,6 +6995,8 @@ results.sort((a, b) => {
   }
   .aj-topbar .aj-feed-tab[data-broker="fyers"]::before { content:"F"; font-size:17px; font-style:italic; background:#1775f8; }
   .aj-topbar .aj-feed-tab[data-broker="indstocks"]::before { content:"IND"; color:#31d59a; background:#102c2b; }
+  .aj-topbar .aj-feed-tab[data-broker="dhan"]::before { content:"Dhan"; color:#22d3ee; background:#0e2a33; }
+  /* AJ_BROKER_ORCHESTRATOR:5-brokers */ .aj-topbar .aj-feed-tabs:has(> :nth-child(5)) .aj-feed-tab { min-width:0 !important; padding-inline:7px !important; gap:6px !important; }
   .aj-topbar .aj-feed-tab[data-broker="aliceblue"]::before { content:"AB"; color:#8fc4ff; background:#152a48; }
   .aj-topbar .aj-feed-tab[data-broker="zerodha"]::before { content:"kite"; color:#ff9e49; background:#33251b; }
   .aj-topbar .aj-feed-tab .aj-feed-name { grid-column:2; grid-row:1; color:#f2f7ff !important; font-size:11px !important; font-weight:800 !important; }

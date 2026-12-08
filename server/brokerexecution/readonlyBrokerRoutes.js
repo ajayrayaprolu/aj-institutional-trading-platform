@@ -12,11 +12,12 @@ import { getFullAccessToken, isLoggedIn as isFyersLoggedIn } from "../fyers/toke
 import { getScopedBrokerSession, resolveBrokerSessionScope } from "./scopedBrokerSessions.js";
 import { resolveAliceBlueToken } from "../aliceblue/symbolMaster.js";
 import { getAccessToken as getIndstocksAccessToken, refreshToken as refreshIndstocksAccessToken } from "../indstocks/token.js";
+import { getAccessToken as getDhanAccessToken, refreshToken as refreshDhanAccessToken } from "../dhan/token.js";
 
 
 const router = express.Router();
 const TIMEOUT = 10_000;
-const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
 const INDEX_LABELS = [
   { key: "nifty", label: "NIFTY 50" },
   { key: "banknifty", label: "BANK NIFTY" },
@@ -62,7 +63,7 @@ function _legacyResolveReadonlyScope(req,broker) {
   try {
     const platformRole=String(db.prepare("SELECT role FROM aj_platform_roles WHERE user_id=?").get(userId)?.role ?? "").toLowerCase();
     const platformAdmin=["primary_admin","secondary_admin"].includes(platformRole);
-    let tenantId="platform", brokers=["fyers","indstocks","aliceblue","zerodha"];
+    let tenantId="platform", brokers=["fyers","indstocks","aliceblue","zerodha", "dhan"];
     if(platformAdmin) {
       const requested=String(req.query?.tenantId ?? req.body?.tenantId ?? "").trim();
       if(requested){ const row=db.prepare("SELECT id FROM aj_tenants WHERE id=? AND status='active'").get(requested); if(!row) throw Object.assign(new Error("Selected tenant is not active."),{code:"TENANT_NOT_FOUND",httpStatus:404}); tenantId=String(row.id); }
@@ -443,9 +444,30 @@ async function cachedRead(key, reader, ttlMs = ACCOUNT_CACHE_TTL_MS, authErrorTt
   return task;
 }
 
+async function dhanAccount(scope) {
+  // AJ_BROKER_ORCHESTRATOR:dhan - read-only account snapshot (GET /v2/fundlimit + /v2/positions) for the current tenant/user scope only.
+  let token = "", scopedTokenError = null;
+  try { token = await getDhanAccessToken(scope); } catch (error) { scopedTokenError = error; }
+  if (!token) {
+    throw Object.assign(new Error(scopedTokenError?.message || "DHAN login required for the current account."), { code: "BROKER_NOT_AUTHENTICATED", httpStatus: 401 });
+  }
+  const { getClientId } = await import("../dhan/token.js");
+  const headers = { "access-token": token, "client-id": getClientId(scope), Accept: "application/json" };
+  const [fundsPayload, positionsPayload] = await Promise.all([
+    getJson("https://api.dhan.co/v2/fundlimit", headers),
+    optionalJson("https://api.dhan.co/v2/positions", headers, "DHAN"),
+  ]);
+  if (fundsPayload?.errorCode) throw Object.assign(new Error(`DHAN rejected the funds request (${fundsPayload.errorCode}).`), { code: "BROKER_API_REJECTED", httpStatus: 502 });
+  const rows = Array.isArray(positionsPayload) ? positionsPayload : Array.isArray(positionsPayload?.data) ? positionsPayload.data : null;
+  const balance = firstFinite(fundsPayload?.availabelBalance, fundsPayload?.availableBalance, fundsPayload?.withdrawableBalance);
+  const positionsPnl = sumPositionPnl(rows, ["unrealizedProfit"]);
+  return { broker: "dhan", apiVerified: true, account: { availableBalance: balance, unrealizedPnl: positionsPnl, unrealizedPnlSource: positionsPnl !== null ? "BROKER_REPORTED_POSITIONS" : null, positionPnl: positionsPnl, realizedPnl: sumPositionPnl(rows, ["realizedProfit"]), positionCount: rows?.length ?? null }, profile: { userId: fundsPayload?.dhanClientId ?? null }, source: "DHAN_READ_ONLY_REST", verifiedAt: new Date().toISOString() };
+}
+
 async function accountFor(broker, scope) {
   if (broker === "fyers") return fyersAccount(scope);
   if (broker === "indstocks") return indstocksAccount(scope);
+  if (broker === "dhan") return dhanAccount(scope);
   if (broker === "aliceblue") return aliceblueAccount(scope);
   if (broker === "zerodha") return zerodhaAccount(scope);
   throw Object.assign(new Error("Unsupported broker."), { code: "BROKER_NOT_SUPPORTED", httpStatus: 400 });

@@ -46,7 +46,7 @@ type Props = {
 
 function brokerKey(value: string) {
   const normalized = value.toLowerCase().replace(/[^a-z]/g, "");
-  return ["fyers", "indstocks", "aliceblue", "zerodha"].includes(normalized) ? normalized : "";
+  return ["fyers", "indstocks", "aliceblue", "zerodha", "dhan"].includes(normalized) ? normalized : "";
 }
 
 function isToday(value: unknown) {

@@ -1,5 +1,5 @@
 // File : server/brokerexecution/equityContractResolver.js
-const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
 const EXCHANGES = new Set(["NSE", "BSE"]);
 
 function fail(code, message, httpStatus = 422) {
@@ -20,6 +20,12 @@ export function normalizeEquityContract(broker, row, requestedExchange) {
     instrumentId = tokenOf(row);
     quoteSymbol = brokerSymbol;
   } else if (name === "indstocks") {
+    symbol = String(row?.tradingSymbol ?? row?.trading_symbol ?? row?.symbolName ?? "").trim().toUpperCase();
+    const securityId = tokenOf(row);
+    brokerSymbol = securityId ? `${exchange}_${securityId}` : "";
+    instrumentId = securityId;
+    quoteSymbol = brokerSymbol;
+  } else if (name === "dhan") {
     symbol = String(row?.tradingSymbol ?? row?.trading_symbol ?? row?.symbolName ?? "").trim().toUpperCase();
     const securityId = tokenOf(row);
     brokerSymbol = securityId ? `${exchange}_${securityId}` : "";
@@ -65,6 +71,13 @@ async function findBrokerMasterContract(broker, instrument, selectedSymbol, exch
       return row && String(row.securityId) === id ? row : null;
     }
     return master.getIndstocksContractBySymbol(instrument?.tradingSymbol ?? selectedSymbol, exchange);
+  } else if (broker === "dhan") {
+    const master = await import("../dhan/symbolMaster.js");
+    if (id) {
+      const row = master.getDhanContractBySymbol(`${exchange}_${id}`, exchange);
+      return row && String(row.securityId) === id ? row : null;
+    }
+    return master.getDhanContractBySymbol(instrument?.tradingSymbol ?? selectedSymbol, exchange);
   }
   if (broker === "aliceblue") {
     const master = await import("../aliceblue/symbolMaster.js");
@@ -107,6 +120,11 @@ export async function resolveEquityMarketDataSymbol(provider, symbol, exchange) 
     const master = await import("../indstocks/symbolMaster.js");
     const row = master.getIndstocksContractBySymbol(wanted, ex);
     if (!row?.securityId || String(row.exchange).toUpperCase() !== ex) throw fail("MARKET_DATA_SYMBOL_NOT_FOUND", `The equity is not available in the INDstocks market-data master for ${ex}.`);
+    return `${ex}_${row.securityId}`;
+  } else if (name === "dhan") {
+    const master = await import("../dhan/symbolMaster.js");
+    const row = master.getDhanContractBySymbol(wanted, ex);
+    if (!row?.securityId || String(row.exchange).toUpperCase() !== ex) throw fail("MARKET_DATA_SYMBOL_NOT_FOUND", `The equity is not available in the Dhan market-data master for ${ex}.`);
     return `${ex}_${row.securityId}`;
   }
   if (name === "aliceblue") {

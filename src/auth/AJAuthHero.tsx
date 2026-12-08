@@ -16,7 +16,7 @@ const BROKER_CHIPS: { name: string; logo: string | null }[] = [
 ];
 
 const STEPS = [
-  { n: 1, title: "Connect", text: "Link your brokers once. Fyers, Indstocks, Aliceblue, Zerodha and Dhan sit side by side in one workspace." },
+  { n: 1, title: "Connect", text: "Link your brokers once. Fyers, Indstocks, Aliceblue, Zerodha, dhan and Dhan sit side by side in one workspace." },
   { n: 2, title: "Build & test", text: "Shape a strategy, run it through the Backtest Lab, then paper trade it on live market data." },
   { n: 3, title: "Trade live", text: "Go live with risk checks in place and watch every position, order and signal from one screen." }
 ];

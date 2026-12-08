@@ -4,7 +4,7 @@ import { useTheme } from "../theme/useTheme";
 import { ArrowLeft, Play, RefreshCw, TrendingUp, Activity, ShieldAlert } from "lucide-react";
 import type { CSSProperties } from "react";
 
-type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "yahoo";
+type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "yahoo" | "dhan";
 type Timeframe = "1m" | "5m" | "15m" | "30m" | "1h" | "1d";
 type Candle = { time: number; open: number; high: number; low: number; close: number; volume?: number };
 type Trade = { entryTime: number; exitTime: number; entryPrice: number; exitPrice: number; pnl: number; returnPct: number; barsHeld: number };
@@ -13,6 +13,7 @@ type Result = { trades: Trade[]; netProfit: number; winRate: number; profitFacto
 const API: Record<Broker, (symbol: string, tf: Timeframe) => string> = {
   fyers: (s, tf) => `/api/fyers/history?symbol=${encodeURIComponent(s)}&timeframe=${encodeURIComponent(tf)}`,
   indstocks: (s, tf) => `/api/indstocks/history?symbol=${encodeURIComponent(s)}&timeframe=${encodeURIComponent(tf)}`,
+  dhan: (s, tf) => `/api/dhan/history?symbol=${encodeURIComponent(s)}&timeframe=${encodeURIComponent(tf)}`,
   aliceblue: (s, tf) => `/api/aliceblue/history?symbol=${encodeURIComponent(s)}&timeframe=${encodeURIComponent(tf)}`,
   zerodha: (s, tf) => `/api/zerodha/history/${encodeURIComponent(s)}?timeframe=${encodeURIComponent(tf)}`,
   yahoo: (s, tf) => `/api/yahoo/${encodeURIComponent(s)}?timeframe=${encodeURIComponent(tf)}`,
@@ -176,7 +177,7 @@ export default function BacktestLabPage() {
     <section style={{...styles.panel,marginBottom:18}}>
       <div style={{fontSize:16,fontWeight:750,marginBottom:16}}>Backtest configuration</div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(175px,1fr))",gap:14}}>
-        <label>Historical source<select style={styles.field} value={broker} onChange={e=>setBroker(e.target.value as Broker)}>{(["fyers","indstocks","aliceblue","zerodha","yahoo"] as Broker[]).map(x=><option key={x} value={x}>{x==="indstocks"?"INDSTOCKS":x==="aliceblue"?"AliceBlue":x==="yahoo"?"Yahoo":x.toUpperCase()}</option>)}</select></label>
+        <label>Historical source<select style={styles.field} value={broker} onChange={e=>setBroker(e.target.value as Broker)}>{(["fyers","indstocks","aliceblue","zerodha","yahoo", "dhan"] as Broker[]).map(x=><option key={x} value={x}>{x==="indstocks"?"INDSTOCKS":x==="aliceblue"?"AliceBlue":x==="yahoo"?"Yahoo":x.toUpperCase()}</option>)}</select></label>
         <label>Symbol<input style={styles.field} value={symbol} onChange={e=>setSymbol(e.target.value)} placeholder="NSE:SBIN-EQ"/></label>
         <label>Timeframe<select style={styles.field} value={timeframe} onChange={e=>setTimeframe(e.target.value as Timeframe)}>{(["1m","5m","15m","30m","1h","1d"] as Timeframe[]).map(x=><option key={x}>{x}</option>)}</select></label>
         <label>Strategy<select style={styles.field} value={strategy} onChange={e=>setStrategy(e.target.value)}><option>EMA Crossover</option><option>RSI Reversal</option></select></label>

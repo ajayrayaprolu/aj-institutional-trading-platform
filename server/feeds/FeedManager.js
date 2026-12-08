@@ -427,7 +427,7 @@ export class FeedManager {
 
         // All authenticated broker feeds are tenant/user/account scoped.
         // Non-broker/public providers retain their historical shared lifecycle.
-        const scopedProviders = new Set(["zerodha", "fyers", "aliceblue", "indstocks"]);
+        const scopedProviders = new Set(["zerodha", "fyers", "aliceblue", "indstocks", "dhan"]);
         const scoped = scopedProviders.has(provider);
         const scope = context?.scope || null;
         if (scoped && (!scope?.tenantId || !scope?.userId)) {
@@ -484,7 +484,7 @@ export class FeedManager {
         const feed = getFeed(provider);
         if (!feed || typeof feed.unsubscribe !== "function") return false;
         const scope = context?.scope || null;
-        const scoped = ["zerodha", "fyers", "aliceblue", "indstocks"].includes(provider);
+        const scoped = ["zerodha", "fyers", "aliceblue", "indstocks", "dhan"].includes(provider);
         if (scoped && (!scope?.tenantId || !scope?.userId)) {
             throw new Error(`[${provider.toUpperCase()} FEED] Authenticated tenant/user scope is required for unsubscribe.`);
         }
@@ -508,7 +508,7 @@ export class FeedManager {
         const feed = getFeed(provider);
         if (!feed) return false;
         const scope = context?.scope || null;
-        const scoped = ["zerodha", "fyers", "aliceblue", "indstocks"].includes(provider);
+        const scoped = ["zerodha", "fyers", "aliceblue", "indstocks", "dhan"].includes(provider);
         if (scoped && (!scope?.tenantId || !scope?.userId)) {
             throw new Error(`[${provider.toUpperCase()} FEED] Authenticated tenant/user scope is required for stop.`);
         }

@@ -10,7 +10,7 @@ import { getExecutionService } from '../service.js';
 import { sizeEquityRiskForLevels } from './strategies/equityRiskSizing.js';
 
 const ROOT = path.resolve(process.cwd(), 'server', 'brokerexecution', 'trader-workspaces');
-const BROKERS = new Set(['fyers', 'indstocks', 'aliceblue', 'zerodha']);
+const BROKERS = new Set(['fyers', 'indstocks', 'aliceblue', 'zerodha', 'dhan']);
 function safeConfig(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw Object.assign(new Error('Approved trading budget and risk limits are required. Configure user-approved Trade Setup limits before generating a proposal.'), { httpStatus: 422, code: 'TRADE_CONFIG_REQUIRED' });

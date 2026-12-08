@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } 
 import { LogOut, UserRound } from "lucide-react";
 type Role = "admin" | "user" | "aiops_user"; // Server-backed platform roles are required before mapping Primary/Admin.
 type MembershipRole = "tenant_admin" | "tenant_user";
-type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha";
+type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 type Feature = "algohome" | "terminal" | "strategies" | "positions" | "monitor" | "broker-config" | "messaging-config";
 type Account = {
   id: string; email: string; role: Role; platform_role?: "primary_admin" | "secondary_admin" | "aiops_user" | null; disabled: number; tenant_id?: string | null; tenant_name?: string | null; membership_role?: string | null;

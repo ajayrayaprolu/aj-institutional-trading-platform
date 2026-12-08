@@ -14,8 +14,8 @@
 // Read-only. Shows only open-interest numbers and short error texts; no tokens or session data.
 //======================================================
 
-const ALL_BROKERS = ["fyers", "zerodha", "indstocks", "aliceblue"];
-const LABEL = { fyers: "Fyers", zerodha: "Zerodha", indstocks: "IndStocks", aliceblue: "AliceBlue" };
+const ALL_BROKERS = ["fyers", "zerodha", "indstocks", "aliceblue", "dhan"];
+const LABEL = { fyers: "Fyers", zerodha: "Zerodha", indstocks: "IndStocks", aliceblue: "AliceBlue", dhan: "Dhan" };
 const DEFAULT_TIMEOUT_MS = 25_000;
 
 function short(text, max = 150) {

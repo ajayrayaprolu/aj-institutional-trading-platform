@@ -6,7 +6,7 @@ import type { BrokerId, StrategyBotConfig } from '../../strategyBots/types';
 import { getClientMarketSession } from '../../utils/MarketSession';
 import { loadStrategyBotStrikeGuidance, type StrategyBotStrikeGuidance } from '../../utils/strategyBotStrikeGuidance';
 
-const ALL_BROKERS: BrokerId[] = ['fyers', 'indstocks', 'aliceblue', 'zerodha'];
+const ALL_BROKERS: BrokerId[] = ['fyers', 'indstocks', 'aliceblue', 'zerodha', 'dhan'];
 const C = { bg: '#0b1220', card: '#0f172a', line: '#1e293b', txt: '#e2e8f0', mut: '#94a3b8', acc: '#3b82f6', ok: '#22c55e', bad: '#ef4444' };
 const inp: React.CSSProperties = { background: C.bg, border: `1px solid ${C.line}`, color: C.txt, borderRadius: 8, padding: '6px 8px', width: '100%' };
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);

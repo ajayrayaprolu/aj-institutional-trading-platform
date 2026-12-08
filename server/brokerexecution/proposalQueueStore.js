@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
 
 const ACTIVE = ['PENDING_APPROVAL', 'APPROVED', 'EXECUTING', 'EXECUTION_UNKNOWN'];
-const BROKERS = new Set(['fyers','indstocks','aliceblue','zerodha']);
+const BROKERS = new Set(['fyers','indstocks','aliceblue','zerodha', 'dhan']);
 function fail(code, message, httpStatus=422) { return Object.assign(new Error(message), {code,httpStatus}); }
 function scopeKey(scope, broker) {
   const tenantId=String(scope?.tenantId||'').trim(), userId=String(scope?.userId||'').trim();

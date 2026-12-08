@@ -11,7 +11,7 @@ import { getExecutionService } from './service.js';
 
 const router = express.Router();
 const queue = createProposalQueueStore();
-const BROKERS = new Set(['fyers', 'indstocks', 'aliceblue', 'zerodha']);
+const BROKERS = new Set(['fyers', 'indstocks', 'aliceblue', 'zerodha', 'dhan']);
 const INDICATORS = new Set(['AJIndicator', 'AJSpotMentor', 'AJSpotSniper']);
 const MAX_SIGNAL_AGE_MS = 120_000;
 const num = (v) => Number.isFinite(Number(v)) ? Number(v) : null;

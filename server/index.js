@@ -248,6 +248,9 @@ import {
 import {
     createIndstocksFeed
 } from "./indstocks/INDstocksFeed.js";
+import {
+    createDhanFeed
+} from "./dhan/DhanFeed.js";
 
 import {
     initializeIndstocksSymbols,
@@ -258,6 +261,15 @@ import {
     getAllIndstocksSymbols,
     searchIndstocksOptions
 } from "./indstocks/symbolMaster.js";
+import {
+    initializeDhanSymbols,
+    startSymbolRefresh as startDhanSymbolRefresh,
+    loadContractMaster as loadContractMasterDhan,
+    downloadContractMaster as downloadContractMasterDhan,
+    getDhanSymbolStatus,
+    getAllDhanSymbols,
+    searchDhanOptions
+} from "./dhan/symbolMaster.js";
 
 import {
     getAccessToken as getIndstocksAccessToken,
@@ -265,9 +277,17 @@ import {
     logout as logoutIndstocksToken,
     getTokenStatus as getIndstocksTokenStatus
 } from "./indstocks/token.js";
+import {
+    getAccessToken as getDhanAccessToken,
+    refreshToken as refreshDhanToken,
+    logout as logoutDhanToken,
+    getTokenStatus as getDhanTokenStatus
+} from "./dhan/token.js";
 
 import indstocksOptionsRouter from "./indstocks/optionsRoute.js";
+import dhanOptionsRouter from "./dhan/optionsRoute.js";
 import indstocksEquitySearchRouter from "./indstocks/equitySearchRoute.js";
+import dhanEquitySearchRouter from "./dhan/equitySearchRoute.js";
 
 // ===========================================================================
 // ZERODHA ROUTERS AND TELEGRAM NOTIFICATIONS
@@ -408,8 +428,8 @@ app.use((req, res, next) => {
     /^\/api\/(?:fyers|aliceblue|zerodha)\/callback$/i.test(String(req.path || ""))
   ) return next();
 
-  const valid = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
-  const pathMatch = String(req.path || "").match(/^\/api\/(fyers|indstocks|aliceblue|zerodha)(?:\/|$)/i);
+  const valid = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
+  const pathMatch = String(req.path || "").match(/^\/api\/(fyers|indstocks|aliceblue|zerodha|dhan)(?:\/|$)/i);
   const requested = String(
     pathMatch?.[1] ??
     req.query?.feed ?? req.query?.broker ??
@@ -494,6 +514,7 @@ registerFeed("deltaexchange", createDeltaExchangeFeed());
 registerFeed("fyers", createFyersFeed());
 registerFeed("aliceblue", createAliceBlueFeed());
 registerFeed("indstocks", createIndstocksFeed());
+registerFeed("dhan", createDhanFeed());
 registerFeed("zerodha", createZerodhaFeed());
 
 // Start Yahoo as the default active feed. Other registered feeds remain
@@ -502,7 +523,7 @@ await feedManager.setFeed("yahoo");
 await feedManager.start();
 
 console.log(
-    "MARKET DATA Available: YAHOO, BINANCE, DELTA EXCHANGE, FYERS, ALICEBLUE, INDSTOCKS, ZERODHA"
+    "MARKET DATA Available: YAHOO, BINANCE, DELTA EXCHANGE, FYERS, ALICEBLUE, INDSTOCKS, ZERODHA, DHAN"
 );
 
 // ===========================================================================
@@ -542,7 +563,9 @@ app.use("/api/aliceblue/symbols", aliceBlueEquitySearchRouter);
 app.use("/api/deltaexchange/options", deltaExchangeOptionsRouter);
 
 app.use("/api/indstocks/options", indstocksOptionsRouter);
+app.use("/api/dhan/options", dhanOptionsRouter);
 app.use("/api/indstocks/symbols", indstocksEquitySearchRouter);
+app.use("/api/dhan/symbols", dhanEquitySearchRouter);
 
 app.use("/api/zerodha/options", zerodhaOptionsRouter);
 app.use("/api/zerodha/symbols", zerodhaEquitySearchRouter);
@@ -566,7 +589,7 @@ registerTokenRoutes(app, authRoutes.requireAuth, feedManager);
 app.get("/api/ws/status", (req, res) => authRoutes.requireAuth(req, res, () => {
     // Per-user live-feed health: only brokers assigned to the caller, only the caller's own scope.
     const brokers = {};
-    for (const broker of ["fyers", "indstocks", "aliceblue", "zerodha"]) {
+    for (const broker of ["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]) {
         try {
             const scope = resolveBrokerSessionScope(req, broker);
             const scopeKey = `${scope.tenantId}:${scope.userId}:${scope.accountKey || "primary"}`;
@@ -1527,6 +1550,220 @@ app.get("/api/indstocks/history", (req, res) => authRoutes.requireAuth(req, res,
             error: "IndStocks historical data request failed.",
             reason: error?.indstocksReason ?? "UNKNOWN",
             details: error?.message ?? "Unknown IndStocks history error."
+        });
+    }
+}));
+// ===========================================================================
+// DHAN  Token status and historical data
+// ===========================================================================
+
+app.get("/api/dhan/status", (req, res) => authRoutes.requireAuth(req, res, () => {
+    try {
+        const status = getDhanTokenStatus(fyersSessionScope(req,"dhan"));
+        return res.json({ provider:"dhan", configured:Boolean(status.configured), loggedIn:Boolean(status.hasToken && status.minutesRemaining>0),
+            status:status.configured ? (status.hasToken ? "connected" : "login_required") : "credentials_not_configured",
+            expiresAt:status.expiresAt ?? null, minutesRemaining:status.minutesRemaining ?? 0,
+            cooldownSecondsRemaining:status.cooldownSecondsRemaining ?? 0, lastFailureReason:status.lastFailureReason ?? null });
+    } catch (error) {
+        console.error("[DHAN STATUS]", { code:error?.dhanReason ?? error?.code ?? "STATUS_FAILED" });
+        return res.status(403).json({ provider:"dhan", loggedIn:false, status:"session_unavailable", message:"Unable to read the authenticated tenant/user Dhan session." });
+    }
+}));
+
+app.post("/api/dhan/connect", (req,res) => authRoutes.requireAuth(req,res,async () => {
+    try {
+        const scope=fyersSessionScope(req,"dhan");
+        await getDhanAccessToken(scope);
+        invalidateBrokerReadonlyCache(scope, "dhan");
+        const status=getDhanTokenStatus(scope);
+        return res.set("Cache-Control", "no-store").json({success:true,provider:"dhan",configured:Boolean(status.configured),loggedIn:true,expiresAt:status.expiresAt ?? null,minutesRemaining:status.minutesRemaining ?? 0});
+    } catch(error) {
+        console.error("[DHAN CONNECT]",{reason:error?.dhanReason ?? error?.code ?? "AUTH_FAILED"});
+        return res.status(Number(error?.httpStatus ?? 502)).json({success:false,provider:"dhan",code:error?.dhanReason ?? "DHAN_AUTH_FAILED",message:"Dhan authentication failed for the current tenant/user. Check that tenant's saved credentials and retry after any cooldown."});
+    }
+}));
+
+app.post("/api/dhan/refresh", (req,res) => authRoutes.requireAuth(req,res,async () => {
+    try {
+        const scope=fyersSessionScope(req,"dhan"); await refreshDhanToken(scope); invalidateBrokerReadonlyCache(scope, "dhan");
+        const status=getDhanTokenStatus(scope);
+        return res.json({success:true,provider:"dhan",loggedIn:Boolean(status.hasToken),expiresAt:status.expiresAt ?? null,minutesRemaining:status.minutesRemaining ?? 0});
+    } catch(error) {
+        console.error("[DHAN REFRESH]",{reason:error?.dhanReason ?? error?.code ?? "REFRESH_FAILED"});
+        return res.status(Number(error?.httpStatus ?? 502)).json({success:false,provider:"dhan",code:error?.dhanReason ?? "DHAN_REFRESH_FAILED",message:"Dhan session refresh failed for the current tenant/user."});
+    }
+}));
+
+// Refresh the contract master only inside the authenticated caller's
+// existing tenant/user/account Dhan session. No scope is accepted from
+// request parameters or body.
+app.post("/api/dhan/symbols/refresh", (req, res) => authRoutes.requireAuth(req, res, async () => {
+    try {
+        const scope = fyersSessionScope(req, "dhan");
+        const tokenStatus = getDhanTokenStatus(scope);
+        if (!tokenStatus?.hasToken || Number(tokenStatus.minutesRemaining || 0) <= 0) {
+            return res.status(401).set("Cache-Control", "no-store").json({
+                success: false,
+                provider: "dhan",
+                code: "SESSION_EXPIRED",
+                message: "Connect or refresh the authenticated Dhan session before downloading the contract master."
+            });
+        }
+
+        const refresh = await downloadContractMasterDhan(scope);
+        const masterStatus = getDhanSymbolStatus();
+        const crudeOilOptions = searchDhanOptions({
+            underlying: "CRUDEOIL",
+            exchange: "MCX",
+            limit: 10
+        });
+
+        return res.set("Cache-Control", "no-store").json({
+            success: true,
+            provider: "dhan",
+            refresh,
+            master: masterStatus,
+            crudeOilMcxOptionCount: masterStatus.mcxCrudeOilOptionCount ?? crudeOilOptions.length,
+            crudeOilMcxSample: crudeOilOptions.slice(0, 5).map(contract => ({
+                exchange: contract.exchange,
+                securityId: contract.securityId,
+                tradingSymbol: contract.tradingSymbol,
+                customSymbol: contract.customSymbol,
+                expiryDate: contract.expiryDate,
+                expiryCode: contract.expiryCode,
+                strike: contract.strike,
+                optionType: contract.optionType,
+                lotSize: contract.lotSize
+            }))
+        });
+    } catch (error) {
+        console.error("[DHAN SYMBOL MASTER REFRESH]", {
+            reason: error?.dhanReason ?? error?.code ?? "MASTER_REFRESH_FAILED",
+            message: error?.message
+        });
+        return res.status(Number(error?.httpStatus || 502)).set("Cache-Control", "no-store").json({
+            success: false,
+            provider: "dhan",
+            code: error?.dhanReason ?? "MASTER_REFRESH_FAILED",
+            message: error?.message || "Dhan contract-master refresh failed. Existing SQLite data was not intentionally cleared."
+        });
+    }
+}));
+
+app.get("/api/dhan/symbols/diagnostics", (req, res) => authRoutes.requireAuth(req, res, () => {
+    try {
+        const scope = fyersSessionScope(req, "dhan");
+        const tokenStatus = getDhanTokenStatus(scope);
+        const masterStatus = getDhanSymbolStatus();
+        const crudeOilOptions = searchDhanOptions({
+            underlying: "CRUDEOIL",
+            exchange: "MCX",
+            limit: 10
+        });
+        return res.set("Cache-Control", "no-store").json({
+            success: true,
+            provider: "dhan",
+            session: {
+                configured: Boolean(tokenStatus?.configured),
+                loggedIn: Boolean(tokenStatus?.hasToken && Number(tokenStatus?.minutesRemaining || 0) > 0),
+                expiresAt: tokenStatus?.expiresAt ?? null,
+                minutesRemaining: tokenStatus?.minutesRemaining ?? 0
+            },
+            master: masterStatus,
+            crudeOilMcxOptionCount: masterStatus.mcxCrudeOilOptionCount ?? crudeOilOptions.length,
+            crudeOilMcxSample: crudeOilOptions.slice(0, 5).map(contract => ({
+                exchange: contract.exchange,
+                securityId: contract.securityId,
+                tradingSymbol: contract.tradingSymbol,
+                customSymbol: contract.customSymbol,
+                expiryDate: contract.expiryDate,
+                expiryCode: contract.expiryCode,
+                strike: contract.strike,
+                optionType: contract.optionType,
+                lotSize: contract.lotSize
+            }))
+        });
+    } catch (error) {
+        return res.status(403).set("Cache-Control", "no-store").json({
+            success: false,
+            provider: "dhan",
+            code: "SCOPE_UNAVAILABLE",
+            message: "Unable to inspect the authenticated Dhan account scope."
+        });
+    }
+}));
+
+app.post("/api/dhan/logout", (req,res) => authRoutes.requireAuth(req,res,async () => {
+    try {
+        const scope = resolveBrokerSessionScope(req, "dhan");
+        // Stop only this authenticated account's socket before its token is cleared.
+        await feedManager.stopProvider("dhan", { scope });
+        await logoutDhanToken(scope);
+        invalidateBrokerReadonlyCache(scope, "dhan");
+        return res.set("Cache-Control", "no-store").json({success:true,provider:"dhan",loggedIn:false});
+    } catch(error) {
+        console.error("[DHAN LOGOUT]", error?.message || error);
+        return res.status(Number(error?.httpStatus || 403)).json({success:false,provider:"dhan",message:"Unable to clear the authenticated Dhan account session."});
+    }
+}));
+
+app.get("/api/dhan/history", (req, res) => authRoutes.requireAuth(req, res, async () => {
+    let scope;
+
+    try {
+        // Resolve and validate the authenticated user's tenant/account assignment.
+        try {
+            scope = fyersSessionScope(req, "dhan");
+        } catch (scopeError) {
+            console.warn("[DHAN HISTORY ROUTE] Scope denied:", scopeError?.message);
+            return res.status(403).set("Cache-Control", "no-store").json({
+                error: "Dhan history requires an authorized tenant, user, and account.",
+                reason: "SCOPE_REQUIRED"
+            });
+        }
+
+        const symbol = decodeURIComponent(String(req.query.symbol ?? "")).trim();
+        const timeframe = String(req.query.timeframe ?? "1m");
+
+        if (!symbol) {
+            return res.status(400).set("Cache-Control", "no-store").json({
+                error: "Dhan symbol is required."
+            });
+        }
+
+        const feed = feedManager.getFeed("dhan");
+        if (!feed) {
+            return res.status(500).set("Cache-Control", "no-store").json({
+                error: "Dhan feed is not registered."
+            });
+        }
+
+        const candles = await feed.getHistory(symbol, timeframe, scope);
+
+        return res.set("Cache-Control", "no-store").json({
+            candles: Array.isArray(candles) ? candles : []
+        });
+    } catch (error) {
+        console.error("[DHAN HISTORY ROUTE] FAILED", {
+            message: error?.message,
+            reason: error?.dhanReason
+        });
+
+        const statusByReason = {
+            SCOPE_REQUIRED: 403,
+            SESSION_EXPIRED: 401
+        };
+
+        const status =
+            statusByReason[error?.dhanReason] ??
+            error?.httpStatus ??
+            error?.response?.status ??
+            500;
+
+        return res.status(status).set("Cache-Control", "no-store").json({
+            error: "Dhan historical data request failed.",
+            reason: error?.dhanReason ?? "UNKNOWN",
+            details: error?.message ?? "Unknown Dhan history error."
         });
     }
 }));
@@ -2819,6 +3056,27 @@ try {
 }
 
 // ---------------------------------------------------------------------------
+// Dhan symbol master
+// ---------------------------------------------------------------------------
+
+try {
+        // Dhan's instrument master is public, so it can be downloaded at startup when no local cache exists.
+    const dhanSymbolStatus = await initializeDhanSymbols({
+        downloadIfMissing: true
+    });
+
+    console.log(
+        "[DHAN SYMBOLS] Initialized:",
+        dhanSymbolStatus
+    );
+} catch (error) {
+    console.error(
+        "[DHAN SYMBOLS] Initialization failed:",
+        error?.message ?? error
+    );
+}
+
+// ---------------------------------------------------------------------------
 // FYERS equity master
 // ---------------------------------------------------------------------------
 
@@ -3057,8 +3315,8 @@ wss.on("connection", socket => {
         const requestId = String(message.requestId || "").slice(0, 128);
         const provider = String(message.provider || "").trim().toLowerCase();
         const symbol = String(message.symbol || "").trim();
-        if (!requestId || !["fyers", "aliceblue", "indstocks", "zerodha"].includes(provider) || !symbol || symbol.length > 100) {
-            mwsLog("MARKET_WS_SUBSCRIBE_ERROR", { requestId, provider, symbol, error: "invalid subscription fields" }, requestId, 5000); send({ type: "error", requestId, error: "Invalid quote subscription. Supported providers: fyers, aliceblue, indstocks, zerodha." }); return;
+        if (!requestId || !["fyers", "aliceblue", "indstocks", "zerodha", "dhan"].includes(provider) || !symbol || symbol.length > 100) {
+            mwsLog("MARKET_WS_SUBSCRIBE_ERROR", { requestId, provider, symbol, error: "invalid subscription fields" }, requestId, 5000); send({ type: "error", requestId, error: "Invalid quote subscription. Supported providers: fyers, aliceblue, indstocks, zerodha, dhan." }); return;
         }
         if (!authRoutes.canAccessBroker(socket.ajUser, provider)) { mwsLog("MARKET_WS_SUBSCRIBE_ERROR", { requestId, provider, symbol, error: "broker access denied" }, requestId, 5000); send({ type: "error", requestId, error: "Broker access denied." }); return; }
         if (message.action === "unsubscribe") {

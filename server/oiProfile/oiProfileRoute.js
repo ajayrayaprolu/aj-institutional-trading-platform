@@ -13,8 +13,8 @@
 // source (AliceBlue), gets an error, never another broker's data.
 //======================================================
 
-const KNOWN_BROKERS = ["fyers", "indstocks", "zerodha", "aliceblue"];
-const LABEL = { fyers: "Fyers", indstocks: "IndStocks", zerodha: "Zerodha", aliceblue: "AliceBlue" };
+const KNOWN_BROKERS = ["fyers", "indstocks", "zerodha", "aliceblue", "dhan"];
+const LABEL = { fyers: "Fyers", indstocks: "IndStocks", zerodha: "Zerodha", aliceblue: "AliceBlue", dhan: "Dhan" };
 const STATUS_BY_REASON = {
     SESSION_EXPIRED: 401, SCOPE_REQUIRED: 401, REQUEST_REJECTED: 422, UNSUPPORTED_UNDERLYING: 400,
     SPOT_REQUIRED: 400, RATE_LIMITED: 429, UNSUPPORTED_SEGMENT: 501, NO_CONTRACTS: 503

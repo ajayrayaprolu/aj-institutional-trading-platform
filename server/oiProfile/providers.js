@@ -14,11 +14,13 @@
 import { getFyersOiProfile } from "./fyersOi.js";
 import { getZerodhaOiProfile } from "./zerodhaOi.js";
 import { getIndstocksOiProfile } from "./indstocksOi.js";
+import { getDhanOiProfile } from "./dhanOi.js";
 import { getAliceBlueOiProfile } from "./aliceblueOi.js";
 
 export const OI_PROVIDERS = {
     fyers: getFyersOiProfile,
     zerodha: getZerodhaOiProfile,
     indstocks: getIndstocksOiProfile,
+    dhan: getDhanOiProfile,
     aliceblue: getAliceBlueOiProfile
 };

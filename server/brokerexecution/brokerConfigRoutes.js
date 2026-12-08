@@ -18,6 +18,7 @@ const brokerKeys = [
   "ALICEBLUE_APPCODE", "ALICEBLUE_API_SECRET", "ALICEBLUE_REDIRECT_URI",
   "ZERODHA_API_KEY", "ZERODHA_API_SECRET", "ZERODHA_CALLBACK_URL",
   "DELTA_API_KEY", "DELTA_API_SECRET",
+  "DHAN_CLIENT_ID", "DHAN_ACCESS_TOKEN", "DHAN_PIN", "DHAN_TOTP_SECRET",
 ];
 const integrationKeys = [
   "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
@@ -137,6 +138,7 @@ function statusFor(values, key) {
 function brokerForKey(key) {
   if (key.startsWith("FYERS_")) return "fyers";
   if (key.startsWith("INDSTOCKS_")) return "indstocks";
+  if (key.startsWith("DHAN_")) return "dhan";
   if (key.startsWith("ALICEBLUE_")) return "aliceblue";
   if (key.startsWith("ZERODHA_")) return "zerodha";
   if (key.startsWith("DELTA_")) return "delta";

@@ -70,6 +70,16 @@ const integrations: IntegrationDefinition[] = [
     ],
   },
   {
+    id: "dhan", name: "Dhan", eyebrow: "BROKER", description: "Enter your Dhan client ID and access token (or PIN + TOTP secret for automatic daily login).",
+    category: "broker", accent: "#22d3ee", softAccent: "rgba(34,211,238,.14)", Icon: WalletCards,
+    fields: [
+      { key: "DHAN_CLIENT_ID", label: "Client ID", placeholder: "Enter Dhan client ID" },
+      { key: "DHAN_ACCESS_TOKEN", label: "Access token (24h)", placeholder: "Paste token from web.dhan.co", secret: true },
+      { key: "DHAN_PIN", label: "PIN (optional, auto-login)", placeholder: "Enter Dhan PIN", secret: true },
+      { key: "DHAN_TOTP_SECRET", label: "TOTP secret (optional)", placeholder: "Enter TOTP secret", secret: true },
+    ],
+  },
+  {
     id: "aliceblue", name: "AliceBlue", eyebrow: "BROKER", description: "Set the AliceBlue app code and API credentials.",
     category: "broker", accent: "#93c5fd", softAccent: "rgba(96,165,250,.14)", Icon: Cloud,
     fields: [

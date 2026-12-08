@@ -29,11 +29,12 @@ import AJInstitutionalMasterHeader, { type AJBrokerState, type AJWorkspacePage }
 import { useTheme } from "./theme/ThemeContext";
 
 type AuthState = "checking" | "signed-out" | "signed-in";
-type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha";
+type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 
 const BROKERS: { id: Broker; name: string; description: string }[] = [
   { id: "fyers", name: "FYERS", description: "Broker connection must be verified" },
   { id: "indstocks", name: "INDSTOCKS", description: "Broker connection must be verified" },
+  { id: "dhan", name: "DHAN", description: "Broker connection must be verified" },
   { id: "aliceblue", name: "AliceBlue", description: "Broker connection must be verified" },
   { id: "zerodha", name: "Zerodha", description: "Broker connection must be verified" }
 ];
@@ -763,6 +764,57 @@ function App() {
     }
   }
 
+  async function reconnectDhan() {
+    try {
+      // Never delete/replace a token when the user's scoped credentials are
+      // missing. The refresh endpoint is destructive to the old cached session
+      // before it can know whether fresh credentials will be accepted.
+      const statusResponse = await fetch("/api/dhan/status", {
+        credentials: "include",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      });
+      const status = await statusResponse.json().catch(() => null) as {
+        configured?: boolean;
+        status?: string;
+      } | null;
+
+      if (!statusResponse.ok || !status) {
+        window.alert("Unable to read DHAN configuration for the current account. No refresh was attempted.");
+        return;
+      }
+
+      if (status.configured !== true) {
+        setBrokerConnectionStatus((previous) => ({ ...previous, dhan: false }));
+        window.alert("DHAN credentials are not configured for this account. Open Integrations & Settings or contact your tenant administrator before reconnecting.");
+        return;
+      }
+
+      const refreshResponse = await fetch("/api/dhan/refresh", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      });
+      const refresh = await refreshResponse.json().catch(() => null) as {
+        success?: boolean;
+        message?: string;
+      } | null;
+
+      if (!refreshResponse.ok || refresh?.success !== true) {
+        setBrokerConnectionStatus((previous) => ({ ...previous, dhan: false }));
+        window.alert(refresh?.message || "DHAN could not issue a fresh token for the current account. Check its saved credentials and retry.");
+        return;
+      }
+
+      // A fresh token is not itself proof that the required provider APIs work.
+      await verifyBrokerAfterReconnect("dhan");
+    } catch {
+      setBrokerConnectionStatus((previous) => ({ ...previous, dhan: false }));
+      window.alert("DHAN reconnect failed before API verification. Check the backend diagnostics and retry.");
+    }
+  }
+
   async function brokerNeedsConfiguration(broker: Broker): Promise<boolean> {
     try {
       const response = await fetch(`/api/${broker}/status`, {
@@ -800,14 +852,17 @@ function App() {
       return;
     }
 
-    const message = nextFeed === "indstocks"
-      ? "Regenerate the INDSTOCKS access token for the current signed-in account, then verify the broker API?"
+    const message = (nextFeed === "indstocks" || nextFeed === "dhan")
+      ? `Regenerate the ${nextFeed.toUpperCase()} access token for the current signed-in account, then verify the broker API?`
       : `Start the existing ${nextFeed.toUpperCase()} login flow for the current signed-in account?`;
 
     if (!alreadyConfirmed && !window.confirm(message)) return;
 
     if (nextFeed === "indstocks") {
       void reconnectIndstocks();
+      return;
+    } else if (nextFeed === "dhan") {
+      void reconnectDhan();
       return;
     }
 
@@ -844,6 +899,7 @@ function App() {
     const statusPaths: Partial<Record<Broker, string>> = {
       fyers: "/api/fyers/status",
       indstocks: "/api/indstocks/status",
+      dhan: "/api/dhan/status",
       aliceblue: "/api/aliceblue/status",
       zerodha: "/api/zerodha/status",
     };
@@ -950,6 +1006,10 @@ function App() {
 
         if (nextFeed === "indstocks") {
           if (window.confirm("INDSTOCKS is configured but needs a fresh token. Reconnect this account and verify its API?")) {
+            void reconnectBroker(nextFeed, true);
+          }
+        } else if (nextFeed === "dhan") {
+          if (window.confirm("DHAN is configured but needs a fresh token. Reconnect this account and verify its API?")) {
             void reconnectBroker(nextFeed, true);
           }
         } else if (loginPath) {

@@ -268,7 +268,7 @@ function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }:
   const [busyKey, setBusyKey] = useState("");
 
   const refresh = useCallback(async () => {
-    if (!["fyers", "indstocks", "aliceblue", "zerodha"].includes(selectedBroker)) {
+    if (!["fyers", "indstocks", "aliceblue", "zerodha", "dhan"].includes(selectedBroker)) {
       setLoading(false);
       setError("Select a supported broker in the chart toolbar.");
       return;

@@ -28,7 +28,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 const validBroker = (broker: string) => {
   const value = broker.trim().toLowerCase();
-  if (!/^(fyers|indstocks|aliceblue|zerodha|yahoo)$/.test(value)) throw new Error("Select a valid strategy data provider before continuing.");
+  if (!/^(fyers|indstocks|aliceblue|zerodha|yahoo|dhan)$/.test(value)) throw new Error("Select a valid strategy data provider before continuing.");
   return value;
 };
 

@@ -163,7 +163,7 @@ function loadStoredCategory(): Category {
 // Broker-native symbols remain in `symbol` for routing; this is display-only.
 function canonicalOptionUnderlying(value: unknown): string {
     let result = String(value ?? "").trim().toUpperCase();
-    result = result.replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA)\s*:/, "");
+    result = result.replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA|DHAN)\s*:/, "");
     result = result.replace(/\s+/g, " ").trim().replace(/-EQ$/i, "");
     if (["NIFTY 50", "NIFTY50"].includes(result)) return "NIFTY";
     if (["NIFTY BANK", "BANK NIFTY", "NIFTYBANK", "NIFTY BANK INDEX"].includes(result)) return "BANKNIFTY";
@@ -329,6 +329,7 @@ export default function SymbolSelector({
     const isFyers = String(datasource ?? "").toLowerCase() === "fyers";
     const isAliceBlue = String(datasource ?? "").toLowerCase() === "aliceblue";
     const isIndstocks = String(datasource ?? "").toLowerCase() === "indstocks";
+    const isDhan = String(datasource ?? "").toLowerCase() === "dhan";
     const isZerodha = String(datasource ?? "").toLowerCase() === "zerodha";
 
     // Remembers the last selection's friendly display name so the
@@ -779,6 +780,104 @@ export default function SymbolSelector({
                 prioritizeStrikeResults(normalizedResultsInd, text),
                 text
             );
+            } else if (isDhan) {
+
+                // AJ FIX: strike-number search (e.g. "72400 PE") —
+                // extract the digits as the strike, use the remaining
+                // text (or NIFTY) as the underlying, and pull a wide
+                // chain so the exact strike + nearest expiry exist in
+                // the result set before prioritization.
+                const strikeQueryInd = text.match(/\d{3,6}/)?.[0];
+                const underlyingTextInd =
+                    text.replace(/\d{3,6}/g, "").replace(/\b(CE|PE)\b/gi, "").trim();
+
+                const params = new URLSearchParams({
+                    underlying: (parsedOptionQuery?.underlying || underlyingTextInd || "NIFTY").toUpperCase(),
+                    limit: strikeQueryInd ? "500" : "100"
+                });
+                if (categoryStrike) params.set("strike", categoryStrike);
+                if (parsedOptionQuery?.expiry) params.set("expiry", parsedOptionQuery.expiry);
+                if (categoryType) params.set("type", categoryType);
+
+                const response = await fetch(`/api/dhan/options/search?${params.toString()}`);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const data = await response.json() as { results?: Record<string, unknown>[]; [key: string]: unknown };
+
+			const resultsInd = Array.isArray(data.results)
+				? data.results.map((item: Record<string, unknown>) => {
+
+					const rawExpiry =
+						String(item.expiry ?? "")
+							.trim()
+							.toUpperCase();
+
+					const MONTH_ABBR = [
+						"JAN","FEB","MAR","APR","MAY","JUN",
+						"JUL","AUG","SEP","OCT","NOV","DEC"
+					];
+
+					let displayExpiry = rawExpiry;
+
+					// Handle ISO format: "2026-10-06"
+					const isoMatch =
+						/^(\d{4})-(\d{2})-(\d{2})$/.exec(rawExpiry);
+
+					if (isoMatch) {
+						displayExpiry =
+							`${isoMatch[3]}${MONTH_ABBR[Number(isoMatch[2]) - 1]}`;
+					} else {
+						// Handle MM/DD/YYYY format with optional time: "09/15/2026 14:00" or "09/15/2026"
+						const slashMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(rawExpiry);
+						if (slashMatch) {
+							const month = Number(slashMatch[1]);
+							const day = Number(slashMatch[2]);
+							displayExpiry = `${String(day).padStart(2, "0")}${MONTH_ABBR[month - 1]}`;
+						} else {
+							// Handle spaced format "27 OCT" or "27 OCT 2026"
+							const spacedMatch =
+								/^(\d{1,2})\s+([A-Z]{3})(?:\s+\d{4})?$/.exec(rawExpiry);
+
+							if (spacedMatch) {
+								displayExpiry =
+									`${String(Number(spacedMatch[1])).padStart(2, "0")}${spacedMatch[2]}`;
+							} else {
+								// Handle compact format "6OCT" or "06OCT"
+								const compactMatch = /^(\d{1,2})([A-Z]{3})$/.exec(rawExpiry);
+								if (compactMatch) {
+									displayExpiry = `${String(Number(compactMatch[1])).padStart(2, "0")}${compactMatch[2]}`;
+								}
+							}
+						}
+					}
+
+					const canonicalDisplayName = canonicalOptionDisplayName(item.underlying, item.expiry, item.strike, item.optionType) ||
+					    `${canonicalOptionUnderlying(item.underlying)} ${displayExpiry} ${item.strike}${item.optionType}`;
+
+					return {
+						...brokerInstrumentMetadata(item),
+						symbol: item.symbol,
+						displayName: canonicalDisplayName,
+						segment: item.segment,
+						exchange: item.exchange,
+						type: "OPTION",
+						feedSource: "DHAN",
+						expiry: item.expiry,
+						strike: item.strike,
+						optionType: item.optionType,
+						underlying: item.underlying
+					};
+				})
+				: [];
+
+			// AJ FIX: nearest-expiry + exact-strike prioritization
+			// for strike-number searches (same as Fyers).
+			const normalizedResultsInd = resultsInd.map((item) =>
+                normalizeSymbolSearchResult(item, "DHAN", "OPTION")
+            );
+            return prioritizeMcxExpiryResults(
+                prioritizeStrikeResults(normalizedResultsInd, text),
+                text
+            );
             }
 
             const response = await fetch(`/api/symbols/search?q=${encodeURIComponent(text)}`);
@@ -827,6 +926,7 @@ export default function SymbolSelector({
                 ? `/api/fyers/symbols/search?q=${encodeURIComponent(text)}`
                 : isAliceBlue
                     ? `/api/aliceblue/symbols/search?q=${encodeURIComponent(text)}`
+                    : isDhan ? `/api/dhan/symbols/search?q=${encodeURIComponent(text)}`
                     : isIndstocks
                         ? `/api/indstocks/symbols/search?q=${encodeURIComponent(text)}`
                         : isZerodha
@@ -847,7 +947,7 @@ export default function SymbolSelector({
             // there just hides valid results (e.g. NIFTY tagged
             // type:"INDEX" disappearing under the Stocks tab). Return
             // everything unfiltered for those.
-            if (!fyers && !isAliceBlue && !isIndstocks && !isZerodha) {
+            if (!fyers && !isAliceBlue && !isIndstocks && !isZerodha && !isDhan) {
                 return dedupeBrokerSearchResults(allResults);
             }
 
@@ -866,7 +966,7 @@ export default function SymbolSelector({
 
         // AJ FIX: strike-number searches (e.g., "22400", "22400 PE") should trigger option search
         const strikeOnlyQuery = text.match(/\d{3,6}/)?.[0];
-        const optionQuery = (fyers || isAliceBlue || isIndstocks || isZerodha) ? parseFyersOptionQuery(text) : null;
+        const optionQuery = (fyers || isAliceBlue || isIndstocks || isZerodha || isDhan) ? parseFyersOptionQuery(text) : null;
 
         if (optionQuery || strikeOnlyQuery) {
 
@@ -875,12 +975,13 @@ export default function SymbolSelector({
                     ? "/api/fyers/options/search"
                     : isAliceBlue
                         ? "/api/aliceblue/options/search"
+                        : isDhan ? "/api/dhan/options/search"
                         : isIndstocks
                             ? "/api/indstocks/options/search"
                             : "/api/zerodha/options/search";
 
             const feedSourceLabel =
-                fyers ? "FYERS" : isAliceBlue ? "ALICEBLUE" : isIndstocks ? "INDSTOCKS" : "ZERODHA";
+                fyers ? "FYERS" : isAliceBlue ? "ALICEBLUE" : isIndstocks ? "INDSTOCKS" : isDhan ? "DHAN" : "ZERODHA";
 
             // AJ FIX: support strike-number searches in ALL tab (same as OPTIONS tab)
             const strikeQuery = text.match(/\d{3,6}/)?.[0];
@@ -969,6 +1070,7 @@ export default function SymbolSelector({
                 ? `/api/fyers/symbols/search?q=${encodeURIComponent(text)}`
                 : isAliceBlue
                     ? `/api/aliceblue/symbols/search?q=${encodeURIComponent(text)}`
+                    : isDhan ? `/api/dhan/symbols/search?q=${encodeURIComponent(text)}`
                     : isIndstocks
                         ? `/api/indstocks/symbols/search?q=${encodeURIComponent(text)}`
                         : isZerodha
@@ -1025,7 +1127,7 @@ export default function SymbolSelector({
         };
     // performSearch is a local dispatcher; its external inputs are listed below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [query, category, isFyers, isAliceBlue, isIndstocks, isZerodha, open]);
+    }, [query, category, isFyers, isAliceBlue, isIndstocks, isZerodha, isDhan, open]);
 
     //==================================================
     // Select symbol

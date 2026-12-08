@@ -15,7 +15,7 @@
 import type { IndicatorContext, OIProfileSnapshot, OIStrikeRow } from "./IndicatorMeta";
 
 const STRIKES_REQUESTED = 40;
-const KNOWN_BROKERS: readonly string[] = ["fyers", "indstocks", "zerodha", "aliceblue"];
+const KNOWN_BROKERS: readonly string[] = ["fyers", "indstocks", "zerodha", "aliceblue", "dhan"];
 const OI_FALLBACK_ENABLED = true;                         // OI-FALLBACK-V1: false = every chart uses its own broker only
 const FALLBACK_BROKERS: readonly string[] = ["fyers", "zerodha", "aliceblue"];
 const CANNOT_SERVE_REASONS: readonly string[] = ["UNSUPPORTED_UNDERLYING", "UNSUPPORTED_SEGMENT", "NO_OI_API"];
@@ -46,7 +46,7 @@ export function canonicalIndexUnderlying(symbol: string): string | null {
     }
 
     const root = raw
-        .replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA)\s*:/, "")
+        .replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA|DHAN)\s*:/, "")
         .replace(/-INDEX$/, "")
         .replace(/\s+/g, " ").trim();
     if (["NIFTY 50", "NIFTY50", "NIFTY"].includes(root)) return "NIFTY";

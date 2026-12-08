@@ -11,7 +11,7 @@ function validate(b, { requireStrike = true } = {}) {
   if (!Array.isArray(b.symbols) || !b.symbols.length) e.push('symbols required');
   if (!['1m', '3m', '5m', '15m'].includes(b.timeframe)) e.push('invalid timeframe');
   if (!Array.isArray(b.brokers) || b.brokers.length !== 1) e.push('select exactly one broker account');
-  if (Array.isArray(b.brokers) && b.brokers.some((broker) => !['fyers', 'indstocks', 'aliceblue', 'zerodha'].includes(String(broker).toLowerCase()))) e.push('unsupported broker');
+  if (Array.isArray(b.brokers) && b.brokers.some((broker) => !['fyers', 'indstocks', 'aliceblue', 'zerodha', 'dhan'].includes(String(broker).toLowerCase()))) e.push('unsupported broker');
   if (!['paper', 'live'].includes(b.mode)) e.push('select paper or live mode');
   if (requireStrike && (!b.option || !Number.isInteger(Number(b.option.strike)) || Number(b.option.strike) <= 0)) e.push('enter a positive whole-number option strike');
   if (!b.exit || !(b.exit.slPct > 0 && b.exit.slPct < 90)) e.push('slPct must be 0-90');

@@ -28,7 +28,7 @@ export const FYERS_INDEX_SYMBOL = {
 
 export function canonicalIndexUnderlying(value) {
     const root = String(value ?? "").trim().toUpperCase()
-        .replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA)\s*:/, "")
+        .replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA|DHAN)\s*:/, "")
         .replace(/\s+/g, " ").trim();
     if (["NIFTY 50", "NIFTY50", "NIFTY"].includes(root)) return "NIFTY";
     if (["NIFTY BANK", "BANK NIFTY", "NIFTYBANK", "BANKNIFTY", "NIFTY BANK INDEX"].includes(root)) return "BANKNIFTY";

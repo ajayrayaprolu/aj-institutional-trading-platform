@@ -599,7 +599,7 @@ const defaultCharts: ChartConfig[] = [
   const [underlyingQuote, setUnderlyingQuote] = useState<{ key: string; price: number; timestamp: number } | null>(null);
 
   const activeUnderlying = String(activeChart?.underlying || activeChart?.symbol || "")
-    .trim().toUpperCase().replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA)\s*:/, "").replace(/-EQ$/i, "").replace(/\s+/g, " ").trim();
+    .trim().toUpperCase().replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA|DHAN)\s*:/, "").replace(/-EQ$/i, "").replace(/\s+/g, " ").trim();
   const quoteProvider = String(activeChart?.datasource || "").trim().toLowerCase();
   // No account selector exists in the current workspace UI. Keep the established
   // primary account as the explicit backwards-compatible selection; MarketSocket
@@ -624,7 +624,7 @@ const defaultCharts: ChartConfig[] = [
   const quoteKey = `${activeChart?.id ?? ""}:${quoteProvider}:${quoteAccountKey}:${quoteExchange}:${quoteSymbol}`;
 
   useEffect(() => {
-    if (!activeChart || !activeUnderlying || !["fyers", "aliceblue", "indstocks", "zerodha"].includes(quoteProvider)) {
+    if (!activeChart || !activeUnderlying || !["fyers", "aliceblue", "indstocks", "zerodha", "dhan"].includes(quoteProvider)) {
       reportMarketDiag("WORKSPACE_UNDERLYING_SUBSCRIBE_SKIPPED", { reason: !activeChart ? "no_chart" : !activeUnderlying ? "no_underlying" : "provider_not_broker", provider: quoteProvider, underlying: activeUnderlying }, 30000);
       return;
     }

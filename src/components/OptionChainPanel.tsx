@@ -53,7 +53,7 @@ const toIsoExpiry = (value?: string) => {
 };
 function canonicalUnderlying(value: unknown): string {
   const root = String(value ?? "").trim().toUpperCase()
-    .replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA)\s*:/, "")
+    .replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA|DHAN)\s*:/, "")
     .replace(/-EQ$/i, "").replace(/\s+/g, " ").trim();
   if (["NIFTY 50", "NIFTY50"].includes(root)) return "NIFTY";
   if (["NIFTY BANK", "BANK NIFTY", "NIFTYBANK", "NIFTY BANK INDEX"].includes(root)) return "BANKNIFTY";

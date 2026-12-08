@@ -1791,7 +1791,7 @@ router.requireFeature = function requireFeature(feature) {
 
 router.requireBroker = function requireBroker(broker) {
   const normalized = String(broker || "").toLowerCase();
-  const valid = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+  const valid = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
   return function brokerAccess(req, res, next) {
     const user = currentUser(req);
     if (!user) return jsonError(res, 401, "Sign in required.");
@@ -1809,7 +1809,7 @@ router.requireBroker = function requireBroker(broker) {
 router.requireBrokerFromPath = function requireBrokerFromPath(req, res, next) {
   const segments = String(req.path || "").split("/").filter(Boolean);
   const broker = String(segments[0] || "").toLowerCase();
-  const valid = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+  const valid = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
   if (!valid.has(broker)) return jsonError(res, 404, "Unknown broker resource.");
   return router.requireBroker(broker)(req, res, next);
 };
@@ -1878,7 +1878,7 @@ router.authenticateWebSocket = function authenticateWebSocket(req) {
 
 router.canAccessBroker = function canAccessBroker(user, broker) {
   const normalized = String(broker || "").trim().toLowerCase();
-  if (!user || !new Set(["fyers", "aliceblue", "indstocks", "zerodha"]).has(normalized)) return false;
+  if (!user || !new Set(["fyers", "aliceblue", "indstocks", "zerodha", "dhan"]).has(normalized)) return false;
   if (isPlatformAdmin(user.id)) return true;
   const access = getUserAccess(user);
   return Array.isArray(access.brokers) && access.brokers.includes(normalized);

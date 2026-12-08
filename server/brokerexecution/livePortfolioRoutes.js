@@ -6,7 +6,7 @@ import express from "express";
 import { getExecutionService } from "./service.js";
 import { resolveBrokerSessionScope } from "./scopedBrokerSessions.js";
 
-const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
 const TTL_MS = Math.max(60_000, Number(process.env.PORTFOLIO_SYNC_TTL_MS) || 30 * 60 * 1000);
 const FORCE_SYNC_COOLDOWN_MS = Math.max(60_000, Number(process.env.PORTFOLIO_FORCE_SYNC_COOLDOWN_MS) || 2 * 60 * 1000);
 const lastSyncAttemptAt = new Map();

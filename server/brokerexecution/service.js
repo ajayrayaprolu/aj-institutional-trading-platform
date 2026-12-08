@@ -3,6 +3,7 @@
 //==============================================
 import { FyersExecutionAdapter } from "./brokers/FyersExecutionAdapter.js";
 import { IndstocksExecutionAdapter } from "./brokers/IndstocksExecutionAdapter.js";
+import { DhanExecutionAdapter } from "./brokers/DhanExecutionAdapter.js";
 import { AliceBlueExecutionAdapter } from "./brokers/AliceBlueExecutionAdapter.js";
 import { ZerodhaExecutionAdapter } from "./brokers/ZerodhaExecutionAdapter.js";
 import { assertReadAdapterContract, assertExecutionAdapterContract } from "./adapter-contract.js";
@@ -179,7 +180,7 @@ function resolveScopedAccountKey(scope, requestedAccountKey = "primary") {
 // Live trading is controlled by the persisted, tenant/user/broker Quick Trade gate.
 // A global environment switch is intentionally not sufficient to activate it.
 export const LIVE_ORDER_HANDLER_AVAILABLE = true;
-export const SUPPORTED_READ_BROKERS = Object.freeze(["fyers", "indstocks", "aliceblue", "zerodha"]);
+export const SUPPORTED_READ_BROKERS = Object.freeze(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
 
 export class ExecutionServiceError extends Error {
   constructor(message, { code = "EXECUTION_SERVICE_ERROR", httpStatus = 500, details = null } = {}) {
@@ -228,7 +229,7 @@ export class ExecutionService {
         throw new ExecutionServiceError("Authenticated tenant and user scope is required for broker access.", { code: "EXECUTION_SCOPE_REQUIRED", httpStatus: 401 });
       }
       if (broker === "fyers") return new FyersExecutionAdapter({ scope });
-      if (broker === "indstocks") return new IndstocksExecutionAdapter({ scope });
+      if (broker === "indstocks") return new IndstocksExecutionAdapter({ scope }); else if (broker === "dhan") return new DhanExecutionAdapter({ scope });
       if (broker === "aliceblue") return new AliceBlueExecutionAdapter({ scope });
       if (broker === "zerodha") return new ZerodhaExecutionAdapter({ scope });
       return null;

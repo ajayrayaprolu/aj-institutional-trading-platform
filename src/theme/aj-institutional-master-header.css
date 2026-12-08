@@ -151,3 +151,10 @@
   border-color: transparent !important;
   box-shadow: none !important;
 }
+
+/* AJ_BROKER_ORCHESTRATOR:dhan - mark colours + 5-broker compaction */
+.aj-mark-dhan{color:#22d3ee;background:#0e2a33;font-size:10px}
+.aj-master-brokers:has(> :nth-child(5)){gap:5px}
+.aj-master-brokers:has(> :nth-child(5)) .aj-master-broker{min-width:0;padding:6px 8px;gap:6px}
+.aj-master-brokers:has(> :nth-child(5)) .aj-master-broker-mark{width:28px;height:28px;flex:0 0 28px}
+@media (max-width:1500px){.aj-master-brokers:has(> :nth-child(5)) .aj-master-broker-copy small{font-size:9px}.aj-master-brokers:has(> :nth-child(5)) .aj-master-broker{padding:5px 6px}}

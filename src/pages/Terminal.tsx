@@ -15,6 +15,7 @@ import { useExecutionModeStatus } from "../utils/useExecutionMode";
 const BROKERS: Array<{ id: AJBrokerId; label: string }> = [
   { id: "fyers", label: "FYERS" },
   { id: "indstocks", label: "INDSTOCKS" },
+  { id: "dhan", label: "DHAN" },
   { id: "aliceblue", label: "AliceBlue" },
   { id: "zerodha", label: "Zerodha" },
 ];

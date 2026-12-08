@@ -4,7 +4,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 
 const MODES = new Set(["quick", "paper"]);
-const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
 
 export function createExecutionGateStore(dbPath = path.join(process.cwd(), "server", "brokerexecution", "data", "execution-controls.sqlite")) {
   let db;

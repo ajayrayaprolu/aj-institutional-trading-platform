@@ -32,7 +32,7 @@ db.exec(`
     ON strategies(user_id, tenant_scope, broker, updated_at DESC);
 `);
 
-const VALID_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "yahoo"]);
+const VALID_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "yahoo", "dhan"]);
 const MAX_STRATEGIES_PER_SCOPE = 500;
 const MAX_BODY_BYTES = 256 * 1024;
 const authDbPath = path.resolve(here, "../uiauth/data/aj-auth.sqlite");

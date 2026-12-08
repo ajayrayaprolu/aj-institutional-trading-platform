@@ -86,6 +86,7 @@ function historyUrl(ds: string, name: string, timeframe: string): string | null 
         case "zerodha": return `/api/zerodha/history/${sym}?timeframe=${tf}`;
         case "fyers":
         case "indstocks":
+        case "dhan":
         case "aliceblue": return `/api/${ds}/history?symbol=${sym}&timeframe=${tf}`;
         default: return null;   // feeds without a history route: spot gate stays open
     }

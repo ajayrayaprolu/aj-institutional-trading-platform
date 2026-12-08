@@ -1,5 +1,5 @@
 // File : server/brokerexecution/optionContractResolver.js
-const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha"]);
+const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
 const OPTION_TYPES = new Set(["CE", "PE"]);
 const EXCHANGES = new Set(["NFO", "BFO"]);
 
@@ -47,6 +47,13 @@ function contractFields(broker, row) {
     brokerSymbol: `${String(row.exchange || "").toUpperCase()}_${row.securityId || ""}`,
     instrumentId: row.securityId, quoteSymbol: `${String(row.exchange || "").toUpperCase()}_${row.securityId || ""}`,
     lotSize: row.lotSize, tickSize: row.tickSize,
+  }; else if (broker === "dhan") return {
+    underlying: row.underlying || row.name, exchange: row.exchange,
+    expiry: row.expiryDate || row.expiryCode, strike: row.strike,
+    optionType: row.optionType, symbol: row.tradingSymbol || row.customSymbol,
+    brokerSymbol: `${String(row.exchange || "").toUpperCase()}_${row.securityId || ""}`,
+    instrumentId: row.securityId, quoteSymbol: `${String(row.exchange || "").toUpperCase()}_${row.securityId || ""}`,
+    lotSize: row.lotSize, tickSize: row.tickSize,
   };
   if (broker === "aliceblue") return {
     underlying: row.underlying || row.symbol, exchange: row.exchange,
@@ -75,6 +82,9 @@ async function searchMaster(broker, identity) {
   if (broker === "indstocks") {
     const master = await import("../indstocks/symbolMaster.js");
     return master.searchIndstocksOptions({ ...identity, limit: identity.limit || 500 });
+  } else if (broker === "dhan") {
+    const master = await import("../dhan/symbolMaster.js");
+    return master.searchDhanOptions({ ...identity, limit: identity.limit || 500 });
   }
   if (broker === "aliceblue") {
     const master = await import("../aliceblue/symbolMaster.js");

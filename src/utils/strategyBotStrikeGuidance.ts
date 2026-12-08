@@ -1,5 +1,5 @@
 // File : src/utils/strategyBotStrikeGuidance.ts
-export type StrategyBotBroker = "fyers" | "indstocks" | "aliceblue" | "zerodha";
+export type StrategyBotBroker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 
 export type StrategyBotStrikeGuidance = {
   underlying: string;

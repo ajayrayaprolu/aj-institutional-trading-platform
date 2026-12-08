@@ -16,9 +16,11 @@ import { getHistoricalData as getZerodhaHistory } from '../zerodha/history.js';
 import { getHistory as getFyersHistory } from '../fyers/history.js';
 import { resolveFyersSymbol } from '../fyers/symbolMaster.js';
 import { createIndstocksFeed } from '../indstocks/INDstocksFeed.js';
+import { createDhanFeed } from '../dhan/DhanFeed.js';
 import { createAliceBlueFeed } from '../aliceblue/AliceBlueFeed.js';
 
 const indstocksFeed = createIndstocksFeed();
+const dhanFeed = createDhanFeed();
 const aliceBlueFeed = createAliceBlueFeed();
 
 function rowsFromHistory(result) {
@@ -67,7 +69,7 @@ export default async function mountStrategyBots(app) {
       try {
         let result;
         if (scope.strategyBroker === 'fyers') result = await getFyersHistory(resolveFyersSymbol(symbol), timeframe, { scope });
-        else if (scope.strategyBroker === 'indstocks') result = await indstocksFeed.getHistory(symbol, timeframe, scope);
+        else if (scope.strategyBroker === 'indstocks') result = await indstocksFeed.getHistory(symbol, timeframe, scope); else if (scope.strategyBroker === 'dhan') result = await dhanFeed.getHistory(symbol, timeframe, scope);
         else if (scope.strategyBroker === 'aliceblue') result = await aliceBlueFeed.getHistory(symbol, timeframe, scope);
         else if (scope.strategyBroker === 'zerodha') result = await getZerodhaHistory(zerodhaUnderlying(symbol), timeframe, scope);
         else throw new Error('Choose one supported broker before starting this paper bot.');

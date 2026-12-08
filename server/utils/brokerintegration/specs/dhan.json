@@ -1,0 +1,33 @@
+{
+  "id": "dhan",
+  "pascal": "Dhan",
+  "upper": "DHAN",
+  "label": "Dhan",
+  "markText": "DH",
+  "accent": "#22d3ee",
+  "softAccent": "rgba(34,211,238,.14)",
+  "referenceBroker": "indstocks",
+  "docs": {
+    "source": "https://docs.dhanhq.co (llms.txt + per-page markdown, read 2026-12-06)",
+    "restBase": "https://api.dhan.co/v2",
+    "authBase": "https://auth.dhan.co",
+    "feedUrl": "wss://api-feed.dhan.co?version=2&token={token}&clientId={clientId}&authType=2",
+    "instrumentMaster": "https://images.dhan.co/api-data/api-scrip-master-detailed.csv",
+    "notes": [
+      "REST auth header on every call: access-token (data calls also send client-id).",
+      "Token lives 24h. Paste one from web.dhan.co, or generate: POST auth.dhan.co/app/generateAccessToken?dhanClientId&pin&totp. Renew an ACTIVE token: GET /v2/RenewToken (headers access-token + dhanClientId).",
+      "Order place/modify/cancel need a whitelisted STATIC IP (SEBI rule). Data APIs need an active Data API subscription.",
+      "Market feed is binary little-endian: 5 sockets/user, 5000 instruments/socket, max 100 per subscribe message, server ping every 10s, closes after 40s of silence.",
+      "Intraday history: POST /charts/intraday (1,5,15,25,60 min), max 90 days per call. Daily: POST /charts/historical.",
+      "Option chain: POST /optionchain, one request per 3s per underlying/expiry.",
+      "Rate limits: orders 10/s (7000/day), data 5/s, market quote 1/s (1000 instruments), non-trading 20/s."
+    ]
+  },
+  "credentials": [
+    { "key": "DHAN_CLIENT_ID",    "label": "Client ID",                  "placeholder": "Enter Dhan client ID",           "secret": false },
+    { "key": "DHAN_ACCESS_TOKEN", "label": "Access token (24h)",         "placeholder": "Paste token from web.dhan.co",   "secret": true  },
+    { "key": "DHAN_PIN",          "label": "PIN (optional, auto-login)", "placeholder": "Enter Dhan PIN",                 "secret": true  },
+    { "key": "DHAN_TOTP_SECRET",  "label": "TOTP secret (optional)",     "placeholder": "Enter TOTP secret",              "secret": true  }
+  ],
+  "cardDescription": "Enter your Dhan client ID and access token (or PIN + TOTP secret for automatic daily login)."
+}

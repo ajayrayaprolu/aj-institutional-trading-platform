@@ -2748,6 +2748,101 @@ useEffect(() => {
 
     }
 
+  async function loadDhanHistory() {
+
+        if (datasource !== "Dhan" && datasource !== "dhan") {
+            return;
+        }
+
+        if (!symbol) {
+            return;
+        }
+
+        try {
+
+            console.log(
+                "[ChartWindow] Loading Dhan history",
+                {
+                    requestedSymbol:
+                        symbol,
+
+                    canonicalSymbol:
+                        chartSymbol,
+						displayName,
+						underlying,
+						timeframe
+                }
+            );
+
+            const dhanSymbol =
+                chartSymbol;
+
+            const response =
+                await fetch(
+                    `/api/dhan/history?symbol=${encodeURIComponent(
+                        dhanSymbol
+                    )}&timeframe=${encodeURIComponent(
+                        timeframe
+                    )}`
+                );
+
+            if (!response.ok) {
+
+                let details: string | undefined;
+
+                try {
+                    const errorBody = await response.json();
+                    details = errorBody?.details ?? errorBody?.error;
+                } catch {
+                    // not JSON
+                }
+
+                throw new Error(details || `Dhan history request failed: ${response.status}`);
+
+            }
+
+            const data = await response.json();
+
+            const history =
+                Array.isArray(data)
+                    ? data
+                    : Array.isArray(data?.candles)
+                        ? data.candles
+                        : [];
+
+            if (!mounted) {
+                return;
+            }
+
+            setCandles(
+                history
+            );
+
+            setFeedError(
+                history.length > 0
+                    ? null
+                    : "Dhan returned no historical candles."
+            );
+
+        }
+        catch (error: unknown) {
+
+            if (!mounted) {
+                return;
+            }
+
+            console.error("[ChartWindow] Dhan history failed", error);
+
+            setFeedError(
+                error instanceof Error
+                    ? error.message
+                    : "Unable to load Dhan historical data."
+            );
+
+        }
+
+    }
+
     //--------------------------------------------------
     // BINANCE HISTORY
     //
@@ -3287,6 +3382,29 @@ useEffect(() => {
                     // MARKET SESSION GATE: no polling while the market is closed
                     if (getMarketStateFor(runtimeSymbol, exchange).open) {
                         void loadIndstocksHistory();
+                    }
+                },
+                10000
+            );
+
+        return () => {
+            mounted = false;
+            window.clearInterval(timer);
+        };
+    } else if (
+        normalizedDatasource === "dhan"
+    ) {
+
+        resetFeedState();
+
+        loadDhanHistory();
+
+        const timer =
+            window.setInterval(
+                () => {
+                    // MARKET SESSION GATE: no polling while the market is closed
+                    if (getMarketStateFor(runtimeSymbol, exchange).open) {
+                        void loadDhanHistory();
                     }
                 },
                 10000

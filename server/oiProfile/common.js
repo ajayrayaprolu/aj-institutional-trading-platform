@@ -14,7 +14,7 @@ export function reasonError(message, reason, httpStatus) {
 /** NIFTY 50 / NIFTY BANK / BSE SENSEX ... -> NIFTY / BANKNIFTY / SENSEX. Unknown names are returned upper-cased. */
 export function canonicalIndexUnderlying(value) {
     const root = String(value ?? "").trim().toUpperCase()
-        .replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA)\s*:/, "")
+        .replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA|DHAN)\s*:/, "")
         .replace(/-EQ$/i, "")
         .replace(/^"+|"+$/g, "")
         .replace(/\s+/g, " ").trim();

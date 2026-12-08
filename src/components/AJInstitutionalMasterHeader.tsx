@@ -38,7 +38,9 @@ export type AJWorkspacePage =
   | "watchlist"
   | "indicators";
 
-export type AJBrokerId = "fyers" | "indstocks" | "aliceblue" | "zerodha";
+const BROKER_MARKS: Record<string, string> = { fyers: "F", indstocks: "IND", aliceblue: "AB", zerodha: "kite", dhan: "Dhan" };
+
+export type AJBrokerId = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 
 export type AJBrokerState = {
   id: AJBrokerId;
@@ -184,6 +186,7 @@ export default function AJInstitutionalMasterHeader({
     "indstocks",
     "aliceblue",
     "zerodha",
+    "dhan",
   ];
 
   const orderedBrokers = order
@@ -373,13 +376,7 @@ export default function AJInstitutionalMasterHeader({
                 className={`aj-master-broker-mark aj-mark-${broker.id}`}
                 aria-hidden="true"
               >
-                {broker.id === "fyers"
-                  ? "F"
-                  : broker.id === "indstocks"
-                    ? "IND"
-                    : broker.id === "aliceblue"
-                      ? "AB"
-                      : "kite"}
+                {BROKER_MARKS[broker.id] ?? "kite"}
               </span>
 
               <span className="aj-master-broker-copy">

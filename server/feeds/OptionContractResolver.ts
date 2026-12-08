@@ -63,6 +63,9 @@ import {
 import {
     searchIndstocksOptions
 } from "../indstocks/symbolMaster.js";
+import {
+    searchDhanOptions
+} from "../dhan/symbolMaster.js";
 
 import { getAllInstruments as getZerodhaInstruments } from "../zerodha/instruments/instruments.js";
 
@@ -75,6 +78,7 @@ export type OptionDatasource =
     | "FYERS"
     | "ALICEBLUE"
     | "INDSTOCKS"
+    | "DHAN"
     | "YAHOO"
     | "BINANCE"
     | string;
@@ -496,6 +500,58 @@ export function resolveOptionContract(
             raw:
                 contract
         };
+    } else if (provider === "DHAN") {
+
+        const matches =
+            searchDhanOptions({
+                underlying: canonical.underlying,
+                expiry: canonical.expiry,
+                strike: canonical.strike,
+                optionType: canonical.optionType,
+                exchange: canonical.exchange,
+                limit: 5
+            });
+
+        const contract =
+            Array.isArray(matches)
+                ? matches.find((candidate: Record<string, unknown>) => exactContractMatch(candidate, canonical))
+                : null;
+
+        if (!contract) {
+            return null;
+        }
+
+        return {
+            datasource: provider,
+            canonical,
+
+            symbol:
+                `${contract.exchange}_${contract.securityId}`,
+
+            tradingSymbol:
+                contract.tradingSymbol,
+
+            token:
+                contract.securityId,
+
+            securityId:
+                contract.securityId,
+
+            exchange:
+                contract.exchange,
+
+            segment:
+                contract.segment,
+
+            lotSize:
+                contract.lotSize,
+
+            tickSize:
+                contract.tickSize,
+
+            raw:
+                contract
+        };
     }
 
     //==================================================
@@ -538,6 +594,7 @@ export function supportsOptionContracts(
         provider === "ALICEBLUE" ||
         provider === "ALICE BLUE" ||
         provider === "INDSTOCKS" ||
+        provider === "DHAN" ||
         isDeltaDatasource(provider)
     );
 }

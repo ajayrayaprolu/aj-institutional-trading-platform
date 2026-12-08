@@ -17,7 +17,7 @@ function stateKey() {
 function b64url(value) { return Buffer.from(value).toString("base64url"); }
 function sign(payload) { return crypto.createHmac("sha256", stateKey()).update(payload).digest("base64url"); }
 function safeEqual(a, b) { const x=Buffer.from(String(a)); const y=Buffer.from(String(b)); return x.length===y.length && crypto.timingSafeEqual(x,y); }
-function validBroker(b) { const x=String(b||"").toLowerCase(); if(!["fyers","indstocks","zerodha","aliceblue"].includes(x)) throw new Error("Unsupported scoped-session broker."); return x; }
+function validBroker(b) { const x=String(b||"").toLowerCase(); if(!["fyers","indstocks","zerodha","aliceblue", "dhan"].includes(x)) throw new Error("Unsupported scoped-session broker."); return x; }
 function settingsScope(scope) {
   const parts=[String(scope?.tenantId||""),String(scope?.userId||""),String(scope?.accountKey||"primary")];
   if(parts.some(x=>!x.trim()) || parts.some(x=>/[\r\n\0]/.test(x))) throw new Error("Complete tenant, user and account scope is required.");
@@ -33,7 +33,7 @@ export function resolveBrokerSessionScope(req, broker) {
     const role=String(db.prepare("SELECT role FROM aj_platform_roles WHERE user_id=?").get(userId)?.role||"").toLowerCase().replace(/[\s-]+/g,"_");
     const platformAdmin=["primary_admin","secondary_admin"].includes(role);
     const requested=String(req.query?.tenantId ?? req.body?.tenantId ?? "").trim();
-    let tenantId="platform", brokers=["fyers","indstocks","zerodha","aliceblue"];
+    let tenantId="platform", brokers=["fyers","indstocks","zerodha","aliceblue", "dhan"];
     if(platformAdmin) {
       if(requested) { const t=db.prepare("SELECT id FROM aj_tenants WHERE id=? AND status='active'").get(requested); if(!t) throw Object.assign(new Error("Selected tenant is not active."),{httpStatus:404,code:"TENANT_NOT_FOUND"}); tenantId=String(t.id); }
     } else {
