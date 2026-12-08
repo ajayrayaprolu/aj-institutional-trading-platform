@@ -1,10 +1,11 @@
 // File : src/auth/AJLocalLogin.tsx
 import { useEffect, useState, type FormEvent } from "react";
-import logoImg from "../visuals/AJ_Institutional_AlgoHomes_Logo_706x91.png";
+import logoImg from "../visuals/AJ_Institutional_AlgoHomes_Logo_Dark_706x91.png";
 import fyersLogo from "../visuals/fyers.png";
 import indLogo from "../visuals/ind.png";
-import aliceLogo from "../visuals/ant.png";
+import aliceblueLogo from "../visuals/aliceblue.png";
 import zerodhaLogo from "../visuals/kite.png";
+import dhanLogo from "../visuals/dhan.png";
 import AJAuthHero from "./AJAuthHero";
 
 type Props = { onAuthenticated: () => void; welcomeBack?: boolean };
@@ -22,12 +23,12 @@ const BROKER_LABELS: Record<Broker, string> = {
   dhan: "Dhan"
 };
 
-const BROKER_LOGOS: Record<Broker, string | null> = {
+const BROKER_LOGOS: Record<Broker, string> = {
   fyers: fyersLogo,
   indstocks: indLogo,
-  aliceblue: aliceLogo,
+  aliceblue: aliceblueLogo,
   zerodha: zerodhaLogo,
-  dhan: null
+  dhan: dhanLogo
 };
 
 export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: Props) {
@@ -191,12 +192,8 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
                 <div className="broker-row">
                   {BROKERS.map(b => (
                     <div key={b} className={`broker-tile ${form.selectedBrokers.includes(b) ? 'active' : ''}`} onClick={() => toggleBroker(b)}>
-                      <div className="broker-checkbox">
-                        {BROKER_LOGOS[b] ? (
-                          <img src={BROKER_LOGOS[b]!} alt={BROKER_LABELS[b]} className="broker-logo" />
-                        ) : (
-                          form.selectedBrokers.includes(b) && <span className="check">✓</span>
-                        )}
+                      <div className="broker-checkbox" aria-hidden="true">
+                        <img src={BROKER_LOGOS[b]} alt="" className="broker-logo" />
                       </div>
                       <span className="broker-name">{BROKER_LABELS[b]}</span>
                     </div>
@@ -265,13 +262,17 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
 
         .section-label { margin-top: 8px !important; }
         .broker-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 4px; }
-        .broker-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 0; border: 1px solid #243044; border-radius: 6px; background: #0d1527; cursor: pointer; user-select: none; transition: 0.1s; }
+        .broker-tile { min-width: 0; min-height: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 7px 2px; border: 1px solid #243044; border-radius: 7px; background: #0d1527; cursor: pointer; user-select: none; transition: 0.1s; box-sizing: border-box; }
         .broker-tile:hover { border-color: #3b82f6; }
         .broker-tile.active { border-color: #3b82f6; background: #112240; }
-
-        .broker-checkbox { width: 32px; height: 32px; background: #1e293b; border: 1px solid #334155; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 4px; overflow: hidden; }
-        .broker-tile.active .broker-checkbox { border-color: #3b82f6; }
-        .broker-logo { width: 100%; height: 100%; object-fit: cover; }
+        /* Circular badge centered inside each square broker tile. */
+        .broker-checkbox { width: 38px; height: 38px; flex: 0 0 38px; box-sizing: border-box; background: #0b1020; border: 1px solid #31415f; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 5px; overflow: hidden; }
+        .broker-tile.active .broker-checkbox { border-color: #456da8; }
+        .broker-logo { display: block; width: 32px; height: 32px; max-width: 100%; max-height: 100%; object-fit: contain; object-position: center; border-radius: 50%; }
+        :is(html[data-theme="light"], body[data-theme="light"], html.light, body.light, .theme-light) .broker-checkbox { background: #ffffff; border-color: #cbd5e1; }
+        :is(html[data-theme="light"], body[data-theme="light"], html.light, body.light, .theme-light) .broker-tile { background: #f1f5f9; border-color: #cbd5e1; }
+        :is(html[data-theme="light"], body[data-theme="light"], html.light, body.light, .theme-light) .broker-tile.active { background: #eaf2ff; border-color: #3b82f6; }
+        :is(html[data-theme="light"], body[data-theme="light"], html.light, body.light, .theme-light) .broker-name { color: #1e293b; }
         .check { color: white; font-size: 14px; font-weight: bold; }
         .broker-name { font-size: 9px; font-weight: 600; color: #e2e8f0; }
 

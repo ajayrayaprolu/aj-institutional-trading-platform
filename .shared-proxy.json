@@ -12,7 +12,7 @@
   "backendPort": 3002,
   "installedAt": "2026-12-02T18:47:32.552242+05:30",
   "migratedFrom": ".aj-shared-proxy-install.json",
-  "lastManagedProxyPid": 26304,
+  "lastManagedProxyPid": 24432,
   "lastManagedProxyPort": 443,
-  "lastManagedProxyStartedAt": "2026-12-08T13:07:35.785Z"
+  "lastManagedProxyStartedAt": "2026-12-08T14:00:15.794Z"
 }

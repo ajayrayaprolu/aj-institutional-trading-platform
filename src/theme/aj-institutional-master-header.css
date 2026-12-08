@@ -158,3 +158,90 @@
 .aj-master-brokers:has(> :nth-child(5)) .aj-master-broker{min-width:0;padding:6px 8px;gap:6px}
 .aj-master-brokers:has(> :nth-child(5)) .aj-master-broker-mark{width:28px;height:28px;flex:0 0 28px}
 @media (max-width:1500px){.aj-master-brokers:has(> :nth-child(5)) .aj-master-broker-copy small{font-size:9px}.aj-master-brokers:has(> :nth-child(5)) .aj-master-broker{padding:5px 6px}}
+
+
+/* AJ_MASTER_BROKER_LABEL_AND_THEME_V2 */
+.aj-master-brokers:has(> :nth-child(5)) > .aj-master-broker {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 190px;
+  overflow: hidden;
+}
+.aj-master-broker > button:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.aj-master-broker-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.aj-master-broker-copy strong {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: none;
+}
+.aj-master-broker-copy small {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aj-master-broker-refresh {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid #34445d;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.aj-master-broker-refresh:hover {
+  border-color: #397ce9;
+  background: rgba(48, 111, 210, .10);
+}
+.aj-master-frame--light .aj-master-brand,
+.aj-master-frame--light .aj-master-brand:hover,
+.aj-master-frame--light .aj-master-brand:focus,
+.aj-master-frame--light .aj-master-brand:focus-visible,
+.aj-master-frame--light .aj-master-brand:active {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+.aj-master-frame--light .aj-master-broker {
+  color: #12223b;
+  background: #fff;
+  border-color: #d9e3f1;
+}
+.aj-master-frame--light .aj-master-broker.is-selected {
+  background: #f4f8ff;
+  border-color: #397ce9;
+  box-shadow: inset 0 0 0 1px rgba(57,124,233,.10);
+}
+.aj-master-frame--light .aj-master-broker-refresh {
+  color: #102a56;
+  border-color: #cbd7e6;
+  background: #fff;
+}
+.aj-master-frame--light .aj-master-broker-refresh:hover {
+  border-color: #397ce9;
+  background: #f3f7ff;
+}
+@media (max-width: 1500px) {
+  .aj-master-brokers:has(> :nth-child(5)) .aj-master-broker-copy small {
+    font-size: 9px;
+  }
+}

@@ -1,18 +1,19 @@
 // File : src/auth/AJAuthHero.tsx
 // Marketing / product panel shown to the left of the AJ login + register card.
 // Presentation only: no auth logic lives here.
-import logoImg from "../visuals/AJ_Institutional_AlgoHomes_Logo_706x91.png";
+import logoImg from "../visuals/AJ_Institutional_AlgoHomes_Logo_Dark_706x91.png";
 import fyersLogo from "../visuals/fyers.png";
 import indLogo from "../visuals/ind.png";
-import aliceLogo from "../visuals/ant.png";
+import aliceblueLogo from "../visuals/aliceblue.png";
 import zerodhaLogo from "../visuals/kite.png";
+import dhanLogo from "../visuals/dhan.png";
 
-const BROKER_CHIPS: { name: string; logo: string | null }[] = [
+const BROKER_CHIPS: { name: string; logo: string }[] = [
   { name: "Fyers", logo: fyersLogo },
   { name: "Indstocks", logo: indLogo },
-  { name: "Aliceblue", logo: aliceLogo },
+  { name: "Aliceblue", logo: aliceblueLogo },
   { name: "Zerodha", logo: zerodhaLogo },
-  { name: "Dhan", logo: null }
+  { name: "Dhan", logo: dhanLogo }
 ];
 
 const STEPS = [
@@ -67,7 +68,9 @@ export default function AJAuthHero() {
           <span className="aj-hero-brokers-label">Works with</span>
           {BROKER_CHIPS.map(b => (
             <span key={b.name} className="aj-hero-chip">
-              {b.logo ? <img src={b.logo} alt="" className="aj-hero-chip-logo" /> : <span className="aj-hero-chip-dot" />}
+              <span className="aj-hero-chip-badge" aria-hidden="true">
+                <img src={b.logo} alt="" className="aj-hero-chip-logo" />
+              </span>
               {b.name}
             </span>
           ))}
@@ -144,7 +147,9 @@ export default function AJAuthHero() {
         .aj-hero-brokers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 26px; }
         .aj-hero-brokers-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #6b7c99; margin-right: 4px; }
         .aj-hero-chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 6px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #dbe5f5; background: rgba(15,23,42,0.7); border: 1px solid #263552; }
-        .aj-hero-chip-logo { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; background: #1e293b; }
+        .aj-hero-chip-badge { width: 27px; height: 27px; flex: 0 0 27px; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%; background: #0b1020; border: 1px solid #31415f; box-sizing: border-box; }
+        .aj-hero-chip-logo { display: block; width: 23px; height: 23px; object-fit: contain; object-position: center; border-radius: 50%; }
+        :is(html[data-theme="light"], body[data-theme="light"], html.light, body.light, .theme-light) .aj-hero-chip-badge { background: #ffffff; border-color: #cbd5e1; }
         .aj-hero-chip-dot { width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
 
         .aj-hero-steps { list-style: none; margin: 0 0 26px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }

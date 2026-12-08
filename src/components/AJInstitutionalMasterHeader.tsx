@@ -25,7 +25,13 @@ import {
 } from "lucide-react";
 
 import { MasterDataAlertSection, MasterDataAlertToasts, useMasterDataAlerts } from "./MasterDataAlerts"; // AJ_MASTER_DATA_ALERT_V2
-import ajInstitutionalLogo from "../visuals/AJ_Institutional_AlgoHomes_Logo_706x91.png";
+import ajInstitutionalLogo from "../visuals/AJ_Institutional_AlgoHomes_Logo_Dark_706x91.png";
+import ajInstitutionalLogoLight from "../visuals/AJ_Institutional_AlgoHomes_Logo_Light_706x91.png";
+import fyersLogo from "../visuals/fyers.png";
+import indstocksLogo from "../visuals/ind.png";
+import aliceblueLogo from "../visuals/aliceblue.png";
+import zerodhaLogo from "../visuals/kite.png";
+import dhanLogo from "../visuals/dhan.png";
 import "../theme/aj-institutional-master-header.css";
 
 export type AJWorkspacePage =
@@ -38,9 +44,23 @@ export type AJWorkspacePage =
   | "watchlist"
   | "indicators";
 
-const BROKER_MARKS: Record<string, string> = { fyers: "F", indstocks: "IND", aliceblue: "AB", zerodha: "kite", dhan: "Dhan" };
-
 export type AJBrokerId = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
+
+const BROKER_DISPLAY_NAMES: Record<AJBrokerId, string> = {
+  fyers: "Fyers",
+  indstocks: "Indstocks",
+  aliceblue: "Aliceblue",
+  zerodha: "Zerodha",
+  dhan: "Dhan",
+};
+
+const BROKER_LOGOS: Record<AJBrokerId, string> = {
+  fyers: fyersLogo,
+  indstocks: indstocksLogo,
+  aliceblue: aliceblueLogo,
+  zerodha: zerodhaLogo,
+  dhan: dhanLogo,
+};
 
 export type AJBrokerState = {
   id: AJBrokerId;
@@ -329,7 +349,7 @@ export default function AJInstitutionalMasterHeader({
         >
           <img
             className="aj-master-brand-image"
-            src={ajInstitutionalLogo}
+            src={theme === "light" ? ajInstitutionalLogoLight : ajInstitutionalLogo}
             alt="AJ Institutional AlgoHomes — Trading Control Center"
             width={706}
             height={91}
@@ -350,86 +370,99 @@ export default function AJInstitutionalMasterHeader({
           {orderedBrokers.map((broker) => (
             <div
               key={broker.id}
-              style={{ display: "flex", alignItems: "stretch", gap: 4, minWidth: 0 }}
-            >
-            <button
-              type="button"
               className={`aj-master-broker ${
                 broker.selected ? "is-selected" : ""
               }`}
-              onClick={broker.onSelect}
-              disabled={!broker.onSelect}
-              aria-label={`${broker.label}: ${
-                broker.connected === true
-                  ? "connected"
-                  : broker.connected === false
-                    ? "disconnected"
-                    : "connection status unknown"
-              }`}
-              title={
-                broker.onSelect
-                  ? `Switch feed to ${broker.label}`
-                  : broker.label
-              }
+              style={{ justifyContent: "space-between", gap: 6, minWidth: 0, flex: "1 1 0" }}
             >
-              <span
-                className={`aj-master-broker-mark aj-mark-${broker.id}`}
-                aria-hidden="true"
-              >
-                {BROKER_MARKS[broker.id] ?? "kite"}
-              </span>
-
-              <span className="aj-master-broker-copy">
-                <strong>{broker.label}</strong>
-                <small>
-                  <i
-                    className={
-                      broker.connected === true
-                        ? "is-connected"
-                        : broker.connected === false
-                          ? "is-disconnected"
-                          : "is-unknown"
-                    }
-                  />
-                  {broker.connected === true
-                    ? "Connected"
-                    : broker.connected === false
-                      ? "Disconnected"
-                      : "Unknown"}
-                </small>
-              </span>
-
-              {broker.selected && (
-                <ChevronDown
-                  size={13}
-                  className="aj-master-broker-chevron"
-                />
-              )}
-            </button>
-            {broker.onReconnect && (
               <button
                 type="button"
-                onClick={broker.onReconnect}
-                aria-label={`Reconnect ${broker.label}`}
-                title={`Reconnect ${broker.label} using its existing login flow`}
+                onClick={broker.onSelect}
+                disabled={!broker.onSelect}
+                aria-label={`${broker.label}: ${
+                  broker.connected === true
+                    ? "connected"
+                    : broker.connected === false
+                      ? "disconnected"
+                      : "connection status unknown"
+                }`}
+                title={
+                  broker.onSelect
+                    ? `Switch feed to ${broker.label}`
+                    : broker.label
+                }
                 style={{
-                  display: "grid",
-                  placeItems: "center",
-                  alignSelf: "center",
-                  flex: "0 0 30px",
-                  width: 30,
-                  height: 30,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "flex-start",
+                  flex: "1 1 auto",
+                  minWidth: 0,
+                  gap: 7,
                   padding: 0,
-                  border: "1px solid #34445d",
-                  borderRadius: 7,
+                  border: 0,
                   background: "transparent",
                   color: "inherit",
-                  cursor: "pointer",
+                  textAlign: "left",
+                  cursor: broker.onSelect ? "pointer" : "default",
+                  opacity: 1,
                 }}
               >
-                <RefreshCw size={14} />
+                <img
+                  className="aj-master-broker-mark"
+                  src={BROKER_LOGOS[broker.id]}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  style={{
+                    display: "block",
+                    width: 28,
+                    height: 28,
+                    flex: "0 0 28px",
+                    borderRadius: "50%",
+                    objectFit: "contain",
+                    background: "transparent",
+                  }}
+                />
+
+                <span className="aj-master-broker-copy">
+                  <strong>{BROKER_DISPLAY_NAMES[broker.id]}</strong>
+                  <small>
+                    <i
+                      className={
+                        broker.connected === true
+                          ? "is-connected"
+                          : broker.connected === false
+                            ? "is-disconnected"
+                            : "is-unknown"
+                      }
+                    />
+                    {broker.connected === true
+                      ? "Connected"
+                      : broker.connected === false
+                        ? "Disconnected"
+                        : "Unknown"}
+                  </small>
+                </span>
+
+                {broker.selected && (
+                  <ChevronDown
+                    size={13}
+                    className="aj-master-broker-chevron"
+                  />
+                )}
               </button>
-            )}
+
+              {broker.onReconnect && (
+                <button
+                  type="button"
+                  onClick={broker.onReconnect}
+                  aria-label={`Reconnect ${broker.label}`}
+                  title={`Reconnect ${broker.label} using its existing login flow`}
+                  className="aj-master-broker-refresh"
+                >
+                  <RefreshCw size={14} />
+                </button>
+              )}
             </div>
           ))}
         </div>
