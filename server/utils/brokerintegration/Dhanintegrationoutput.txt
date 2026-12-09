@@ -1,0 +1,507 @@
+S C:\AI-Institutional> node server\utils\brokerintegration\newbrokerintegration.mjs plan Dhan --config-dir .\server\utils\brokerintegration\
+
+No reference config for "dhan" under server/utils/brokersconfig (extract broker.zip there). Available: none
+
+=== Confirm inputs for Dhan ===============================================
+Display name [Dhan]: Dhan
+Header icon text (1-4 chars) [DH]: Dhan
+Accent colour [#22d3ee]:
+
+  Credential fields the user will fill on the Integrations & Settings card:
+    keep DHAN_CLIENT_ID (Client ID)? (Y/n): y
+      label for DHAN_CLIENT_ID [Client ID]:
+    keep DHAN_ACCESS_TOKEN (Access token (24h))? (Y/n):
+      label for DHAN_ACCESS_TOKEN [Access token (24h)]:
+    keep DHAN_PIN (PIN (optional, auto-login))? (Y/n):
+      label for DHAN_PIN [PIN (optional, auto-login)]:
+    keep DHAN_TOTP_SECRET (TOTP secret (optional))? (Y/n):
+      label for DHAN_TOTP_SECRET [TOTP secret (optional)]:
+    add another field? (y/N): n
+
+=== Plan for Dhan (13 created, 82 edits) ==================================
+  create  server/dhan/token.js  - broker template
+  create  server/dhan/symbolMaster.js  - broker template
+  create  server/dhan/history.js  - broker template
+  create  server/dhan/websocket.js  - broker template
+  create  server/dhan/DhanContractDatabase.js  - mirrors server/indstocks/IndstocksContractDatabase.js
+  create  server/dhan/DhanCandleDatabase.js  - mirrors server/indstocks/IndstocksCandleDatabase.js
+  create  server/dhan/DhanFeed.js  - mirrors server/indstocks/INDstocksFeed.js
+  create  server/dhan/optionsRoute.js  - mirrors server/indstocks/optionsRoute.js
+  create  server/dhan/equitySearchRoute.js  - mirrors server/indstocks/equitySearchRoute.js
+  create  server/dhan/data/.gitkeep  - data dir
+  create  server/brokerexecution/brokers/DhanExecutionAdapter.js  - execution adapter
+  create  server/brokerexecution/dhanOrderMapping.js  - order mapping
+  create  server/oiProfile/dhanOi.js  - OI profile provider
+  edit    server/brokerexecution/equityContractResolver.js  - if-block clone x3
+  edit    server/brokerexecution/optionContractResolver.js  - if-block clone x2
+  edit    server/brokerexecution/readonlyBrokerRoutes.js  - import clone x1
+  edit    server/brokerexecution/routes.js  - import clone x1
+  edit    server/brokerexecution/routes.js  - if-block clone x1
+  edit    server/brokerexecution/service.js  - import clone x1
+  edit    server/brokerexecution/service.js  - if-block clone x1
+  edit    server/feeds/OptionContractResolver.ts  - import clone x1
+  edit    server/feeds/OptionContractResolver.ts  - if-block clone x1
+  edit    server/oiProfile/providers.js  - import clone x1
+  edit    server/strategyBots/mount.js  - import clone x1
+  edit    server/strategyBots/mount.js  - if-block clone x1
+  edit    src/components/ChartWindow.tsx  - history loader clone x1
+  edit    src/App.tsx  - if-block clone x2
+  edit    src/components/ChartWindow.tsx  - if-block clone x1
+  edit    src/components/SymbolSelector.tsx  - if-block clone x1
+  edit    server/index.js  - import clone x5
+  edit    server/index.js  - registerFeed clone x1
+  edit    server/index.js  - route mounts clone x2
+  edit    server/index.js  - status/connect/refresh/logout/history/symbols routes clone x1
+  edit    server/index.js  - startup symbol-master init clone x1
+  edit    server/strategyBots/mount.js  - feed instance clone x1
+  edit    server/brokerexecution/readonlyBrokerRoutes.js  - account read dispatcher + account function x2
+  edit    server/brokerexecution/brokerConfigRoutes.js  - credential key whitelist + key->broker map x2
+  edit    server/feeds/OptionContractResolver.ts  - dhan option contracts use NFO/BFO/MCX directly x1
+  edit    src/App.tsx  - reconnect function clone x1
+  edit    src/App.tsx  - token-regeneration confirm message x1
+  edit    src/App.tsx  - object entries mirror x1
+  edit    src/App.tsx  - array element / union mirror x1
+  edit    src/indicators/AJSpotSniper/useAJSpotSniper.ts  - array element / union mirror x1
+  edit    src/pages/AlgoHome.tsx  - object entries mirror x5
+  edit    src/pages/BacktestLabPage.tsx  - object entries mirror x1
+  edit    src/pages/Terminal.tsx  - array element / union mirror x1
+  edit    server/feeds/OptionContractResolver.ts  - union / chain mirror x2
+  edit    server/oiProfile/providers.js  - object entries mirror x1
+  edit    src/components/SymbolSelector.tsx  - symbol search routing x8
+  edit    server/brokerexecution/equityContractResolver.js  - broker enumerations x1
+  edit    server/brokerexecution/executionGateStore.js  - broker enumerations x1
+  edit    server/brokerexecution/generateTradeSetupRoute.js  - broker enumerations x1
+  edit    server/brokerexecution/livePortfolioRoutes.js  - broker enumerations x1
+  edit    server/brokerexecution/optionContractResolver.js  - broker enumerations x1
+  edit    server/brokerexecution/proposalQueueStore.js  - broker enumerations x1
+  edit    server/brokerexecution/readonlyBrokerRoutes.js  - broker enumerations x2
+  edit    server/brokerexecution/routes.js  - broker enumerations x1
+  edit    server/brokerexecution/scopedBrokerSessions.js  - broker enumerations x2
+  edit    server/brokerexecution/service.js  - broker enumerations x1
+  edit    server/brokerexecution/skills/skillOrchestrator.js  - broker enumerations x1
+  edit    server/feeds/FeedManager.js  - broker enumerations x3
+  edit    server/fyers/optionChain.js  - broker enumerations x1
+  edit    server/index.js  - broker enumerations x6
+  edit    server/oiProfile/common.js  - broker enumerations x1
+  edit    server/oiProfile/oiCheck.js  - broker enumerations x2
+  edit    server/oiProfile/oiProfileRoute.js  - broker enumerations x2
+  edit    server/strategyBots/routes.js  - broker enumerations x1
+  edit    server/strategystore/strategyRoutes.js  - broker enumerations x1
+  edit    server/uiauth/authRoutes.clean.js  - broker enumerations x3
+  edit    server/uiauth/authRoutes.js  - broker enumerations x3
+  edit    src/App.tsx  - broker enumerations x1
+  edit    src/auth/AJAuthHero.tsx  - broker enumerations x1
+  edit    src/components/AJInstitutionalMasterHeader.tsx  - broker enumerations x2
+  edit    src/components/ChartExecutionPanel.tsx  - broker enumerations x1
+  edit    src/components/ChartQuickTradePanel.tsx  - broker enumerations x1
+  edit    src/components/OptionChainPanel.tsx  - broker enumerations x1
+  edit    src/components/strategyBots/StrategyBotBuilder.tsx  - broker enumerations x1
+  edit    src/components/SymbolSelector.tsx  - broker enumerations x1
+  edit    src/indicators/_catalog/OIProfileProvider.ts  - broker enumerations x2
+  edit    src/layouts/Workspace8.tsx  - broker enumerations x2
+  edit    src/pages/AdminAccessPage-grouped-preview.tsx  - broker enumerations x1
+  edit    src/pages/AdminAccessPage.tsx  - broker enumerations x1
+  edit    src/pages/AlgoHome.tsx  - broker enumerations x5
+  edit    src/pages/BacktestLabPage.tsx  - broker enumerations x2
+  edit    src/pages/PositionsOrdersPage.tsx  - broker enumerations x2
+  edit    src/pages/PositionsOrdersPage_BrokerGrouped.tsx  - broker enumerations x2
+  edit    src/pages/StrategiesBuilderPage.tsx  - broker enumerations x1
+  edit    src/services/strategyApi.ts  - broker enumerations x1
+  edit    src/strategyBots/types.ts  - broker enumerations x1
+  edit    src/utils/strategyBotStrikeGuidance.ts  - broker enumerations x1
+  edit    src/components/AJInstitutionalMasterHeader.tsx  - broker mark labels x2
+  edit    src/pages/BrokersIntegrations.tsx  - Integrations & Settings card x1
+  edit    src/pages/AlgoUtilityPages.tsx  - settings utility credential group x1
+  edit    src/pages/AlgoHome.tsx  - feed tab mark + 5-broker compaction css x1
+  edit    src/theme/aj-institutional-master-header.css  - mark colours + 5-broker css x1
+  (2874 checks found nothing to change - see --verbose)
+
+  64 file(s) total. Installed after this run: fyers, indstocks, aliceblue, zerodha, dhan (5/5).
+
+Dry run - nothing was written.
+PS C:\AI-Institutional> dir .\server\utils\brokerintegration\
+
+    Directory: C:\AI-Institutional\server\utils\brokerintegration
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+d----          08-12-2026    18:51                lib
+d----          08-12-2026    18:51                specs
+d----          08-12-2026    18:51                templates
+-a---          08-12-2026    18:50           6393 Broker Integration Orchestrator – Dhan Integration Report.docx
+-a---          08-12-2026    18:49          53339 brokerintegration.zip
+-a---          08-12-2026    18:49         217854 dhan-integration-preview.patch
+-a---          06-12-2026    15:51          25645 newbrokerintegration.cjs
+-a---          08-12-2026    18:51          19385 newbrokerintegration.mjs
+-a---          08-12-2026    18:51           2714 README.md
+
+PS C:\AI-Institutional> dir .\server\utils\brokerintegration\templates\
+
+    Directory: C:\AI-Institutional\server\utils\brokerintegration\templates
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+d----          08-12-2026    18:51                broker-dir
+d----          08-12-2026    18:51                brokerexecution
+d----          08-12-2026    18:51                oiProfile
+
+PS C:\AI-Institutional> dir .\server\utils\brokersconfig\
+PS C:\AI-Institutional> dir .\server\utils\brokerintegration\specs\
+
+    Directory: C:\AI-Institutional\server\utils\brokerintegration\specs
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a---          08-12-2026    18:51           2204 dhan.json
+
+PS C:\AI-Institutional> dir .\server\utils\brokerintegration\lib\
+
+    Directory: C:\AI-Institutional\server\utils\brokerintegration\lib
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a---          08-12-2026    18:51           8204 discover.mjs
+-a---          08-12-2026    18:51          13116 rules.mjs
+-a---          08-12-2026    18:51           3943 vfs.mjs
+-a---          08-12-2026    18:51          16220 wire.mjs
+
+PS C:\AI-Institutional> dir .\server\utils\brokerintegration\lib\
+
+    Directory: C:\AI-Institutional\server\utils\brokerintegration\lib
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a---          08-12-2026    18:51           8204 discover.mjs
+-a---          08-12-2026    18:51          13116 rules.mjs
+-a---          08-12-2026    18:51           3943 vfs.mjs
+-a---          08-12-2026    18:51          16220 wire.mjs
+
+PS C:\AI-Institutional> node server\utils\brokerintegration\newbrokerintegration.mjs plan Dhan
+
+No reference config for "dhan" under server/utils/brokersconfig (extract broker.zip there). Available: none
+
+=== Confirm inputs for Dhan ===============================================
+Display name [Dhan]: AbortError: Aborted with Ctrl+C
+    at [_ttyWrite] (node:internal/readline/interface:1331:37)
+    at ReadStream.onkeypress (node:internal/readline/interface:284:20)
+    at ReadStream.emit (node:events:509:28)
+    at emitKeys (node:internal/readline/utils:371:14)
+    at emitKeys.next (<anonymous>)
+    at ReadStream.onData (node:internal/readline/emitKeypressEvents:64:36)
+    at ReadStream.emit (node:events:509:28)
+    at addChunk (node:internal/streams/readable:563:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:514:3)
+    at Readable.push (node:internal/streams/readable:394:5)
+PS C:\AI-Institutional> node server\utils\brokerintegration\newbrokerintegration.mjs
+
+End-to-end broker integration orchestrator for AJ Institutional AlgoHomes.
+
+  node server/utils/brokerintegration/newbrokerintegration.mjs <command> [broker] [options]
+
+  discover <broker>   Read server/utils/brokersconfig/<broker>/ and list the inputs/credentials the broker needs.
+  plan <broker>       Dry run: every file that would be created/edited. Writes nothing.
+  apply <broker>      Ask for inputs -> back up -> create /server/<broker>/* -> wire server + src -> verify.
+                      Any verification failure restores the exact pre-run state automatically.
+  rollback <broker>   Restore the latest (or --tag) backup from .broker-integration-backups/<broker>/.
+  list                Brokers installed in the UI + brokers available in brokersconfig + backups.
+
+Options: --root <dir>  --config-dir <dir>  --yes  --dry-run  --build (also run `npm run build`)
+         --no-verify  --keep (do not auto-rollback on failure)  --tag <tag>  --answers <file.json>
+
+New files use the SAME names as server/indstocks/ and server/fyers/ (<Name>Feed.js, <Name>ContractDatabase.js,
+<Name>CandleDatabase.js, token.js, websocket.js, history.js, symbolMaster.js, optionsRoute.js, equitySearchRoute.js,
+data/), plus server/brokerexecution/brokers/<Name>ExecutionAdapter.js, <id>OrderMapping.js and oiProfile/<id>Oi.js.
+---------------------------------------------------------------------------- spec
+---------------------------------------------------------------------------- verification
+---------------------------------------------------------------------------- backup / rollback
+PS C:\AI-Institutional> node server\utils\brokerintegration\newbrokerintegration.mjs --dry-run
+
+End-to-end broker integration orchestrator for AJ Institutional AlgoHomes.
+
+  node server/utils/brokerintegration/newbrokerintegration.mjs <command> [broker] [options]
+
+  discover <broker>   Read server/utils/brokersconfig/<broker>/ and list the inputs/credentials the broker needs.
+  plan <broker>       Dry run: every file that would be created/edited. Writes nothing.
+  apply <broker>      Ask for inputs -> back up -> create /server/<broker>/* -> wire server + src -> verify.
+                      Any verification failure restores the exact pre-run state automatically.
+  rollback <broker>   Restore the latest (or --tag) backup from .broker-integration-backups/<broker>/.
+  list                Brokers installed in the UI + brokers available in brokersconfig + backups.
+
+Options: --root <dir>  --config-dir <dir>  --yes  --dry-run  --build (also run `npm run build`)
+         --no-verify  --keep (do not auto-rollback on failure)  --tag <tag>  --answers <file.json>
+
+New files use the SAME names as server/indstocks/ and server/fyers/ (<Name>Feed.js, <Name>ContractDatabase.js,
+<Name>CandleDatabase.js, token.js, websocket.js, history.js, symbolMaster.js, optionsRoute.js, equitySearchRoute.js,
+data/), plus server/brokerexecution/brokers/<Name>ExecutionAdapter.js, <id>OrderMapping.js and oiProfile/<id>Oi.js.
+---------------------------------------------------------------------------- spec
+---------------------------------------------------------------------------- verification
+---------------------------------------------------------------------------- backup / rollback
+PS C:\AI-Institutional> node server\utils\brokerintegration\newbrokerintegration.mjs --dry-run Dhan --config-dir .\server\utils\brokersconfig\
+
+ERROR: Usage: newbrokerintegration.mjs <discover|plan|apply|rollback> <broker>
+PS C:\AI-Institutional> node server\utils\brokerintegration\newbrokerintegration.mjs apply Dhan
+
+No reference config for "dhan" under server/utils/brokersconfig (extract broker.zip there). Available: none
+
+=== Confirm inputs for Dhan ===============================================
+Display name [Dhan]:
+Header icon text (1-4 chars) [DH]: Dhan
+Accent colour [#22d3ee]:
+
+  Credential fields the user will fill on the Integrations & Settings card:
+    keep DHAN_CLIENT_ID (Client ID)? (Y/n):
+      label for DHAN_CLIENT_ID [Client ID]:
+    keep DHAN_ACCESS_TOKEN (Access token (24h))? (Y/n):
+      label for DHAN_ACCESS_TOKEN [Access token (24h)]:
+    keep DHAN_PIN (PIN (optional, auto-login))? (Y/n):
+      label for DHAN_PIN [PIN (optional, auto-login)]:
+    keep DHAN_TOTP_SECRET (TOTP secret (optional))? (Y/n):
+      label for DHAN_TOTP_SECRET [TOTP secret (optional)]:
+    add another field? (y/N): n
+
+=== Plan for Dhan (13 created, 82 edits) ==================================
+  create  server/dhan/token.js  - broker template
+  create  server/dhan/symbolMaster.js  - broker template
+  create  server/dhan/history.js  - broker template
+  create  server/dhan/websocket.js  - broker template
+  create  server/dhan/DhanContractDatabase.js  - mirrors server/indstocks/IndstocksContractDatabase.js
+  create  server/dhan/DhanCandleDatabase.js  - mirrors server/indstocks/IndstocksCandleDatabase.js
+  create  server/dhan/DhanFeed.js  - mirrors server/indstocks/INDstocksFeed.js
+  create  server/dhan/optionsRoute.js  - mirrors server/indstocks/optionsRoute.js
+  create  server/dhan/equitySearchRoute.js  - mirrors server/indstocks/equitySearchRoute.js
+  create  server/dhan/data/.gitkeep  - data dir
+  create  server/brokerexecution/brokers/DhanExecutionAdapter.js  - execution adapter
+  create  server/brokerexecution/dhanOrderMapping.js  - order mapping
+  create  server/oiProfile/dhanOi.js  - OI profile provider
+  edit    server/brokerexecution/equityContractResolver.js  - if-block clone x3
+  edit    server/brokerexecution/optionContractResolver.js  - if-block clone x2
+  edit    server/brokerexecution/readonlyBrokerRoutes.js  - import clone x1
+  edit    server/brokerexecution/routes.js  - import clone x1
+  edit    server/brokerexecution/routes.js  - if-block clone x1
+  edit    server/brokerexecution/service.js  - import clone x1
+  edit    server/brokerexecution/service.js  - if-block clone x1
+  edit    server/feeds/OptionContractResolver.ts  - import clone x1
+  edit    server/feeds/OptionContractResolver.ts  - if-block clone x1
+  edit    server/oiProfile/providers.js  - import clone x1
+  edit    server/strategyBots/mount.js  - import clone x1
+  edit    server/strategyBots/mount.js  - if-block clone x1
+  edit    src/components/ChartWindow.tsx  - history loader clone x1
+  edit    src/App.tsx  - if-block clone x2
+  edit    src/components/ChartWindow.tsx  - if-block clone x1
+  edit    src/components/SymbolSelector.tsx  - if-block clone x1
+  edit    server/index.js  - import clone x5
+  edit    server/index.js  - registerFeed clone x1
+  edit    server/index.js  - route mounts clone x2
+  edit    server/index.js  - status/connect/refresh/logout/history/symbols routes clone x1
+  edit    server/index.js  - startup symbol-master init clone x1
+  edit    server/strategyBots/mount.js  - feed instance clone x1
+  edit    server/brokerexecution/readonlyBrokerRoutes.js  - account read dispatcher + account function x2
+  edit    server/brokerexecution/brokerConfigRoutes.js  - credential key whitelist + key->broker map x2
+  edit    server/feeds/OptionContractResolver.ts  - dhan option contracts use NFO/BFO/MCX directly x1
+  edit    src/App.tsx  - reconnect function clone x1
+  edit    src/App.tsx  - token-regeneration confirm message x1
+  edit    src/App.tsx  - object entries mirror x1
+  edit    src/App.tsx  - array element / union mirror x1
+  edit    src/indicators/AJSpotSniper/useAJSpotSniper.ts  - array element / union mirror x1
+  edit    src/pages/AlgoHome.tsx  - object entries mirror x5
+  edit    src/pages/BacktestLabPage.tsx  - object entries mirror x1
+  edit    src/pages/Terminal.tsx  - array element / union mirror x1
+  edit    server/feeds/OptionContractResolver.ts  - union / chain mirror x2
+  edit    server/oiProfile/providers.js  - object entries mirror x1
+  edit    src/components/SymbolSelector.tsx  - symbol search routing x8
+  edit    server/brokerexecution/equityContractResolver.js  - broker enumerations x1
+  edit    server/brokerexecution/executionGateStore.js  - broker enumerations x1
+  edit    server/brokerexecution/generateTradeSetupRoute.js  - broker enumerations x1
+  edit    server/brokerexecution/livePortfolioRoutes.js  - broker enumerations x1
+  edit    server/brokerexecution/optionContractResolver.js  - broker enumerations x1
+  edit    server/brokerexecution/proposalQueueStore.js  - broker enumerations x1
+  edit    server/brokerexecution/readonlyBrokerRoutes.js  - broker enumerations x2
+  edit    server/brokerexecution/routes.js  - broker enumerations x1
+  edit    server/brokerexecution/scopedBrokerSessions.js  - broker enumerations x2
+  edit    server/brokerexecution/service.js  - broker enumerations x1
+  edit    server/brokerexecution/skills/skillOrchestrator.js  - broker enumerations x1
+  edit    server/feeds/FeedManager.js  - broker enumerations x3
+  edit    server/fyers/optionChain.js  - broker enumerations x1
+  edit    server/index.js  - broker enumerations x6
+  edit    server/oiProfile/common.js  - broker enumerations x1
+  edit    server/oiProfile/oiCheck.js  - broker enumerations x2
+  edit    server/oiProfile/oiProfileRoute.js  - broker enumerations x2
+  edit    server/strategyBots/routes.js  - broker enumerations x1
+  edit    server/strategystore/strategyRoutes.js  - broker enumerations x1
+  edit    server/uiauth/authRoutes.clean.js  - broker enumerations x3
+  edit    server/uiauth/authRoutes.js  - broker enumerations x3
+  edit    src/App.tsx  - broker enumerations x1
+  edit    src/auth/AJAuthHero.tsx  - broker enumerations x1
+  edit    src/components/AJInstitutionalMasterHeader.tsx  - broker enumerations x2
+  edit    src/components/ChartExecutionPanel.tsx  - broker enumerations x1
+  edit    src/components/ChartQuickTradePanel.tsx  - broker enumerations x1
+  edit    src/components/OptionChainPanel.tsx  - broker enumerations x1
+  edit    src/components/strategyBots/StrategyBotBuilder.tsx  - broker enumerations x1
+  edit    src/components/SymbolSelector.tsx  - broker enumerations x1
+  edit    src/indicators/_catalog/OIProfileProvider.ts  - broker enumerations x2
+  edit    src/layouts/Workspace8.tsx  - broker enumerations x2
+  edit    src/pages/AdminAccessPage-grouped-preview.tsx  - broker enumerations x1
+  edit    src/pages/AdminAccessPage.tsx  - broker enumerations x1
+  edit    src/pages/AlgoHome.tsx  - broker enumerations x5
+  edit    src/pages/BacktestLabPage.tsx  - broker enumerations x2
+  edit    src/pages/PositionsOrdersPage.tsx  - broker enumerations x2
+  edit    src/pages/PositionsOrdersPage_BrokerGrouped.tsx  - broker enumerations x2
+  edit    src/pages/StrategiesBuilderPage.tsx  - broker enumerations x1
+  edit    src/services/strategyApi.ts  - broker enumerations x1
+  edit    src/strategyBots/types.ts  - broker enumerations x1
+  edit    src/utils/strategyBotStrikeGuidance.ts  - broker enumerations x1
+  edit    src/components/AJInstitutionalMasterHeader.tsx  - broker mark labels x2
+  edit    src/pages/BrokersIntegrations.tsx  - Integrations & Settings card x1
+  edit    src/pages/AlgoUtilityPages.tsx  - settings utility credential group x1
+  edit    src/pages/AlgoHome.tsx  - feed tab mark + 5-broker compaction css x1
+  edit    src/theme/aj-institutional-master-header.css  - mark colours + 5-broker css x1
+  (2874 checks found nothing to change - see --verbose)
+
+  64 file(s) total. Installed after this run: fyers, indstocks, aliceblue, zerodha, dhan (5/5).
+
+Back up the files above and apply? (Y/n):  y
+
+Capturing baseline TypeScript errors (tsc -b)...
+◇ injected env (7) from .env
+◇ injected env (0) from .env
+Backup tag "dhan-20261208-133346" -> .broker-integration-backups\dhan\dhan-20261208-133346  (64 files)
+
+=== Verification ==========================================================
+  node --check on changed server files: ok
+  import link check (named imports exist in their modules): ok
+  tsc -b: 0 pre-existing error(s), 0 new
+
+=== Done ==================================================================
+  Dhan is wired. Next:
+   1. Restart the server (node server/index.js / your start script) and run: npm run build
+   2. Integrations & Settings -> "Dhan" card -> enter: Client ID, Access token (24h), PIN (optional, auto-login), TOTP secret (optional)
+   3. Master header -> click the new broker tab; use its refresh icon to connect.
+   Undo any time: node server/utils/brokerintegration/newbrokerintegration.mjs rollback dhan --tag dhan-20261208-133346
+
+  Broker notes:
+   - REST auth header on every call: access-token (data calls also send client-id).
+   - Token lives 24h. Paste one from web.dhan.co, or generate: POST auth.dhan.co/app/generateAccessToken?dhanClientId&pin&totp. Renew an ACTIVE token: GET /v2/RenewToken (headers access-token + dhanClientId).
+   - Order place/modify/cancel need a whitelisted STATIC IP (SEBI rule). Data APIs need an active Data API subscription.
+   - Market feed is binary little-endian: 5 sockets/user, 5000 instruments/socket, max 100 per subscribe message, server ping every 10s, closes after 40s of silence.
+   - Intraday history: POST /charts/intraday (1,5,15,25,60 min), max 90 days per call. Daily: POST /charts/historical.
+   - Option chain: POST /optionchain, one request per 3s per underlying/expiry.
+   - Rate limits: orders 10/s (7000/day), data 5/s, market quote 1/s (1000 instruments), non-trading 20/s.
+(node:12488) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+PS C:\AI-Institutional> dir .\server\dhan\
+
+    Directory: C:\AI-Institutional\server\dhan
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+d----          08-12-2026    19:03                data
+-a---          08-12-2026    19:03           9152 DhanCandleDatabase.js
+-a---          08-12-2026    19:03           6752 DhanContractDatabase.js
+-a---          08-12-2026    19:03          14523 DhanFeed.js
+-a---          19-11-2026    12:22            845 DhanFeed.ts
+-a---          08-12-2026    19:03           1495 equitySearchRoute.js
+-a---          08-12-2026    19:03          10249 history.js
+-a---          08-12-2026    19:03           5134 optionsRoute.js
+-a---          08-12-2026    19:03          15194 symbolMaster.js
+-a---          08-12-2026    19:03          14230 token.js
+-a---          08-12-2026    19:03          11961 websocket.js
+
+PS C:\AI-Institutional> dir .\server\broker-integrations\
+PS C:\AI-Institutional> dir
+
+    Directory: C:\AI-Institutional
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+d----          07-12-2026    13:49                .broker-integration-backups
+d----          05-12-2026    16:15                .claude
+d----          08-12-2026    18:38                .logs
+d----          08-12-2026    14:48                Deployment_Kit_v1.1
+d----          08-12-2026    18:35                dist
+d----          01-12-2026    12:17                docs
+d----          08-12-2026    18:35                git-logs
+d----          04-12-2026    20:44                node_modules
+d----          08-12-2026    19:00                scripts
+d-r--          06-12-2026    13:29                server
+d-r--          28-11-2026    17:19                src
+-a---          01-12-2026    21:18           2566 .env
+-a---          07-12-2026    13:51           2200 .gitignore
+-a---          08-12-2026    18:37            734 .shared-proxy.json
+-a---          06-12-2026    09:08           4854 AJ-ServerStartingProcess.txt
+-a---          06-12-2026    14:13          83825 ajalgohomes.js
+-a---          03-12-2026    17:06             47 apt.txt
+-a---          03-12-2026    18:46           3499 binder-launch.mjs
+-a---          03-12-2026    18:46           1478 binderstart
+-a---          04-12-2026    22:16           3464 ecosystem.config.cjs
+-a---          03-12-2026    17:06            138 environment.yml
+-a---          04-12-2026    23:09        3278024 eslint-results.json
+-a---          05-12-2026    08:47           1412 eslint.config.js
+-a---          04-12-2026    15:25           1314 index.html
+-a---          19-11-2026    12:05            681 nodemon.json
+-a---          04-12-2026    21:50         223656 package-lock.json
+-a---          06-12-2026    13:58           2857 package.json
+-a---          03-12-2026    17:45            240 postBuild
+-a---          08-12-2026    18:37           1230 proxy-routes.json
+-a---          04-12-2026    22:18          10038 proxy-server.js
+-a---          29-11-2026    14:12           2973 sample.env
+-a---          19-11-2026    11:51            969 tsconfig.app.json
+-a---          19-11-2026    12:24            143 tsconfig.json
+-a---          19-11-2026    12:24            620 tsconfig.node.json
+-a---          19-11-2026    11:52            540 tsconfig.server.json
+-a---          03-12-2026    17:45            450 vite.config.binder.ts
+-a---          04-12-2026    23:33           5676 vite.config.ts
+
+PS C:\AI-Institutional> dir .\.broker-integration-backups\
+
+    Directory: C:\AI-Institutional\.broker-integration-backups
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+d----          07-12-2026    13:49                .backups
+d----          08-12-2026    19:03                dhan
+d----          06-12-2026    15:23                orchestratorcheck20261206
+d----          06-12-2026    15:22                orchsmoketest
+d----          06-12-2026    14:50                rollbackcheck
+d----          06-12-2026    15:54                samplexbroker
+d----          06-12-2026    14:53                testbroker
+
+PS C:\AI-Institutional>   dir .\server\utils\brokerintegration\^C
+PS C:\AI-Institutional> dir .\server\utils\brokerintegration\brokersconfig\^C
+PS C:\AI-Institutional> npm run build
+npm notice run ai-institutional@0.0.0 build
+npm notice run tsc -b && vite build
+vite v8.3.4 building client environment for production...
+✓ 2134 modules transformed.
+computing gzip size...
+dist/index.html                                                    1.56 kB │ gzip:   0.76 kB
+dist/assets/AJ_Institutional_AlgoHomes_Logo_706x91-DEsIeMzf.png   69.73 kB
+dist/assets/index-CbrAD38X.css                                    15.34 kB │ gzip:   3.90 kB
+dist/assets/LiveChartsSignals-DWMT_u0m.js                          0.52 kB │ gzip:   0.36 kB
+dist/assets/shield-check-JI5KvOns.js                               0.65 kB │ gzip:   0.38 kB
+dist/assets/Terminal-Bvw3ZPGm.js                                   2.82 kB │ gzip:   1.32 kB
+dist/assets/createLucideIcon-BVHtiYZr.js                           3.08 kB │ gzip:   1.48 kB
+dist/assets/IndicatorSettingsStore-tLWcMX7W.js                     3.98 kB │ gzip:   1.73 kB
+dist/assets/AlertsPanel-OWuCg8Z6.js                                8.01 kB │ gzip:   2.49 kB
+dist/assets/AJRuntimeParameters-BOcb6jai.js                        8.32 kB │ gzip:   2.35 kB
+dist/assets/jsx-runtime-D3jfb0Ew.js                                8.90 kB │ gzip:   3.38 kB
+dist/assets/AJIndicatorSettingsPanel-DUsxIxvm.js                   9.61 kB │ gzip:   3.26 kB
+dist/assets/TelegramNotifier-zlfzLEyC.js                          11.32 kB │ gzip:   4.91 kB
+dist/assets/IndicatorSettingsPanel-DlUFBOQ6.js                    11.41 kB │ gzip:   2.96 kB
+dist/assets/BacktestLabPage-c6wEB62t.js                           12.99 kB │ gzip:   4.91 kB
+dist/assets/AlgoMonitorPage-DcFSzPNB.js                           19.06 kB │ gzip:   6.79 kB
+dist/assets/AdminAccessPage-BhKDzFLA.js                           20.58 kB │ gzip:   5.13 kB
+dist/assets/AlgoUtilityPages-BjMkkhOc.js                          25.39 kB │ gzip:   7.66 kB
+dist/assets/PositionsOrdersPage-CkQ7UQJc.js                       25.51 kB │ gzip:   7.24 kB
+dist/assets/BrokersIntegrations-BV9-Gxjk.js                       30.51 kB │ gzip:   9.08 kB
+dist/assets/AJLocalLogin-BsoSFz0S.js                              33.45 kB │ gzip:  15.11 kB
+dist/assets/Messagingwatchlist-DTkXSvoV.js                        35.33 kB │ gzip:   9.80 kB
+dist/assets/StrategiesBuilderPage-C3v0Firm.js                     70.06 kB │ gzip:  20.89 kB
+dist/assets/Workspace8-F4LCspZx.js                               131.28 kB │ gzip:  34.80 kB
+dist/assets/OpenAlgoChartTestPage-CywqTJ0n.js                    397.42 kB │ gzip: 108.23 kB
+dist/assets/ChartWindow-DXkusCqI.js                              514.63 kB │ gzip: 155.12 kB
+dist/assets/index-Cb-yvHGb.js                                    616.91 kB │ gzip: 158.15 kB
+
+✓ built in 1.93s
+PS C:\AI-Institutional>
+
+

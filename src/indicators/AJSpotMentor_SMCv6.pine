@@ -1,5 +1,5 @@
 //@version=5
-indicator("AJSpotMentor—SMCv6", shorttitle="AJSpotMentor—SMCv6", overlay=true, scale=sclae.none, max_boxes_count=200, max_lines_count=100, max_labels_count=200)
+indicator("AJSpotMentor—SMCv6", shorttitle="AJSpotMentor—SMCv6", overlay=true, scale=scale.right, max_boxes_count=200, max_lines_count=100, max_labels_count=200)
 
 // ── Inputs: Spot & SMC Mentor ────────────────────────────────────────────────
 groupSpot = "Spot & SMC Mentor"
@@ -27,8 +27,8 @@ dashPos      = dashPosInput == "Top Right" ? position.top_right : dashPosInput =
 // ── Core calculations ────────────────────────────────────────────────────────
 atr = ta.atr(14)
 volSma = ta.sma(volume, 20)
-vwapSession = ta.vwap(hlc3)
-plot(showVWAP ? vwapSession : na, "Session VWAP", color=color.new(color.orange, 0), linewidth=2)
+vwapSession = nz(volume) > 0 ? ta.vwap(hlc3) : na
+plot(showVWAP and not na(vwapSession) and vwapSession > 0 ? vwapSession : na, "Session VWAP", color=color.new(color.orange, 0), linewidth=2)
 
 symbolKey = str.upper(syminfo.ticker + " " + syminfo.tickerid + " " + syminfo.root + " " + syminfo.description)
 isSensex   = str.contains(symbolKey, "SENSEX") or str.contains(symbolKey, "BSE:SENSEX") or str.contains(symbolKey, "BSX")

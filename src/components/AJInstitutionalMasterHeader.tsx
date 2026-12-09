@@ -698,6 +698,8 @@ export default function AJInstitutionalMasterHeader({
               <span>{label}</span>
             </button>
           ))}
+          {/* AJ_NAV_TOOLS_V1: Live Charts wallet + positions icons render here */}
+          <span id="aj-nav-tools-slot" style={{ display: "inline-flex", alignItems: "center", alignSelf: "center", flexShrink: 0 }} />
         </nav>
       )}
 

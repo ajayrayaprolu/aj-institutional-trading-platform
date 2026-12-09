@@ -122,6 +122,7 @@ import OptionChainPanel from "../components/OptionChainPanel";
 import ScannerPanel from "../components/ScannerPanel";
 import WatchlistPanel from "../components/WatchlistPanel";
 import AlertsPanel from "../components/AlertsPanel";
+import ChartNavTools from "../components/ChartNavTools"; // AJ_NAV_TOOLS_V1
 import { AlertStore } from "../store/AlertStore";
 import { WatchlistStore } from "../store/WatchlistStore";
 import AJDebugOverlay from "../indicators/AJIndicator/debug/AJDebugOverlay";
@@ -1479,19 +1480,6 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
           </div>
 
           {executionBroker && (
-            <IconButton
-              lightTheme={themeOverride === "light"}
-              icon="▤"
-              title={executionPanelOpen ? "Close positions, orders, and history" : "Open positions, orders, and history"}
-              active={executionPanelOpen}
-              onClick={() => {
-                setExecutionPanelOpen(value => !value);
-                setRightPanelCollapsed(false);
-              }}
-            />
-          )}
-
-          {executionBroker && (
             <div
               role="status"
               aria-label="Trade mode status"
@@ -1673,6 +1661,20 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
               )
             }
           />
+
+          {/* AJ_NAV_TOOLS_V1: wallet + positions icons live in the sub-navigation bar (inline here only when that bar is not shown) */}
+          {executionBroker && (
+            <ChartNavTools
+              broker={String(executionBroker)}
+              lightTheme={themeOverride === "light"}
+              paperEnabled={executionModeStatus?.paperEnabled === true}
+              positionsOpen={executionPanelOpen}
+              onTogglePositions={() => {
+                setExecutionPanelOpen(value => !value);
+                setRightPanelCollapsed(false);
+              }}
+            />
+          )}
 
         </div>
 

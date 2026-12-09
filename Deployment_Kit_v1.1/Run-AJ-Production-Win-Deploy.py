@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """AJ AlgoHomes cross-platform deployment menu and engine."""
 from __future__ import annotations
-import atexit, base64, csv, datetime as dt, hashlib, json, os, platform, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request, zipfile, io, stat, socket, secrets, ssl, inspect, time
+import atexit, base64, csv, datetime as dt, hashlib, ipaddress, json, os, platform, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request, zipfile, io, stat, socket, secrets, ssl, inspect, time
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
-KIT_VERSION = "6.0-R1-WINDOWS-DEPLOYMENT-PARITY"
+KIT_VERSION = "6.0-R3-WINDOWS-MENU-PATH-SPACING-FIX"
 DEPLOYMENT_TARGET = "windows"
 _EMBEDDED_SUPPORT_ZIP_B64 = (
     'UEsDBBQAAAAIAMiRhV0gH2DM1RQAAFc+AAAPAAAAR2VuZXJhdGUtVExTLnB51Vttc9tGkv7OXzGLuE7ghgTpl3gdZbVbjKJsnCi2'
@@ -352,19 +352,34 @@ def run(cmd, cwd=None, capture=False, input_text=None, check=True, show_command=
         raise RuntimeError(f"Command failed ({p.returncode}): {cmd[0]}")
     return p
 
-def menu():
-    print("\n====================================================")
-    print("          AJ ALGOHOMES – PRODUCTION DEPLOYMENT")
-    print("====================================================")
-    print("  1. Audit AjAlgoHomes (Developers only)")
-    print("  2. Deploy AjAlgoHomes (Locally)")
-    print("  3. Deploy AjAlgoHomes (Hosted Server)")
-    print("  4. Exit")
-    print("====================================================")
-    while True:
-        c=input("Select an option [1/2/3/4]: ").strip()
-        if c in ("1","2","3","4"): return int(c)
-        print("Invalid selection. Enter 1, 2, 3, or 4.")
+def _r14_run(cmd, timeout=30, cwd=None, env=None):
+    """Run a read-only diagnostic command and always return captured output.
+
+    Unlike the deployment runner, diagnostics must not raise on a non-zero
+    command exit: a status probe failure must never turn a successful install
+    into a failed deployment-menu operation.
+    """
+    args = [str(item) for item in cmd]
+    try:
+        return subprocess.run(
+            args, cwd=str(cwd) if cwd else None, env=env,
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=max(1, int(timeout)), check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        stdout = exc.stdout or ""
+        stderr = exc.stderr or ""
+        if isinstance(stdout, bytes):
+            stdout = stdout.decode("utf-8", errors="replace")
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", errors="replace")
+        note = f"Diagnostic command timed out after {timeout} seconds."
+        stderr = (stderr + "\n" + note).strip()
+        return subprocess.CompletedProcess(args, 124, stdout, stderr)
+
+def menu() -> int:
+    """Backward-compatible alias; the five-option menu is authoritative."""
+    return show_menu()
 
 def _windows_path_matches(buffer):
     """Return matching directory completions for the current Windows path prefix."""
@@ -1104,7 +1119,11 @@ def _select_free_port(preferred, candidates, label):
             if port != int(preferred):
                 print(f"{label} default port {preferred} is already occupied; automatically selected {port}.", flush=True)
             else:
+                if str(label).strip().casefold() == "backend/api":
+                    print("", flush=True)
                 print(f"{label} port {port}: AVAILABLE (no TCP listener detected)", flush=True)
+                if str(label).strip().casefold() == "backend/api":
+                    print("", flush=True)
             return port
         else:
             print(f"{label} port {port}: OCCUPIED (TCP listener detected); checking fallback ports...", flush=True)
@@ -1261,8 +1280,25 @@ def ask_local_network_config():
     """Collect ingress settings after displaying the platform's current port state."""
     print("\nLOCAL WEBSITE / HTTPS INGRESS CONFIGURATION", flush=True)
     print("The menu and installation settings are collected before deployment prerequisites.", flush=True)
-    local_answer = input("Local-only access on this PC? [Y/n]: ").strip().lower()
+    print("Choose how people will open the website:", flush=True)
+    print("  Y = THIS WINDOWS SERVER ONLY: use https://localhost; no LAN address, public IP or DNS is required.", flush=True)
+    print("  N = ANOTHER DEVICE / WEBSITE ACCESS: use a reachable LAN IP, public IP, or DNS hostname in the next prompt.", flush=True)
+    print("Examples:", flush=True)
+    print("  This PC:   https://localhost", flush=True)
+    print("  LAN:       https://192.168.1.25          [YOUR_LAN_IP]", flush=True)
+    print("  Public IP: https://203.0.113.10         [YOUR_PUBLIC_IP]", flush=True)
+    print("  Domain:    https://www.example.com      [YOUR_DOMAINNAME]", flush=True)
+    print("", flush=True)
+    print("[INFO] For LAN/public-IP access, allow inbound TCP 443 in Windows Defender Firewall and any upstream router/cloud firewall. This Local route uses a private <AjAlgoHomes> root CA; install that CA on every client device/browser that must trust the HTTPS site.", flush=True)
+    print("[INFO] For a public domain with browser-trusted HTTPS and no client CA installation, use Hosted Server deployment and configure public DNS plus inbound TCP 80 and 443 for Let's Encrypt.", flush=True)
+    print("", flush=True)
+    local_answer = input("Will access be limited to this Windows server only? [Y/n]: ").strip().lower()
+    print("", flush=True)
     local_only = local_answer in ("", "y", "yes")
+    if local_only:
+        print("[INFO] PC-only mode selected. The installer will configure https://localhost.", flush=True)
+    else:
+        print("[INFO] External-device mode selected. Enter the exact LAN IP, public IP, or DNS hostname users will open.", flush=True)
 
     # Inventory the required ports before asking for the website/domain.
     if os.environ.get("AJ_VERBOSE_CONSOLE", "0").strip().lower() in ("1", "true", "yes", "on"):
@@ -1276,10 +1312,11 @@ def ask_local_network_config():
                                                                                
     while True:
         if local_only:
-            print("Examples: https://localhost | https://your-domain.example", flush=True)
-            raw = input("Local website URL [https://localhost]: ").strip() or "https://localhost"
+            print("", flush=True)
+            raw = input("This-PC website URL [https://localhost]: ").strip() or "https://localhost"
+            print("", flush=True)
         else:
-            raw = input("LAN/custom-domain HTTPS website URL: ").strip()
+            raw = input("Website address for other devices (LAN IP / public IP / DNS hostname, e.g. https://192.168.1.25 or https://www.example.com): ").strip()
             if not raw:
                 print("[ERROR] A LAN/custom-domain HTTPS URL is required. Please try again.", flush=True)
                 continue
@@ -1749,12 +1786,16 @@ def ask_primary_admin_email(network, existing_env_path=None):
     """Collect the installer-selected email for the SQLite first-run SuperAdmin."""
     host = str(network.get("hostname") or "localhost").strip().lower()
     existing = _read_env_file(existing_env_path)
-    default_email = existing.get("AJ_PRIMARY_ADMIN_EMAIL") or f"superadmin@{host}"
+    default_email = existing.get("AJ_PRIMARY_ADMIN_EMAIL") or (
+        "superadmin@localhost.com" if (host == "localhost" or _is_ip_address(host)) else f"superadmin@{host}"
+    )
     print("\nINITIAL SUPERADMIN CONFIGURATION", flush=True)
     print("The first SuperAdmin account will be created in SQLite during one-time setup.", flush=True)
-    email = input(f"SuperAdmin Email [{default_email}]: ").strip() or default_email
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
-        raise RuntimeError("Enter a valid SuperAdmin email address.")
+    while True:
+        email = input(f"SuperAdmin Email [{default_email}]: ").strip() or default_email
+        if re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+            break
+        print("[INPUT REQUIRED] Enter a valid email address, for example superadmin@localhost.com.", flush=True)
     normalized_email = email.lower()
     tenant_domain = normalized_email.rsplit("@", 1)[1]
     network["primary_admin_email"] = normalized_email
@@ -2151,7 +2192,14 @@ def _print_prerequisite_checklist(rows, heading="PREREQUISITE DETECTION"):
     print("\n" + heading, flush=True)
     print("-" * 96, flush=True)
     for name, status, detail in rows:
-        print(f"[{status:<12}] {name:<24} {detail}", flush=True)
+        detail_text = str(detail)
+        if name in ("Git", "UV") and " | " in detail_text:
+            detail_text, path_text = detail_text.split(" | ", 1)
+        else:
+            path_text = ""
+        print(f"[{status:<12}] {name:<24} {detail_text}", flush=True)
+        if path_text:
+            print(f"               Executable path: {path_text}", flush=True)
         if name in urls:
             print(f"               Download / documentation: {urls[name]}", flush=True)
         if name == "better-sqlite3 prebuilt":
@@ -5127,6 +5175,96 @@ def _cleanup_windows_bootstrap_caches():
         except OSError as exc:
             print(f"[CLEANUP] Cache cleanup deferred: {exc}", flush=True)
 
+# Windows end-user command installation. The tested CLI installer is embedded so the
+# deployment kit remains a single-file Python entry point while also shipping the
+# original PowerShell installer and README into the installed deployment-kit folder.
+
+def _install_windows_end_user_cli(application_root: Path) -> None:
+    """Install an idempotent CLI entirely inside the selected deployment root."""
+    if os.name != "nt":
+        return
+    root = Path(application_root).resolve()
+    required = (root / "ajalgohomes.js", root / "server" / "index.js", root / "proxy-server.js")
+    missing = [str(path) for path in required if not path.is_file()]
+    if missing:
+        raise RuntimeError("Cannot install the AjAlgoHomes end-user command; application validation failed: " + ", ".join(missing))
+
+    package_dir = root / ".ajalgohomes-cli-package"
+    command_dir = root / ".ajalgohomes-cli"
+    package_dir.mkdir(parents=True, exist_ok=True)
+    command_dir.mkdir(parents=True, exist_ok=True)
+    package = {
+        "name": "ajalgohomes-command",
+        "version": "1.2.0",
+        "private": True,
+        "description": "Deployment-local AjAlgoHomes command launcher",
+        "bin": {"ajalgohomes": "./ajalgohomes-cli.cjs"},
+    }
+    (package_dir / "package.json").write_text(json.dumps(package, indent=2) + "\n", encoding="utf-8")
+
+    node_candidates = sorted((root / ".ajalgohomes-runtime" / "nodejs").glob("node-v*-win-x64/node.exe"))
+    node_exe = node_candidates[-1] if node_candidates else None
+    if not node_exe or not node_exe.is_file():
+        found = shutil.which("node.exe") or shutil.which("node")
+        node_exe = Path(found) if found else None
+    if not node_exe or not node_exe.is_file():
+        raise RuntimeError("Node.js was not found. The deployment-local CLI was not written.")
+
+    root_json = json.dumps(str(root))
+    node_json = json.dumps(str(node_exe))
+    entry_json = json.dumps(str(root / "ajalgohomes.js"))
+    js_wrapper = """#!/usr/bin/env node
+"use strict";
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = __ROOT__;
+const node = __NODE__;
+const entry = path.join(root, "ajalgohomes.js");
+if (!fs.existsSync(entry)) {
+  console.error("AjAlgoHomes application entry was not found:", entry);
+  process.exit(1);
+}
+const child = spawn(node, [entry, ...process.argv.slice(2)], {
+  cwd: root,
+  env: { ...process.env, AJALGOHOMES_ROOT: root },
+  stdio: "inherit",
+  windowsHide: false
+});
+child.on("error", error => { console.error(error.message); process.exitCode = 1; });
+child.on("exit", (code, signal) => { process.exitCode = signal ? 1 : (code === null ? 1 : code); });
+""".replace("__ROOT__", root_json).replace("__NODE__", node_json)
+    (package_dir / "ajalgohomes-cli.cjs").write_text(js_wrapper, encoding="utf-8")
+
+    cmd_text = (
+        "@echo off\r\n"
+        f'set "AJALGOHOMES_ROOT={root}"\r\n'
+        f'"{node_exe}" "{root / "ajalgohomes.js"}" %*\r\n'
+        "exit /b %ERRORLEVEL%\r\n"
+    )
+    (command_dir / "ajalgohomes.cmd").write_text(cmd_text, encoding="utf-8")
+    ps_root = "'" + str(root).replace("'", "''") + "'"
+    ps_node = "'" + str(node_exe).replace("'", "''") + "'"
+    ps_entry = "'" + str(root / "ajalgohomes.js").replace("'", "''") + "'"
+    ps_text = (
+        f"$env:AJALGOHOMES_ROOT = {ps_root}\n"
+        f"& {ps_node} {ps_entry} @args\n"
+        "exit $LASTEXITCODE\n"
+    )
+    (command_dir / "ajalgohomes.ps1").write_text(ps_text, encoding="utf-8")
+
+    _repair_windows_cli_path(root)
+    written = (command_dir / "ajalgohomes.cmd").read_text(encoding="utf-8")
+    if str(root).casefold() not in written.casefold() or str(node_exe).casefold() not in written.casefold():
+        raise RuntimeError("Deployment-local CLI shim verification failed.")
+    print("\nWINDOWS END-USER CLI INSTALLATION", flush=True)
+    print(f"[PASS] CLI package: {package_dir}", flush=True)
+    print(f"[PASS] Command shim: {command_dir / 'ajalgohomes.cmd'}", flush=True)
+    print(f"[PASS] Application root embedded: {root}", flush=True)
+    print("[PASS] CLI package and command files are entirely inside the selected installation.", flush=True)
+    print("[PASS] AJALGOHOMES_ROOT and Windows user PATH updated for this installation.", flush=True)
+    print("[INFO] Close existing PowerShell windows and open a new one to refresh PATH, then run: ajalgohomes -status", flush=True)
+
 def local_deploy():
     if platform.system().lower() not in ("windows", "linux"):
         raise RuntimeError("Only Windows and Linux are supported.")
@@ -5611,6 +5749,12 @@ def local_deploy():
             shared_proxy_manifest = configure_shared_proxy(local_network, dest)
             activate_shared_proxy(local_network, shared_proxy_manifest)
 
+        # Install and verify the Windows end-user command before any application
+        # production startup. A CLI failure blocks startup rather than leaving an
+        # installation that cannot be managed with the documented command.
+        if os.name == "nt":
+            _install_windows_end_user_cli(dest)
+
         # Start the production stack only after successful build, promotion and
         # post-install validation. The helper detaches the supervisor, verifies
         # backend + HTTPS readiness, opens first-run setup, then returns to menu.
@@ -5781,7 +5925,8 @@ def local_deploy():
                 if first_run_pending:
                     print("[INFO] First-time SuperAdmin setup URL opened with its one-time token. Complete the account creation in this browser tab.", flush=True)
             else:
-                print(f"[NOTICE] Automatic browser launch was unavailable. Open this URL manually: {fallback_url}", flush=True)
+                print("[NOTICE] Automatic browser launch was unavailable.", flush=True)
+                print(f"Open this URL manually: {fallback_url}", flush=True)
                 if first_run_pending:
                     print("[NOTICE] This is the tokenized first-time SuperAdmin setup URL; keep it private.", flush=True)
 
@@ -5939,52 +6084,58 @@ def audit_local(root,out):
     print(f"\nAUDIT COMPLETE — read-only. Files inventoried: {len(rows)}\nReports: {out}")
 
 def show_menu() -> int:
-    """Display the four-option deployment menu shared with the Windows BAT launcher."""
+    """Display the canonical five-option menu used by the Linux deployment kit."""
     print("\n====================================================")
     print("          AJ ALGOHOMES - PRODUCTION DEPLOYMENT")
     print("====================================================")
-    print("  1. Audit AjAlgoHomes (Developers only)")
+    print("  1. Audit AjAlgoHomes")
     print("  2. Deploy AjAlgoHomes (Locally)")
     print("  3. Deploy AjAlgoHomes (Hosted Server)")
-    print("  4. Exit immediately")
-    print("  5. Server diagnostics")
+    print("  4. Diagnostics of Server")
+    print("  5. Exit")
     print("====================================================")
     while True:
         try:
-            choice = input("Select an option [1/2/3/4] (type a number, then press Enter): ").strip()
+            raw_choice = input("Select an option [1/2/3/4/5]: ")
+            import unicodedata
+            choice = "".join(ch for ch in unicodedata.normalize("NFKC", raw_choice) if not ch.isspace() and unicodedata.category(ch) != "Cf")
             if choice in ("1", "2", "3", "4", "5"):
                 return int(choice)
-            print("Invalid selection. Enter one number from 1 to 5, then press Enter.")
+            print("Invalid selection. Enter one number from 1 to 5.")
         except (EOFError, KeyboardInterrupt):
             print("\nCancelled by user.")
-            return 4
+            return 5
 
 
 def show_runtime_status() -> int:
-    """Read-only runtime diagnostics for the last/default installation."""
+    """Read-only status checks against the selected/deployed installation root."""
     if os.name == "nt":
-        entered = input(f"Installation path for status check [{DEFAULT_WINDOWS}]: ").strip()
-        install = Path(entered or str(DEFAULT_WINDOWS)).expanduser()
+        install = _r14_select_install_root()
     else:
         install = DEFAULT_LINUX
     print("\nAJ ALGOHOMES - CURRENT PRODUCTION STATUS")
     print(f"Installation: {install}")
-    if not (install / "ajalgohomes.js").is_file():
-        print("ajalgohomes.js was not found. No status command was run.")
+    launcher = install / "ajalgohomes.js"
+    if not launcher.is_file():
+        print(f"ajalgohomes.js was not found: {launcher}. No status command was run.")
         return 1
-    node = shutil.which("node") or shutil.which("node.exe")
+    node_candidates = sorted((install / ".ajalgohomes-runtime" / "nodejs").glob("node-v*-win-x64/node.exe")) if os.name == "nt" else []
+    node = str(node_candidates[-1]) if node_candidates else (shutil.which("node.exe") or shutil.which("node"))
     if not node:
         print("Node.js was not found. No status command was run.")
         return 1
+    env = os.environ.copy()
+    env["AJALGOHOMES_ROOT"] = str(install)
     print("\n[AJ ALGOHOMES] Application runtime status")
-    app = run([node, str(install / "ajalgohomes"), "-status"], cwd=install, check=False)
-    app_rc = app.returncode
+    app = _r14_run([node, str(launcher), "-status"], cwd=install, env=env, timeout=45)
+    if app.stdout: print(app.stdout, end="" if app.stdout.endswith("\n") else "\n")
+    if app.stderr: print(app.stderr, end="" if app.stderr.endswith("\n") else "\n", file=sys.stderr)
     print("\n[AJ ALGOHOMES] Shared proxy status")
-    proxy = run([node, str(install / "ajalgohomes"), "-status", "proxy"], cwd=install, check=False)
+    proxy = _r14_run([node, str(launcher), "-status", "proxy"], cwd=install, env=env, timeout=45)
+    if proxy.stdout: print(proxy.stdout, end="" if proxy.stdout.endswith("\n") else "\n")
+    if proxy.stderr: print(proxy.stderr, end="" if proxy.stderr.endswith("\n") else "\n", file=sys.stderr)
     print("\nBoth status reports are diagnostic only. No application or proxy process was started or stopped.")
-    return app_rc or proxy.returncode
-
-
+    return app.returncode or proxy.returncode
 
 def _configure_linux_launcher_runtime_compatibility(launcher_path: Path) -> None:
     """Configure proxy ownership checks and bounded readiness behavior."""
@@ -7553,6 +7704,41 @@ def _r14_backup_env_before_key_change(env_path: Path) -> Path | None:
     os.chmod(backup, 0o600)
     return backup
 
+def _publish_write_env(env_path: Path, updates: dict[str, str]) -> None:
+    """Atomically merge selected .env keys while preserving unrelated settings/comments."""
+    env_path = Path(env_path)
+    env_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        original = env_path.read_text(encoding="utf-8-sig", errors="replace") if env_path.is_file() else ""
+    except OSError as exc:
+        raise RuntimeError(f"Could not read {env_path}: {exc}") from exc
+    lines = original.splitlines()
+    pending = {str(k): str(v) for k, v in updates.items()}
+    output = []
+    for line in lines:
+        match = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=", line)
+        if match and match.group(1) in pending:
+            key = match.group(1)
+            output.append(f"{key}={pending.pop(key)}")
+        else:
+            output.append(line)
+    output.extend(f"{key}={value}" for key, value in pending.items())
+    payload = "\n".join(output).rstrip("\n") + "\n"
+    temp = env_path.with_name(env_path.name + f".tmp-{os.getpid()}-{secrets.token_hex(4)}")
+    try:
+        temp.write_text(payload, encoding="utf-8", newline="\n")
+        try:
+            os.chmod(temp, 0o600)
+        except OSError:
+            pass
+        os.replace(temp, env_path)
+    finally:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def _r14_ensure_encryption_key(root: Path, auto_generate: bool = False) -> tuple[bool, str, str | None]:
     """Validate and persist the application-compatible 32-byte key safely."""
     env_path = root / ".env"
@@ -7620,36 +7806,20 @@ def _r14_ensure_encryption_key(root: Path, auto_generate: bool = False) -> tuple
 
 def _r14_encryption_diagnostic(root: Path, allow_repair=True, mandatory=False):
     print("\nCONFIGURATION ENCRYPTION")
-    print("If first-time user settings or broker configuration are failing to save, this check verifies the encryption key and can repair a missing key safely.")
-    ok, detail, key = _r14_ensure_encryption_key(root, auto_generate=False)
+    print("Checking the production encryption key without exposing its value.")
+    print("A new key is created only when no existing encrypted configuration requires the original key.")
+    ok, detail, key = _r14_ensure_encryption_key(root, auto_generate=True)
     if ok:
         _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "PASS", detail)
         return []
     if "encrypted configuration file(s) exist" in detail or "possible encrypted configuration file(s) exist" in detail:
-        _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "FAIL", detail,
-                          "Restore the original encryption key from a protected backup. Do not generate a replacement key because existing encrypted settings may become permanently unreadable.")
-        return [{"status": "FAIL", "name": "Encryption key", "detail": detail}]
-    if "conflicts with AJ_CONFIG_ENCRYPTION_KEY" in detail or "Multiple AJ_CONFIG_ENCRYPTION_KEY" in detail:
-        _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "FAIL", detail,
-                          "Resolve duplicate or conflicting key definitions using the original production key before restarting services.")
-        return [{"status": "FAIL", "name": "Encryption key", "detail": detail}]
-    if mandatory:
-        ok, final_detail, key = _r14_ensure_encryption_key(root, auto_generate=True)
-        _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "PASS" if ok else "FAIL", final_detail,
-                          "Resolve the key persistence/permission problem before starting production." if not ok else "")
-        return [] if ok else [{"status": "FAIL", "name": "Encryption key", "detail": final_detail}]
-    _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "WARNING", detail,
-                      "A new key can be created only when no previously encrypted settings need the original key.")
-    if allow_repair:
-        answer = input("Are first-time user settings failing to save? Proceed with a safe AJ_CONFIG_ENCRYPTION_KEY check and repair? [y/N]: ").strip().lower()
-        if answer in ("y", "yes"):
-            ok, final_detail, key = _r14_ensure_encryption_key(root, auto_generate=True)
-            _r14_print_result("Encryption key repair", "PASS" if ok else "FAIL", final_detail,
-                              "Restore the original key or repair .env permissions before retrying." if not ok else "")
-            return [] if ok else [{"status": "FAIL", "name": "Encryption key", "detail": final_detail}]
-    return [{"status": "WARNING", "name": "Encryption key", "detail": detail}]
-
-
+        action = "Restore the original production key from a protected backup. Do not generate a replacement; existing encrypted settings may become unreadable."
+    elif "conflicts with AJ_CONFIG_ENCRYPTION_KEY" in detail or "Multiple AJ_CONFIG_ENCRYPTION_KEY" in detail:
+        action = "Resolve duplicate or conflicting key definitions using the original production key. No key was changed."
+    else:
+        action = "Inspect .env file permissions and restore the original production key if one already exists."
+    _r14_print_result("AJ_CONFIG_ENCRYPTION_KEY", "FAIL", detail, action)
+    return [{"status": "FAIL", "name": "Encryption key", "detail": detail}]
 
 def _win_ps(script: str, timeout: int = 15):
     powershell = _find_pwsh_executable() or shutil.which("powershell.exe") or shutil.which("powershell")
@@ -7659,36 +7829,226 @@ def _win_ps(script: str, timeout: int = 15):
 
 
 def _r14_select_install_root():
-    entered = input(f"AJ AlgoHomes installation directory [{DEFAULT_WINDOWS}]: ").strip() or str(DEFAULT_WINDOWS)
-    root = Path(os.path.expandvars(os.path.expanduser(entered))).resolve()
-    if not root.is_dir():
-        raise RuntimeError(f"Installation directory does not exist: {root}")
-    return root
+    """Resolve the already deployed root first; prompt only when it cannot be inferred."""
+    import ntpath
+
+    def valid(candidate):
+        try:
+            p = Path(os.path.expandvars(os.path.expanduser(str(candidate).strip().strip('"').strip("'")))).resolve()
+            return p if p.is_dir() and (p / "ajalgohomes.js").is_file() else None
+        except (OSError, RuntimeError, ValueError):
+            return None
+
+    candidates = []
+    # Explicit values from the deployment controller/user environment take priority.
+    for key in ("AJ_SELECTED_DEPLOYMENT_DIR", "AJALGOHOMES_ROOT"):
+        value = os.environ.get(key, "").strip()
+        if value:
+            candidates.append(value)
+
+    # Running diagnostics from inside the installation should not ask for it again.
+    candidates.append(str(Path.cwd()))
+
+    # Recover the installation from the managed CLI path in this process or HKCU PATH.
+    path_values = [os.environ.get("PATH", "")]
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+                user_path, _ = winreg.QueryValueEx(key, "Path")
+            path_values.append(str(user_path))
+        except (OSError, ImportError):
+            pass
+    for path_value in path_values:
+        for entry in str(path_value).split(os.pathsep):
+            entry = os.path.expandvars(entry.strip().strip('"'))
+            if entry.lower().endswith((".ajalgohomes-cli", ".ajalgohomes-runtime\\nodejs")):
+                candidates.append(str(Path(entry).parent))
+            elif entry.lower().endswith(".ajalgohomes-runtime\\nodejs\\node-v24.24.0-win-x64"):
+                candidates.append(str(Path(entry).parents[2]))
+
+    # Last-resort default is accepted only if it is a real AjAlgoHomes install.
+    candidates.append(str(DEFAULT_WINDOWS))
+    unique = []
+    seen = set()
+    for item in candidates:
+        root = valid(item)
+        if root:
+            norm = str(root).casefold()
+            if norm not in seen:
+                seen.add(norm)
+                unique.append(root)
+
+    if len(unique) == 1:
+        print(f"[INFO] Existing AjAlgoHomes installation detected: {unique[0]}", flush=True)
+        print(f"DIAGNOSTICS TARGET: {unique[0]}", flush=True)
+        return unique[0]
+    if len(unique) > 1:
+        print("Multiple existing AjAlgoHomes installations were detected:")
+        for index, item in enumerate(unique, 1):
+            print(f"  {index}. {item}")
+        prompt_default = str(unique[0])
+    else:
+        prompt_default = str(DEFAULT_WINDOWS)
+
+    prompt = f"AjAlgoHomes installation directory [press Enter for detected/default: {prompt_default}]: "
+    while True:
+        entered = (_read_windows_path_line(prompt) if os.name == "nt" else input(prompt)).strip()
+        raw = entered or prompt_default
+        root = valid(raw)
+        if root:
+            os.environ["AJALGOHOMES_ROOT"] = str(root)
+            print(f"DIAGNOSTICS TARGET: {root}", flush=True)
+            return root
+        print(f"[ERROR] This is not an existing AjAlgoHomes installation: {raw}", flush=True)
+        print("Enter the folder containing ajalgohomes.js, or press Ctrl+C to return.", flush=True)
+
+def _repair_windows_cli_path(root: Path):
+    """Repair selected-install CLI/runtime PATH ordering and remove stale AJ paths."""
+    if os.name != "nt":
+        return True, "Windows PATH repair is not applicable."
+    import winreg, ntpath
+    root = Path(root).resolve()
+    cli_dir = root / ".ajalgohomes-cli"
+    runtime = root / ".ajalgohomes-runtime"
+    node_dirs = sorted((runtime / "nodejs").glob("node-v*-win-x64")) if (runtime / "nodejs").is_dir() else []
+    node_dir = next((p for p in reversed(node_dirs) if (p / "node.exe").is_file()), None)
+    python_scripts = runtime / "python-env" / "Scripts"
+    uv_bin = root / ".ajalgohomes-tools" / "uv-bin"
+    cli_dir.mkdir(parents=True, exist_ok=True)
+
+    desired = [str(cli_dir)]
+    if node_dir: desired.append(str(node_dir))
+    if python_scripts.is_dir(): desired.append(str(python_scripts))
+    if uv_bin.is_dir(): desired.append(str(uv_bin))
+
+    def norm(value):
+        value = os.path.expandvars(str(value).strip().strip('"'))
+        try: value = ntpath.normcase(ntpath.normpath(value))
+        except Exception: value = value.casefold()
+        return value.rstrip("\\/")
+
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, "Environment", 0,
+                            winreg.KEY_READ | winreg.KEY_WRITE) as key:
+        try:
+            user_path, value_type = winreg.QueryValueEx(key, "Path")
+        except OSError:
+            user_path, value_type = "", winreg.REG_EXPAND_SZ
+        existing = [p.strip().strip('"') for p in str(user_path).split(";") if p.strip()]
+        cleaned = []
+        selected_root_norm = norm(root)
+        for entry in existing:
+            e_norm = norm(entry)
+            # Only one AjAlgoHomes installation may own the global command.
+            # Remove competing managed PATH entries even when an older root still exists;
+            # otherwise PowerShell can continue resolving ajalgohomes to that old install.
+            managed = (".ajalgohomes-cli" in e_norm or ".ajalgohomes-runtime" in e_norm
+                       or ".ajalgohomes-tools" in e_norm)
+            if managed:
+                marker = e_norm.find("\\.ajalgohomes-")
+                other_root = e_norm[:marker] if marker >= 0 else ""
+                if other_root and other_root != selected_root_norm:
+                    continue
+            if e_norm not in {norm(x) for x in desired}:
+                cleaned.append(entry)
+        # Selected install's command and runtimes must win command resolution.
+        merged = desired + cleaned
+        deduped, seen = [], set()
+        for entry in merged:
+            key_norm = norm(entry)
+            if key_norm and key_norm not in seen:
+                seen.add(key_norm); deduped.append(entry)
+        winreg.SetValueEx(key, "Path", 0, value_type or winreg.REG_EXPAND_SZ, ";".join(deduped))
+        winreg.SetValueEx(key, "AJALGOHOMES_ROOT", 0, winreg.REG_SZ, str(root))
+
+    os.environ["AJALGOHOMES_ROOT"] = str(root)
+    current_path = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+    filtered_path = []
+    for entry in current_path:
+        e_norm = norm(entry)
+        managed = (".ajalgohomes-cli" in e_norm or ".ajalgohomes-runtime" in e_norm
+                   or ".ajalgohomes-tools" in e_norm)
+        if managed:
+            marker = e_norm.find("\\.ajalgohomes-")
+            other_root = e_norm[:marker] if marker >= 0 else ""
+            if other_root and other_root != selected_root_norm:
+                continue
+        if e_norm not in {norm(x) for x in desired}:
+            filtered_path.append(entry)
+    os.environ["PATH"] = os.pathsep.join(desired + filtered_path)
+    # Notify Explorer/other processes that the user environment changed.
+    try:
+        import ctypes
+        HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG = 0xFFFF, 0x001A, 0x0002
+        ctypes.windll.user32.SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0,
+                                                  "Environment", SMTO_ABORTIFHUNG, 5000, None)
+    except Exception:
+        pass
+    return True, "User PATH repaired: selected installation owns the ajalgohomes command; competing AjAlgoHomes CLI/runtime/tool PATH entries were removed. Open a new PowerShell window to refresh its inherited environment."
 
 
 def _r14_runtime_diagnostic(root: Path | None = None):
     print("\nRUNTIME AND WINDOWS USER PATH")
-    results=[]
-    node=shutil.which("node.exe") or shutil.which("node")
-    uv=_find_uv() if "_find_uv" in globals() else None
+    results = []
+    root = Path(root).resolve() if root else None
+    if root and os.name == "nt":
+        try:
+            _install_windows_end_user_cli(root)
+            results.append(_r14_print_result("Deployment-local CLI repair", "PASS",
+                                             "CLI package and command shim regenerated under the selected installation root."))
+        except Exception as exc:
+            results.append(_r14_print_result("Deployment-local CLI repair", "FAIL", str(exc),
+                                             "Verify the selected root contains ajalgohomes.js, server\\index.js, proxy-server.js and its managed Node.js runtime."))
+    # Prefer the runtime belonging to this installation, never a stale machine-wide Node.
+    node = None
+    if root and os.name == "nt":
+        candidates = sorted((root / ".ajalgohomes-runtime" / "nodejs").glob("node-v*-win-x64/node.exe"))
+        node = str(candidates[-1]) if candidates else None
+    node = node or shutil.which("node.exe") or shutil.which("node")
+    uv = str(root / ".ajalgohomes-tools" / "uv-bin" / "uv.exe") if root and (root / ".ajalgohomes-tools" / "uv-bin" / "uv.exe").is_file() else (_resolve_uv() if "_resolve_uv" in globals() else None)
     results.append(_r14_print_result("Node.js runtime", "PASS" if node else "FAIL",
-        (node or "Node.js was not found on PATH."), "Install the supported Node.js 24 runtime and reopen the terminal." if not node else ""))
+        node or "Node.js was not found.", "Repair the deployment-local Node.js runtime." if not node else ""))
     if node:
-        v=_r14_run([node,"--version"],timeout=8)
-        results.append(_r14_print_result("Node.js version","PASS" if v.returncode==0 else "WARNING",(v.stdout or v.stderr).strip() or "Version query failed."))
-    py=sys.executable
-    results.append(_r14_print_result("Python runtime","PASS",f"{platform.python_version()} — {py}"))
-    results.append(_r14_print_result("uv package manager","PASS" if uv else "WARNING",str(uv or "uv was not found; deployment can bootstrap its managed environment.")))
-    user_path=os.environ.get("PATH","")
-    results.append(_r14_print_result("Current process PATH","PASS" if user_path else "WARNING","PATH is available to this process." if user_path else "PATH is empty."))
-    if os.name=="nt":
-        ps=_win_ps("$env:Path -split ';' | Where-Object { $_ } | Select-Object -Unique | ConvertTo-Json -Compress")
-        results.append(_r14_print_result("Windows PowerShell","PASS" if ps.returncode==0 else "WARNING",(ps.stdout or ps.stderr).strip() or "PowerShell path inspection unavailable."))
+        v = _r14_run([node, "--version"], timeout=8)
+        results.append(_r14_print_result("Node.js version", "PASS" if v.returncode == 0 else "WARNING",
+                                         (v.stdout or v.stderr).strip() or "Version query failed."))
+    py = str(root / ".ajalgohomes-runtime" / "python-env" / "Scripts" / "python.exe") if root else sys.executable
+    if not Path(py).is_file(): py = sys.executable
+    try:
+        pv = _r14_run([py, "--version"], timeout=8)
+        pyver = (pv.stdout or pv.stderr).strip() or platform.python_version()
+    except Exception:
+        pyver = platform.python_version()
+    results.append(_r14_print_result("Python runtime", "PASS", f"{pyver} — {py}"))
+    results.append(_r14_print_result("uv package manager", "PASS" if uv else "WARNING",
+                                      str(uv or "uv was not found in the selected installation.")))
+    user_path = os.environ.get("PATH", "")
+    results.append(_r14_print_result("Current process PATH", "PASS" if user_path else "WARNING",
+                                     "PATH is available to this process." if user_path else "PATH is empty."))
+    if os.name == "nt":
+        ps = _win_ps("$env:Path -split ';' | Where-Object { $_ } | Select-Object -Unique | ConvertTo-Json -Compress")
+        results.append(_r14_print_result("Windows PowerShell PATH", "PASS" if ps.returncode == 0 else "WARNING",
+                                         (ps.stdout or ps.stderr).strip() or "PowerShell path inspection unavailable."))
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+                user_path, _ = winreg.QueryValueEx(key, "Path")
+            first = [p for p in str(user_path).split(";") if p][:4]
+            results.append(_r14_print_result("Persisted Windows user PATH", "PASS" if first and root and Path(first[0]).resolve() == root / ".ajalgohomes-cli" else "WARNING",
+                                             "\n".join(first) if first else "User PATH is empty."))
+        except Exception as exc:
+            results.append(_r14_print_result("Persisted Windows user PATH", "WARNING", str(exc)))
     if root:
-        launcher=root/"ajalgohomes.js"
-        results.append(_r14_print_result("AJ AlgoHomes launcher","PASS" if launcher.is_file() else "FAIL",str(launcher) if launcher.is_file() else "ajalgohomes.js is missing.", "Restore the deployment launcher before starting production." if not launcher.is_file() else ""))
+        launcher = root / "ajalgohomes.js"
+        results.append(_r14_print_result("AJ AlgoHomes launcher", "PASS" if launcher.is_file() else "FAIL",
+            str(launcher) if launcher.is_file() else "ajalgohomes.js is missing.",
+            "Restore the application launcher before starting production." if not launcher.is_file() else ""))
+        if os.name == "nt":
+            cmd = root / ".ajalgohomes-cli" / "ajalgohomes.cmd"
+            results.append(_r14_print_result("AJ AlgoHomes CLI shim", "PASS" if cmd.is_file() else "FAIL",
+                str(cmd) if cmd.is_file() else "Deployment-local ajalgohomes.cmd is missing.",
+                "Run this diagnostic again after repairing the CLI shim." if not cmd.is_file() else ""))
     return results
-
 
 def _r14_domain_diagnostic(root: Path):
     print("\nDOMAIN, HOSTNAME AND ORIGIN")
@@ -7724,58 +8084,77 @@ def _r14_public_egress_ip(family: int=4):
 
 def _r14_dns_diagnostic(host: str, root: Path | None=None, allow_cache_flush: bool=False):
     print("\nDNS DIAGNOSTICS — PUBLIC DNS, LOCAL RESOLUTION AND WEBSITE REACHABILITY")
-    if not host: return [_r14_print_result("DNS","WARNING","AJ_PUBLIC_HOST is not configured; configure the website hostname first.")]
-    results=[]
-    ps_script=f"$ErrorActionPreference='Continue'; Resolve-DnsName -Name '{host.replace(chr(39),chr(39)*2)}' -Type A -ErrorAction Continue | Select-Object Name,Type,IPAddress,NameHost | ConvertTo-Json -Compress"
-    probe=_win_ps(ps_script,12)
-    results.append(_r14_print_result("Windows DNS resolution","PASS" if probe.returncode==0 and probe.stdout.strip() else "WARNING",
-        probe.stdout.strip() or (probe.stderr.strip() or "No A record returned."),
-        "Verify the domain A record at the active DNS provider." if not probe.stdout.strip() else ""))
-    for resolver in ("1.1.1.1","8.8.8.8"):
-        ps_script=f"Resolve-DnsName -Name '{host.replace(chr(39),chr(39)*2)}' -Type A -Server {resolver} -ErrorAction Stop | Select-Object -ExpandProperty IPAddress | ConvertTo-Json -Compress"
-        r=_win_ps(ps_script,10)
-        results.append(_r14_print_result(f"Public DNS via {resolver}","PASS" if r.returncode==0 and r.stdout.strip() else "WARNING",
-            r.stdout.strip() or (r.stderr.strip() or "No public DNS answer.")))
+    if not host:
+        return [_r14_print_result("DNS", "WARNING", "AJ_PUBLIC_HOST is not configured; configure the website hostname first.")]
+    results = []
+    local_ips = set()
     try:
-        local=socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)
-        ips=sorted({x[4][0] for x in local})
-        results.append(_r14_print_result("Local hostname resolution","PASS",", ".join(ips)))
+        local = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        local_ips = {str(x[4][0]) for x in local}
+        results.append(_r14_print_result("Windows DNS resolution", "PASS", ", ".join(sorted(local_ips))))
     except OSError as exc:
-        results.append(_r14_print_result("Local hostname resolution","WARNING",str(exc),"Check DNS records and the Windows hosts file."))
+        results.append(_r14_print_result("Windows DNS resolution", "WARNING", str(exc),
+                                         "Check the Windows hosts file and local DNS configuration."))
+    local_only = bool(local_ips) and all(ipaddress.ip_address(ip).is_loopback for ip in local_ips)
+    for resolver in ("1.1.1.1", "8.8.8.8"):
+        ps_script = f"Resolve-DnsName -Name '{host.replace(chr(39),chr(39)*2)}' -Type A -Server {resolver} -ErrorAction Stop | Select-Object -ExpandProperty IPAddress | ConvertTo-Json -Compress"
+        r = _win_ps(ps_script, 10)
+        if r.returncode == 0 and r.stdout.strip():
+            results.append(_r14_print_result(f"Public DNS via {resolver}", "PASS", r.stdout.strip()))
+        elif local_only:
+            results.append(_r14_print_result(f"Public DNS via {resolver}", "INFO",
+                "Not required: this hostname resolves to loopback for this PC-only installation."))
+        else:
+            results.append(_r14_print_result(f"Public DNS via {resolver}", "WARNING",
+                r.stdout.strip() or (r.stderr.strip() or "No public DNS answer."),
+                "Configure authoritative public DNS only if this installation must be reachable from other devices/the internet."))
+    if not local_ips:
+        try:
+            local = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+            ips = sorted({x[4][0] for x in local})
+            results.append(_r14_print_result("Local hostname resolution", "PASS", ", ".join(ips)))
+        except OSError as exc:
+            results.append(_r14_print_result("Local hostname resolution", "WARNING", str(exc),
+                                             "Check DNS records and the Windows hosts file."))
     if allow_cache_flush:
-        results.append(_r14_print_result("Windows DNS cache","INFO","The DNS client cache was not changed automatically.",
+        results.append(_r14_print_result("Windows DNS cache", "INFO", "The DNS client cache was not changed automatically.",
             "If records were recently changed, run ipconfig /flushdns in an elevated terminal after confirming the authoritative records."))
     return results
 
-
 def _r14_network_diagnostic(root: Path):
     print("\nPROXY AND NETWORK BINDINGS — LISTENERS, UPSTREAM AND WINDOWS FIREWALL")
-    env=_r14_env_values(root); results=[]
-    ports=set()
+    env = _r14_env_values(root)
+    results = []
+    ports = set()
     try:
-        cfg=json.loads((root/"proxy-routes.json").read_text(encoding="utf-8-sig"))
-        for route in cfg.get("routes",{}).values():
-            if isinstance(route,dict):
-                for key in ("port","backendPort","targetPort"):
-                    value=route.get(key)
+        cfg = json.loads((root / "proxy-routes.json").read_text(encoding="utf-8-sig"))
+        for route in cfg.get("routes", {}).values():
+            if isinstance(route, dict):
+                for key in ("port", "backendPort", "targetPort"):
+                    value = route.get(key)
                     if str(value).isdigit(): ports.add(int(value))
-    except Exception: pass
-    ports.update((443,5173,3001))
+    except Exception:
+        pass
+    ports.update((443, 5173, 3001))
+    built_frontend = (root / "dist" / "index.html").is_file()
     for port in sorted(ports):
-        ps=f"Get-NetTCPConnection -State Listen -LocalPort {port} -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,OwningProcess | ConvertTo-Json -Compress"
-        r=_win_ps(ps,10)
-        active=r.returncode==0 and r.stdout.strip() not in ("","null","[]")
-        detail=r.stdout.strip() or "No TCP listener reported."
-        results.append(_r14_print_result(f"TCP listener {port}","PASS" if active else "WARNING",detail,
+        if port == 5173 and built_frontend:
+            results.append(_r14_print_result("Frontend port 5173", "PASS",
+                "No listener is required: production HTTPS proxy serves the built dist assets directly."))
+            continue
+        ps = f"Get-NetTCPConnection -State Listen -LocalPort {port} -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,OwningProcess | ConvertTo-Json -Compress"
+        r = _win_ps(ps, 10)
+        active = r.returncode == 0 and r.stdout.strip() not in ("", "null", "[]")
+        detail = r.stdout.strip() or "No TCP listener reported."
+        results.append(_r14_print_result(f"TCP listener {port}", "PASS" if active else "WARNING", detail,
             "Confirm the AJ AlgoHomes proxy/backend is running and the configured port is correct." if not active else ""))
-    fw=_win_ps("Get-NetFirewallProfile | Select-Object Name,Enabled,DefaultInboundAction | ConvertTo-Json -Compress",10)
-    results.append(_r14_print_result("Windows Defender Firewall","PASS" if fw.returncode==0 else "WARNING",
+    fw = _win_ps("Get-NetFirewallProfile | Select-Object Name,Enabled,DefaultInboundAction | ConvertTo-Json -Compress", 10)
+    results.append(_r14_print_result("Windows Defender Firewall", "PASS" if fw.returncode == 0 else "WARNING",
         fw.stdout.strip() or fw.stderr.strip() or "Firewall profile state unavailable."))
-    if fw.returncode==0:
-        results.append(_r14_print_result("Public port exposure policy","INFO",
-            "Only HTTPS TCP/443 should be exposed publicly; keep frontend 5173 and backend 3001 private."))
+    if fw.returncode == 0:
+        results.append(_r14_print_result("Public port exposure policy", "INFO",
+            "For this PC-only installation, keep backend TCP/3001 and frontend TCP/5173 private; no inbound LAN/public rule is required."))
     return results
-
 
 def _r14_https_diagnostic(root: Path, allow_export: bool=True):
     print("\nHTTPS AND CERTIFICATES")
@@ -7783,6 +8162,10 @@ def _r14_https_diagnostic(root: Path, allow_export: bool=True):
     routes=root/"proxy-routes.json"; results=[]
     cert_candidates=list((root/".runtime-cert").glob("*.pem")) if (root/".runtime-cert").is_dir() else []
     cert_candidates += list((root/".certificates").glob("*.pem")) if (root/".certificates").is_dir() else []
+    for cert_dir in (root/"server"/".runtime-cert"/"tls", root/".runtime-cert"/"tls"):
+        if cert_dir.is_dir():
+            cert_candidates.extend(cert_dir.glob("*.pem"))
+    cert_candidates = list({p.resolve() for p in cert_candidates if p.is_file()})
     results.append(_r14_print_result("Local certificate files","PASS" if cert_candidates else "WARNING",
         f"{len(cert_candidates)} PEM certificate/key file(s) discovered." if cert_candidates else "No PEM files found in the known runtime certificate folders."))
     if host:
@@ -7823,11 +8206,24 @@ def _r19_website_accessibility_diagnostic(root: Path):
                 "If local HTTPS succeeds but external access fails, inspect router/NAT, cloud ingress or upstream firewall."))
     else:
         results.append(_r14_print_result("Website HTTPS response","WARNING","No public hostname is configured."))
-    print("\nEXTERNAL CONNECTIVITY — RUN FROM A DIFFERENT INTERNET CONNECTION")
-    print(f"  Test-NetConnection {host or 'YOUR_DOMAIN'} -Port 443")
-    print("INTERPRETATION")
-    print("  Keep backend TCP/3001 and frontend TCP/5173 private; expose HTTPS TCP/443 only.")
-    print("  Public cloud ingress, router/NAT and DNS-provider changes cannot be repaired from this Windows host.")
+    loopback_only = False
+    if host:
+        try:
+            resolved = {x[4][0] for x in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
+            loopback_only = bool(resolved) and all(ipaddress.ip_address(ip).is_loopback for ip in resolved)
+        except OSError:
+            pass
+    if loopback_only:
+        print("\nPC-ONLY ACCESS")
+        print("  The selected hostname resolves to loopback. Public DNS, router/NAT and external-device tests are not required for this installation.")
+        print("INTERPRETATION")
+        print("  Keep backend TCP/3001 and frontend TCP/5173 private. HTTPS TCP/443 is bound for this PC's local website.")
+    else:
+        print("\nEXTERNAL CONNECTIVITY — RUN FROM A DIFFERENT INTERNET CONNECTION")
+        print(f"  Test-NetConnection {host or 'YOUR_DOMAIN'} -Port 443")
+        print("INTERPRETATION")
+        print("  Keep backend TCP/3001 and frontend TCP/5173 private; expose HTTPS TCP/443 only.")
+        print("  Public cloud ingress, router/NAT and DNS-provider changes cannot be repaired from this Windows host.")
     counts={k:sum(1 for x in results if x.get("status")==k) for k in ("PASS","WARNING","FAIL")}
     print(f"\nWEBSITE ACCESSIBILITY SUMMARY — PASS: {counts['PASS']} | WARNING: {counts['WARNING']} | FAIL: {counts['FAIL']}")
     return results
@@ -7869,7 +8265,9 @@ def diagnostics_menu(root: Path | None=None):
              "Run all diagnostics","Return to main menu")
     while True:
         for i,label in enumerate(options,1): print(f"  {i}. {label}")
-        choice=input("Select a diagnostic [1-10]: ").strip()
+        raw_choice = input("Select a diagnostic [1-10]: ")
+        import unicodedata
+        choice = "".join(ch for ch in unicodedata.normalize("NFKC", raw_choice) if not ch.isspace() and unicodedata.category(ch) != "Cf")
         if choice=="10": return
         if choice not in tuple(str(x) for x in range(1,10)):
             print("Invalid selection. Enter one number from 1 to 10."); continue
@@ -7882,39 +8280,76 @@ def diagnostics_menu(root: Path | None=None):
 
 
 def _windows_post_deployment_status(root: Path):
+    """Verify production status through the same selected-root CLI used by end users."""
+    root = Path(root).resolve()
     print("\nAJ ALGOHOMES — POST-DEPLOYMENT STATUS")
     print(f"Installation: {root}")
-    state=_r14_auth_state(root)
-    if state["bootstrap"].is_file():
-        print("FIRST-RUN SUPERADMIN: PENDING")
-        token_present=any(p.is_file() for p in state["token_paths"])
+    state = _r14_auth_state(root)
+    if state["db_valid"] and isinstance(state["account_count"], int) and state["account_count"] > 0:
+        print(f"FIRST-RUN SUPERADMIN: ACCOUNT CREATED / {state['account_count']} account record(s)")
+        print("SETUP TOKEN FILE:", "PRESENT (stale/cleanup pending; contents protected)" if state["bootstrap"].is_file() else "CLEARED")
+    elif state["bootstrap"].is_file():
+        print("FIRST-RUN SUPERADMIN: PENDING — no account record found in the auth database")
+        token_present = any(p.is_file() for p in state["token_paths"])
         print("SETUP TOKEN FILE:", "PRESENT (contents protected)" if token_present else "MISSING — recovery available in diagnostics")
-    elif state["db_valid"] and state["account_count"] is not None:
-        print(f"FIRST-RUN SUPERADMIN: COMPLETE / {state['account_count']} account record(s)")
     else:
         print("FIRST-RUN SUPERADMIN: NOT CONFIRMED")
-    node=shutil.which("node.exe") or shutil.which("node")
-    launcher=root/"ajalgohomes.js"
-    if not node or not launcher.is_file():
-        print("RUNTIME STATUS: UNAVAILABLE — Node.js or ajalgohomes.js was not found.")
-        return
-    print("\n[AJ ALGOHOMES] Application runtime status")
-    app=_r14_run([node,str(root/"ajalgohomes"),"-status"],timeout=30)
-    if app.stdout: print(app.stdout,end="" if app.stdout.endswith("\n") else "\n")
-    if app.stderr: print(app.stderr,end="" if app.stderr.endswith("\n") else "\n")
-    print("\n[AJ ALGOHOMES] Shared proxy status")
-    proxy=_r14_run([node,str(root/"ajalgohomes"),"-status","proxy"],timeout=30)
-    if proxy.stdout: print(proxy.stdout,end="" if proxy.stdout.endswith("\n") else "\n")
-    if proxy.stderr: print(proxy.stderr,end="" if proxy.stderr.endswith("\n") else "\n")
+        if state.get("reason"):
+            print("AUTH STATE DETAIL:", state["reason"])
+
+    if os.name == "nt":
+        command = root / ".ajalgohomes-cli" / "ajalgohomes.cmd"
+        if not command.is_file():
+            _install_windows_end_user_cli(root)
+        command = root / ".ajalgohomes-cli" / "ajalgohomes.cmd"
+        if not command.is_file():
+            print(f"[FAIL] End-user command shim is missing: {command}")
+            return
+        env = os.environ.copy()
+        env["AJALGOHOMES_ROOT"] = str(root)
+        env["PATH"] = str(command.parent) + os.pathsep + env.get("PATH", "")
+        runner = os.environ.get("COMSPEC") or shutil.which("cmd.exe") or "cmd.exe"
+        print("\n[AJ ALGOHOMES] End-user command verification: ajalgohomes -status")
+        app = _r14_run([runner, "/d", "/c", str(command), "-status"], timeout=45, cwd=root, env=env)
+        if app.stdout:
+            print(app.stdout, end="" if app.stdout.endswith("\n") else "\n")
+        if app.stderr:
+            print(app.stderr, end="" if app.stderr.endswith("\n") else "\n")
+        if app.returncode != 0:
+            print(f"[FAIL] Selected-root ajalgohomes -status returned exit code {app.returncode}.")
+        else:
+            print(f"[PASS] End-user ajalgohomes -status is bound to {root}.")
+        print("\n[AJ ALGOHOMES] End-user command verification: ajalgohomes -status proxy")
+        proxy = _r14_run([runner, "/d", "/c", str(command), "-status", "proxy"], timeout=45, cwd=root, env=env)
+    else:
+        node_candidates = sorted((root / ".ajalgohomes-runtime" / "nodejs").glob("node-v*-linux-*/bin/node"))
+        node = str(node_candidates[-1]) if node_candidates else (shutil.which("node") or "node")
+        launcher = root / "ajalgohomes.js"
+        print("\n[AJ ALGOHOMES] Application runtime status")
+        app = _r14_run([node, str(launcher), "-status"], timeout=30, cwd=root)
+        print(app.stdout or app.stderr, end="\n")
+        print("\n[AJ ALGOHOMES] Shared proxy status")
+        proxy = _r14_run([node, str(launcher), "-status", "proxy"], timeout=30, cwd=root)
+
+    if os.name == "nt":
+        if proxy.stdout:
+            print(proxy.stdout, end="" if proxy.stdout.endswith("\n") else "\n")
+        if proxy.stderr:
+            print(proxy.stderr, end="" if proxy.stderr.endswith("\n") else "\n")
+        if proxy.returncode != 0:
+            print(f"[WARNING] End-user proxy status command returned exit code {proxy.returncode}.")
+    elif proxy.stdout or proxy.stderr:
+        print(proxy.stdout or proxy.stderr)
     print("\nBoth status reports are diagnostic only. No application or proxy process was started or stopped.")
 
 
 def post_deployment_diagnostics(root: Path):
-    _windows_post_deployment_status(Path(root))
-    print("\nPOST-DEPLOYMENT SERVER DIAGNOSTICS")
-    answer=input("Would you like to run the AJ AlgoHomes server diagnostics now? [Y/n]: ").strip().lower()
-    if answer in ("", "y", "yes"):
-        diagnostics_menu(root)
+    """Post-deployment status only; diagnostics remain an explicit main-menu choice."""
+    try:
+        _windows_post_deployment_status(Path(root))
+    except Exception as exc:
+        print(f"[WARNING] Post-deployment status report could not complete: {exc}")
+        print("[INFO] Production startup result remains unchanged; diagnostics are available from main-menu option 4.")
 
 
 def main():
@@ -7925,8 +8360,8 @@ def main():
         raise RuntimeError("This is the Linux deployment entry point. Run Run-AJ-Production-Win-Deploy.py on Windows.")
     import argparse
     parser=argparse.ArgumentParser(description=f"AJ AlgoHomes {expected.title()} production deployment engine")
-    parser.add_argument("--mode", choices=("1","2","3","4"), required=False,
-                        help="1=audit, 2=local deployment, 3=hosted deployment, 4=exit")
+    parser.add_argument("--mode", choices=("1","2","3","4","5"), required=False,
+                        help="1=audit, 2=local deployment, 3=hosted deployment, 4=server diagnostics, 5=exit")
     args=parser.parse_args()
     if os.name == "nt":
         print(f"DEPLOYMENT ROUTE: WINDOWS\nOPERATING SYSTEM: {platform.platform()}", flush=True)
@@ -7939,11 +8374,11 @@ def main():
     choices = [int(args.mode)] if args.mode is not None else None
     while True:
         n = choices.pop(0) if choices else show_menu()
-        if n == 4:
+        if n == 5:
             print("Exit selected.")
             return 0
         try:
-            if n == 5:
+            if n == 4:
                 diagnostics_menu()
             elif n == 1:
                 default = str(DEFAULT_WINDOWS if os.name=="nt" else DEFAULT_LINUX)
@@ -7957,16 +8392,16 @@ def main():
             elif n == 3:
                 hosted_deploy()
         except KeyboardInterrupt:
-            print("\\nOperation cancelled by user.", flush=True)
+            print("\nOperation cancelled by user.", flush=True)
             if args.mode is not None:
                 return 130
         except Exception as exc:
-            print(f"\\nDEPLOYMENT STOPPED: {exc}", file=sys.stderr, flush=True)
+            print(f"\nDEPLOYMENT STOPPED: {exc}", file=sys.stderr, flush=True)
             if args.mode is not None:
                 return 1
         if args.mode is not None:
             return 0
-        print("\\nReturning to the main deployment menu...", flush=True)
+        print("\nReturning to the main deployment menu...", flush=True)
 
 if __name__=="__main__":
     try:
