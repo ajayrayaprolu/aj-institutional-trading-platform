@@ -373,7 +373,7 @@ export default function AJInstitutionalMasterHeader({
               className={`aj-master-broker ${
                 broker.selected ? "is-selected" : ""
               }`}
-              style={{ justifyContent: "space-between", gap: 6, minWidth: 0, flex: "1 1 0" }}
+              style={{ justifyContent: "space-between", gap: 8, minWidth: 0, flex: "1 1 0" }}
             >
               <button
                 type="button"
@@ -426,16 +426,7 @@ export default function AJInstitutionalMasterHeader({
 
                 <span className="aj-master-broker-copy">
                   <strong>{BROKER_DISPLAY_NAMES[broker.id]}</strong>
-                  <small>
-                    <i
-                      className={
-                        broker.connected === true
-                          ? "is-connected"
-                          : broker.connected === false
-                            ? "is-disconnected"
-                            : "is-unknown"
-                      }
-                    />
+                  <small className="aj-master-broker-status">
                     {broker.connected === true
                       ? "Connected"
                       : broker.connected === false
@@ -458,9 +449,18 @@ export default function AJInstitutionalMasterHeader({
                   onClick={broker.onReconnect}
                   aria-label={`Reconnect ${broker.label}`}
                   title={`Reconnect ${broker.label} using its existing login flow`}
-                  className="aj-master-broker-refresh"
+                  className={`aj-master-broker-refresh ${
+                    broker.connected === true
+                      ? "is-connected"
+                      : broker.connected === false
+                        ? "is-disconnected"
+                        : "is-unknown"
+                  }`}
                 >
-                  <RefreshCw size={14} />
+                  <span className="aj-master-broker-refresh-glyph" aria-hidden="true">
+                    <RefreshCw size={14} />
+                    <span className="aj-master-broker-refresh-status" />
+                  </span>
                 </button>
               )}
             </div>

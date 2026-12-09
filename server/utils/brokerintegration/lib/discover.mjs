@@ -7,24 +7,24 @@ import path from "node:path";
 
 const ALIASES = { "5paisa": "fivepaisa", "5paisaxts": "fivepaisaxts", "kite": "zerodha", "angelone": "angel", "angelone-smartapi": "angel", "iifl-capital": "iiflcapital", "hdfc": "hdfcsecurities", "indstocks": "indmoney" };
 
-export function configRoots(root, extra) {
-  return [extra, path.join(root, "server", "utils", "brokersconfig", "broker"), path.join(root, "server", "utils", "brokersconfig")].filter(Boolean);
+export function configRoots(base) {
+  return [path.join(base, "broker"), base];
 }
-export function listAvailableBrokers(root, extra) {
+export function listAvailableBrokers(base) {
   const found = new Set();
-  for (const base of configRoots(root, extra)) {
-    if (!fs.existsSync(base)) continue;
-    for (const d of fs.readdirSync(base, { withFileTypes: true })) {
-      if (d.isDirectory() && fs.existsSync(path.join(base, d.name, "plugin.json"))) found.add(d.name);
+  for (const dir of configRoots(base)) {
+    if (!fs.existsSync(dir)) continue;
+    for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (d.isDirectory() && fs.existsSync(path.join(dir, d.name, "plugin.json"))) found.add(d.name);
     }
   }
   return [...found].sort();
 }
-export function findBrokerDir(root, name, extra) {
+export function findBrokerDir(base, name) {
   const wanted = String(name).toLowerCase().replace(/[^a-z0-9]/g, "");
   const candidates = [wanted, ALIASES[wanted], ALIASES[String(name).toLowerCase()]].filter(Boolean);
-  for (const base of configRoots(root, extra)) {
-    for (const c of candidates) { const dir = path.join(base, c); if (fs.existsSync(path.join(dir, "plugin.json"))) return dir; }
+  for (const dir of configRoots(base)) {
+    for (const c of candidates) { const full = path.join(dir, c); if (fs.existsSync(path.join(full, "plugin.json"))) return full; }
   }
   return null;
 }

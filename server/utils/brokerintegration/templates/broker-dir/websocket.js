@@ -43,8 +43,25 @@ export function decodeFrame(buf) {
     return patch ? { code, segCode, securityId, patch } : null;
 }
 
+/** Builds the tick the FeedManager expects. `scopeKey` + `scope` are REQUIRED: FeedManager drops ticks without them and the
+ *  browser only receives ticks whose scopeKey matches the subscribing user's tenant:user:account. Exported for unit tests. */
+export function buildTick(entry, s, scopeKey, scope) {
+    const ltp = Number(s?.ltp);
+    if (!Number.isFinite(ltp) || ltp <= 0) return null;
+    const ts = s.ltt ? Number(s.ltt) * 1000 : Date.now();
+    return {
+        provider: "__id__", feedSource: "__id__", symbol: entry.identity, providerSymbol: entry.identity, instrumentKey: entry.identity,
+        exchange: entry.exchange, token: entry.securityId, securityId: entry.securityId,
+        ltp, lastPrice: ltp, timestamp: ts, providerTimestamp: ts, exchangeTimestamp: ts,
+        open: s.open ?? null, high: s.high ?? null, low: s.low ?? null, close: s.prevClose ?? s.close ?? null,
+        volume: s.volume ?? null, oi: s.oi ?? null, atp: s.atp ?? null,
+        bid: s.bid ?? null, bidQuantity: s.bidQty ?? null, ask: s.ask ?? null, askQuantity: s.askQty ?? null,
+        scopeKey, scope: { ...scope },
+    };
+}
+
 export function create__Pascal__WebSocket(scope = {}) {
-    const scopeKey = `${scope?.tenantId ?? "platform"}:${scope?.userId ?? "__platform_market_data__"}:${scope?.accountKey ?? "primary"}`;
+    const scopeKey = `${scope?.tenantId ?? "platform"}:${scope?.userId ?? "__platform_market_data__"}:${scope?.accountKey || "primary"}`;
     let socket = null, connecting = false, reconnectTimer = null, reconnectAttempts = 0, tickHandler = null, stopped = false;
     let framesReceived = 0, ticksEmitted = 0, lastDisconnectReason = null;
     const subscribed = new Map();      // "NSE_EQ:1333" -> { exchange, securityId, segment, identity }
@@ -61,19 +78,11 @@ export function create__Pascal__WebSocket(scope = {}) {
     function emit(entry, patch) {
         const key = keyOf(entry.segment, entry.securityId);
         const s = { ...(state.get(key) ?? {}), ...patch }; state.set(key, s);
-        const ltp = Number(s.ltp);
-        if (!Number.isFinite(ltp) || ltp <= 0 || typeof tickHandler !== "function") return;
-        if (!seenFirstTick.has(key)) { seenFirstTick.add(key); console.log("[__UPPER__ WS] First tick:", entry.identity, "ltp", ltp); }
-        const ts = s.ltt ? Number(s.ltt) * 1000 : Date.now();
+        const tick = buildTick(entry, s, scopeKey, scope);
+        if (!tick || typeof tickHandler !== "function") return;
+        if (!seenFirstTick.has(key)) { seenFirstTick.add(key); console.log("[__UPPER__ WS] First tick:", entry.identity, "ltp", tick.ltp); }
         ticksEmitted++;
-        tickHandler({
-            provider: "__id__", feedSource: "__id__", symbol: entry.identity, providerSymbol: entry.identity, instrumentKey: entry.identity,
-            exchange: entry.exchange, token: entry.securityId, securityId: entry.securityId,
-            ltp, lastPrice: ltp, timestamp: ts, providerTimestamp: ts, exchangeTimestamp: ts,
-            open: s.open ?? null, high: s.high ?? null, low: s.low ?? null, close: s.prevClose ?? s.close ?? null,
-            volume: s.volume ?? null, oi: s.oi ?? null, atp: s.atp ?? null,
-            bid: s.bid ?? null, bidQuantity: s.bidQty ?? null, ask: s.ask ?? null, askQuantity: s.askQty ?? null,
-        });
+        tickHandler(tick);
     }
 
     function parse(buf) {

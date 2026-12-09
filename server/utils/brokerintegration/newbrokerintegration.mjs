@@ -3,17 +3,17 @@
 //
 // End-to-end broker integration orchestrator for AJ Institutional AlgoHomes.
 //
-//   node server/utils/brokerintegration/newbrokerintegration.mjs <command> [broker] [options]
+//   node server\utils\brokerintegration\newbrokerintegration.mjs plan <broker>       dry run: shows every file it would create/edit, writes nothing
+//   node server\utils\brokerintegration\newbrokerintegration.mjs apply <broker>      asks for inputs -> backup -> create /server/<broker>/* -> wire /server + /src
+//                                                                                    -> verify (syntax, imports, tsc, npm run build). Any new problem = automatic rollback
+//   node server\utils\brokerintegration\newbrokerintegration.mjs rollback <broker> [tag]   restore the latest (or the given) backup
+//   node server\utils\brokerintegration\newbrokerintegration.mjs test <broker>          live READ-ONLY end-to-end test against your running server (status, login, symbols, candles, options, live ticks, funds)
+//   node server\utils\brokerintegration\newbrokerintegration.mjs list               installed brokers, brokers available in brokersconfig, backups
 //
-//   discover <broker>   Read server/utils/brokersconfig/<broker>/ and list the inputs/credentials the broker needs.
-//   plan <broker>       Dry run: every file that would be created/edited. Writes nothing.
-//   apply <broker>      Ask for inputs -> back up -> create /server/<broker>/* -> wire server + src -> verify.
-//                       Any verification failure restores the exact pre-run state automatically.
-//   rollback <broker>   Restore the latest (or --tag) backup from .broker-integration-backups/<broker>/.
-//   list                Brokers installed in the UI + brokers available in brokersconfig + backups.
-//
-// Options: --root <dir>  --config-dir <dir>  --yes  --dry-run  --build (also run `npm run build`)
-//          --no-verify  --keep (do not auto-rollback on failure)  --tag <tag>  --answers <file.json>
+// Fixed locations (no options):
+//   project root  = the folder that contains /server and /src (found from this script's location)
+//   configs       = server\utils\brokerintegration\brokersconfig\<broker>\   (extracted broker.zip)
+//   backups       = <root>\.broker-integration-backups\<broker>\<tag>\
 //
 // New files use the SAME names as server/indstocks/ and server/fyers/ (<Name>Feed.js, <Name>ContractDatabase.js,
 // <Name>CandleDatabase.js, token.js, websocket.js, history.js, symbolMaster.js, optionsRoute.js, equitySearchRoute.js,
@@ -26,23 +26,19 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Vfs, sha256 } from "./lib/vfs.mjs";
 import { discover, findBrokerDir, listAvailableBrokers, proposeCredentials } from "./lib/discover.mjs";
 import { buildPlan, installedBrokers, REFERENCE } from "./lib/wire.mjs";
+import { runLiveTest, resolveBase, readEnvPort } from "./lib/livetest.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MAX_BROKERS = 5;
-const args = process.argv.slice(2);
-const flag = (n) => args.includes(`--${n}`);
-const opt = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
-const positional = args.filter((a, i) => !a.startsWith("--") && !(i > 0 && ["--root", "--config-dir", "--tag", "--answers"].includes(args[i - 1])));
-const [command = "help", brokerArg] = positional;
+const args = process.argv.slice(2).filter((x) => !x.startsWith("--"));
+const [command = "help", brokerArg, extraArg] = args;
+const YES = process.env.AJ_YES === "1"; // automation/testing only: accept every default
 
+const CONFIG_DIR = path.join(HERE, "brokersconfig");
 function findRoot() {
-  const start = opt("root") ? path.resolve(opt("root")) : process.cwd();
-  for (let d = start, i = 0; i < 6; i++, d = path.dirname(d)) {
-    if (fs.existsSync(path.join(d, "package.json")) && fs.existsSync(path.join(d, "server", "index.js"))) return d;
-  }
-  const fromScript = path.resolve(HERE, "..", "..", "..");
-  if (fs.existsSync(path.join(fromScript, "server", "index.js"))) return fromScript;
-  die("Cannot find the project root (needs package.json + server/index.js). Run from C:\\AI-Institutional or pass --root.");
+  const root = path.resolve(HERE, "..", "..", "..");
+  if (fs.existsSync(path.join(root, "server", "index.js")) && fs.existsSync(path.join(root, "src"))) return root;
+  die("Run this script from <project>\\server\\utils\\brokerintegration\\ (could not find server\\index.js and src\\ three levels up).");
 }
 const die = (m) => { console.error(`\nERROR: ${m}`); process.exit(1); };
 const ROOT = findRoot();
@@ -70,18 +66,18 @@ function loadSpec(id, discovery) {
 }
 
 async function ask(rl, question, def) {
-  if (flag("yes")) return def;
+  if (YES) return def;
   const a = (await rl.question(`${question}${def !== undefined && def !== "" ? ` [${def}]` : ""}: `)).trim();
   return a === "" ? def : a;
 }
 async function confirm(rl, question, def = true) {
-  if (flag("yes")) return def;
+  if (YES) return def;
   const a = (await rl.question(`${question} (${def ? "Y/n" : "y/N"}): `)).trim().toLowerCase();
   return a === "" ? def : a.startsWith("y");
 }
 
 function printDiscovery(id, d, proposed) {
-  hr(`Reference configuration for "${id}" (server/utils/brokersconfig)`);
+  hr(`Reference configuration for "${id}" (server/utils/brokerintegration/brokersconfig)`);
   console.log(`  plugin            : ${d.plugin.name} - ${d.plugin.description ?? ""}`);
   console.log(`  exchanges         : ${d.plugin.exchanges.join(", ") || "n/a"}`);
   console.log(`  auth flow(s)      : ${d.flows.join(" + ") || "unknown"}`);
@@ -157,28 +153,45 @@ function rollback(id, tag) {
 
 //---------------------------------------------------------------------------- commands
 async function main() {
-  if (command === "help" || flag("help")) {
-    console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("//")).slice(1, 22).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+  if (command === "help") {
+    console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("//")).slice(1, 21).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
     return;
   }
   if (command === "list") {
     const installed = installedBrokers(ROOT);
     hr("Installed in the UI (master header)"); console.log(`  ${installed.join(", ")}   (${installed.length}/${MAX_BROKERS})`);
-    hr("Available in brokersconfig"); console.log(`  ${listAvailableBrokers(ROOT, opt("config-dir")).join(", ") || "none found - extract broker.zip to server/utils/brokersconfig/"}`);
+    hr("Available in brokersconfig"); console.log(`  ${listAvailableBrokers(CONFIG_DIR).join(", ") || "none found - extract broker.zip into server\\utils\\brokerintegration\\brokersconfig\\"}`);
     hr("Backups"); console.log(fs.existsSync(BACKUP_ROOT) ? fs.readdirSync(BACKUP_ROOT).map((b) => `  ${b}: ${fs.readdirSync(path.join(BACKUP_ROOT, b)).join(", ")}`).join("\n") : "  none");
     return;
   }
-  if (!brokerArg) die(`Usage: ${path.basename(fileURLToPath(import.meta.url))} <discover|plan|apply|rollback> <broker>`);
+  if (!brokerArg) die(`Usage: ${path.basename(fileURLToPath(import.meta.url))} <plan|apply|rollback|test|list> <broker>`);
   const id = normId(brokerArg);
-  if (command === "rollback") return rollback(id, opt("tag"));
-  if (!["discover", "plan", "apply"].includes(command)) die(`Unknown command "${command}". Try: discover, plan, apply, rollback, list.`);
+  if (command === "rollback") return rollback(id, extraArg);
+  if (command === "test") {
+    const installedNow = installedBrokers(ROOT);
+    if (!installedNow.includes(id)) die(`"${id}" is not installed in the master header yet. Run: apply ${brokerArg}`);
+    const rl2 = readline.createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      const port = readEnvPort(ROOT);
+      const baseInput = process.env.AJ_TEST_URL || (await rl2.question(`Server address [localhost:${port ?? 5000}] (or full URL like https://ajtrade.in): `)).trim();
+      const base = await resolveBase(baseInput || undefined, port);
+      if (!base) die("Could not reach the server. Start it first (your usual start script), then run the test again.");
+      console.log(`Using ${base}`);
+      console.log("\nThe test signs in with YOUR browser session. In the browser (logged in to the app): F12 -> Application -> Cookies -> aj_session -> copy the Value.");
+      const cookie = (process.env.AJ_TEST_COOKIE || (await rl2.question("Paste aj_session value: "))).trim().replace(/^aj_session=/, "");
+      if (!cookie) die("A session cookie is required.");
+      hr(`Live test: ${cap(id)} (read-only - no orders are placed)`);
+      const ok = await runLiveTest({ id, label: cap(id), base, cookie });
+      process.exit(ok ? 0 : 1);
+    } finally { rl2.close(); }
+  }
+  if (!["plan", "apply"].includes(command)) die(`Unknown command "${command}". Use: plan, apply, rollback, test, list.`);
 
-  const cfgDir = findBrokerDir(ROOT, id, opt("config-dir"));
+  const cfgDir = findBrokerDir(CONFIG_DIR, id);
   const discovery = cfgDir ? discover(cfgDir) : null;
   const proposed = discovery ? proposeCredentials(id.toUpperCase(), discovery) : [];
-  if (!discovery) console.warn(`\nNo reference config for "${id}" under server/utils/brokersconfig (extract broker.zip there). Available: ${listAvailableBrokers(ROOT, opt("config-dir")).join(", ") || "none"}`);
+  if (!discovery) console.warn(`\nNo reference config for "${id}" under server\\utils\\brokerintegration\\brokersconfig (extract broker.zip there - this only affects the discovery report). Available: ${listAvailableBrokers(CONFIG_DIR).join(", ") || "none"}`);
   else printDiscovery(id, discovery, proposed);
-  if (command === "discover") return;
 
   let spec = loadSpec(id, discovery);
   if (!spec) {
@@ -196,10 +209,10 @@ async function main() {
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
-    if (!flag("yes") && process.stdin.isTTY) {
+    if (!YES && process.stdin.isTTY) {
       hr(`Confirm inputs for ${spec.label}`);
       spec.label = await ask(rl, "Display name", spec.label);
-      spec.markText = (await ask(rl, "Header icon text (1-4 chars)", spec.markText)).slice(0, 4);
+      spec.markText = (await ask(rl, "Header icon text (max 3 letters, e.g. DH)", spec.markText)).trim().slice(0, 3).toUpperCase();
       spec.accent = await ask(rl, "Accent colour", spec.accent);
       console.log("\n  Credential fields the user will fill on the Integrations & Settings card:");
       const kept = [];
@@ -213,8 +226,6 @@ async function main() {
         kept.push({ key, label: await ask(rl, "      label", key), placeholder: "Enter value", secret: await confirm(rl, "      secret?", true) });
       }
       spec.credentials = kept;
-    } else if (process.env.AJ_ANSWERS || opt("answers")) {
-      Object.assign(spec, JSON.parse(fs.readFileSync(path.resolve(opt("answers") ?? process.env.AJ_ANSWERS), "utf8")));
     }
     if (!spec.credentials?.length) die("At least one credential field is required.");
     spec.credentials.forEach((c) => { if (!new RegExp(`^${spec.upper}_[A-Z0-9_]+$`).test(c.key)) die(`Credential key "${c.key}" must start with ${spec.upper}_.`); });
@@ -226,14 +237,13 @@ async function main() {
     hr(`Plan for ${spec.label} (${log.filter((l) => l.kind === "create").length} created, ${log.filter((l) => l.kind === "edit").length} edits)`);
     for (const l of log.filter((x) => x.kind !== "noop")) console.log(`  ${l.kind.padEnd(7)} ${l.file}  - ${l.detail}`);
     const noops = log.filter((l) => l.kind === "noop").length;
-    if (noops) console.log(`  (${noops} checks found nothing to change - see --verbose)`);
-    if (flag("verbose")) for (const l of log.filter((x) => x.kind === "noop")) console.log(`  noop    ${l.file}  - ${l.detail}`);
+    
     console.log(`\n  ${changed.length} file(s) total. Installed after this run: ${[...installed, id].join(", ")} (${installed.length + 1}/${MAX_BROKERS}).`);
-    if (command === "plan" || flag("dry-run")) { console.log("\nDry run - nothing was written."); return; }
+    if (command === "plan") { console.log("\nDry run - nothing was written."); return; }
     if (!(await confirm(rl, "\nBack up the files above and apply?", true))) { console.log("Cancelled."); return; }
 
     // baseline type errors BEFORE touching anything
-    const verify = !flag("no-verify");
+    const verify = true;
     const baseline = verify ? (console.log("\nCapturing baseline TypeScript errors (tsc -b)..."), tscErrors()) : [];
     const linkBase = verify ? await linkCheck(changed.filter((e) => e.existed).map((e) => e.rel)) : [];
     const tag = `${id}-${stamp()}`, backupDir = path.join(BACKUP_ROOT, id, tag);
@@ -243,7 +253,6 @@ async function main() {
     fs.writeFileSync(path.join(backupDir, "plan.log"), log.map((l) => `${l.kind}\t${l.file}\t${l.detail}`).join("\n"));
     console.log(`Backup tag "${tag}" -> ${path.relative(ROOT, backupDir)}  (${rows.length} files)`);
 
-    if (!verify) { console.log("Verification skipped (--no-verify)."); return; }
     hr("Verification");
     const problems = [];
     const bad = syntaxCheck(rows.map((r) => r.rel)); problems.push(...bad.map((b) => `syntax: ${b}`));
@@ -254,7 +263,7 @@ async function main() {
     const after = tscErrors(), fresh = after.filter((e) => !baseline.includes(e));
     problems.push(...fresh.map((e) => `tsc: ${e}`));
     console.log(`  tsc -b: ${baseline.length} pre-existing error(s), ${fresh.length} new  ${baseline.length ? "(pre-existing errors are files missing from your bundle/project, not caused by this run)" : ""}`);
-    if (flag("build")) {
+    {
       const r = spawnSync("npm", ["run", "build"], { cwd: ROOT, encoding: "utf8", shell: true, maxBuffer: 128 * 1024 * 1024 });
       const out = `${r.stdout}\n${r.stderr}`;
       const buildErrors = [...new Set(out.split("\n").filter((l) => /error TS\d+|\[vite\]|Build failed|Could not resolve/i.test(l)).map((l) => l.replace(/\(\d+,\d+\)/, "").trim()))].filter((e) => !baseline.includes(e));
@@ -264,16 +273,15 @@ async function main() {
     }
     if (problems.length) {
       console.error(`\nVerification found ${problems.length} problem(s):\n${problems.slice(0, 25).map((p) => `  - ${p}`).join("\n")}`);
-      if (flag("keep")) { console.error(`\n--keep given: changes left in place. Undo with: rollback ${id} --tag ${tag}`); process.exit(3); }
       console.error("\nRestoring the exact pre-run state...");
       rollback(id, tag); process.exit(3);
     }
     hr("Done");
     console.log(`  ${spec.label} is wired. Next:`);
-    console.log("   1. Restart the server (node server/index.js / your start script) and run: npm run build");
+    console.log("   1. Restart your server (npm run build was already run and checked above - nothing else to build).");
     console.log(`   2. Integrations & Settings -> "${spec.label}" card -> enter: ${spec.credentials.map((c) => c.label).join(", ")}`);
     console.log("   3. Master header -> click the new broker tab; use its refresh icon to connect.");
-    console.log(`   Undo any time: node server/utils/brokerintegration/newbrokerintegration.mjs rollback ${id} --tag ${tag}`);
+    console.log(`   Undo any time: node server/utils/brokerintegration/newbrokerintegration.mjs rollback ${id} ${tag}`);
     if (spec.docs?.notes) { console.log("\n  Broker notes:"); spec.docs.notes.forEach((n) => console.log(`   - ${n}`)); }
   } finally { rl.close(); }
 }
