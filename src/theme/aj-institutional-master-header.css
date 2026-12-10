@@ -478,3 +478,44 @@
   background: transparent !important;
   object-fit: contain;
 }
+
+/* AJ_BROKER_LABEL_VISIBILITY_FIX_V5
+   Keep the full broker name and connection state visible on desktop.
+   The previous V4 rules forced the text column to flex-basis: 0 and
+   clipped both rows with ellipsis, even when the broker card had room. */
+.aj-master-brokers:has(> :nth-child(5)) .aj-master-broker > button:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: visible;
+}
+
+.aj-master-brokers:has(> :nth-child(5)) .aj-master-broker-copy {
+  flex: 0 1 auto;
+  width: max-content;
+  min-width: max-content;
+  max-width: none;
+  overflow: visible;
+}
+
+.aj-master-brokers:has(> :nth-child(5)) .aj-master-broker-copy strong,
+.aj-master-brokers:has(> :nth-child(5)) .aj-master-broker-copy .aj-master-broker-status {
+  width: auto;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.aj-master-brokers:has(> :nth-child(5)) .aj-master-broker-copy strong {
+  font-size: 11px;
+}
+
+.aj-master-brokers:has(> :nth-child(5)) .aj-master-broker-copy .aj-master-broker-status {
+  font-size: 10px;
+}
+
+@media (max-width: 1500px) and (min-width: 761px) {
+  .aj-master-brokers:has(> :nth-child(5)) .aj-master-broker-copy .aj-master-broker-status {
+    font-size: 9px;
+  }
+}

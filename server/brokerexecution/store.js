@@ -591,7 +591,7 @@ export class ExecutionStore {
     if (!prior) return;
     const definiteReject=Number(error?.httpStatus)>=400 && Number(error?.httpStatus)<500;
     const status=definiteReject?"REJECTED":"SUBMISSION_UNKNOWN";
-    const message=definiteReject?"Broker rejected the order request; reconcile broker order book before any new submission.":"Submission result uncertain; reconcile broker order book before retrying.";
+    const message=(typeof error?.message==="string" && error.message.trim())?error.message.trim().slice(0,400):(definiteReject?"Broker rejected the order request; reconcile broker order book before any new submission.":"Submission result uncertain; reconcile broker order book before retrying."); // AJ_BROKER_REJECT_MESSAGE_V1
     const transaction=this.db.transaction(()=>{
       this.db.prepare(`UPDATE execution_orders SET status=?, status_message=?, raw_json=?, updated_at=? WHERE broker=? AND account_key=? AND record_key=?`)
         .run(status,message,jsonOrNull({code:error?.code,message}),now,broker,accountKey,recordKey);

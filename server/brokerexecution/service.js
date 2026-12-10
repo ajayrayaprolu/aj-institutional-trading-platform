@@ -980,9 +980,21 @@ export class ExecutionService {
       const updated = store.recordLiveOrderAcknowledgement(name, scopedAccountKey, intent.order.recordKey, ack);
       return { success: true, broker: name, idempotentReplay: false, order: updated, acknowledgement: ack };
     } catch (error) {
-      store.recordLiveSubmissionError(name, scopedAccountKey, intent.order.recordKey, { code: String(error?.code ?? "BROKER_SUBMISSION_UNCERTAIN"), httpStatus:Number(error?.httpStatus ?? 502) });
-      const definiteReject=Number(error?.httpStatus)>=400 && Number(error?.httpStatus)<500;
-      throw new ExecutionServiceError(definiteReject ? "Broker rejected the order request. Review the broker response and order book; no automatic retry was attempted." : "Order submission outcome may be uncertain. Reconcile the broker order book before attempting another order.", { code: error?.code ?? "BROKER_SUBMISSION_UNCERTAIN", httpStatus: Number(error?.httpStatus ?? 502) });
+      // AJ_BROKER_REJECT_MESSAGE_V1: readable reason + log of the broker actual rejection
+      const brokerStatus=Number(error?.httpStatus ?? 502);
+      const definiteReject=brokerStatus>=400 && brokerStatus<500;
+      const brokerLabel=String(name).toUpperCase();
+      const brokerDetail=String(error?.message ?? "").replace(/\s+/g," ").trim().slice(0,240);
+      const readableMessage=!definiteReject
+        ? "Order submission outcome may be uncertain. Reconcile the broker order book before attempting another order."
+        : (brokerStatus===401 || brokerStatus===403)
+          ? `${brokerLabel} refused to place this order (HTTP ${brokerStatus}). Most common causes: the public IP of this server is not whitelisted for order placement at ${brokerLabel}, the access token expired, or the token has no trading permission. Check the static IP and token in your ${brokerLabel} API settings, then reconnect.`
+          : brokerStatus===429
+            ? `${brokerLabel} is rate limiting orders (HTTP 429). Wait a few seconds and try again.`
+            : `${brokerLabel} rejected the order (HTTP ${brokerStatus}${brokerDetail ? `: ${brokerDetail}` : ""}). Common reasons: not enough funds or margin, order type not allowed for this contract, invalid quantity, or market closed.`;
+      console.warn(`[LIVE ORDER] broker=${name} http=${brokerStatus} code=${error?.code ?? "UNKNOWN"} reject=${definiteReject} detail=${brokerDetail || "(none)"}`);
+      store.recordLiveSubmissionError(name, scopedAccountKey, intent.order.recordKey, { code: String(error?.code ?? "BROKER_SUBMISSION_UNCERTAIN"), httpStatus:brokerStatus, message:readableMessage });
+      throw new ExecutionServiceError(readableMessage, { code: error?.code ?? "BROKER_SUBMISSION_UNCERTAIN", httpStatus: brokerStatus });
     }
   }
 

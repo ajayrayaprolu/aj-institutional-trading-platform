@@ -5,7 +5,7 @@ import atexit, base64, csv, datetime as dt, hashlib, ipaddress, json, os, platfo
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
-KIT_VERSION = "6.0-R3-WINDOWS-MENU-PATH-SPACING-FIX"
+KIT_VERSION = "6.0-R10-WINDOWS-IDEMPOTENT-DIAGNOSTICS-PATH-COMPLETION"
 DEPLOYMENT_TARGET = "windows"
 _EMBEDDED_SUPPORT_ZIP_B64 = (
     'UEsDBBQAAAAIAMiRhV0gH2DM1RQAAFc+AAAPAAAAR2VuZXJhdGUtVExTLnB51Vttc9tGkv7OXzGLuE7ghgTpl3gdZbVbjKJsnCi2'
@@ -1289,8 +1289,23 @@ def ask_local_network_config():
     print("  Public IP: https://203.0.113.10         [YOUR_PUBLIC_IP]", flush=True)
     print("  Domain:    https://www.example.com      [YOUR_DOMAINNAME]", flush=True)
     print("", flush=True)
-    print("[INFO] For LAN/public-IP access, allow inbound TCP 443 in Windows Defender Firewall and any upstream router/cloud firewall. This Local route uses a private <AjAlgoHomes> root CA; install that CA on every client device/browser that must trust the HTTPS site.", flush=True)
-    print("[INFO] For a public domain with browser-trusted HTTPS and no client CA installation, use Hosted Server deployment and configure public DNS plus inbound TCP 80 and 443 for Let's Encrypt.", flush=True)
+    print("WHAT THIS Y/N SETTING CONTROLS", flush=True)
+    print("  Y — THIS SERVER ONLY", flush=True)
+    print("      HTTPS: localhost/local access; no public ingress rule is added.", flush=True)
+    print("      Windows Firewall: no unnecessary public TCP/443 or TCP/80 rule.", flush=True)
+    print("      Backend API 3001 and frontend development 5173 remain private.", flush=True)
+    print("      DNS: validate the local hostname; TLS: validate the local certificate.", flush=True)
+    print("      External reachability: not applicable.", flush=True)
+    print("  N — ANOTHER DEVICE / EXTERNAL ACCESS", flush=True)
+    print("      HTTPS proxy: listen on 0.0.0.0:443 (or the private VNIC address).", flush=True)
+    print("      Windows Firewall: automatically create/verify inbound TCP/443.", flush=True)
+    print("      Hosted HTTP/Let's Encrypt: TCP/80 is also required when HTTP-01 is used.", flush=True)
+    print("      Backend API 3001 and frontend development 5173 remain private.", flush=True)
+    print("      DNS: validate public authoritative DNS; TLS: validate hostname and certificate.", flush=True)
+    print("      External reachability: independently test; never infer it from localhost success.", flush=True)
+    print("  CLOUD PUBLIC IP NOTE: OCI public IPv4 is NAT-mapped to the private VNIC.", flush=True)
+    print("      Do not bind Node to the public IP; bind to 0.0.0.0/private VNIC instead.", flush=True)
+    print("      Cloud NSG/security-list, route table and public-IP association remain provider-side checks.", flush=True)
     print("", flush=True)
     local_answer = input("Will access be limited to this Windows server only? [Y/n]: ").strip().lower()
     print("", flush=True)
@@ -1299,6 +1314,12 @@ def ask_local_network_config():
         print("[INFO] PC-only mode selected. The installer will configure https://localhost.", flush=True)
     else:
         print("[INFO] External-device mode selected. Enter the exact LAN IP, public IP, or DNS hostname users will open.", flush=True)
+        if os.name == "nt":
+            print("\nWINDOWS FIREWALL — AUTOMATIC PUBLIC HTTPS INGRESS SETUP", flush=True)
+            fw = _r20_windows_ensure_web_firewall_rules((443,), remediate=True)
+            print(f"[FIREWALL] {fw.get('status','INFO')}: {fw.get('detail','No firewall result returned.')}", flush=True)
+            if fw.get("status") != "PASS":
+                print("[WARNING] External HTTPS may remain blocked by Windows Firewall until the rule is repaired.", flush=True)
 
     # Inventory the required ports before asking for the website/domain.
     if os.environ.get("AJ_VERBOSE_CONSOLE", "0").strip().lower() in ("1", "true", "yes", "on"):
@@ -1333,6 +1354,8 @@ def ask_local_network_config():
 
     host = parsed_origin["hostname"]
     authority = parsed_origin["authority"]
+    if not local_only:
+        _report_external_dns(host)
 
     shared_proxy_root = None
     local_test_fallback = False
@@ -1782,6 +1805,74 @@ def configure_hosts_entry(network: dict) -> None:
     print(f"[PASS] Name resolution verified: {host} -> {resolved}", flush=True)
 
 
+def _is_ip_address(value: str) -> bool:
+    """Return True only when value is a valid IPv4 or IPv6 address literal."""
+    try:
+        ipaddress.ip_address(str(value).strip().strip("[]"))
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
+def _dns_a_records(host: str, resolver: str | None = None) -> list[str]:
+    """Resolve A records using the OS resolver or an explicitly selected DNS server."""
+    import ipaddress
+    if resolver:
+        nslookup = shutil.which("nslookup.exe") or shutil.which("nslookup")
+        if nslookup:
+            try:
+                result = subprocess.run([nslookup, "-type=A", host, resolver], capture_output=True, text=True, timeout=8)
+                candidates = re.findall(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])", result.stdout or "")
+                found = []
+                for candidate in candidates:
+                    try:
+                        parsed = ipaddress.ip_address(candidate)
+                        if parsed.version == 4 and candidate != resolver and candidate not in found:
+                            found.append(candidate)
+                    except ValueError:
+                        pass
+                return sorted(found) if result.returncode == 0 else sorted(found)
+            except (OSError, subprocess.TimeoutExpired):
+                return []
+        if os.name == "nt":
+            return []
+    try:
+        answers = socket.getaddrinfo(host, None, family=socket.AF_INET, type=socket.SOCK_STREAM)
+        return sorted({str(item[4][0]) for item in answers})
+    except OSError:
+        return []
+
+
+def _report_external_dns(host: str) -> None:
+    """Compare system DNS with independent public resolvers before external-host deployment."""
+    if _is_ip_address(host):
+        print(f"[DNS] Website address is an IP literal ({host}); hostname DNS lookup is not applicable.", flush=True)
+        return
+    print("\nDNS VALIDATION — SYSTEM RESOLVER AND INDEPENDENT PUBLIC RESOLVERS", flush=True)
+    system_records = _dns_a_records(host)
+    google_records = _dns_a_records(host, "8.8.8.8")
+    cloudflare_records = _dns_a_records(host, "1.1.1.1")
+    print("[DNS] System resolver: " + (", ".join(system_records) if system_records else "NO A RECORD / LOOKUP FAILED"), flush=True)
+    print("[DNS] Google DNS 8.8.8.8: " + (", ".join(google_records) if google_records else "NO A RECORD / LOOKUP FAILED"), flush=True)
+    print("[DNS] Cloudflare DNS 1.1.1.1: " + (", ".join(cloudflare_records) if cloudflare_records else "NO A RECORD / LOOKUP FAILED"), flush=True)
+    public_sets = [set(x) for x in (google_records, cloudflare_records) if x]
+    if len(public_sets) == 2 and public_sets[0] != public_sets[1]:
+        print("[WARNING] Public DNS resolvers disagree. Check authoritative A/AAAA records and DNS propagation before expecting internet-wide access.", flush=True)
+    elif not public_sets:
+        print("[WARNING] Neither public resolver returned an A record. This may be an internal/LAN-only hostname; public internet access by this hostname is not yet verified.", flush=True)
+    elif system_records and any(set(system_records) != public_set for public_set in public_sets):
+        print("[WARNING] The server's configured DNS differs from public DNS. This can indicate a stale local DNS cache, split-horizon DNS, or an outdated record.", flush=True)
+        print("[INFO] The installer will preserve the selected hostname and continue with its local ingress mapping; verify the authoritative public record before relying on external access.", flush=True)
+    else:
+        print("[PASS] Public DNS answers are available and consistent with the server resolver where comparable.", flush=True)
+    for address in sorted(set(google_records + cloudflare_records)):
+        try:
+            if ipaddress.ip_address(address).is_private:
+                print(f"[WARNING] Public DNS returns private address {address}; this hostname is not directly publicly routable.", flush=True)
+        except ValueError:
+            pass
+
+
 def ask_primary_admin_email(network, existing_env_path=None):
     """Collect the installer-selected email for the SQLite first-run SuperAdmin."""
     host = str(network.get("hostname") or "localhost").strip().lower()
@@ -1878,37 +1969,79 @@ def _ensure_python_tools():
 
 
 def _windows_install_official_msi(kind):
-    """Bootstrap PowerShell only; Node.js and Python use deployment-local portable runtimes."""
+    """Install the current stable PowerShell 7.6 LTS x64 MSI and verify the real executable."""
     if kind != "pwsh":
         raise ValueError("Only PowerShell system MSI bootstrap is supported; Node.js uses the deployment-local ZIP runtime.")
     ps = shutil.which("powershell.exe") or shutil.which("powershell")
     if not ps:
         raise RuntimeError("Windows PowerShell 5.1 is required only to bootstrap PowerShell 7.")
+    tools_value = os.environ.get("AJ_DEPLOY_TOOLS_DIR", "").strip()
+    if not tools_value:
+        raise RuntimeError("AJ_DEPLOY_TOOLS_DIR must point inside the selected installation directory.")
+    tools = Path(tools_value)
+    tools.mkdir(parents=True, exist_ok=True)
+    log_file = tools / "powershell-msi-install.log"
     script = r"""
 $ErrorActionPreference='Stop'
-$name='PowerShell-7.6.6-win-x64.msi'
-$url='https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/PowerShell-7.6.6-win-x64.msi'
+$ProgressPreference='SilentlyContinue'
 $tools=$env:AJ_DEPLOY_TOOLS_DIR
-if(-not $tools){throw 'AJ_DEPLOY_TOOLS_DIR must point inside the selected installation directory.'}
-New-Item -ItemType Directory -Force -Path $tools | Out-Null
-$msi=Join-Path $tools $name
-Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $msi
-$s=Get-AuthenticodeSignature -LiteralPath $msi
-if($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'Microsoft'){throw 'PowerShell MSI Authenticode signature validation failed.'}
-$p=Start-Process -FilePath 'msiexec.exe' -Verb RunAs -Wait -PassThru -ArgumentList @('/i',('`"'+$msi+'`"'),'/qn','/norestart','ADD_PATH=1')
-if($p.ExitCode -notin @(0,3010)){throw ('PowerShell MSI installation failed: '+$p.ExitCode)}
-Remove-Item -LiteralPath $msi -Force -ErrorAction SilentlyContinue
+$log=Join-Path $tools 'powershell-msi-install.log'
+$minimum=[version]'7.6.6'
+$tag='v7.6.6'
+try {
+  # Select the newest stable 7.6.x LTS release. Fall back to the minimum
+  # supported release if GitHub release metadata is temporarily unavailable.
+  try {
+    $releases=Invoke-RestMethod -Uri 'https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=100' -Headers @{ 'User-Agent'='AJ-Institutional-Deployment-Kit' } -TimeoutSec 45
+    $stable=@($releases | Where-Object { -not $_.prerelease -and $_.tag_name -match '^v7\.6\.\d+$' } |
+      Sort-Object { [version]($_.tag_name.TrimStart('v')) } -Descending)
+    if($stable.Count -gt 0){$tag=[string]$stable[0].tag_name}
+  } catch { Add-Content -LiteralPath $log -Value ('RELEASE_METADATA_FALLBACK '+$_.Exception.Message) }
+  $version=$tag.TrimStart('v')
+  if([version]$version -lt $minimum){throw ('Resolved PowerShell release '+$version+' is below minimum '+$minimum)}
+  $name="PowerShell-$version-win-x64.msi"
+  $url="https://github.com/PowerShell/PowerShell/releases/download/$tag/$name"
+  $msi=Join-Path $tools $name
+  $msiLog=Join-Path $tools 'powershell-msiexec-verbose.log'
+  Add-Content -LiteralPath $log -Value ("DOWNLOAD "+$url)
+  Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $msi -TimeoutSec 300
+  if(!(Test-Path -LiteralPath $msi) -or (Get-Item -LiteralPath $msi).Length -lt 20000000){throw 'PowerShell MSI download is incomplete.'}
+  $sig=Get-AuthenticodeSignature -LiteralPath $msi
+  if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft'){throw ('Microsoft Authenticode signature verification failed: '+$sig.Status)}
+  $arguments='/i "'+$msi+'" /qn /norestart ADD_PATH=1 /l*v "'+$msiLog+'"'
+  $proc=Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\msiexec.exe') -Verb RunAs -Wait -PassThru -ArgumentList $arguments
+  Add-Content -LiteralPath $log -Value ('MSI_EXIT_CODE '+$proc.ExitCode)
+  if($proc.ExitCode -notin @(0,3010)){throw ('Windows Installer returned exit code '+$proc.ExitCode)}
+  if($proc.ExitCode -eq 3010){Add-Content -LiteralPath $log -Value 'REBOOT_REQUIRED PowerShell MSI returned 3010.'}
+  Add-Content -LiteralPath $log -Value ('INSTALLED_RELEASE '+$version)
+} catch {
+  Add-Content -LiteralPath $log -Value ('ERROR '+$_.Exception.ToString())
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
+}
 """
     encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
-    print("Installing PowerShell 7 from Microsoft's signed release. Windows may request administrator approval...", flush=True)
+    print("Installing/updating Microsoft's signed PowerShell 7.6 LTS x64 release...", flush=True)
     child_env = os.environ.copy()
-    tools_value = child_env.get("AJ_DEPLOY_TOOLS_DIR", "").strip()
-    if not tools_value:
-        raise RuntimeError("Deployment tools directory was not initialized before PowerShell installation.")
-    Path(tools_value).mkdir(parents=True, exist_ok=True)
-    result = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], env=child_env)
-    if result.returncode:
-        raise RuntimeError(f"PowerShell installation failed with exit code {result.returncode}.")
+    result = subprocess.run(
+        [ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+         "-EncodedCommand", encoded],
+        env=child_env, capture_output=True, text=True, timeout=900,
+    )
+    if result.stdout:
+        print(result.stdout, end="" if result.stdout.endswith("\n") else "\n", flush=True)
+    if result.stderr:
+        print(result.stderr, end="" if result.stderr.endswith("\n") else "\n", file=sys.stderr, flush=True)
+    refresh_windows_path()
+    verified = _find_pwsh_executable()
+    if result.returncode != 0 or not _pwsh_meets_minimum(verified):
+        detail = (result.stderr or result.stdout or "").strip()
+        raise RuntimeError(
+            "PowerShell MSI installation did not produce a verifiable PowerShell 7.6.6+ executable. "
+            f"Installer log: {log_file}. {detail[-1200:]}"
+        )
+    print(f"[PASS] PowerShell verified after installation: {_pwsh_version(verified)} ({verified})", flush=True)
+    return verified
 
 
 def _ensure_windows_git():
@@ -1918,6 +2051,16 @@ def _ensure_windows_git():
         return shutil.which("git")
     if _WINDOWS_GIT_VERIFIED and Path(_WINDOWS_GIT_VERIFIED).is_file():
         return _WINDOWS_GIT_VERIFIED
+    existing_git = shutil.which("git.exe") or shutil.which("git")
+    if existing_git:
+        try:
+            check = subprocess.run([existing_git, "--version"], capture_output=True, text=True, timeout=15)
+            if check.returncode == 0 and re.search(r"git version \d+\.\d+", check.stdout, re.I):
+                _WINDOWS_GIT_VERIFIED = str(Path(existing_git).resolve())
+                print("[PASS] Reusing existing Git: " + check.stdout.strip(), flush=True)
+                return _WINDOWS_GIT_VERIFIED
+        except (OSError, subprocess.SubprocessError):
+            pass
     import urllib.request
     _configure_windows_runtime_environment()
     root = Path(os.environ["AJ_SELECTED_DEPLOYMENT_DIR"])
@@ -2004,45 +2147,109 @@ def _ensure_windows_git():
     return _WINDOWS_GIT_VERIFIED
 
 def _find_pwsh_executable():
-    """Find PowerShell 7 even when the current CMD/PowerShell process has a stale PATH."""
+    """Find the newest usable PowerShell 7 installation, including registry-only installs."""
     if os.name != "nt":
         return shutil.which("pwsh")
-    candidates = [
-        shutil.which("pwsh.exe"),
-        shutil.which("pwsh"),
-        str(Path(os.environ.get("ProgramW6432", r"C:\Program Files")) / "PowerShell" / "7" / "pwsh.exe"),
-        str(Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "PowerShell" / "7" / "pwsh.exe"),
-        str(Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Programs" / "PowerShell" / "7" / "pwsh.exe"),
-        str(Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "PowerShell" / "7" / "pwsh.exe"),
+
+    candidates = []
+    for command in ("pwsh.exe", "pwsh"):
+        found = shutil.which(command)
+        if found:
+            candidates.append(found)
+
+    # PowerShell MSI records its actual installation directory here. Read both
+    # registry views because machines can contain old x86 and current x64 records.
+    try:
+        import winreg
+        registry_root = r"SOFTWARE\Microsoft\PowerShellCore\InstalledVersions"
+        views = [0]
+        if hasattr(winreg, "KEY_WOW64_64KEY"):
+            views.append(winreg.KEY_WOW64_64KEY)
+        if hasattr(winreg, "KEY_WOW64_32KEY"):
+            views.append(winreg.KEY_WOW64_32KEY)
+        for view in dict.fromkeys(views):
+            try:
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, registry_root, 0,
+                                    winreg.KEY_READ | view) as parent:
+                    count = winreg.QueryInfoKey(parent)[0]
+                    for index in range(count):
+                        try:
+                            subkey_name = winreg.EnumKey(parent, index)
+                            with winreg.OpenKey(parent, subkey_name) as subkey:
+                                try:
+                                    install_location, _ = winreg.QueryValueEx(subkey, "InstallLocation")
+                                except OSError:
+                                    install_location = ""
+                                if install_location:
+                                    candidates.append(str(Path(install_location) / "pwsh.exe"))
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+    except (ImportError, OSError):
+        pass
+
+    program_roots = [
+        os.environ.get("ProgramW6432"),
+        os.environ.get("ProgramFiles"),
+        os.environ.get("ProgramFiles(x86)"),
     ]
-    seen = set()
+    for base in dict.fromkeys(value for value in program_roots if value):
+        parent = Path(base) / "PowerShell"
+        candidates.append(str(parent / "7" / "pwsh.exe"))
+        if parent.is_dir():
+            try:
+                candidates.extend(str(item / "pwsh.exe") for item in parent.iterdir()
+                                  if item.is_dir() and (item / "pwsh.exe").is_file())
+            except OSError:
+                pass
+
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        local_root = Path(local_app_data) / "Programs" / "PowerShell"
+        candidates.append(str(local_root / "7" / "pwsh.exe"))
+        if local_root.is_dir():
+            try:
+                candidates.extend(str(item / "pwsh.exe") for item in local_root.iterdir()
+                                  if item.is_dir() and (item / "pwsh.exe").is_file())
+            except OSError:
+                pass
+
+    unique = {}
     for candidate in candidates:
         if not candidate:
             continue
-        candidate = str(Path(candidate).expanduser())
-        key = os.path.normcase(os.path.abspath(candidate))
-        if key in seen:
-            continue
-        seen.add(key)
-        if Path(candidate).is_file():
-            return candidate
-    return None
+        try:
+            path = str(Path(candidate).expanduser().resolve())
+        except (OSError, RuntimeError):
+            path = str(candidate)
+        key = os.path.normcase(os.path.abspath(path))
+        if key not in unique and Path(path).is_file():
+            version = _pwsh_version(path)
+            if version:
+                match = re.match(r"^(\d+)\.(\d+)\.(\d+)", version)
+                if match:
+                    unique[key] = (tuple(map(int, match.groups())), path)
+
+    if not unique:
+        return None
+    return max(unique.values(), key=lambda item: item[0])[1]
 
 
 def _pwsh_version(executable=None):
-    """Return the actual PowerShell 7 version, or None if no usable pwsh is installed."""
+    """Return a plain semantic version from the selected PowerShell executable."""
     executable = executable or _find_pwsh_executable()
     if not executable:
         return None
     try:
         result = subprocess.run(
             [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
-             "$PSVersionTable.PSVersion.ToString()"],
-            capture_output=True, text=True, timeout=15,
+             "[Console]::Write($PSVersionTable.PSVersion.ToString())"],
+            capture_output=True, text=True, timeout=20,
         )
         if result.returncode != 0:
             return None
-        match = re.search(r"(?m)^\s*(\d+\.\d+\.\d+)\s*$", result.stdout or "")
+        match = re.search(r"(?<!\d)(\d+\.\d+\.\d+)(?!\d)", (result.stdout or "") + "\n" + (result.stderr or ""))
         return match.group(1) if match else None
     except Exception:
         return None
@@ -2341,6 +2548,15 @@ def _install_uv_windows():
                 return str(uv_exe)
         except (OSError, subprocess.SubprocessError):
             pass
+    existing_uv = shutil.which("uv.exe") or shutil.which("uv")
+    if existing_uv:
+        try:
+            current_check = subprocess.run([existing_uv, "--version"], capture_output=True, text=True, timeout=15)
+            if current_check.returncode == 0 and re.search(r"\buv\s+\d", current_check.stdout):
+                print("[PASS] Reusing existing UV: " + current_check.stdout.strip(), flush=True)
+                return str(Path(existing_uv).resolve())
+        except (OSError, subprocess.SubprocessError):
+            pass
 
     headers = {"User-Agent": "AJ-Institutional-Deployment-Kit", "Accept": "application/vnd.github+json"}
     asset_name = "uv-x86_64-pc-windows-msvc.zip"
@@ -2454,6 +2670,41 @@ def _install_uv_windows():
     print("Verified " + check.stdout.strip() + " in " + str(uv_dir), flush=True)
     return str(uv_exe)
 
+def _validate_windows_host():
+    """Fail early on unsupported Windows releases or 32-bit/ARM deployment hosts."""
+    if os.name != "nt":
+        return
+    machine = platform.machine().strip().lower()
+    if machine not in ("amd64", "x86_64"):
+        raise RuntimeError(
+            f"Unsupported Windows architecture: {platform.machine()}. "
+            "This deployment kit currently provisions x64 Node.js, Git, OpenSSL, and native SQLite binaries."
+        )
+    if platform.architecture()[0] != "64bit":
+        raise RuntimeError(
+            "The deployment engine is running under 32-bit Python on a 64-bit Windows host. "
+            "Use the deployment-local 64-bit CPython runtime."
+        )
+    build = None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") as key:
+            value, _ = winreg.QueryValueEx(key, "CurrentBuildNumber")
+            build = int(value)
+    except Exception:
+        try:
+            build = int(platform.version().split(".")[-1])
+        except (TypeError, ValueError):
+            build = None
+    # Windows 10 1607 / Windows Server 2016 (build 14393) is the minimum
+    # supported baseline for this x64 runtime stack.
+    if build is not None and build < 14393:
+        raise RuntimeError(
+            f"Windows build {build} is older than the supported baseline 14393 "
+            "(Windows 10 1607 / Windows Server 2016). Upgrade Windows before deployment."
+        )
+
+
 def _windows_os_description():
     """Return the Windows product name, full build, and machine architecture."""
     if os.name != "nt":
@@ -2522,7 +2773,7 @@ def _ensure_windows_sqlite_preflight(version=WINDOWS_SQLITE_PREFLIGHT_VERSION):
             "install", "--prefix", str(stage), "--no-save", "--ignore-scripts",
             "--legacy-peer-deps", "--no-audit", "--no-fund", f"better-sqlite3@{version}",
         ]
-        print("[INSTALL] Running npm CLI directly with the verified Node.js executable (no npm.cmd/CMD quoting).", flush=True)
+        print("[INSTALL] Running npm CLI directly with the verified Node.js executable.", flush=True)
         result = subprocess.run(
             npm_args, cwd=str(stage), capture_output=True, text=True,
             env=os.environ.copy(), timeout=600,
@@ -2591,6 +2842,15 @@ def _ensure_windows_openssl():
     import urllib.request
 
     _configure_windows_runtime_environment()
+    existing_openssl = shutil.which("openssl.exe") or shutil.which("openssl")
+    if existing_openssl:
+        try:
+            check = subprocess.run([existing_openssl, "version"], capture_output=True, text=True, timeout=15)
+            if check.returncode == 0 and re.search(r"OpenSSL\s+(?:[3-9]\.|1\.[1-9])", check.stdout, re.I):
+                print("[PASS] Reusing existing OpenSSL: " + check.stdout.strip(), flush=True)
+                return str(Path(existing_openssl).resolve())
+        except (OSError, subprocess.SubprocessError):
+            pass
     root = Path(os.environ["AJ_SELECTED_DEPLOYMENT_DIR"]).resolve()
     runtime = Path(os.environ["AJ_RUNTIME_DIR"])
     bootstrap = Path(os.environ["AJ_BOOTSTRAP_DIR"])
@@ -2746,6 +3006,7 @@ def _configure_openssl_environment(openssl_root: Path, openssl_exe: Path) -> Non
 def check_prerequisites(remote=False, source=None):
     """Detect and provision the latest compatible runtimes inside the selected deployment directory."""
     if os.name == "nt":
+        _validate_windows_host()
         _configure_windows_runtime_environment()
         refresh_windows_path()
         _configure_windows_runtime_environment()
@@ -2767,7 +3028,7 @@ def check_prerequisites(remote=False, source=None):
                 node_arch = subprocess.check_output([node,"-p","process.arch"],text=True,stderr=subprocess.STDOUT).strip()
             except Exception:
                 node_arch = None
-        node_ok = bool(local_node_candidates and node_version and re.match(r"^v24\.", node_version) and node_arch == "x64")
+        node_ok = bool(node_version and re.match(r"^v24\.", node_version) and node_arch == "x64")
         pwsh = _find_pwsh_executable()
         pwsh_version = _pwsh_version(pwsh)
         npm = _find_npm()
@@ -2836,8 +3097,11 @@ def check_prerequisites(remote=False, source=None):
         if not local_uv.is_file():
             print("UV is missing from the selected deployment directory. Downloading Astral's latest verified portable binary...", flush=True)
         uv_path = _install_uv_windows()
-        print("Checking/updating the latest Node.js 24 LTS maintenance release x64 runtime inside the selected deployment directory...", flush=True)
-        _install_windows_node_portable(source)
+        if not node_ok or not npm:
+            print("A compatible Node.js 24 LTS x64 runtime with npm was not found. Installing the latest official Node.js 24 maintenance ZIP inside the selected deployment directory...", flush=True)
+            _install_windows_node_portable(source)
+        else:
+            print(f"[PASS] Reusing existing Node.js {node_version} ({node_arch}) and npm: {npm}", flush=True)
         node = shutil.which("node.exe") or shutil.which("node")
         if not node:
             raise RuntimeError("Portable Node.js was extracted but node.exe is not discoverable in the deployment-local runtime.")
@@ -6017,8 +6281,84 @@ def local_deploy():
             print(f"Temporary deployment files retained inside the selected directory for diagnosis: {work_root}")
         raise
 
+def _ensure_windows_openssh_client():
+    """Detect or install the Windows OpenSSH Client capability for hosted deployment."""
+    if os.name != "nt":
+        missing = [name for name in ("ssh", "scp") if not shutil.which(name)]
+        if missing:
+            raise RuntimeError("OpenSSH client commands are missing: " + ", ".join(missing))
+        return {name: shutil.which(name) for name in ("ssh", "scp")}
+
+    system_root = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+    openssh_dir = system_root / "System32" / "OpenSSH"
+
+    def resolve():
+        found = {}
+        for name in ("ssh", "scp"):
+            path = shutil.which(name + ".exe") or shutil.which(name)
+            if not path:
+                candidate = openssh_dir / (name + ".exe")
+                if candidate.is_file():
+                    path = str(candidate)
+            if path and Path(path).is_file():
+                found[name] = str(Path(path).resolve())
+        return found if len(found) == 2 else None
+
+    existing = resolve()
+    if existing:
+        print("[PASS] Reusing Windows OpenSSH Client: " + existing["ssh"] + " | " + existing["scp"], flush=True)
+        return existing
+
+    powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+    if not powershell:
+        raise RuntimeError("Windows OpenSSH Client is missing and inbox Windows PowerShell is unavailable to install the Windows capability.")
+
+    script = r"""
+$ErrorActionPreference='Stop'
+$name='OpenSSH.Client~~~~0.0.1.0'
+$cap=Get-WindowsCapability -Online -Name $name
+if(-not $cap){throw 'Windows did not expose the OpenSSH Client capability.'}
+if($cap.State -ne 'Installed'){
+  Write-Output 'Installing Windows Optional Capability: OpenSSH Client'
+  Add-WindowsCapability -Online -Name $name | Out-Null
+}
+$check=Get-WindowsCapability -Online -Name $name
+if($check.State -ne 'Installed'){throw ('OpenSSH Client capability state is '+$check.State)}
+"""
+    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+    argline = f"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}"
+    ps_literal = "'" + powershell.replace("'", "''") + "'"
+    command = (
+        f"$p=Start-Process -FilePath {ps_literal} -Verb RunAs -Wait -PassThru "
+        f"-ArgumentList '{argline}'; if($null -eq $p){{exit 1}}; exit $p.ExitCode"
+    )
+    print("[INSTALL] Windows OpenSSH Client is missing. Requesting the official Windows Optional Capability through UAC...", flush=True)
+    result = subprocess.run([powershell, "-NoLogo", "-NoProfile", "-NonInteractive",
+                             "-ExecutionPolicy", "Bypass", "-Command", command],
+                            capture_output=True, text=True, timeout=900)
+    if result.stdout:
+        print(result.stdout, end="" if result.stdout.endswith("\n") else "\n", flush=True)
+    if result.stderr:
+        print(result.stderr, end="" if result.stderr.endswith("\n") else "\n", file=sys.stderr, flush=True)
+    refresh_windows_path()
+    installed = resolve()
+    if result.returncode != 0 or not installed:
+        raise RuntimeError(
+            "Windows OpenSSH Client could not be installed and verified. "
+            "The deployment did not continue to the remote server. "
+            "Check Windows Features on Demand / WSUS access and approve the UAC request."
+        )
+    for name, path in installed.items():
+        if str(path.parent).casefold() not in os.environ.get("PATH", "").casefold():
+            os.environ["PATH"] = str(Path(path).parent) + os.pathsep + os.environ.get("PATH", "")
+    print("[PASS] Windows OpenSSH Client installed and verified: " + installed["ssh"] + " | " + installed["scp"], flush=True)
+    return installed
+
+
 def hosted_deploy():
-    if not shutil.which("ssh") or not shutil.which("scp"):
+    if os.name == "nt":
+        _ensure_windows_openssh_client()
+    elif not shutil.which("ssh") or not shutil.which("scp"):
         raise RuntimeError("OpenSSH client (ssh and scp) is required on the computer running this kit.")
     repo=selected_repository()
     host=input("Hosted Linux server hostname or IP: ").strip()
@@ -6134,7 +6474,6 @@ def show_runtime_status() -> int:
     proxy = _r14_run([node, str(launcher), "-status", "proxy"], cwd=install, env=env, timeout=45)
     if proxy.stdout: print(proxy.stdout, end="" if proxy.stdout.endswith("\n") else "\n")
     if proxy.stderr: print(proxy.stderr, end="" if proxy.stderr.endswith("\n") else "\n", file=sys.stderr)
-    print("\nBoth status reports are diagnostic only. No application or proxy process was started or stopped.")
     return app.returncode or proxy.returncode
 
 def _configure_linux_launcher_runtime_compatibility(launcher_path: Path) -> None:
@@ -7407,9 +7746,35 @@ def _bootstrap_windows_python_before_main():
         return
     if os.environ.get("AJ_WIN_PYTHON_BOOTSTRAP_RELAUNCHED") == "1":
         raise RuntimeError("Python 3.10+ bootstrap relaunch did not select a supported interpreter.")
-    python_exe = _supported_windows_python()
+    python_exe = None
+    # Diagnostics launched from an existing installation must reuse its runtime.
+    # Resolve this before any bootstrap/download attempt; the diagnostics menu is
+    # not an application deployment and must not provision Python again.
+    root_candidates = [
+        os.environ.get("AJ_SELECTED_DEPLOYMENT_DIR", ""),
+        os.environ.get("AJALGOHOMES_ROOT", ""),
+        os.getcwd(),
+        str(DEFAULT_WINDOWS),
+    ]
+    for candidate_root in root_candidates:
+        if not candidate_root:
+            continue
+        candidate = Path(os.path.expandvars(os.path.expanduser(candidate_root))).resolve() / ".ajalgohomes-runtime" / "python-env" / "Scripts" / "python.exe"
+        if candidate.is_file():
+            try:
+                probe = subprocess.run([str(candidate), "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+                                       capture_output=True, text=True, timeout=8)
+                parts = tuple(int(x) for x in probe.stdout.strip().split(".")[:2]) if probe.returncode == 0 else (0, 0)
+                if parts >= (3, 10):
+                    python_exe = str(candidate)
+                    print(f"[PASS] Reusing existing deployment-local Python {probe.stdout.strip()} from {candidate.parent.parent}.", flush=True)
+                    break
+            except (OSError, subprocess.SubprocessError, ValueError):
+                pass
     if not python_exe:
-        print(f"Current Python {sys.version.split()[0]} is too old. Automatically provisioning deployment-local CPython 3.14...", flush=True)
+        python_exe = _supported_windows_python()
+    if not python_exe:
+        print(f"Current Python {sys.version.split()[0]} is too old and no compatible deployment-local Python was found. Provisioning is required only to launch this deployment engine...", flush=True)
         python_exe = _install_windows_python_312()
     print(f"Python {subprocess.check_output([python_exe, '--version'], text=True).strip()} verified. Restarting deployment with the supported interpreter...", flush=True)
     child_env = os.environ.copy()
@@ -7840,10 +8205,19 @@ def _r14_select_install_root():
             return None
 
     candidates = []
-    # Explicit values from the deployment controller/user environment take priority.
+    # An explicit deployment-controller root or the root injected by the
+    # selected installation's ajalgohomes.cmd shim is authoritative. Return it
+    # before inspecting PATH so stale entries inherited by an old terminal
+    # cannot create a false multi-install ambiguity.
     for key in ("AJ_SELECTED_DEPLOYMENT_DIR", "AJALGOHOMES_ROOT"):
         value = os.environ.get(key, "").strip()
         if value:
+            root = valid(value)
+            if root:
+                print(f"[INFO] Existing AjAlgoHomes installation detected: {root}", flush=True)
+                print(f"DIAGNOSTICS TARGET: {root}", flush=True)
+                os.environ["AJALGOHOMES_ROOT"] = str(root)
+                return root
             candidates.append(value)
 
     # Running diagnostics from inside the installation should not ask for it again.
@@ -7855,16 +8229,28 @@ def _r14_select_install_root():
         try:
             import winreg
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
-                user_path, _ = winreg.QueryValueEx(key, "Path")
-            path_values.append(str(user_path))
+                try:
+                    user_path, _ = winreg.QueryValueEx(key, "Path")
+                    path_values.append(str(user_path))
+                except OSError:
+                    pass
+                try:
+                    registered_root, _ = winreg.QueryValueEx(key, "AJALGOHOMES_ROOT")
+                    if str(registered_root).strip():
+                        candidates.append(str(registered_root).strip())
+                except OSError:
+                    pass
         except (OSError, ImportError):
             pass
     for path_value in path_values:
         for entry in str(path_value).split(os.pathsep):
             entry = os.path.expandvars(entry.strip().strip('"'))
-            if entry.lower().endswith((".ajalgohomes-cli", ".ajalgohomes-runtime\\nodejs")):
+            low_entry = entry.replace("/", "\\").rstrip("\\").casefold()
+            if low_entry.endswith("\\.ajalgohomes-cli"):
                 candidates.append(str(Path(entry).parent))
-            elif entry.lower().endswith(".ajalgohomes-runtime\\nodejs\\node-v24.24.0-win-x64"):
+            elif low_entry.endswith("\\.ajalgohomes-runtime\\nodejs"):
+                candidates.append(str(Path(entry).parent.parent))
+            elif re.search(r"\\.ajalgohomes-runtime\\nodejs\\node-v[^\\]+-win-x64$", low_entry):
                 candidates.append(str(Path(entry).parents[2]))
 
     # Last-resort default is accepted only if it is a real AjAlgoHomes install.
@@ -7882,6 +8268,7 @@ def _r14_select_install_root():
     if len(unique) == 1:
         print(f"[INFO] Existing AjAlgoHomes installation detected: {unique[0]}", flush=True)
         print(f"DIAGNOSTICS TARGET: {unique[0]}", flush=True)
+        os.environ["AJALGOHOMES_ROOT"] = str(unique[0])
         return unique[0]
     if len(unique) > 1:
         print("Multiple existing AjAlgoHomes installations were detected:")
@@ -7992,6 +8379,27 @@ def _r14_runtime_diagnostic(root: Path | None = None):
     results = []
     root = Path(root).resolve() if root else None
     if root and os.name == "nt":
+        import winreg
+        process_root = os.environ.get("AJALGOHOMES_ROOT", "").strip()
+        results.append(_r14_print_result("Current-process AJALGOHOMES_ROOT",
+            "PASS" if process_root and Path(process_root).resolve() == root else "WARNING",
+            process_root or "Not set in this PowerShell/CMD process.",
+            "Open a new PowerShell/CMD window after PATH/environment repair, or set $env:AJALGOHOMES_ROOT to the selected root for this session." if not process_root or Path(process_root).resolve() != root else ""))
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+                persisted_root, _ = winreg.QueryValueEx(key, "AJALGOHOMES_ROOT")
+        except OSError:
+            persisted_root = ""
+        results.append(_r14_print_result("Persisted Windows user AJALGOHOMES_ROOT",
+            "PASS" if persisted_root and str(persisted_root).casefold() == str(root).casefold() else "WARNING",
+            str(persisted_root) if persisted_root else "User environment variable is not configured.",
+            "Diagnostics will persist the selected root while repairing the CLI. Open a new terminal to receive the updated value." if not persisted_root or str(persisted_root).casefold() != str(root).casefold() else ""))
+        cli = root / ".ajalgohomes-cli" / "ajalgohomes.cmd"
+        path_hit = shutil.which("ajalgohomes.cmd") or shutil.which("ajalgohomes")
+        results.append(_r14_print_result("Current-shell ajalgohomes command resolution",
+            "PASS" if path_hit and Path(path_hit).resolve() == cli.resolve() else "WARNING",
+            str(path_hit or "Command not found in this shell's inherited PATH."),
+            "Close this PowerShell/CMD window and open a fresh one. Then run: ajalgohomes -status" if not path_hit or Path(path_hit).resolve() != cli.resolve() else ""))
         try:
             _install_windows_end_user_cli(root)
             results.append(_r14_print_result("Deployment-local CLI repair", "PASS",
@@ -7999,6 +8407,21 @@ def _r14_runtime_diagnostic(root: Path | None = None):
         except Exception as exc:
             results.append(_r14_print_result("Deployment-local CLI repair", "FAIL", str(exc),
                                              "Verify the selected root contains ajalgohomes.js, server\\index.js, proxy-server.js and its managed Node.js runtime."))
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+                persisted_root, _ = winreg.QueryValueEx(key, "AJALGOHOMES_ROOT")
+                persisted_path, _ = winreg.QueryValueEx(key, "Path")
+        except OSError:
+            persisted_root, persisted_path = "", ""
+        selected_cli = root / ".ajalgohomes-cli" / "ajalgohomes.cmd"
+        current_cli = shutil.which("ajalgohomes.cmd") or shutil.which("ajalgohomes")
+        current_matches = bool(current_cli and os.path.normcase(os.path.abspath(current_cli)) == os.path.normcase(str(selected_cli)))
+        results.append(_r14_print_result("End-user command binding", "PASS" if persisted_root and str(persisted_root).casefold() == str(root).casefold() else "WARNING",
+            f"AJALGOHOMES_ROOT (User)={persisted_root or 'NOT SET'}; selected installation={root}."))
+        results.append(_r14_print_result("End-user ajalgohomes -status readiness", "PASS" if current_matches else "WARNING",
+            f"Current process command={current_cli or 'NOT RESOLVED'}; selected shim={selected_cli}.",
+            "If ajalgohomes -status is not recognized or resolves to another installation in this existing PowerShell/CMD window, close it and open a fresh PowerShell or CMD window, then run ajalgohomes -status. The new window reloads the persisted User PATH and AJALGOHOMES_ROOT." if not current_matches else "The current process resolves the selected installation."))
     # Prefer the runtime belonging to this installation, never a stale machine-wide Node.
     node = None
     if root and os.name == "nt":
@@ -8082,152 +8505,545 @@ def _r14_public_egress_ip(family: int=4):
     return None
 
 
-def _r14_dns_diagnostic(host: str, root: Path | None=None, allow_cache_flush: bool=False):
-    print("\nDNS DIAGNOSTICS — PUBLIC DNS, LOCAL RESOLUTION AND WEBSITE REACHABILITY")
+
+def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: bool = False):
+    """Compare Windows/hosts resolution with independent public DNS."""
+    print("\nDNS DIAGNOSTICS — WINDOWS RESOLUTION, HOSTS OVERRIDES AND PUBLIC DNS")
+    host = str(host or "").strip().strip("[]").rstrip(".").lower()
     if not host:
-        return [_r14_print_result("DNS", "WARNING", "AJ_PUBLIC_HOST is not configured; configure the website hostname first.")]
+        return [_r14_print_result("DNS", "WARNING", "AJ_PUBLIC_HOST is not configured; no hostname can be tested.")]
+    if _is_ip_address(host) or host == "localhost" or host.endswith(".localhost"):
+        return [_r14_print_result("DNS scope", "INFO", f"{host} is an IP/localhost identity; public DNS validation is not applicable.")]
     results = []
-    local_ips = set()
     try:
-        local = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-        local_ips = {str(x[4][0]) for x in local}
-        results.append(_r14_print_result("Windows DNS resolution", "PASS", ", ".join(sorted(local_ips))))
+        system_records = sorted({str(x[4][0]) for x in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)})
     except OSError as exc:
-        results.append(_r14_print_result("Windows DNS resolution", "WARNING", str(exc),
-                                         "Check the Windows hosts file and local DNS configuration."))
-    local_only = bool(local_ips) and all(ipaddress.ip_address(ip).is_loopback for ip in local_ips)
+        system_records = []
+        results.append(_r14_print_result("Windows system resolution", "FAIL", str(exc),
+                                         "Inspect Windows DNS client settings and the hosts file."))
+    if system_records:
+        results.append(_r14_print_result("Windows system resolution", "PASS", ", ".join(system_records)))
+    public_sets = {}
     for resolver in ("1.1.1.1", "8.8.8.8"):
-        ps_script = f"Resolve-DnsName -Name '{host.replace(chr(39),chr(39)*2)}' -Type A -Server {resolver} -ErrorAction Stop | Select-Object -ExpandProperty IPAddress | ConvertTo-Json -Compress"
-        r = _win_ps(ps_script, 10)
-        if r.returncode == 0 and r.stdout.strip():
-            results.append(_r14_print_result(f"Public DNS via {resolver}", "PASS", r.stdout.strip()))
-        elif local_only:
-            results.append(_r14_print_result(f"Public DNS via {resolver}", "INFO",
-                "Not required: this hostname resolves to loopback for this PC-only installation."))
-        else:
-            results.append(_r14_print_result(f"Public DNS via {resolver}", "WARNING",
-                r.stdout.strip() or (r.stderr.strip() or "No public DNS answer."),
-                "Configure authoritative public DNS only if this installation must be reachable from other devices/the internet."))
-    if not local_ips:
-        try:
-            local = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-            ips = sorted({x[4][0] for x in local})
-            results.append(_r14_print_result("Local hostname resolution", "PASS", ", ".join(ips)))
-        except OSError as exc:
-            results.append(_r14_print_result("Local hostname resolution", "WARNING", str(exc),
-                                             "Check DNS records and the Windows hosts file."))
+        records = _dns_a_records(host, resolver)
+        public_sets[resolver] = set(records)
+        if not records:
+            results.append(_r14_print_result(f"Public DNS A via {resolver}", "FAIL", "No IPv4 A record returned.",
+                "Correct the authoritative DNS zone and verify both public resolvers."))
+            continue
+        bad = []
+        for value in records:
+            try:
+                ip = ipaddress.ip_address(value)
+                if ip.is_loopback: bad.append(f"{value} (loopback)")
+                elif ip.is_private or ip.is_link_local or ip.is_unspecified or ip.is_multicast: bad.append(f"{value} (non-public)")
+            except ValueError: bad.append(f"{value} (invalid)")
+        results.append(_r14_print_result(f"Public DNS A via {resolver}", "FAIL" if bad else "PASS",
+            ", ".join(records) + ((" — " + ", ".join(bad)) if bad else ""),
+            "Replace loopback/private A records with the intended public ingress IP at the authoritative DNS provider." if bad else ""))
+    nonempty = [v for v in public_sets.values() if v]
+    if len(nonempty) == 2:
+        agree = nonempty[0] == nonempty[1]
+        results.append(_r14_print_result("Public recursive DNS agreement", "PASS" if agree else "WARNING",
+            "Cloudflare and Google return the same A-record set." if agree else "Cloudflare and Google return different A-record sets.",
+            "Check authoritative A records, TTL and DNS propagation." if not agree else ""))
+    hosts_path = Path(os.environ.get("SystemRoot", r"C:\\Windows")) / "System32" / "drivers" / "etc" / "hosts"
+    managed = []
+    try:
+        for line in hosts_path.read_text(encoding="utf-8", errors="replace").splitlines():
+            body = line.split("#", 1)[0].split()
+            if len(body) > 1 and "AJ-ALGOHOMES-MANAGED" in line and host in {x.lower().rstrip(".") for x in body[1:]}:
+                managed.append(" ".join(body))
+    except OSError: pass
+    if managed:
+        results.append(_r14_print_result("AjAlgoHomes managed hosts override", "INFO",
+            "; ".join(managed) + " (this Windows server only; does not publish public DNS).",
+            "Keep only when local split-resolution is intentional."))
+    egress = _r14_public_egress_ip(4)
+    if egress:
+        results.append(_r14_print_result("Observed public IPv4 egress", "INFO",
+            f"{egress} (outbound NAT address; not proof of inbound public-IP assignment)."))
+    else:
+        results.append(_r14_print_result("Observed public IPv4 egress", "WARNING", "Could not determine outbound public IPv4."))
     if allow_cache_flush:
-        results.append(_r14_print_result("Windows DNS cache", "INFO", "The DNS client cache was not changed automatically.",
-            "If records were recently changed, run ipconfig /flushdns in an elevated terminal after confirming the authoritative records."))
+        results.append(_r14_print_result("Windows DNS cache", "INFO",
+            "No cache was flushed automatically. Explicit public-resolver queries bypass the local hosts file.",
+            "After correcting authoritative DNS, run ipconfig /flushdns only if Windows system resolution remains stale."))
     return results
 
+
 def _r14_network_diagnostic(root: Path):
+    """Inspect ingress bind address, process owner, Windows firewall and cloud NAT reality."""
     print("\nPROXY AND NETWORK BINDINGS — LISTENERS, UPSTREAM AND WINDOWS FIREWALL")
-    env = _r14_env_values(root)
+    root = Path(root).resolve()
     results = []
-    ports = set()
     try:
         cfg = json.loads((root / "proxy-routes.json").read_text(encoding="utf-8-sig"))
-        for route in cfg.get("routes", {}).values():
-            if isinstance(route, dict):
-                for key in ("port", "backendPort", "targetPort"):
-                    value = route.get(key)
-                    if str(value).isdigit(): ports.add(int(value))
     except Exception:
-        pass
-    ports.update((443, 5173, 3001))
+        cfg = {}
+        results.append(_r14_print_result("Proxy route configuration", "FAIL", "proxy-routes.json is missing or invalid."))
+    ports = {443, 3001, 5173}
+    for route in (cfg.get("routes", {}) or {}).values():
+        if isinstance(route, dict):
+            for key in ("port", "backendPort", "targetPort"):
+                if str(route.get(key, "")).isdigit(): ports.add(int(route[key]))
     built_frontend = (root / "dist" / "index.html").is_file()
     for port in sorted(ports):
         if port == 5173 and built_frontend:
-            results.append(_r14_print_result("Frontend port 5173", "PASS",
-                "No listener is required: production HTTPS proxy serves the built dist assets directly."))
+            results.append(_r14_print_result("Frontend port 5173", "PASS", "No listener required: production HTTPS proxy serves built dist assets."))
             continue
-        ps = f"Get-NetTCPConnection -State Listen -LocalPort {port} -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,OwningProcess | ConvertTo-Json -Compress"
-        r = _win_ps(ps, 10)
-        active = r.returncode == 0 and r.stdout.strip() not in ("", "null", "[]")
-        detail = r.stdout.strip() or "No TCP listener reported."
-        results.append(_r14_print_result(f"TCP listener {port}", "PASS" if active else "WARNING", detail,
-            "Confirm the AJ AlgoHomes proxy/backend is running and the configured port is correct." if not active else ""))
-    fw = _win_ps("Get-NetFirewallProfile | Select-Object Name,Enabled,DefaultInboundAction | ConvertTo-Json -Compress", 10)
-    results.append(_r14_print_result("Windows Defender Firewall", "PASS" if fw.returncode == 0 else "WARNING",
-        fw.stdout.strip() or fw.stderr.strip() or "Firewall profile state unavailable."))
-    if fw.returncode == 0:
-        results.append(_r14_print_result("Public port exposure policy", "INFO",
-            "For this PC-only installation, keep backend TCP/3001 and frontend TCP/5173 private; no inbound LAN/public rule is required."))
+        probe = _win_ps(f"Get-NetTCPConnection -State Listen -LocalPort {port} -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,OwningProcess | ConvertTo-Json -Compress", 12)
+        raw = (probe.stdout or "").strip()
+        try:
+            rows = json.loads(raw) if raw and raw != "null" else []
+            if isinstance(rows, dict): rows = [rows]
+        except json.JSONDecodeError: rows = []
+        if not rows:
+            results.append(_r14_print_result(f"TCP listener {port}", "FAIL" if port == 443 else "WARNING",
+                raw or "No TCP listener reported.",
+                "Recover the AjAlgoHomes HTTPS proxy on TCP/443." if port == 443 else "Check the application backend if this listener is required."))
+            continue
+        details = []
+        for row in rows:
+            address, pid = str(row.get("LocalAddress", "?")), row.get("OwningProcess", "?")
+            proc = _win_ps(f"Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName", 5) if str(pid).isdigit() else None
+            details.append(f"{address}:{port} PID={pid}" + (f" ({proc.stdout.strip()})" if proc and proc.stdout.strip() else ""))
+        if port == 443:
+            addrs = {str(x.get("LocalAddress", "")) for x in rows}
+            wildcard = bool(addrs.intersection({"0.0.0.0", "::"}))
+            loopback = bool(addrs) and all(x in ("127.0.0.1", "::1") for x in addrs)
+            results.append(_r14_print_result("HTTPS ingress bind address", "PASS" if wildcard else ("FAIL" if loopback else "WARNING"),
+                "; ".join(details),
+                "Configure the proxy to bind 0.0.0.0/:: and restart it. Do not bind a cloud NAT public IP that is not assigned to a NIC." if not wildcard else ""))
+        else:
+            results.append(_r14_print_result(f"TCP listener {port}", "PASS", "; ".join(details)))
+    nic = _win_ps("Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.AddressState -eq 'Preferred' } | Select-Object InterfaceAlias,IPAddress,PrefixLength | ConvertTo-Json -Compress", 12)
+    try:
+        nic_rows = json.loads((nic.stdout or "").strip() or "[]")
+        if isinstance(nic_rows, dict): nic_rows = [nic_rows]
+    except json.JSONDecodeError: nic_rows = []
+    results.append(_r14_print_result("Windows server IPv4 interfaces", "PASS" if nic_rows else "WARNING",
+        "; ".join(f"{x.get('InterfaceAlias')}: {x.get('IPAddress')}/{x.get('PrefixLength')}" for x in nic_rows) or "No preferred non-loopback IPv4 address found."))
+    private = []
+    for row in nic_rows:
+        try:
+            if ipaddress.ip_address(str(row.get("IPAddress", ""))).is_private:
+                private.append(str(row.get("IPAddress")))
+        except ValueError: pass
+    if private:
+        results.append(_r14_print_result("Cloud public-IP/NAT interpretation", "INFO",
+            "Private NIC address(es): " + ", ".join(private) + ". Cloud public IPs are commonly NAT-mapped and do not appear as Windows NIC addresses.",
+            "Verify the public-IP association, VNIC, subnet route, cloud security list/NSG and TCP/443 ingress rule in the cloud console. Do not add a fake public IP to Windows."))
+    fw_script = """$rules = @(Get-NetFirewallRule -PolicyStore ActiveStore -Direction Inbound -Enabled True -Action Allow -ErrorAction SilentlyContinue)
+$rows = foreach ($rule in $rules) { foreach ($filter in @($rule | Get-NetFirewallPortFilter -ErrorAction SilentlyContinue)) {
+  $ports = @($filter.LocalPort | ForEach-Object { [string]$_ })
+  if ($ports -contains '443' -or $ports -contains 'Any') { [pscustomobject]@{Name=$rule.DisplayName;Profile=[string]$rule.Profile;LocalPort=($ports -join ',')} }
+} }; $rows | ConvertTo-Json -Compress"""
+    fw = _win_ps(fw_script, 15)
+    try:
+        fw_rows = json.loads((fw.stdout or "").strip() or "[]")
+        if isinstance(fw_rows, dict): fw_rows = [fw_rows]
+    except json.JSONDecodeError: fw_rows = []
+    if fw.returncode != 0:
+        results.append(_r14_print_result("Windows Defender Firewall TCP/443 rule", "WARNING", (fw.stderr or fw.stdout or "Could not inspect firewall rules.").strip()))
+    elif fw_rows:
+        results.append(_r14_print_result("Windows Defender Firewall TCP/443 rule", "PASS",
+            "; ".join(f"{x.get('Name')} [{x.get('Profile')}]" for x in fw_rows)))
+    else:
+        results.append(_r14_print_result("Windows Defender Firewall TCP/443 rule", "WARNING",
+            "No enabled inbound allow rule covering TCP/443 was found.",
+            "Website recovery can add a dedicated TCP/443 allow rule after administrator approval."))
+    results.append(_r14_print_result("Backend/frontend exposure policy", "INFO",
+        "Expose HTTPS TCP/443 only. Keep backend TCP/3001 and frontend TCP/5173 private."))
     return results
 
-def _r14_https_diagnostic(root: Path, allow_export: bool=True):
-    print("\nHTTPS AND CERTIFICATES")
-    env=_r14_env_values(root); host=str(env.get("AJ_PUBLIC_HOST","")).strip()
-    routes=root/"proxy-routes.json"; results=[]
-    cert_candidates=list((root/".runtime-cert").glob("*.pem")) if (root/".runtime-cert").is_dir() else []
-    cert_candidates += list((root/".certificates").glob("*.pem")) if (root/".certificates").is_dir() else []
-    for cert_dir in (root/"server"/".runtime-cert"/"tls", root/".runtime-cert"/"tls"):
-        if cert_dir.is_dir():
-            cert_candidates.extend(cert_dir.glob("*.pem"))
-    cert_candidates = list({p.resolve() for p in cert_candidates if p.is_file()})
-    results.append(_r14_print_result("Local certificate files","PASS" if cert_candidates else "WARNING",
-        f"{len(cert_candidates)} PEM certificate/key file(s) discovered." if cert_candidates else "No PEM files found in the known runtime certificate folders."))
+
+def _r14_https_diagnostic(root: Path, allow_export: bool = True):
+    """Inspect configured leaf/root certificates, validate TLS and safely export public root CA."""
+    print("\nHTTPS AND CERTIFICATES — INSPECTION, CHAIN VALIDATION AND PUBLIC EXPORT")
+    root = Path(root).resolve()
+    env = _r14_env_values(root)
+    host = str(env.get("AJ_PUBLIC_HOST", "")).strip().lower().rstrip(".")
+    results, candidates = [], []
+    route_path = root / "proxy-routes.json"
+    if route_path.is_file():
+        try:
+            cfg = json.loads(route_path.read_text(encoding="utf-8-sig"))
+            route = (cfg.get("routes", {}) or {}).get(host)
+            if route is None and cfg.get("routes"): route = next(iter(cfg["routes"].values()))
+            if isinstance(route, dict) and route.get("tlsCert"):
+                value = Path(str(route["tlsCert"]))
+                candidates.append(value if value.is_absolute() else root / value)
+        except Exception as exc:
+            results.append(_r14_print_result("Proxy TLS route", "WARNING", str(exc)))
+    for base in (root / "server" / ".runtime-cert", root / ".runtime-cert", root / ".certificates"):
+        if base.is_dir():
+            candidates.extend(base.rglob("*cert*.pem"))
+            candidates.extend(base.rglob("*root-ca*.crt"))
+            candidates.extend(base.rglob("*root-ca*.pem"))
+    leaf = next((x.resolve() for x in candidates if x.is_file() and "root-ca" not in x.name.lower() and "key" not in x.name.lower()), None)
+    ca = next((x.resolve() for x in candidates if x.is_file() and "root-ca" in x.name.lower() and "key" not in x.name.lower()), None)
+    openssl = shutil.which("openssl.exe") or shutil.which("openssl")
+    if not openssl:
+        local = root / ".ajalgohomes-runtime" / "openssl" / "bin" / "openssl.exe"
+        if local.is_file(): openssl = str(local)
+    certutil = shutil.which("certutil.exe") or shutil.which("certutil")
+    results.append(_r14_print_result("Certificate files", "PASS" if leaf or ca else "FAIL",
+        f"Leaf certificate: {leaf or 'not found'}; root CA: {ca or 'not found'}."))
+    if openssl and leaf:
+        info = _r14_run([openssl, "x509", "-in", str(leaf), "-noout", "-subject", "-issuer", "-dates", "-ext", "subjectAltName"], timeout=12)
+        results.append(_r14_print_result("Server certificate parse", "PASS" if info.returncode == 0 else "FAIL",
+            (info.stdout or info.stderr).strip() or "No certificate details."))
+        if info.returncode == 0 and host:
+            san = _r14_run([openssl, "x509", "-in", str(leaf), "-noout", "-checkhost", host], timeout=8)
+            expiry = _r14_run([openssl, "x509", "-in", str(leaf), "-noout", "-checkend", "3600"], timeout=8)
+            ok = san.returncode == 0 and expiry.returncode == 0
+            results.append(_r14_print_result("Certificate hostname and expiry", "PASS" if ok else "FAIL",
+                f"SAN: {(san.stdout or san.stderr).strip() or host}; expiry: {(expiry.stdout or expiry.stderr).strip() or 'validity check passed'}.",
+                "Issue/renew a certificate whose SAN includes AJ_PUBLIC_HOST and which remains valid for at least one hour." if not ok else ""))
+        if ca and ca.is_file():
+            ca_info = _r14_run([openssl, "x509", "-in", str(ca), "-noout", "-subject", "-ext", "basicConstraints"], timeout=8)
+            ca_ok = ca_info.returncode == 0 and "CA:TRUE" in (ca_info.stdout or "").upper()
+            results.append(_r14_print_result("AjAlgoHomes root CA", "PASS" if ca_ok else "FAIL",
+                (ca_info.stdout or ca_info.stderr).strip() or str(ca),
+                "Only export a parseable CA:TRUE public certificate; never export its private key." if not ca_ok else ""))
+            if ca_ok:
+                chain = _r14_run([openssl, "verify", "-CAfile", str(ca), str(leaf)], timeout=10)
+                results.append(_r14_print_result("Leaf certificate chain", "PASS" if chain.returncode == 0 else "FAIL",
+                    (chain.stdout or chain.stderr).strip() or "No chain verification output.",
+                    "Regenerate the leaf certificate using the configured AjAlgoHomes root CA." if chain.returncode else ""))
+    elif not openssl:
+        results.append(_r14_print_result("OpenSSL certificate verifier", "WARNING", "OpenSSL not found; PEM/SAN/chain verification skipped."))
+    elif not leaf:
+        results.append(_r14_print_result("Leaf certificate", "WARNING", "No leaf certificate could be resolved."))
     if host:
         try:
-            with socket.create_connection((host,443),timeout=4) as sock:
-                with ssl.create_default_context().wrap_socket(sock,server_hostname=host) as tls:
-                    cert=tls.getpeercert()
-                    expires=cert.get("notAfter","unknown")
-                    results.append(_r14_print_result("HTTPS TLS handshake","PASS","TLS handshake completed; certificate expiry: "+expires))
+            port = int(env.get("AJ_HTTPS_PORT", "443"))
+            with socket.create_connection(("127.0.0.1", port), timeout=4) as raw:
+                with ssl._create_unverified_context().wrap_socket(raw, server_hostname=host) as tls:
+                    results.append(_r14_print_result("Local HTTPS TLS/SNI handshake", "PASS",
+                        f"{tls.version()} negotiated for {host}; this verifies local ingress only."))
         except Exception as exc:
-            results.append(_r14_print_result("HTTPS TLS handshake","WARNING",str(exc),
-                "Confirm the shared proxy is listening on TCP/443 and that DNS resolves to this server."))
-    else:
-        results.append(_r14_print_result("HTTPS TLS handshake","WARNING","AJ_PUBLIC_HOST is not configured; hostname-based TLS check skipped."))
-    certutil=shutil.which("certutil.exe") or shutil.which("certutil")
+            results.append(_r14_print_result("Local HTTPS TLS/SNI handshake", "FAIL", str(exc),
+                "Check TCP/443 listener, proxy SNI route, leaf certificate and backend health."))
     if certutil:
-        results.append(_r14_print_result("Windows certificate utility","PASS",certutil))
+        results.append(_r14_print_result("Windows certificate utility", "PASS", certutil))
     else:
-        results.append(_r14_print_result("Windows certificate utility","WARNING","certutil was not found on PATH."))
+        results.append(_r14_print_result("Windows certificate utility", "WARNING", "certutil.exe was not found."))
+    if allow_export and openssl and ca and ca.is_file():
+        ca_check = _r14_run([openssl, "x509", "-in", str(ca), "-noout", "-ext", "basicConstraints"], timeout=8)
+        if ca_check.returncode == 0 and "CA:TRUE" in (ca_check.stdout or "").upper():
+            print("\nPUBLIC CERTIFICATE EXPORT — PRIVATE KEYS ARE NEVER EXPORTED")
+            answer = input("Export the AjAlgoHomes root CA certificate for client-device trust? [y/N]: ").strip().lower()
+            if answer in ("y", "yes"):
+                target_prompt = "Export destination directory or full .crt/.cer/.pem file path: "
+                target_text = (_read_windows_path_line(target_prompt) if os.name == "nt" else input(target_prompt)).strip()
+                if target_text:
+                    target = Path(os.path.expandvars(os.path.expanduser(target_text.strip().strip('"').strip("'"))))
+                    if (target.exists() and target.is_dir()) or not target.suffix:
+                        target.mkdir(parents=True, exist_ok=True)
+                        target = target / "AjAlgoHomes-Root-CA.crt"
+                    else:
+                        if target.suffix.lower() not in (".crt", ".cer", ".pem"):
+                            raise RuntimeError("Choose an existing directory or a full .crt, .cer, or .pem export filename.")
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                    if "key" in target.name.lower(): raise RuntimeError("Refusing to export a private-key path.")
+                    exported = _r14_run([openssl, "x509", "-in", str(ca), "-outform", "PEM", "-out", str(target)], timeout=10)
+                    verify = _r14_run([openssl, "x509", "-in", str(target), "-noout", "-ext", "basicConstraints"], timeout=8) if exported.returncode == 0 and target.is_file() else None
+                    if verify and verify.returncode == 0 and "CA:TRUE" in (verify.stdout or "").upper():
+                        results.append(_r14_print_result("Root CA public export", "PASS", str(target)))
+                    else:
+                        target.unlink(missing_ok=True)
+                        results.append(_r14_print_result("Root CA public export", "FAIL", (exported.stderr or "Export verification failed.").strip()))
+                else:
+                    results.append(_r14_print_result("Root CA public export", "INFO", "Export cancelled."))
+        else:
+            results.append(_r14_print_result("Root CA public export", "WARNING", "No verified CA:TRUE root certificate is available."))
+    elif allow_export:
+        results.append(_r14_print_result("Root CA public export", "WARNING", "A verified root CA and OpenSSL are required before export can be offered."))
     return results
+
+
+def _r20_windows_http_probe(host: str, connect_ip: str, port: int = 443, path: str = "/"):
+    """HTTPS GET to a chosen address while preserving the configured Host header and TLS SNI."""
+    try:
+        with socket.create_connection((connect_ip, port), timeout=5) as raw:
+            context = ssl._create_unverified_context()
+            with context.wrap_socket(raw, server_hostname=host) as tls:
+                request = f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: AjAlgoHomes-Diagnostics/1.0\r\nConnection: close\r\n\r\n"
+                tls.sendall(request.encode("ascii", "strict"))
+                response = tls.recv(4096).decode("iso-8859-1", "replace")
+        first = response.splitlines()[0] if response else "No HTTP response line."
+        match = re.search(r"\\s(\\d{3})(?:\\s|$)", first)
+        code = int(match.group(1)) if match else 0
+        return (200 <= code < 400), f"{first}; connected to {connect_ip}:{port}; SNI/Host={host}"
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}; target {connect_ip}:{port}; SNI/Host={host}"
+
+
+def _r20_windows_ensure_web_firewall_rules(ports=(443,), remediate=True):
+    """Idempotently ensure exact AjAlgoHomes inbound TCP web rules using UAC.
+
+    Only requested HTTP/HTTPS ingress ports (80/443) are managed. The dedicated
+    rule is validated for its exact port, protocol, direction, action, profile
+    and remote-address scope. Unrelated firewall rules are never changed.
+    """
+    if os.name != "nt":
+        return _r14_print_result("Windows firewall repair", "INFO", "Not a Windows host.")
+    normalized = tuple(sorted({int(p) for p in ports if int(p) in (80, 443)}))
+    if not normalized:
+        return _r14_print_result("Windows firewall repair", "INFO", "No web ingress ports requested.")
+
+    rule_names = {80: "AjAlgoHomes HTTP Ingress TCP 80", 443: "AjAlgoHomes HTTPS Ingress TCP 443"}
+    ps_lines = ["$ErrorActionPreference='Stop'", "$changed=@()"]
+
+    for port in normalized:
+        name = rule_names[port].replace("'", "''")
+        ps_lines.append(
+            f"$all=@(Get-NetFirewallRule -DisplayName '{name}' -ErrorAction SilentlyContinue); "
+            f"$valid=$false; "
+            f"if ($all.Count -eq 1) {{ "
+            f"$r=$all[0]; $pf=$r | Get-NetFirewallPortFilter; $af=$r | Get-NetFirewallAddressFilter; "
+            f"$ports=@($pf.LocalPort | ForEach-Object {{ [string]$_ }}); "
+            f"$remote=@($af.RemoteAddress | ForEach-Object {{ [string]$_ }}); "
+            f"$valid=([string]$r.Enabled -eq 'True' -and [string]$r.Direction -eq 'Inbound' -and "
+            f"[string]$r.Action -eq 'Allow' -and [string]$r.Profile -eq 'Any' -and "
+            f"[string]$pf.Protocol -eq 'TCP' -and $ports.Count -eq 1 -and $ports[0] -eq '{port}' -and "
+            f"$remote.Count -eq 1 -and $remote[0] -eq 'Any') "
+            f"}}; "
+            f"if (-not $valid) {{ "
+            f"if ($all.Count -gt 0) {{ $all | Remove-NetFirewallRule }}; "
+            f"New-NetFirewallRule -DisplayName '{name}' -Direction Inbound -Action Allow -Enabled True "
+            f"-Protocol TCP -LocalPort {port} -RemoteAddress Any -Profile Any | Out-Null; "
+            f"$changed += '{name}' }}"
+        )
+
+    for port in normalized:
+        name = rule_names[port].replace("'", "''")
+        ps_lines.append(
+            f"$all=@(Get-NetFirewallRule -DisplayName '{name}' -ErrorAction Stop); "
+            f"if ($all.Count -ne 1) {{ throw 'Expected exactly one dedicated rule: {name}' }}; "
+            f"$r=$all[0]; $pf=$r | Get-NetFirewallPortFilter; $af=$r | Get-NetFirewallAddressFilter; "
+            f"$ports=@($pf.LocalPort | ForEach-Object {{ [string]$_ }}); "
+            f"$remote=@($af.RemoteAddress | ForEach-Object {{ [string]$_ }}); "
+            f"if ([string]$r.Enabled -ne 'True' -or [string]$r.Direction -ne 'Inbound' -or "
+            f"[string]$r.Action -ne 'Allow' -or [string]$r.Profile -ne 'Any' -or "
+            f"[string]$pf.Protocol -ne 'TCP' -or $ports.Count -ne 1 -or $ports[0] -ne '{port}' -or "
+            f"$remote.Count -ne 1 -or $remote[0] -ne 'Any') {{ throw 'Verification failed for {name}' }}"
+        )
+    ps_lines.append("'AJFW_VERIFIED|' + ($changed -join ',')")
+    command = "; ".join(ps_lines)
+
+    admin = _win_ps("([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)", 8)
+    is_admin = admin.returncode == 0 and admin.stdout.strip().lower() == "true"
+    if not is_admin and not remediate:
+        return _r14_print_result("Windows firewall repair", "WARNING", "Administrator privileges are required; no changes attempted.")
+
+    if not is_admin:
+        ps = _find_pwsh_executable() or shutil.which("powershell.exe") or "powershell.exe"
+        encoded = base64.b64encode(command.encode("utf-16le")).decode("ascii")
+        escaped_ps = ps.replace("'", "''")
+        launch = (
+            f"$p=Start-Process -FilePath '{escaped_ps}' -Verb RunAs -Wait -PassThru "
+            f"-ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand','{encoded}'); "
+            f"if ($null -eq $p -or $p.ExitCode -ne 0) {{ throw 'Elevated firewall operation failed or UAC was cancelled.' }}; "
+            f"'AJFW_ELEVATED_OK'"
+        )
+        applied = _win_ps(launch, 150)
+    else:
+        applied = _win_ps(command, 30)
+
+    verify_parts = []
+    for port in normalized:
+        name = rule_names[port].replace("'", "''")
+        verify_parts.append(
+            f"$all=@(Get-NetFirewallRule -DisplayName '{name}' -ErrorAction SilentlyContinue); "
+            f"if ($all.Count -ne 1) {{ throw 'Missing/duplicate dedicated rule: {name}' }}; "
+            f"$r=$all[0]; $pf=$r | Get-NetFirewallPortFilter; $af=$r | Get-NetFirewallAddressFilter; "
+            f"$ports=@($pf.LocalPort | ForEach-Object {{ [string]$_ }}); "
+            f"$remote=@($af.RemoteAddress | ForEach-Object {{ [string]$_ }}); "
+            f"if ([string]$r.Enabled -ne 'True' -or [string]$r.Direction -ne 'Inbound' -or "
+            f"[string]$r.Action -ne 'Allow' -or [string]$r.Profile -ne 'Any' -or "
+            f"[string]$pf.Protocol -ne 'TCP' -or $ports.Count -ne 1 -or $ports[0] -ne '{port}' -or "
+            f"$remote.Count -ne 1 -or $remote[0] -ne 'Any') {{ throw 'Post-operation verification failed: {name}' }}"
+        )
+    verify = _win_ps("$ErrorActionPreference='Stop'; " + "; ".join(verify_parts) + "; 'AJFW_VERIFIED'", 20)
+
+    if applied.returncode == 0 and verify.returncode == 0 and "AJFW_VERIFIED" in verify.stdout:
+        details = ", ".join(f"TCP/{p} ({rule_names[p]})" for p in normalized)
+        return _r14_print_result("Windows firewall repair", "PASS",
+            f"Dedicated inbound rules are present and verified: {details}. Unrelated rules preserved.")
+    detail = (applied.stderr or applied.stdout or verify.stderr or verify.stdout or
+              "UAC was cancelled or firewall verification failed.").strip()[-1200:]
+    return _r14_print_result("Windows firewall repair", "FAIL", detail,
+        "Rerun deployment/diagnostics from Administrator PowerShell 7 and approve the UAC prompt.")
+
+
+def _r20_windows_add_https_firewall_rule():
+    """Compatibility wrapper: diagnostics automatically repair TCP/443 with UAC."""
+    return _r20_windows_ensure_web_firewall_rules((443,), remediate=True)
+
+
+def _r20_windows_cli(root: Path, *args, timeout: int = 60):
+    """Run the selected installation's managed CLI without depending on a stale shell PATH."""
+    shim = Path(root) / ".ajalgohomes-cli" / "ajalgohomes.cmd"
+    if not shim.is_file():
+        return subprocess.CompletedProcess(["cmd.exe"], 2, "", f"Managed CLI shim is missing: {shim}")
+    env = os.environ.copy()
+    env["AJALGOHOMES_ROOT"] = str(Path(root).resolve())
+    env["PATH"] = str(shim.parent) + os.pathsep + env.get("PATH", "")
+    return _r14_run([os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", "ajalgohomes " + " ".join(args)],
+                    timeout=timeout, cwd=root, env=env)
 
 
 def _r19_website_accessibility_diagnostic(root: Path):
-    env=_r14_env_values(root); host=str(env.get("AJ_PUBLIC_HOST","")).strip().lower()
-    print("\nAJ ALGOHOMES — WEBSITE ACCESSIBILITY & RECOVERY")
-    print("Separating application health, DNS, Windows host firewall, public ingress and client certificate trust.")
-    results=[]
-    results.extend(_r14_dns_diagnostic(host,root))
+    """Diagnose and safely repair local ingress; prove external access independently where possible."""
+    root = Path(root).resolve()
+    env = _r14_env_values(root)
+    host = str(env.get("AJ_PUBLIC_HOST", "")).strip().lower().rstrip(".")
+    origin = str(env.get("AJ_PUBLIC_ORIGIN", "")).strip() or ("https://" + host if host else "")
+    print("\nAJ ALGOHOMES — WEBSITE ACCESSIBILITY: DIAGNOSE, REPAIR, RESTART AND VERIFY")
+    print("Local HTTPS success is not reported as public Internet success. Cloud NAT/security rules and authoritative DNS are checked separately.")
+    results = []
+    if not host:
+        return [_r14_print_result("Configured website identity", "FAIL", "AJ_PUBLIC_HOST is missing; cannot validate the intended website.")]
+    results.extend(_r14_dns_diagnostic(host, root, allow_cache_flush=True))
     results.extend(_r14_network_diagnostic(root))
-    results.extend(_r14_https_diagnostic(root,allow_export=False))
-    if host:
-        try:
-            request=urllib.request.Request("https://"+host,headers={"User-Agent":"AjAlgoHomes-Diagnostics/1.0"})
-            with urllib.request.urlopen(request,timeout=8) as response:
-                results.append(_r14_print_result("Website HTTPS response","PASS",f"HTTP {response.status}; URL https://{host}"))
-        except Exception as exc:
-            results.append(_r14_print_result("Website HTTPS response","WARNING",str(exc),
-                "If local HTTPS succeeds but external access fails, inspect router/NAT, cloud ingress or upstream firewall."))
-    else:
-        results.append(_r14_print_result("Website HTTPS response","WARNING","No public hostname is configured."))
-    loopback_only = False
-    if host:
-        try:
-            resolved = {x[4][0] for x in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
-            loopback_only = bool(resolved) and all(ipaddress.ip_address(ip).is_loopback for ip in resolved)
-        except OSError:
-            pass
-    if loopback_only:
-        print("\nPC-ONLY ACCESS")
-        print("  The selected hostname resolves to loopback. Public DNS, router/NAT and external-device tests are not required for this installation.")
-        print("INTERPRETATION")
-        print("  Keep backend TCP/3001 and frontend TCP/5173 private. HTTPS TCP/443 is bound for this PC's local website.")
-    else:
-        print("\nEXTERNAL CONNECTIVITY — RUN FROM A DIFFERENT INTERNET CONNECTION")
-        print(f"  Test-NetConnection {host or 'YOUR_DOMAIN'} -Port 443")
-        print("INTERPRETATION")
-        print("  Keep backend TCP/3001 and frontend TCP/5173 private; expose HTTPS TCP/443 only.")
-        print("  Public cloud ingress, router/NAT and DNS-provider changes cannot be repaired from this Windows host.")
-    counts={k:sum(1 for x in results if x.get("status")==k) for k in ("PASS","WARNING","FAIL")}
-    print(f"\nWEBSITE ACCESSIBILITY SUMMARY — PASS: {counts['PASS']} | WARNING: {counts['WARNING']} | FAIL: {counts['FAIL']}")
-    return results
+    results.extend(_r14_https_diagnostic(root, allow_export=False))
 
+    # Repair only the dedicated Windows host-firewall ingress rule; never alter unrelated policy.
+    local_identity = host == "localhost" or host.endswith(".localhost")
+    try:
+        local_identity = local_identity or ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        pass
+    if local_identity:
+        fw_result = _r14_print_result("Windows firewall repair", "INFO",
+            "Skipped: this installation is configured for localhost-only access.")
+    else:
+        fw_result = _r20_windows_ensure_web_firewall_rules((443,), remediate=True)
+    results = [item for item in results if item.get("name") != "Windows Defender Firewall TCP/443 rule"]
+    results.append(fw_result)
+
+    # Verify a reachable IPv4 listener. An IPv6 wildcard (::) alone is not
+    # evidence that the requested IPv4 HTTPS ingress is available.
+    listener = _win_ps("Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalAddress", 12)
+    addresses = sorted({x.strip() for x in listener.stdout.splitlines() if x.strip()}) if listener.returncode == 0 else []
+    ipv4_addresses = []
+    for address in addresses:
+        try:
+            parsed_address = ipaddress.ip_address(address)
+            if parsed_address.version == 4:
+                ipv4_addresses.append(address)
+        except ValueError:
+            continue
+    bind_ok = any(x == "0.0.0.0" or x != "127.0.0.1" for x in ipv4_addresses)
+    results.append(_r14_print_result("HTTPS proxy IPv4 binding", "PASS" if bind_ok else "FAIL",
+        (", ".join(addresses) if addresses else "No TCP/443 listener found.") + "; IPv4 listener required; public cloud IP is NAT-mapped and must not be bound directly.",
+        "Configure the HTTPS proxy to listen on 0.0.0.0:443 or the VM private VNIC address." if not bind_ok else ""))
+
+    # First test the local proxy using explicit loopback connection and correct SNI.
+    local_ok, local_detail = _r20_windows_http_probe(host, "127.0.0.1")
+    results.append(_r14_print_result("Local website HTTPS GET (Host + SNI)", "PASS" if local_ok else "FAIL",
+        local_detail, "Repair the proxy route/backend and inspect AjAlgoHomes proxy logs." if not local_ok else ""))
+
+    # Verify application status. Restart only when status does not show a healthy service.
+    status = _r20_windows_cli(root, "-status", timeout=45)
+    status_text = (status.stdout or status.stderr or "No status output.").strip()
+    status_low = status_text.lower()
+    # The status report intentionally says VITE DEVELOPMENT is NOT RUNNING in
+    # production; that is healthy when dist assets are served by the proxy.
+    status_good = bool(re.search(r"\|\s*STATUS\s*\|\s*RUNNING|BACKEND API\s*\|\s*\d+\s*\|\s*STARTED", status_text, re.I))
+    status_bad = bool(re.search(r"\|\s*STATUS\s*\|\s*(?:STOPPED|FAILED|NOT RUNNING)|BACKEND API\s*\|\s*\d+\s*\|\s*(?:STOPPED|NOT RUNNING|FAILED)", status_text, re.I))
+    status_ok = status.returncode == 0 and status_good and not status_bad
+    results.append(_r14_print_result("AjAlgoHomes production status", "PASS" if status_ok else "FAIL",
+        status_text[-1800:] if status_text else "Managed CLI returned no status output.",
+        "A controlled stop/start recovery will be attempted only if the service is not healthy." if not status_ok else ""))
+    if not local_ok or not status_ok:
+        print("\nCONTROLLED AJ ALGOHOMES RECOVERY — stop -> start production -> status -> local HTTPS GET")
+        stop = _r20_windows_cli(root, "-stop", timeout=45)
+        results.append(_r14_print_result("Managed application stop", "PASS" if stop.returncode == 0 else "FAIL",
+            (stop.stdout or stop.stderr or "No stop output.").strip()))
+        if stop.returncode == 0:
+            start = _r20_windows_cli(root, "-start", "production", timeout=150)
+            results.append(_r14_print_result("Managed production start", "PASS" if start.returncode == 0 else "FAIL",
+                (start.stdout or start.stderr or "No start output.").strip()))
+        else:
+            results.append(_r14_print_result("Managed production start", "FAIL", "Not attempted because managed stop failed."))
+        status = _r20_windows_cli(root, "-status", timeout=45)
+        status_text = (status.stdout or status.stderr or "No status output.").strip()
+        results.append(_r14_print_result("Post-recovery production status", "PASS" if status.returncode == 0 else "FAIL",
+            status_text[-1800:] if status_text else "No status output."))
+        local_ok, local_detail = _r20_windows_http_probe(host, "127.0.0.1")
+        results.append(_r14_print_result("Post-recovery local HTTPS GET", "PASS" if local_ok else "FAIL", local_detail))
+
+    # Probe each public A record directly. A self-probe may fail on cloud NAT hairpin
+    # even when outside clients can connect, so it is never the sole public verdict.
+    public_targets = sorted(set(_dns_a_records(host, "1.1.1.1") + _dns_a_records(host, "8.8.8.8")))
+    for target in public_targets[:4]:
+        try:
+            ip = ipaddress.ip_address(target)
+            if ip.is_loopback or ip.is_private or ip.is_link_local:
+                continue
+        except ValueError:
+            continue
+        ok, detail = _r20_windows_http_probe(host, target)
+        results.append(_r14_print_result(f"Public-IP HTTPS self-probe {target}:443", "PASS" if ok else "WARNING",
+            detail + " (server-originated probe; failure may be cloud NAT hairpin limitation).",
+            "Use an independent Internet client to verify ingress; do not treat a failed self-probe alone as proof of public outage." if not ok else ""))
+
+    # Independent external probe: sends only the public URL/hostname, never credentials or page contents.
+    try:
+        if local_identity:
+            raise RuntimeError("Skipped for localhost-only installation; external probe would not test a public website.")
+        if _is_ip_address(host) and not ipaddress.ip_address(host).is_global:
+            raise RuntimeError("Skipped for a private/non-global website address; use a public hostname for Internet probing.")
+        from urllib.parse import urlencode
+        dispatch_url = "https://check-host.net/check-http?" + urlencode({"host": origin.rstrip("/") + "/", "max_nodes": "3"})
+        request = urllib.request.Request(dispatch_url, headers={"User-Agent": "AjAlgoHomes-Diagnostics/1.0", "Accept": "application/json"})
+        with urllib.request.urlopen(request, timeout=12) as response:
+            dispatch = json.loads(response.read(65536).decode("utf-8", "replace"))
+        request_id = str(dispatch.get("request_id") or "")
+        if dispatch.get("ok") == 1 and request_id:
+            remote = {}
+            for _ in range(7):
+                time.sleep(2)
+                req = urllib.request.Request("https://check-host.net/check-result/" + request_id,
+                    headers={"User-Agent": "AjAlgoHomes-Diagnostics/1.0", "Accept": "application/json"})
+                with urllib.request.urlopen(req, timeout=10) as response:
+                    remote = json.loads(response.read(131072).decode("utf-8", "replace"))
+                if remote and all(value is not None for value in remote.values()): break
+            outcomes = []
+            for node, node_result in remote.items():
+                for row in (node_result if isinstance(node_result, list) else []):
+                    if isinstance(row, list) and len(row) >= 4:
+                        code = str(row[3] or "")
+                        ok = bool(row[0]) and code.isdigit() and 200 <= int(code) < 400
+                        outcomes.append((node, ok, code, str(row[2] or "")))
+            if outcomes:
+                success = any(x[1] for x in outcomes)
+                detail = "; ".join(f"{n}: HTTP {c} {msg}" for n, _, c, msg in outcomes[:6])
+                results.append(_r14_print_result("Independent Internet HTTPS probe", "PASS" if success else "FAIL", detail,
+                    "If all external nodes fail, verify authoritative DNS, cloud public-IP association, NSG/security-list ingress TCP/443 and upstream routing." if not success else ""))
+            else:
+                results.append(_r14_print_result("Independent Internet HTTPS probe", "WARNING",
+                    "Remote probe accepted the request but no completed results arrived in the wait window."))
+        else:
+            results.append(_r14_print_result("Independent Internet HTTPS probe", "WARNING",
+                str(dispatch)[:500] or "Remote probe service did not accept the request."))
+    except Exception as exc:
+        results.append(_r14_print_result("Independent Internet HTTPS probe", "WARNING",
+            f"External probe unavailable: {exc}",
+            "Run a real test from a different Internet connection or mobile network; server-local checks cannot prove public reachability."))
+
+    counts = {k: sum(1 for x in results if x.get("status") == k) for k in ("PASS", "WARNING", "FAIL")}
+    print("\nWEBSITE ACCESSIBILITY SUMMARY — PASS: {PASS} | WARNING: {WARNING} | FAIL: {FAIL}".format(**counts))
+    if any(x.get("status") == "FAIL" for x in results):
+        print("[FAIL] Website is not fully verified. Review each failed check; cloud DNS/public ingress must be corrected in the provider console.")
+    else:
+        print("[INFO] Local checks passed; public access is confirmed only if the independent Internet probe passes.")
+    print("Public IPs assigned through cloud NAT are not expected to appear on the Windows NIC. Confirm provider-side public-IP/VNIC association and TCP/443 ingress.")
+    return results
 
 def _r14_run_diagnostic_category(choice: int, root: Path):
     env=_r14_env_values(root); host=str(env.get("AJ_PUBLIC_HOST","")).strip()
@@ -8308,9 +9124,24 @@ def _windows_post_deployment_status(root: Path):
         env = os.environ.copy()
         env["AJALGOHOMES_ROOT"] = str(root)
         env["PATH"] = str(command.parent) + os.pathsep + env.get("PATH", "")
+        process_root = os.environ.get("AJALGOHOMES_ROOT", "").strip()
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+                persisted_root, _ = winreg.QueryValueEx(key, "AJALGOHOMES_ROOT")
+                persisted_user_path, _ = winreg.QueryValueEx(key, "Path")
+        except OSError:
+            persisted_root, persisted_user_path = "", ""
+        print(f"[INFO] AJALGOHOMES_ROOT in deployment process: {process_root or 'NOT SET'}")
+        print(f"[INFO] AJALGOHOMES_ROOT persisted for this Windows user: {persisted_root or 'NOT SET'}")
+        print(f"[INFO] Selected installation CLI shim: {command}")
+        if persisted_root and str(persisted_root).casefold() == str(root).casefold():
+            print(f"[PASS] Persisted AJALGOHOMES_ROOT is configured for {root}.")
+        else:
+            print(f"[WARNING] Persisted AJALGOHOMES_ROOT does not yet match {root}; run Diagnostics > 2 to repair the user environment.")
         runner = os.environ.get("COMSPEC") or shutil.which("cmd.exe") or "cmd.exe"
         print("\n[AJ ALGOHOMES] End-user command verification: ajalgohomes -status")
-        app = _r14_run([runner, "/d", "/c", str(command), "-status"], timeout=45, cwd=root, env=env)
+        app = _r14_run([runner, "/d", "/c", "ajalgohomes -status"], timeout=45, cwd=root, env=env)
         if app.stdout:
             print(app.stdout, end="" if app.stdout.endswith("\n") else "\n")
         if app.stderr:
@@ -8318,9 +9149,10 @@ def _windows_post_deployment_status(root: Path):
         if app.returncode != 0:
             print(f"[FAIL] Selected-root ajalgohomes -status returned exit code {app.returncode}.")
         else:
-            print(f"[PASS] End-user ajalgohomes -status is bound to {root}.")
+            print(f"[PASS] End-user ajalgohomes -status is bound to {root} (verified with the selected-root shim in a child CMD process).")
+            print("[INFO] If ajalgohomes -status is not recognized or resolves to another installation in this existing PowerShell/CMD window, close it and open a fresh PowerShell or CMD window, then run: ajalgohomes -status")
         print("\n[AJ ALGOHOMES] End-user command verification: ajalgohomes -status proxy")
-        proxy = _r14_run([runner, "/d", "/c", str(command), "-status", "proxy"], timeout=45, cwd=root, env=env)
+        proxy = _r14_run([runner, "/d", "/c", "ajalgohomes -status proxy"], timeout=45, cwd=root, env=env)
     else:
         node_candidates = sorted((root / ".ajalgohomes-runtime" / "nodejs").glob("node-v*-linux-*/bin/node"))
         node = str(node_candidates[-1]) if node_candidates else (shutil.which("node") or "node")
@@ -8340,7 +9172,6 @@ def _windows_post_deployment_status(root: Path):
             print(f"[WARNING] End-user proxy status command returned exit code {proxy.returncode}.")
     elif proxy.stdout or proxy.stderr:
         print(proxy.stdout or proxy.stderr)
-    print("\nBoth status reports are diagnostic only. No application or proxy process was started or stopped.")
 
 
 def post_deployment_diagnostics(root: Path):

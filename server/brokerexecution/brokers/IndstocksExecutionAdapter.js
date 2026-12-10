@@ -204,9 +204,22 @@ export class IndstocksExecutionAdapter extends BrokerExecutionAdapter {
     }
     if (!response.ok) {
       const unauthorized = response.status === 401 || response.status === 403;
+      // AJ_BROKER_REJECT_DETAIL_V1: for order submission keep the real 4xx status and the broker's own message
+      let brokerMessage = "";
+      if (resource === "order submission") {
+        try {
+          const raw = await response.text();
+          try {
+            const parsed = JSON.parse(raw);
+            brokerMessage = String(parsed?.message ?? parsed?.error ?? parsed?.detail ?? parsed?.msg ?? "").trim();
+          } catch { brokerMessage = String(raw ?? "").replace(/<[^>]*>/g, " ").trim(); }
+        } catch { /* body unreadable; fall back to the generic text */ }
+        brokerMessage = brokerMessage.replace(/\s+/g, " ").slice(0, 240);
+      }
+      const definiteClientError = resource === "order submission" && response.status >= 400 && response.status < 500;
       throw new BrokerAdapterError(
-        unauthorized ? "INDstocks rejected the current access token." : `INDstocks ${resource} request failed with HTTP ${response.status}.`,
-        { broker: "indstocks", resource, code: `BROKER_HTTP_${response.status}`, httpStatus: unauthorized ? 401 : 502 },
+        unauthorized ? `INDstocks rejected the current access token.${brokerMessage ? ` Broker said: ${brokerMessage}` : ""}` : (brokerMessage || `INDstocks ${resource} request failed with HTTP ${response.status}.`),
+        { broker: "indstocks", resource, code: `BROKER_HTTP_${response.status}`, httpStatus: unauthorized ? 401 : definiteClientError ? response.status : 502 },
       );
     }
     let payload;
@@ -325,7 +338,11 @@ export class IndstocksExecutionAdapter extends BrokerExecutionAdapter {
     const segment = this._orderSegment(order);
     const productMap = { CNC:"CNC", MIS:"INTRADAY", NRML:"MARGIN", INTRADAY:"INTRADAY", MARGIN:"MARGIN" };
     const providerExchangeCode=providerExchange(order.exchange, segment);
-    const body = { txn_type:order.side, exchange:providerExchangeCode, segment, product:productMap[order.product], order_type:order.orderType === "MARKET" ? "MARKET" : order.orderType === "LIMIT" ? "LIMIT" : null, validity:order.validity ?? "DAY", security_id:String(order.brokerSymbol ?? order.symbol).replace(/^(?:NSE|BSE|NFO|BFO|MCX|CDS|BCD)_([A-Za-z0-9-]+)$/i,"$1"), qty:order.quantity, algo_id:["BSE","BFO","BCD"].includes(String(order.exchange).toUpperCase())?"9999999999999999":"99999", remarks:String(order.clientRequestId ?? "").slice(0,100) };
+    // AJ_INDSTOCKS_SECURITY_ID_V1: quick-trade orders carry a text brokerSymbol (SENSEX-10DEC2026-84200-PE) but IndStocks needs the numeric security ID (instrumentId)
+    const symbolSecurityId = String(order.brokerSymbol ?? order.symbol).replace(/^(?:NSE|BSE|NFO|BFO|MCX|CDS|BCD)_([A-Za-z0-9-]+)$/i,"$1");
+    const instrumentSecurityId = String(order.instrumentId ?? "").trim();
+    const securityId = /^\d+$/.test(symbolSecurityId) ? symbolSecurityId : /^\d+$/.test(instrumentSecurityId) ? instrumentSecurityId : symbolSecurityId;
+    const body = { txn_type:order.side, exchange:providerExchangeCode, segment, product:productMap[order.product], order_type:order.orderType === "MARKET" ? "MARKET" : order.orderType === "LIMIT" ? "LIMIT" : null, validity:order.validity ?? "DAY", security_id:securityId, qty:order.quantity, algo_id:["BSE","BFO","BCD"].includes(String(order.exchange).toUpperCase())?"9999999999999999":"99999", remarks:String(order.clientRequestId ?? "").slice(0,100) };
     if (body.order_type === "LIMIT") body.limit_price = order.limitPrice;
     if (!body.product || !body.order_type || !body.security_id || (body.order_type === "LIMIT" && !(Number(body.limit_price) > 0))) throw new BrokerAdapterError("Order fields cannot be mapped to the verified INDstocks order schema.", { broker:"indstocks", resource:"orders", code:"INVALID_INDSTOCKS_ORDER_MAPPING", httpStatus:400 });
     const raw = await this.request("order submission", "/order", { method:"POST", body });

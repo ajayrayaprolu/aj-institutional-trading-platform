@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidateSet('Menu','Dependencies','Build','RestartProxy','RollbackProxy','InstallPython','Deploy','Promote')]
     [string]$Action = 'Menu',
@@ -31,7 +31,7 @@ function Invoke-AJMenu {
         $buffer = ''
         $promptText = $Prompt + ': '
         $renderedLength = $promptText.Length
-        $matches = @()
+        $completionMatches = @()
         $cycleIndex = -1
         $lastCompletion = $null
         [Console]::Write($promptText)
@@ -43,16 +43,16 @@ function Invoke-AJMenu {
             }
             if ($key.Key -eq [ConsoleKey]::Backspace) {
                 if ($buffer.Length -gt 0) { $buffer = $buffer.Substring(0, $buffer.Length - 1) }
-                $matches = @(); $cycleIndex = -1; $lastCompletion = $null
+                $completionMatches = @(); $cycleIndex = -1; $lastCompletion = $null
             }
             elseif ($key.Key -eq [ConsoleKey]::Escape) {
-                $buffer = ''; $matches = @(); $cycleIndex = -1; $lastCompletion = $null
+                $buffer = ''; $completionMatches = @(); $cycleIndex = -1; $lastCompletion = $null
             }
             elseif ($key.Key -eq [ConsoleKey]::Tab) {
                 if ($matches.Count -eq 0 -or $buffer -ne $lastCompletion) {
                     $candidate = $buffer.Trim().Trim('"').Trim("'")
                     $trimmedCandidate = $candidate.TrimEnd([char[]]@([char]92, [char]47))
-                    $matches = @()
+                    $completionMatches = @()
                     $cycleIndex = -1
 
                     # If the user has already entered an existing directory with
@@ -68,12 +68,12 @@ function Invoke-AJMenu {
                         if ([string]::IsNullOrWhiteSpace($parent)) { $parent = (Get-Location).Path }
                         if ($parent -match '^[A-Za-z]:$') { $parent += '\' }
                         try {
-                            $matches = @(Get-ChildItem -LiteralPath $parent -Directory -Force -ErrorAction Stop |
+                            $completionMatches = @(Get-ChildItem -LiteralPath $parent -Directory -Force -ErrorAction Stop |
                                 Where-Object { $_.Name.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) } |
                                 Sort-Object Name |
                                 ForEach-Object { $_.FullName.TrimEnd([char]92) + '\' })
                         }
-                        catch { $matches = @() }
+                        catch { $completionMatches = @() }
                     }
                 }
                 if ($matches.Count -gt 0) {
@@ -87,7 +87,7 @@ function Invoke-AJMenu {
             }
             elseif (-not [char]::IsControl($key.KeyChar)) {
                 $buffer += $key.KeyChar
-                $matches = @(); $cycleIndex = -1; $lastCompletion = $null
+                $completionMatches = @(); $cycleIndex = -1; $lastCompletion = $null
             }
             $rendered = $promptText + $buffer
             [Console]::Write("`r" + $rendered + (' ' * [Math]::Max(0, $renderedLength - $rendered.Length)))
@@ -136,6 +136,25 @@ function Invoke-AJMenu {
     New-Item -ItemType Directory -Force -Path $uvDir | Out-Null
     $uv = Join-Path $uvDir 'uv.exe'
 
+    # Reuse a working deployment-local or machine-installed uv first. Resolve
+    # release metadata only when no usable copy exists; this avoids unnecessary
+    # downloads and avoids making an already-provisioned host depend on GitHub API.
+    if (Test-Path -LiteralPath $uv) {
+        $installedVersion = & $uv --version 2>$null
+        if ($LASTEXITCODE -eq 0 -and $installedVersion -match '^uv\s+\d') {
+            Write-Host ("Reusing verified deployment-local {0}." -f $installedVersion)
+            return $uv
+        }
+    }
+    $existingUv = Get-Command uv.exe,uv -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($existingUv -and $existingUv.Source -and $existingUv.Source -ne $uv) {
+        $installedVersion = & $existingUv.Source --version 2>$null
+        if ($LASTEXITCODE -eq 0 -and $installedVersion -match '^uv\s+\d') {
+            Write-Host ("Reusing existing machine UV: {0}." -f $installedVersion)
+            return $existingUv.Source
+        }
+    }
+
     $headers = @{
         'User-Agent' = 'AJ-Institutional-Deployment-Kit'
         'Accept' = 'application/vnd.github+json'
@@ -144,14 +163,6 @@ function Invoke-AJMenu {
     $tag = ([string]$rel.tag_name).TrimStart('v')
     if ([string]::IsNullOrWhiteSpace($tag)) {
         throw 'The official uv release tag could not be resolved.'
-    }
-
-    if (Test-Path -LiteralPath $uv) {
-        $installedVersion = & $uv --version 2>$null
-        if ($installedVersion -match [regex]::Escape($tag)) {
-            Write-Host ("uv {0} already installed and verified." -f $tag)
-            return $uv
-        }
     }
 
     Write-Host ("Downloading and verifying uv {0}..." -f $tag) -ForegroundColor Cyan
@@ -310,7 +321,238 @@ function Invoke-AJMenu {
     }
     Write-Host ("Downloading and verifying and Installed uv {0}.." -f $tag)
     return $uv
-}; function Install-AJPython($root){Set-AJRuntimeEnvironment $root;$uv=Get-AJUV $root;$store=$env:UV_PYTHON_INSTALL_DIR;$venv=Join-Path $root '.ajalgohomes-runtime\python-env';$python=Join-Path $venv 'Scripts\python.exe';New-Item -ItemType Directory -Force -Path $store | Out-Null;Write-Host 'Downloading and verifying Python 3.14...' -ForegroundColor Cyan;$null=& $uv python install 3.14 --install-dir $store --no-bin 2>&1;if($LASTEXITCODE -ne 0){throw ('uv Python install failed with exit code '+$LASTEXITCODE)};$base=& $uv python find 3.14 2>$null;if($LASTEXITCODE -ne 0 -or !$base){throw 'uv could not locate the managed CPython 3.14 runtime.'};$base=([string]($base | Select-Object -Last 1)).Trim();if(!(Test-Path -LiteralPath $base)){throw ('uv returned a missing Python interpreter: '+$base)};$baseVersion=& $base -c 'import sys;print(chr(46).join(map(str,sys.version_info[:3])))';Write-Host ('Downloading and verfying and Installed Python '+$baseVersion);$currentVersion=$null;if(Test-Path $python){$currentVersion=& $python -c 'import sys;print(chr(46).join(map(str,sys.version_info[:3])))' 2>$null};if($currentVersion -ne $baseVersion){if(Test-Path $venv){Remove-Item $venv -Recurse -Force};Write-Host 'Downloading and verifying Pip...' -ForegroundColor Cyan;$null=& $uv venv --seed --python $base $venv 2>&1;if($LASTEXITCODE -ne 0 -or !(Test-Path $python)){throw 'Could not create the deployment-local pip-enabled Python environment.'}};$pipVersion=& $python -m pip --version 2>&1;if($LASTEXITCODE -ne 0){throw 'pip verification failed in the deployment-local Python environment.'};Write-Host 'Downloading and verfying and Installed Pip';$pythonVersion=& $python --version 2>&1;if($LASTEXITCODE -ne 0){throw 'Python verification failed in the deployment-local Python environment.'};$null=& $python -c 'import sys,pip;assert sys.version_info >= (3,10)' 2>&1;if($LASTEXITCODE -ne 0){throw 'Python or pip verification failed.'};Set-AJRuntimeEnvironment $root;return $python }; while($true){Write-Host '';Write-Host '====================================================' -ForegroundColor Cyan;Write-Host '  1. Developer audit';Write-Host '  2. Local deployment';Write-Host '  3. Hosted deployment';Write-Host '  4. Exit immediately';Write-Host '====================================================';$choice=Read-Host 'Select an option [1/2/3/4]';if($choice -eq '4'){Write-Host 'Exit selected.';break};if($choice -notin @('1','2','3')){Write-Host 'Invalid selection. Choose 1, 2, 3, or 4.' -ForegroundColor Yellow;continue};if($choice -eq '1'){$root=Read-Host 'Existing AjAlgoHomes project directory';if([string]::IsNullOrWhiteSpace($root)){$root='C:\AjAlgoHomes'};$root=[IO.Path]::GetFullPath($root);$env:AJ_AUDIT_PROJECT_DIR=$root}else{$prompt=if($choice -eq '2'){'Deployment directory [Enter or DEFAULT = C:\AjAlgoHomes]'}else{'Local staging directory for hosted deployment [Enter or DEFAULT = C:\AjAlgoHomes]'};$root=Read-Host $prompt;if([string]::IsNullOrWhiteSpace($root) -or $root -eq 'DEFAULT'){$root='C:\AjAlgoHomes'};$root=[IO.Path]::GetFullPath($root)};New-Item -ItemType Directory -Force -Path $root | Out-Null;$env:AJ_SELECTED_DEPLOYMENT_DIR=$root;$env:AJ_BOOTSTRAP_DIR=Join-Path $root '.ajalgohomes-bootstrap';$env:AJ_DEPLOY_TOOLS_DIR=Join-Path $root '.ajalgohomes-tools';$env:AJ_RUNTIME_DIR=Join-Path $root '.ajalgohomes-runtime';New-Item -ItemType Directory -Force -Path $env:AJ_BOOTSTRAP_DIR,$env:AJ_DEPLOY_TOOLS_DIR,$env:AJ_RUNTIME_DIR | Out-Null;Set-AJRuntimeEnvironment $root;try{$python=Install-AJPython $root;Set-AJRuntimeEnvironment $root}catch{Write-Host ('Python bootstrap failed: '+$_.Exception.Message) -ForegroundColor Red;try{$_.Exception.ToString() | Set-Content -LiteralPath (Join-Path $env:AJ_BOOTSTRAP_DIR 'python-bootstrap-error.log') -Encoding UTF8}catch{};Read-Host 'Press Enter to return to the menu';continue};$env:PATH=(Split-Path $python -Parent)+';'+(Join-Path $env:AJ_DEPLOY_TOOLS_DIR 'uv-bin')+';'+$env:PATH;function Write-AJPrerequisiteStatus([string]$Label){Write-Host ('{0,-28}' -f $Label) -NoNewline;Write-Host '- OK' -ForegroundColor Green};Write-AJPrerequisiteStatus ('PowerShell: '+$PSVersionTable.PSVersion);Write-AJPrerequisiteStatus 'Uv';Write-AJPrerequisiteStatus ((& $python --version) -replace '^Python\s+','Python ');Write-AJPrerequisiteStatus 'Pip';$script=Join-Path $kit 'Run-AJ-Production-Win-Deploy.py';if(!(Test-Path $script)){throw ('Missing deployment engine: '+$script)};if($choice -eq '1'){$env:AJ_AUDIT_PROJECT_DIR=$root};& $python $script --mode $choice;if($LASTEXITCODE -ne 0){Write-Host ('Deployment menu action ended with exit code '+$LASTEXITCODE) -ForegroundColor Yellow};Read-Host 'Press Enter to return to the deployment menu'}
+}; function Install-AJPython($root) {
+    Set-AJRuntimeEnvironment $root
+    $uv = Get-AJUV $root
+    $store = $env:UV_PYTHON_INSTALL_DIR
+    $venv = Join-Path $root '.ajalgohomes-runtime\python-env'
+    $python = Join-Path $venv 'Scripts\python.exe'
+    New-Item -ItemType Directory -Force -Path $store | Out-Null
+
+    # Detect the managed interpreter first. Only invoke the installer when the
+    # requested Python version is genuinely absent or cannot be executed.
+    $base = & $uv python find 3.14 2>$null
+    if ($LASTEXITCODE -eq 0 -and $base) {
+        $base = ([string]($base | Select-Object -Last 1)).Trim()
+        if (-not (Test-Path -LiteralPath $base -PathType Leaf)) { $base = $null }
+    }
+    if (-not $base) {
+        Write-Host 'Python 3.14 is missing. Installing the verified managed runtime...' -ForegroundColor Cyan
+        $null = & $uv python install 3.14 --install-dir $store --no-bin 2>&1
+        if ($LASTEXITCODE -ne 0) { throw ('uv Python install failed with exit code ' + $LASTEXITCODE) }
+        $base = & $uv python find 3.14 2>$null
+        if ($LASTEXITCODE -ne 0 -or !$base) { throw 'uv could not locate the managed CPython 3.14 runtime after installation.' }
+        $base = ([string]($base | Select-Object -Last 1)).Trim()
+    }
+    if (-not (Test-Path -LiteralPath $base -PathType Leaf)) { throw ('uv returned a missing Python interpreter: ' + $base) }
+    $baseVersion = & $base -c 'import sys;print(chr(46).join(map(str,sys.version_info[:3])))'
+    if ($LASTEXITCODE -ne 0) { throw 'The managed Python interpreter failed its execution test.' }
+    Write-Host (('[PASS] Reusing verified managed Python {0} ({1}).' -f $baseVersion, $base)) -ForegroundColor Green
+
+    $currentVersion = $null
+    if (Test-Path -LiteralPath $python -PathType Leaf) {
+        $currentVersion = & $python -c 'import sys;print(chr(46).join(map(str,sys.version_info[:3])))' 2>$null
+        if ($LASTEXITCODE -ne 0) { $currentVersion = $null }
+    }
+    if ($currentVersion -ne $baseVersion) {
+        if (Test-Path -LiteralPath $venv) { Remove-Item $venv -Recurse -Force }
+        Write-Host 'Creating the deployment-local Python environment with pip...' -ForegroundColor Cyan
+        $null = & $uv venv --seed --python $base $venv 2>&1
+        if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $python)) { throw 'Could not create the deployment-local pip-enabled Python environment.' }
+    }
+    $pipVersion = & $python -m pip --version 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host 'Pip is missing from the existing environment. Repairing pip only...' -ForegroundColor Yellow
+        $null = & $uv pip install --python $python pip 2>&1
+        if ($LASTEXITCODE -ne 0) { throw 'pip repair failed in the deployment-local Python environment.' }
+        $pipVersion = & $python -m pip --version 2>&1
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'pip verification failed in the deployment-local Python environment.' }
+    Write-Host ('[PASS] Reusing verified pip: ' + ($pipVersion -join ' ')) -ForegroundColor Green
+    $pythonVersion = & $python --version 2>&1
+    if ($LASTEXITCODE -ne 0) { throw 'Python verification failed in the deployment-local Python environment.' }
+    $null = & $python -c 'import sys,pip;assert sys.version_info >= (3,10)' 2>&1
+    if ($LASTEXITCODE -ne 0) { throw 'Python or pip verification failed.' }
+    Set-AJRuntimeEnvironment $root
+    return $python
+};
+    function Read-AJPathInput([string]$Prompt) {
+        # Minimal single-line path editor: Tab completes directories and repeated
+        # Tab cycles matches. This is used only for path prompts in the controller.
+        $buffer = ''
+        $completionMatches = @()
+        $matchIndex = -1
+        $lastBuffer = $null
+        [Console]::Write($Prompt)
+        while ($true) {
+            $key = [Console]::ReadKey($true)
+            if ($key.Key -eq [ConsoleKey]::Enter) { [Console]::WriteLine(); return $buffer.Trim() }
+            if ($key.Key -eq [ConsoleKey]::Backspace) {
+                if ($buffer.Length -gt 0) { $buffer = $buffer.Substring(0, $buffer.Length - 1) }
+                $completionMatches = @(); $lastBuffer = $null
+            }
+            elseif ($key.Key -eq [ConsoleKey]::Tab) {
+                if (!$completionMatches.Count -or $buffer -ne $lastBuffer) {
+                    $raw = $buffer.Trim().Trim('"').Trim("'")
+                    $expanded = [Environment]::ExpandEnvironmentVariables($raw)
+                    $parent = [IO.Path]::GetDirectoryName($expanded)
+                    $prefix = [IO.Path]::GetFileName($expanded)
+                    if ([string]::IsNullOrWhiteSpace($parent)) { $parent = (Get-Location).Path }
+                    elseif ($expanded -match '^[A-Za-z]:\\?$') { $parent = $expanded; $prefix = '' }
+                    try { $completionMatches = @(Get-ChildItem -LiteralPath $parent -Directory -Force -ErrorAction Stop | Where-Object { $_.Name.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) } | Sort-Object Name | ForEach-Object { $_.FullName + '\' }) }
+                    catch { $completionMatches = @() }
+                    $matchIndex = -1
+                }
+                if ($completionMatches.Count) { $matchIndex = ($matchIndex + 1) % $completionMatches.Count; $buffer = $completionMatches[$matchIndex]; $lastBuffer = $buffer }
+            }
+            elseif (-not [char]::IsControl($key.KeyChar)) {
+                $buffer += $key.KeyChar
+                $completionMatches = @(); $lastBuffer = $null
+            }
+            [Console]::Write("`r" + $Prompt + $buffer + ' ' * 8)
+            [Console]::Write("`r" + $Prompt + $buffer)
+        }
+    }
+
+    while ($true) {
+        Write-Host ''
+        Write-Host '====================================================' -ForegroundColor Cyan
+        Write-Host '  1. Audit AjAlgoHomes'
+        Write-Host '  2. Deploy AjAlgoHomes (Locally)'
+        Write-Host '  3. Deploy AjAlgoHomes (Hosted Server)'
+        Write-Host '  4. Diagnostics of Server'
+        Write-Host '  5. Exit'
+        Write-Host '===================================================='
+        $choice = (Read-Host 'Select an option [1/2/3/4/5]').Trim()
+        if ($choice -eq '5') { Write-Host 'Exit selected.'; break }
+        if ($choice -notin @('1','2','3','4')) {
+            Write-Host 'Invalid selection. Enter one number from 1 to 5.' -ForegroundColor Yellow
+            continue
+        }
+
+        if ($choice -eq '1') {
+            $root = Read-AJPathInput 'Existing AjAlgoHomes project directory [Enter or DEFAULT = C:\AjAlgoHomes]: '
+            if ([string]::IsNullOrWhiteSpace($root) -or $root -eq 'DEFAULT') { $root = 'C:\AjAlgoHomes' }
+            $auditProject = [IO.Path]::GetFullPath($root.Trim().Trim('"'))
+            $env:AJ_AUDIT_PROJECT_DIR = $auditProject
+            # Audit is read-only against the project. Keep the Python/UV bootstrap
+            # and generated reports in the kit's own audit workspace, never inside
+            # the project being inspected.
+            $root = Join-Path $kit '.ajalgohomes-audit-runtime'
+        }
+        elseif ($choice -eq '4') {
+            $root = Read-AJPathInput 'Existing AjAlgoHomes installation directory [Enter or DEFAULT = C:\AjAlgoHomes]: '
+            if ([string]::IsNullOrWhiteSpace($root) -or $root -eq 'DEFAULT') { $root = 'C:\AjAlgoHomes' }
+            $root = [IO.Path]::GetFullPath($root.Trim().Trim('"'))
+            if (-not (Test-Path -LiteralPath (Join-Path $root 'ajalgohomes.js') -PathType Leaf)) {
+                Write-Host "No AjAlgoHomes installation was found at $root. Diagnostics were not started." -ForegroundColor Yellow
+                continue
+            }
+        }
+        else {
+            $prompt = if ($choice -eq '2') {
+                'Deployment directory [Enter or DEFAULT = C:\AjAlgoHomes]'
+            } else {
+                'Local staging directory for hosted deployment [Enter or DEFAULT = C:\AjAlgoHomes]'
+            }
+            $root = Read-AJPathInput ($prompt + ": ")
+            if ([string]::IsNullOrWhiteSpace($root) -or $root -eq 'DEFAULT') { $root = 'C:\AjAlgoHomes' }
+            $root = [IO.Path]::GetFullPath($root.Trim().Trim('"'))
+        }
+
+        $env:AJ_SELECTED_DEPLOYMENT_DIR = $root
+        $env:AJALGOHOMES_ROOT = $root
+        $env:AJ_BOOTSTRAP_DIR = Join-Path $root '.ajalgohomes-bootstrap'
+        $env:AJ_DEPLOY_TOOLS_DIR = Join-Path $root '.ajalgohomes-tools'
+        $env:AJ_RUNTIME_DIR = Join-Path $root '.ajalgohomes-runtime'
+
+        if ($choice -eq '4') {
+            # Diagnostics is strictly detect/inspect/repair. Never install or
+            # recreate Python, pip, uv, Node, or application dependencies here.
+            $pythonCandidates = @(
+                (Join-Path $root '.ajalgohomes-runtime\python-env\Scripts\python.exe'),
+                (Join-Path $root '.venv\Scripts\python.exe'),
+                (Join-Path $root '.ajalgohomes-runtime\python-managed\cpython-3.14.10-windows-x86_64-none\python.exe')
+            )
+            $managedStore = Join-Path $root '.ajalgohomes-runtime\python-managed'
+            if (Test-Path -LiteralPath $managedStore) {
+                $pythonCandidates += @(Get-ChildItem -LiteralPath $managedStore -Filter python.exe -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+            }
+            $pythonCandidates += @((Get-Command python.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue))
+            $pythonCandidates += @((Get-Command python -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue))
+            $python = $null
+            foreach ($candidate in ($pythonCandidates | Where-Object { $_ } | Select-Object -Unique)) {
+                if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                    $versionText = & $candidate -c 'import sys;print("%d.%d" % sys.version_info[:2])' 2>$null
+                    if ($LASTEXITCODE -eq 0 -and $versionText -match '^(\d+)\.(\d+)$' -and ([int]$Matches[1] -gt 3 -or ([int]$Matches[1] -eq 3 -and [int]$Matches[2] -ge 10))) { $python = $candidate; break }
+                }
+            }
+            if (-not $python) {
+                $pyLauncher = Get-Command py.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($pyLauncher) {
+                    $probe = & $pyLauncher.Source -3 -c 'import sys;print(sys.executable);print("%d.%d" % sys.version_info[:2])' 2>$null
+                    if ($LASTEXITCODE -eq 0 -and $probe.Count -ge 2 -and $probe[-1] -match '^(\d+)\.(\d+)$' -and ([int]$Matches[1] -gt 3 -or ([int]$Matches[1] -eq 3 -and [int]$Matches[2] -ge 10))) { $python = [string]$probe[0] }
+                }
+            }
+            if (-not $python) {
+                Write-Host '[FAIL] No existing Python 3.10+ interpreter was found. Diagnostics did not install or modify prerequisites.' -ForegroundColor Red
+                continue
+            }
+            $uv = Join-Path $root '.ajalgohomes-tools\uv-bin\uv.exe'
+            $uvOk = $false
+            if (Test-Path -LiteralPath $uv -PathType Leaf) { $uvVersion = & $uv --version 2>$null; $uvOk = ($LASTEXITCODE -eq 0 -and $uvVersion -match '^uv\s+'); }
+            $pipCheck = & $python -c 'import pip;print(pip.__version__)' 2>$null
+            $pipOk = ($LASTEXITCODE -eq 0 -and $pipCheck)
+            Write-Host ('PowerShell: {0} - OK' -f $PSVersionTable.PSVersion)
+            if ($uvOk) { Write-Host ('UV: {0} - ALREADY INSTALLED' -f $uvVersion) -ForegroundColor Green } else { Write-Host 'UV: not required for diagnostics; no installation attempted.' }
+            Write-Host ('Python: {0} - ALREADY INSTALLED ({1})' -f $python, ((& $python --version) -replace '^Python\s+','')) -ForegroundColor Green
+            if ($pipOk) { Write-Host ('Pip: {0} - ALREADY INSTALLED' -f $pipCheck) -ForegroundColor Green } else { Write-Host 'Pip: not required for diagnostics; not installed or modified.' }
+            # Expose already-installed runtime binaries to read-only diagnostic
+            # probes without migrating directories or creating runtime folders.
+            $diagPaths = @()
+            foreach ($existingPath in @((Join-Path $root '.ajalgohomes-tools\uv-bin'), (Join-Path $root '.ajalgohomes-runtime\python-env\Scripts'))) {
+                if (Test-Path -LiteralPath $existingPath -PathType Container) { $diagPaths += $existingPath }
+            }
+            $nodeRoot = Join-Path $root '.ajalgohomes-runtime\nodejs'
+            if (Test-Path -LiteralPath $nodeRoot) {
+                $nodeExe = Get-ChildItem -LiteralPath $nodeRoot -Filter node.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($nodeExe) { $diagPaths += $nodeExe.DirectoryName }
+            }
+            if ($diagPaths.Count) { $env:PATH = (($diagPaths -join ';') + ';' + $env:PATH) }
+        }
+        else {
+            New-Item -ItemType Directory -Force -Path $root,$env:AJ_BOOTSTRAP_DIR,$env:AJ_DEPLOY_TOOLS_DIR,$env:AJ_RUNTIME_DIR | Out-Null
+            Set-AJRuntimeEnvironment $root
+            try {
+                $python = Install-AJPython $root
+                Set-AJRuntimeEnvironment $root
+            }
+            catch {
+                Write-Host ('Python/UV bootstrap failed: ' + $_.Exception.Message) -ForegroundColor Red
+                try { $_.Exception.ToString() | Set-Content -LiteralPath (Join-Path $env:AJ_BOOTSTRAP_DIR 'python-bootstrap-error.log') -Encoding UTF8 } catch {}
+                continue
+            }
+            $env:PATH = (Split-Path $python -Parent) + ';' + (Join-Path $env:AJ_DEPLOY_TOOLS_DIR 'uv-bin') + ';' + $env:PATH
+            Write-Host ('PowerShell: {0} - OK' -f $PSVersionTable.PSVersion)
+            Write-Host 'UV - OK'
+            Write-Host ((& $python --version) + ' - OK')
+            Write-Host 'Pip - OK'
+        }
+
+        $engine = Join-Path $kit 'Run-AJ-Production-Win-Deploy.py'
+        if (-not (Test-Path -LiteralPath $engine -PathType Leaf)) {
+            throw "Deployment engine is missing: $engine"
+        }
+        if ($choice -eq '4') {
+            $env:AJ_SELECTED_DEPLOYMENT_DIR = $root
+            $env:AJALGOHOMES_ROOT = $root
+        }
+        & $python $engine --mode $choice
+        $actionExit = $LASTEXITCODE
+        if ($actionExit -ne 0) {
+            Write-Host ("Deployment menu action ended with exit code " + $actionExit) -ForegroundColor Yellow
+        }
+    }
 }
 
 function Invoke-AJWindowsDependencies {

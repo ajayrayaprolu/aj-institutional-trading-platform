@@ -402,6 +402,19 @@ function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }:
     return result.sort((a, b) => String(b.time ?? "").localeCompare(String(a.time ?? "")));
   }, [live, paper]);
 
+  // AJ_HIDE_ROWS_V1: rows the user hid from this panel (browser-only; the order record stays in the database)
+  const [hiddenRows, setHiddenRows] = useState<string[]>(() => {
+    try {
+      const stored = JSON.parse(window.localStorage.getItem("aj-hidden-order-rows") ?? "[]");
+      return Array.isArray(stored) ? stored.map(String) : [];
+    } catch { return []; }
+  });
+  const updateHiddenRows = (next: string[]) => {
+    setHiddenRows(next);
+    try { window.localStorage.setItem("aj-hidden-order-rows", JSON.stringify(next.slice(-200))); } catch { /* storage unavailable */ }
+  };
+  const visibleActivity = activity.filter((row) => !hiddenRows.includes(String(row.rowKey)));
+
   const actOnRow = async (row: ActivityRow) => {
     const id = row.kind === "POSITION"
       ? String(row.positionKey ?? row.positionId ?? "")
@@ -445,10 +458,12 @@ function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }:
       <div style={{ padding: 8, overflow: "auto", minHeight: 0, minWidth: 0, width: "100%", boxSizing: "border-box", flex: 1 }}>
         {error && <div role="status" style={{ color: "#f59e0b", fontSize: 10, marginBottom: 8 }}>{error}</div>}
         {actionError && <div role="alert" style={{ color: "#f87171", fontSize: 10, marginBottom: 8 }}>{actionError}</div>}
-        {activity.length ? <table style={{ ...tableStyle, display: "table", boxSizing: "border-box" }}><colgroup><col style={{ width: "14%" }} /><col style={{ width: "30%" }} /><col style={{ width: "8%" }} /><col style={{ width: "8%" }} /><col style={{ width: "20%" }} /><col style={{ width: "20%" }} /></colgroup><thead><tr>{columns.map((label) => <th key={label} style={{ ...cellStyle, color: "var(--text-secondary)", fontSize: 8, whiteSpace: "nowrap" }}>{label}</th>)}</tr></thead>
-          {activity.map((row) => {
+        {hiddenRows.length > 0 && <button type="button" onClick={() => updateHiddenRows([])} title="Show the rows you hid" style={{ border: 0, background: "transparent", color: "var(--text-secondary)", fontSize: 9, cursor: "pointer", marginBottom: 6, padding: 0, textDecoration: "underline" }}>Show {hiddenRows.length} hidden row{hiddenRows.length === 1 ? "" : "s"}</button>}
+        {visibleActivity.length ? <table style={{ ...tableStyle, display: "table", boxSizing: "border-box" }}><colgroup><col style={{ width: "14%" }} /><col style={{ width: "30%" }} /><col style={{ width: "8%" }} /><col style={{ width: "8%" }} /><col style={{ width: "20%" }} /><col style={{ width: "20%" }} /></colgroup><thead><tr>{columns.map((label) => <th key={label} style={{ ...cellStyle, color: "var(--text-secondary)", fontSize: 8, whiteSpace: "nowrap" }}>{label}</th>)}</tr></thead>
+          {visibleActivity.map((row) => {
             const isPosition = row.kind === "POSITION";
-            const canExit = row.status === "OPEN" && (isPosition || (row.kind === "ORDER" && isOpenOrder(row)));
+            const noBrokerId = row.kind === "ORDER" && row.mode === "LIVE" && !String(row.brokerOrderId ?? "").trim() && statusKey(row.status) === "OPEN"; // AJ_UNCERTAIN_ORDER_V1: sent but never acknowledged by the broker
+            const canExit = row.status === "OPEN" && !noBrokerId && (isPosition || (row.kind === "ORDER" && isOpenOrder(row)));
             const rawQty = row.netQuantity ?? row.netQty ?? row.quantity;
             const qty = isPosition ? (row.status === "CLOSED" ? Number(row.initialQuantity) || 0 : Math.abs(Number(rawQty))) : rawQty;
             const price = isPosition ? (row.initialEntryPrice || row.averagePrice) : (row.averageFillPrice ?? row.averagePrice ?? row.avgPrice ?? row.entryPrice ?? (Number(row.filledQuantity) > 0 ? row.price : undefined));
@@ -483,12 +498,12 @@ function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }:
                 <td style={{ ...cellStyle, lineHeight: 1.2, overflowWrap: "normal", wordBreak: "keep-all" }}>{contractDisplay}</td>
                 <td style={cellStyle}>{show(isPosition ? (row.status === "CLOSED" ? row.initialSide : Number(rawQty) >= 0 ? "BUY" : "SELL") : row.side)}</td>
                 <td style={cellStyle}>{show(qty)}</td>
-                <td style={{ ...cellStyle, whiteSpace: "nowrap", color: statusKey(row.status) === "OPEN" ? "#22c55e" : "var(--text-primary)" }}><div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 3, whiteSpace: "nowrap" }}><span style={{ whiteSpace: "nowrap", flex: "0 0 auto" }}>{show(row.status)}</span>{canExit && <button type="button" disabled={Boolean(busyKey)} title={isPosition ? "Exit this open position" : "Exit this working order"} onClick={() => void actOnRow(row)} style={{ flex: "0 0 auto", whiteSpace: "nowrap", border: 0, borderRadius: 4, padding: "3px 4px", color: "white", background: "#9f1239", fontSize: 8, fontWeight: 700, cursor: busyKey ? "wait" : "pointer" }}>{busyKey === row.rowKey ? "…" : "Exit"}</button>}</div></td>
+                <td style={{ ...cellStyle, whiteSpace: "nowrap", color: statusKey(row.status) === "OPEN" ? "#22c55e" : "var(--text-primary)" }}><div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 3, whiteSpace: "nowrap" }}><span style={{ whiteSpace: "nowrap", flex: "0 0 auto" }}>{show(noBrokerId ? "UNCERTAIN" : row.kind === "ORDER" && statusKey(row.status) === "CLOSED" && /reject|refus/i.test(String(row.statusMessage ?? "")) ? "REJECTED" : row.status)}</span>{canExit && <button type="button" disabled={Boolean(busyKey)} title={isPosition ? "Exit this open position" : "Exit this working order"} onClick={() => void actOnRow(row)} style={{ flex: "0 0 auto", whiteSpace: "nowrap", border: 0, borderRadius: 4, padding: "3px 4px", color: "white", background: "#9f1239", fontSize: 8, fontWeight: 700, cursor: busyKey ? "wait" : "pointer" }}>{busyKey === row.rowKey ? "…" : "Exit"}</button>}</div></td>
                 <td style={{ ...cellStyle, lineHeight: 1.2 }}><div>{dateClock.date}</div><small style={{ color: "var(--text-secondary)", fontSize: 8 }}>{dateClock.clock}</small></td>
               </tr>
               <tr><td colSpan={6} style={{ padding: "4px 0 7px", borderBottom: "1px solid var(--border-primary)" }}>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(5,minmax(0,1fr))", gap: 0, alignItems: "stretch", textAlign: "center" }}>
-                  <div style={{ minWidth: 0, minHeight: 58, padding: "4px 2px", boxSizing: "border-box", borderRight: "1px solid var(--border-primary)" }}><small style={{ display: "block", color: "var(--text-secondary)", fontSize: 8 }}>Entry / Buy</small>{price ? amountCell(price, entryQty) : <div><div>—</div><small style={{ color: "var(--text-secondary)", fontSize: 8 }}>{row.kind === "ORDER" ? isOpenOrder(row) ? "Waiting for quote" : "No fill" : "—"}</small></div>}</div>
+                  <div style={{ minWidth: 0, minHeight: 58, padding: "4px 2px", boxSizing: "border-box", borderRight: "1px solid var(--border-primary)" }}><small style={{ display: "block", color: "var(--text-secondary)", fontSize: 8 }}>Entry / Buy</small>{price ? amountCell(price, entryQty) : <div><div>—</div><small style={{ color: "var(--text-secondary)", fontSize: 8 }}>{row.kind === "ORDER" ? noBrokerId ? "Not confirmed" : statusKey(row.status) === "OPEN" ? "Waiting for quote" : "No fill" : "—"}</small></div>}</div>
                   <div style={{ minWidth: 0, minHeight: 58, padding: "4px 2px", boxSizing: "border-box", borderRight: "1px solid var(--border-primary)" }}><small style={{ display: "block", color: "var(--text-secondary)", fontSize: 8 }}>Exit / SL Hit</small>{exitEvent ? amountCell(exitEvent.price, Number(exitEvent.quantity), exitEvent, "Exit") : <div><div>—</div><small style={{ color: "var(--text-secondary)", fontSize: 8 }}>—</small></div>}</div>
                   {[1, 2, 3].map((n) => {
                     const event = aggregateExecutionEvents(events.filter((item) => eventTargetNumber(item) === n));
@@ -496,6 +511,9 @@ function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }:
                     return <div key={n} style={{ minWidth: 0, minHeight: 58, padding: "4px 2px", boxSizing: "border-box", borderRight: n < 3 ? "1px solid var(--border-primary)" : undefined }}><small style={{ display: "block", color: "var(--text-secondary)", fontSize: 8 }}>TP{n}</small>{event ? amountCell(event.price, Number(event.quantity), event, `TP${n} Hit`) : <div title={configuredTarget ? `Configured TP${n} price; no execution fill recorded` : undefined} style={{ minWidth: 0, textAlign: "center" }}><div style={{ fontWeight: 700 }}>{configuredTarget ? money(configuredTarget) : "—"}</div><small style={{ color: "var(--text-secondary)", fontSize: 8 }}>Not hit</small></div>}</div>;
                   })}
                 </div>
+              {row.kind === "ORDER" && (statusKey(row.status) !== "OPEN" || noBrokerId) && String(row.statusMessage ?? "").trim() !== "" && (
+                <div role="note" title={String(row.statusMessage)} style={{ padding: "4px 6px 0", fontSize: 9, lineHeight: 1.35, color: "#f59e0b", textAlign: "left" }}>{String(row.statusMessage).trim()} <button type="button" onClick={() => updateHiddenRows([...hiddenRows, String(row.rowKey)])} title="Hide this row from the panel. The order record stays in your history." style={{ marginLeft: 6, border: "1px solid var(--border-primary)", background: "transparent", color: "var(--text-secondary)", borderRadius: 4, padding: "1px 5px", fontSize: 8, cursor: "pointer" }}>Hide</button></div>
+              )}
               </td></tr>
             </tbody>;
           })}

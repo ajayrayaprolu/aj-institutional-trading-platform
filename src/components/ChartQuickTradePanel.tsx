@@ -285,6 +285,16 @@ export default function ChartQuickTradePanel({
       window.removeEventListener("aj:execution-order-updated", refreshChartAccount);
     };
   }, [selectedMode, broker, accountKey, brokerNativeSymbol, exactExchange, onPositionChange, effectiveLotSize]);
+  // AJ_MSG_AUTOCLEAR_V1: status/error text clears itself after 15 s and when the contract or trade mode changes
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(""), 15_000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setMessage(""), 0);
+    return () => window.clearTimeout(timer);
+  }, [brokerNativeSymbol, exactExchange, selectedMode]);
   useEffect(() => {
     if (!priceOrderRequest) return;
     const snappedPrice = Number((Math.round(priceOrderRequest.price / tick) * tick).toFixed(8));
