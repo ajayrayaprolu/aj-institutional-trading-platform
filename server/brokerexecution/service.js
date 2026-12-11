@@ -940,13 +940,14 @@ export class ExecutionService {
       } else {
         if (typeof adapter?.getQuote !== "function") throw new ExecutionServiceError("This broker adapter cannot verify a live reference price; market orders are unavailable.", { code:"LIVE_PRICE_CHECK_UNAVAILABLE", httpStatus:501 });
         let quote;
-        try { quote=await adapter.getQuote(name === "aliceblue" ? (validated.instrumentId || validated.brokerSymbol || validated.symbol) : (validated.brokerSymbol || validated.symbol),validated.exchange); }
+        try { quote=await adapter.getQuote(paperQuoteSymbol(name,validated),validated.exchange); }
         catch (error) { console.warn(`[LIVE QUOTE] broker quote lookup failed broker=${name} exchange=${validated.exchange} code=${error?.code ?? "UNKNOWN"}; trying the scoped market stream.`); } // AJ_LIVE_QUOTE_FALLBACK_V1
         const brokerQuoteAt=Date.parse(quote?.timestamp ?? "");
         const brokerQuoteFresh=Number.isFinite(Number(quote?.price)) && Number(quote.price)>0 && Number.isFinite(brokerQuoteAt) && this.clock()-brokerQuoteAt>=0 && this.clock()-brokerQuoteAt<=Number(quote?.maxAgeMs ?? 15_000);
         if (!brokerQuoteFresh) {
-          const tickArgs=[name,scope,accountKey,validated.brokerSymbol || validated.symbol,validated.exchange,validated.instrumentId];
-          quote=recentScopedTickQuote(...tickArgs);
+          const quoteSymbol=paperQuoteSymbol(name,validated); // AJ_LIVE_QUOTE_SYMBOL_V1: same symbol conversion the paper path uses (for example FYERS needs NSE:SYMBOL)
+          const readTick=()=>recentScopedTickQuote(name,scope,accountKey,quoteSymbol,validated.exchange,validated.instrumentId || paperOrderTickInstrumentId(name,validated,scope,accountKey));
+          quote=readTick();
           if (!quote) {
             // AJ_LIVE_QUOTE_FALLBACK_V1: the broker has no usable REST quote for this contract (for example IndStocks BFO options)
             // and nothing is subscribed on this user's scoped feed. Subscribe the exact contract the same way paper orders do,
@@ -956,7 +957,7 @@ export class ExecutionService {
               const tickDeadline=Date.now()+4000;
               while (!quote && Date.now()<tickDeadline) {
                 await new Promise((resolve)=>setTimeout(resolve,200));
-                quote=recentScopedTickQuote(...tickArgs);
+                quote=readTick();
               }
             } catch (error) {
               console.warn(`[LIVE QUOTE] scoped feed subscription failed broker=${name} exchange=${validated.exchange} code=${error?.code ?? "FEED_SUBSCRIBE_FAILED"}`);

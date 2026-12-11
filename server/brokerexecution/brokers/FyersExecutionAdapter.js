@@ -111,11 +111,24 @@ export class FyersExecutionAdapter extends BrokerExecutionAdapter {
     if (!response.ok) {
       const code = `BROKER_HTTP_${response.status}`;
       const unauthorized = response.status === 401 || response.status === 403;
+      // AJ_BROKER_REJECT_DETAIL_V1: for order submission keep the real 4xx status and the broker's own message
+      let brokerMessage = "";
+      if (resource === "order submission") {
+        try {
+          const raw = await response.text();
+          try {
+            const parsed = JSON.parse(raw);
+            brokerMessage = String(parsed?.message ?? parsed?.msg ?? parsed?.error ?? "").trim();
+          } catch { brokerMessage = String(raw ?? "").replace(/<[^>]*>/g, " ").trim(); }
+        } catch { /* body unreadable */ }
+        brokerMessage = brokerMessage.replace(/\s+/g, " ").slice(0, 240);
+      }
+      const definiteClientError = resource === "order submission" && response.status >= 400 && response.status < 500;
       throw new BrokerAdapterError(
         unauthorized
-          ? "FYERS rejected the current session. Re-authenticate and retry."
-          : `FYERS ${resource} request failed with HTTP ${response.status}.`,
-        { broker: "fyers", resource, code, httpStatus: unauthorized ? 401 : 502 },
+          ? `FYERS rejected the current session. Re-authenticate and retry.${brokerMessage ? ` Broker said: ${brokerMessage}` : ""}`
+          : (brokerMessage || `FYERS ${resource} request failed with HTTP ${response.status}.`),
+        { broker: "fyers", resource, code, httpStatus: unauthorized ? 401 : definiteClientError ? response.status : 502 },
       );
     }
 
@@ -199,7 +212,7 @@ export class FyersExecutionAdapter extends BrokerExecutionAdapter {
     const typeMap = { LIMIT: 1, MARKET: 2, "SL-M": 3, SL: 4 };
     const productMap = { CNC: "CNC", MIS: "INTRADAY", NRML: "MARGIN", INTRADAY: "INTRADAY", MARGIN: "MARGIN", MTF: "MTF" };
     const payload = {
-      symbol: String(order.brokerSymbol ?? order.symbol), qty: order.quantity,
+      symbol: (() => { const native = String(order.brokerSymbol ?? order.symbol ?? "").trim(); const exchange = String(order.exchange ?? "").trim().toUpperCase(); const prefix = exchange === "BFO" ? "BSE" : exchange === "NFO" ? "NSE" : exchange; return /^(NSE|NFO|BSE|BFO|MCX):/i.test(native) || !prefix ? native : `${prefix}:${native}`; })() /* AJ_FYERS_SYMBOL_PREFIX_V1 */, qty: order.quantity,
       type: typeMap[order.orderType], side: order.side === "BUY" ? 1 : -1,
       productType: productMap[order.product], validity: String(order.validity ?? "DAY").toUpperCase(),
       limitPrice: order.limitPrice ?? 0, stopPrice: order.triggerPrice ?? 0,
@@ -210,7 +223,8 @@ export class FyersExecutionAdapter extends BrokerExecutionAdapter {
     if (!payload.symbol || !payload.type || !payload.productType) throw new BrokerAdapterError("Order fields cannot be mapped to the verified FYERS order schema.", { broker:"fyers", resource:"orders", code:"INVALID_FYERS_ORDER_MAPPING", httpStatus:400 });
     const raw = await this.request("order submission", "/api/v3/orders/sync", { method:"POST", body:payload });
     const id = raw?.id ?? raw?.orderId ?? raw?.data?.id ?? raw?.data?.orderId;
-    if (!id || String(raw?.s ?? raw?.status ?? "ok").toLowerCase() === "error") throw new BrokerAdapterError("FYERS response did not confirm an order ID. Reconcile the order book before retrying.", { broker:"fyers", resource:"orders", code:String(raw?.code ?? "BROKER_ACK_MISSING_ORDER_ID"), httpStatus:502 });
+    const rejected = String(raw?.s ?? raw?.status ?? "ok").toLowerCase() === "error"; /* AJ_BROKER_REJECT_DETAIL_V1 */
+    if (!id || rejected) throw new BrokerAdapterError(rejected && raw?.message ? String(raw.message).replace(/\s+/g, " ").slice(0, 240) : "FYERS response did not confirm an order ID. Reconcile the order book before retrying.", { broker:"fyers", resource:"orders", code:String(raw?.code ?? "BROKER_ACK_MISSING_ORDER_ID"), httpStatus: rejected ? 422 : 502 });
     return { brokerOrderId:String(id), orderId:String(id), status:"OPEN", rawStatus:raw?.s ?? raw?.status ?? null, raw };
   }
 

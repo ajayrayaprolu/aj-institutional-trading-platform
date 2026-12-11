@@ -1307,6 +1307,7 @@ def ask_local_network_config():
     print("      Do not bind Node to the public IP; bind to 0.0.0.0/private VNIC instead.", flush=True)
     print("      Cloud NSG/security-list, route table and public-IP association remain provider-side checks.", flush=True)
     print("", flush=True)
+    
     local_answer = input("Will access be limited to this Windows server only? [Y/n]: ").strip().lower()
     print("", flush=True)
     local_only = local_answer in ("", "y", "yes")

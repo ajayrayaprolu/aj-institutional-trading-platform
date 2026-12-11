@@ -1298,19 +1298,48 @@ def ask_local_network_config():
         print("[INFO] Headless Linux/SSH session detected. Choose how people will open the website:", flush=True)
         print("  Y = THIS SERVER ONLY: use https://localhost; no LAN address, public IP or DNS is required.", flush=True)
         print("  N = ANOTHER DEVICE: use a reachable LAN IP, public IP, or DNS hostname in the next prompt.", flush=True)
+        print("", flush=True)
         print("Examples:", flush=True)
         print("  LAN:       https://10.0.1.220          [YOUR_LAN_IP]", flush=True)
-        print("  Public IP: https://203.0.113.10       [YOUR_PUBLIC_IP]", flush=True)
-        print("  Domain:    https://www.ajalgohomes.in [YOUR_DOMAINNAME]", flush=True)
-        print("[INFO] For LAN/public-IP access, allow inbound TCP 443 in the server firewall and cloud security rules. This Local route uses a private AjAlgoHomes root CA; install that CA on every client device/browser that must trust the HTTPS site.", flush=True)
-        print("[INFO] For a public domain with browser-trusted HTTPS and no client CA installation, choose menu option 3 (Hosted Server); point public DNS to this server and allow inbound TCP 80 and 443 for Let's Encrypt.", flush=True)
+        print("  Public IP: https://203.0.113.10        [YOUR_PUBLIC_IP]", flush=True)
+        print("  Domain:    https://www.example.com     [YOUR_DOMAINNAME]", flush=True)
+        print("", flush=True)
+        print("WHAT THIS Y/N SETTING CONTROLS", flush=True)
+        print("  Y — THIS SERVER ONLY", flush=True)
+        print("      HTTPS: localhost/local access; no public ingress rule is added.", flush=True)
+        print("      Windows Firewall: no unnecessary public TCP/443 or TCP/80 rule.", flush=True)
+        print("      Backend API 3001 and frontend development 5173 remain private.", flush=True)
+        print("      DNS: validate the local hostname; TLS: validate the local certificate.", flush=True)
+        print("      External reachability: not applicable.", flush=True)
+        print("  N — ANOTHER DEVICE / EXTERNAL ACCESS", flush=True)
+        print("      HTTPS proxy: listen on 0.0.0.0:443 (or the private VNIC address).", flush=True)
+        print("      Windows Firewall: automatically create/verify inbound TCP/443.", flush=True)
+        print("      Hosted HTTP/Let's Encrypt: TCP/80 is also required when HTTP-01 is used.", flush=True)
+        print("      Backend API 3001 and frontend development 5173 remain private.", flush=True)
+        print("      DNS: validate public authoritative DNS; TLS: validate hostname and certificate.", flush=True)
+        print("      External reachability: independently test; never infer it from localhost success.", flush=True)
+        print("", flush=True)
+        print("  CLOUD PUBLIC IP NOTE: OCI public IPv4 is NAT-mapped to the private VNIC.", flush=True)
+        print("      Do not bind Node to the public IP; bind to 0.0.0.0/private VNIC instead.", flush=True)
+        print("      Cloud NSG/security-list, route table and public-IP association remain provider-side checks.", flush=True)
+        print("", flush=True)
+        print("[INFO] For LAN/Public-IP access, allow inbound TCP 443 in the server firewall and cloud security rules;", flush=True) 
+        print("       This Local route uses a private AjAlgoHomes root CA; install that CA on every client device/browser", flush=True)
+        print("       that must trust the HTTPS site.", flush=True)
+        print("[INFO] For a public domain with browser-trusted HTTPS and no client CA installation,", flush=True) 
+        print("       choose menu option 3 (Hosted Server);", flush=True)
+        print("[INFO] Point public DNS to this server and allow inbound TCP 80 and 443 for Let's Encrypt.", flush=True)
+        print("", flush=True)
+        
         local_answer = input("Will access be limited to this server only? [Y/n]: ").strip().lower()
+        print("", flush=True)
         local_only = local_answer in ("", "y", "yes")
         if local_only:
             print("[INFO] Server-only mode selected. The installer will configure https://localhost.", flush=True)
         else:
             print("[INFO] External-device mode selected. Enter the exact LAN IP, public IP, or DNS hostname users will open.", flush=True)
             print("[TLS NOTICE] This Local deployment route creates a private AjAlgoHomes root CA. Remote clients must trust/import that CA; a public IP or domain does not make a private certificate browser-trusted.", flush=True)
+        print("", flush=True)
     else:
         local_answer = input("Local-only access on this PC? [Y/n]: ").strip().lower()
         local_only = local_answer in ("", "y", "yes")
@@ -1320,16 +1349,16 @@ def ask_local_network_config():
                                 (5173, "Frontend")])
     frontend_port = _select_free_port(5173, [5000, 5001, 5174, 5180, 5500], "Frontend")
     backend_port = _select_free_port(3001, list(range(3002, 3011)), "Backend/API")
-
+    print("", flush=True)
     if local_only:
         raw = input("Server-only website URL [https://localhost]: ").strip() or "https://localhost"
     else:
         while True:
-            raw = input("Website address for other devices (LAN IP / public IP / DNS hostname, e.g. https://10.0.1.220 or https://www.smarttrade.in): ").strip()
+            raw = input("Website address for other devices (LAN IP/Public IP/DNS hostname, e.g. https://10.0.1.220 or https://www.example.com): ").strip()
             if raw:
                 break
             print("[INPUT REQUIRED] Enter the LAN IP, public IP, or DNS hostname that remote users will open. Example: https://10.0.1.220", flush=True)
-
+    print("", flush=True)
     parsed_origin = parse_https_origin(raw, allow_local_test_port=local_only)
     host = parsed_origin["hostname"]
     authority = parsed_origin["authority"]

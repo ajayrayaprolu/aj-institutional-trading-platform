@@ -149,7 +149,7 @@ export class DhanExecutionAdapter extends BrokerExecutionAdapter {
       const ipBlocked = /static ip|ip not whitelisted|DH-905|DH-911/i.test(`${code} ${payload?.errorMessage ?? ""}`);
       throw new BrokerAdapterError(
         unauthorized ? "Dhan rejected the current access token." : ipBlocked ? "Dhan rejected this request: orders must come from the whitelisted static IP." : `Dhan ${resource} request failed with HTTP ${response.status}${payload?.errorMessage ? `: ${String(payload.errorMessage).slice(0, 120)}` : ""}.`,
-        { broker: "dhan", resource, code, httpStatus: unauthorized ? 401 : response.status === 429 ? 429 : 502 });
+        { broker: "dhan", resource, code, httpStatus: unauthorized ? 401 : response.status === 429 ? 429 : (resource === "order submission" && response.status >= 400 && response.status < 500) ? response.status : 502 }); /* AJ_BROKER_REJECT_DETAIL_V1 */
     }
     if (payload === null) throw new BrokerAdapterError(`Dhan ${resource} response was not valid JSON.`, { broker: "dhan", resource, code: "BROKER_INVALID_JSON", httpStatus: 502 });
     return payload;
@@ -167,7 +167,9 @@ export class DhanExecutionAdapter extends BrokerExecutionAdapter {
   async placeOrder(order) {
     const productMap = { CNC: "CNC", MIS: "INTRADAY", NRML: "MARGIN", INTRADAY: "INTRADAY", MARGIN: "MARGIN" };
     const typeMap = { MARKET: "MARKET", LIMIT: "LIMIT", SL: "STOP_LOSS", "SL-M": "STOP_LOSS_MARKET" };
-    const securityId = String(order.brokerSymbol ?? order.symbol ?? "").replace(/^(?:NSE|BSE|NFO|BFO|MCX)_(\d+)$/i, "$1");
+    const symbolSecurityId = String(order.brokerSymbol ?? order.symbol ?? "").replace(/^(?:NSE|BSE|NFO|BFO|MCX)_(\d+)$/i, "$1");
+    const instrumentSecurityId = String(order.instrumentId ?? "").trim(); /* AJ_BROKER_REJECT_DETAIL_V1: numeric instrumentId when the symbol is a text name */
+    const securityId = /^\d+$/.test(symbolSecurityId) ? symbolSecurityId : /^\d+$/.test(instrumentSecurityId) ? instrumentSecurityId : symbolSecurityId;
     const body = {
       dhanClientId: this.clientIdProvider(this.scope), correlationId: String(order.clientRequestId ?? "").slice(0, 30) || undefined,
       transactionType: String(order.side ?? "").toUpperCase(), exchangeSegment: providerExchange(order.exchange),

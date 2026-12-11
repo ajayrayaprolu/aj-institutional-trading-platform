@@ -36,9 +36,19 @@ export class AliceBlueExecutionAdapter extends BrokerExecutionAdapter {
       signal:AbortSignal.timeout(7500)
     }); }
     catch(cause){ throw new BrokerAdapterError(`AliceBlue ${resource} endpoint could not be reached.`,{broker:"aliceblue",resource,code:"BROKER_NETWORK_ERROR",httpStatus:502,cause}); }
-    if(!response.ok) throw new BrokerAdapterError(`AliceBlue ${resource} request failed with HTTP ${response.status}. Verify this account's session and API permissions.`,{broker:"aliceblue",resource,code:response.status===401||response.status===403?"BROKER_NOT_AUTHENTICATED":`BROKER_HTTP_${response.status}`,httpStatus:response.status===401||response.status===403?401:502});
+    if(!response.ok){
+      /* AJ_BROKER_REJECT_DETAIL_V1: for order submission keep the real 4xx status and the broker's own message */
+      let brokerMessage="";
+      if(resource==="order submission"){
+        try{ const raw=await response.text(); try{ const parsed=JSON.parse(raw); brokerMessage=String(parsed?.message??parsed?.emsg??parsed?.error??parsed?.errorMessage??"").trim(); }catch{ brokerMessage=String(raw??"").replace(/<[^>]*>/g," ").trim(); } }catch{ /* body unreadable */ }
+        brokerMessage=brokerMessage.replace(/\s+/g," ").slice(0,240);
+      }
+      const authFailed=response.status===401||response.status===403;
+      const definiteClientError=resource==="order submission"&&response.status>=400&&response.status<500;
+      throw new BrokerAdapterError(brokerMessage&&!authFailed?brokerMessage:`AliceBlue ${resource} request failed with HTTP ${response.status}. Verify this account's session and API permissions.${brokerMessage?` Broker said: ${brokerMessage}`:""}`,{broker:"aliceblue",resource,code:authFailed?"BROKER_NOT_AUTHENTICATED":`BROKER_HTTP_${response.status}`,httpStatus:authFailed?401:definiteClientError?response.status:502});
+    }
     const payload=await response.json().catch(()=>null);
-    if(!payload || payload.stat==="Not_Ok" || payload.status==="error" || payload.success===false) throw new BrokerAdapterError(`AliceBlue rejected the ${resource} request.`,{broker:"aliceblue",resource,code:"BROKER_REPORTED_ERROR",httpStatus:502});
+    if(!payload || payload.stat==="Not_Ok" || payload.status==="error" || payload.success===false) throw new BrokerAdapterError(`AliceBlue rejected the ${resource} request${payload?.message||payload?.emsg?`: ${String(payload.message||payload.emsg).replace(/\s+/g," ").slice(0,200)}`:""}.`,{broker:"aliceblue",resource,code:"BROKER_REPORTED_ERROR",httpStatus:payload&&resource==="order submission"?422:502}); /* AJ_BROKER_REJECT_DETAIL_V1 */
     return payload;
   }
   _ack(resource, raw, orderIdHint = null) {
@@ -52,8 +62,8 @@ export class AliceBlueExecutionAdapter extends BrokerExecutionAdapter {
     return {brokerOrderId:String(id),orderId:String(id),status:resource==="order submission"?"OPEN":resource==="order cancellation"?"CANCEL_PENDING":"MODIFY_PENDING",rawStatus:status||null,raw};
   }
   async placeOrder(order) {
-    const instrumentId=String(order.instrumentId ?? (/^\\d+$/.test(String(order.brokerSymbol??"")) ? order.brokerSymbol : "")).trim();
-    if (!/^\\d+$/.test(instrumentId)) throw new BrokerAdapterError("AliceBlue requires the broker's numeric instrumentId for the selected contract.",{broker:"aliceblue",resource:"orders",code:"ALICEBLUE_INSTRUMENT_ID_REQUIRED",httpStatus:400});
+    const instrumentId=String(order.instrumentId ?? (/^\d+$/.test(String(order.brokerSymbol??"")) ? order.brokerSymbol : "")).trim();
+    if (!/^\d+$/.test(instrumentId)) throw new BrokerAdapterError("AliceBlue requires the broker's numeric instrumentId for the selected contract.",{broker:"aliceblue",resource:"orders",code:"ALICEBLUE_INSTRUMENT_ID_REQUIRED",httpStatus:400});
     const products={CNC:"LONGTERM",MIS:"INTRADAY",MTF:"MTF",INTRADAY:"INTRADAY",LONGTERM:"LONGTERM"};
     const types={MARKET:"MARKET",LIMIT:"LIMIT",SL:"SL", "SL-M":"SLM"};
     const payload=[{
