@@ -1,6 +1,7 @@
 // File : server/aliceblue/token.js
 // AliceBlue credential and session access is strictly tenant/user/account scoped.
 // Broker credentials and sessions are stored in encrypted SQLite settings only.
+import { resolveBrokerCallbackUrl } from "../utils/publicOrigin.js";
 import { createHash } from "node:crypto";
 import { getScopedBrokerSession, saveScopedBrokerSession, clearScopedBrokerSession } from "../brokerexecution/scopedBrokerSessions.js";
 import { getSettings } from "../uiauth/sqliteUserSettings.js";
@@ -46,7 +47,7 @@ export function getAppCode(scope) {
   return savedBrokerValue(scope, "ALICEBLUE_APPCODE") || loadSession(scope)?.appCode || "";
 }
 export function getApiSecret(scope) { return savedBrokerValue(scope, "ALICEBLUE_API_SECRET"); }
-export function getRedirectUri(scope) { return savedBrokerValue(scope, "ALICEBLUE_REDIRECT_URI"); }
+export function getRedirectUri(scope) { return resolveBrokerCallbackUrl("aliceblue", savedBrokerValue(scope, "ALICEBLUE_REDIRECT_URI")); }
 
 export function getCredentialDiagnostics(scope) {
   const safe = requireScope(scope);

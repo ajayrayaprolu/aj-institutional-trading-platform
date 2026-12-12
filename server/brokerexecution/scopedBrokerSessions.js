@@ -176,3 +176,13 @@ export function getScopedBrokerSession(scope, broker) {
   broker=validBroker(broker); const raw=getSettings(settingsScope(scope),SESSION_GROUP_PREFIX+broker).session_json;
   if(!raw) return null; try { const session=JSON.parse(raw); if(session.broker!==broker || session.scope?.tenantId!==String(scope.tenantId) || session.scope?.userId!==String(scope.userId) || session.scope?.accountKey!==String(scope.accountKey||"primary")) return null; return session; } catch { return null; }
 }
+
+// AJ_CALLBACK_RELAY_V1: the caller's own unexpired pending state (read-only).
+export function peekPendingBrokerState(scope, broker) {
+  broker = validBroker(broker);
+  const safeScope = {tenantId:String(scope.tenantId),userId:String(scope.userId),accountKey:String(scope.accountKey||"primary"),credentialScope:scope.credentialScope};
+  const s = settingsScope(safeScope);
+  let pending = {}; try { pending = JSON.parse(getSettings(s,PENDING_GROUP)[broker]||"{}"); } catch {}
+  if (!pending.state || pending.broker !== broker || !(pending.expiresAt > Date.now())) return "";
+  return String(pending.state);
+}

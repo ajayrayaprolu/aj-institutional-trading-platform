@@ -27,6 +27,7 @@
  */
 
 // Normalize backend console calls before provider modules start logging.
+import { getDeploymentInfo } from "./utils/publicOrigin.js";
 import "./utils/singleLineConsole.js";
 
 // ---------------------------------------------------------------------------
@@ -55,7 +56,8 @@ console.log("=================================");
 // ---------------------------------------------------------------------------
 
 import { timingSafeEqual } from "node:crypto";
-import { beginScopedBrokerLogin, requireScopedBrokerCallback, saveScopedBrokerSession, resolveBrokerSessionScope } from "./brokerexecution/scopedBrokerSessions.js";
+import { beginScopedBrokerLogin, requireScopedBrokerCallback, saveScopedBrokerSession, resolveBrokerSessionScope, peekPendingBrokerState, getScopedBrokerSession } from "./brokerexecution/scopedBrokerSessions.js";
+import { resolveOpenerOrigin } from "./utils/requestOrigin.js";
 import { startEventLoopWatch } from "./utils/eventLoopWatch.js"; // AJ-EVENT-LOOP-WATCH-V1
 startEventLoopWatch();
 import { scopeForHistoryFallback } from "./utils/historyFallbackScope.js";
@@ -301,7 +303,6 @@ import telegramRoute from "./telegram/telegramRoute.js";
 // Application configuration
 // ---------------------------------------------------------------------------
 
-const AJTRADE_FRONTEND_ORIGIN = "https://ajtrade.in";
 
 const app = express();
 // AJ_PO_TRACE_V1 BEGIN -- opt-in diagnostics; disabled unless AJ_PO_TRACE=1.
@@ -2408,7 +2409,28 @@ app.get("/api/deltaexchange/:symbol", async (req, res) => {
 // Redirect the user to the broker's authentication page.
 // ===========================================================================
 
-app.get("/api/zerodha/login", (req, res) => {
+// AJALGOHOMES_ZERODHA_SESSION_REUSE BEGIN
+// A Kite access token stays valid until about 06:00 IST and Zerodha issues no refresh token.
+// If the saved session still works, finish the login without sending the user to Kite again.
+async function zerodhaSavedSessionIsValid(scope) {
+    try {
+        const session = getScopedBrokerSession(scope, "zerodha");
+        if (!session?.accessToken || !session?.apiKey) return false;
+        const response = await axios.get("https://api.kite.trade/user/profile", {
+            headers: { "X-Kite-Version": "3", Authorization: "token " + session.apiKey + ":" + session.accessToken },
+            timeout: 8000,
+            validateStatus: () => true,
+        });
+        return response.status === 200;
+    } catch { return false; }
+}
+function zerodhaAlreadyConnectedPage(req) {
+    const origin = JSON.stringify(resolveOpenerOrigin(req));
+    return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Zerodha Connected</title></head><body><h2>Zerodha is already connected</h2><p>This window will close automatically.</p><script>(function(){try{if(window.opener&&!window.opener.closed){window.opener.postMessage({type:\"AJTRADE_BROKER_AUTH\",provider:\"zerodha\",status:\"success\"}," + origin + ");}}catch(e){}setTimeout(function(){window.close();},800);})();</script></body></html>";
+}
+// AJALGOHOMES_ZERODHA_SESSION_REUSE END
+
+app.get("/api/zerodha/login", async (req, res) => {
     // The launcher may initiate one loopback-only OAuth flow with a valid,
     // one-time startup nonce. Normal browser requests still require AJ auth.
     if (req.ajStartupOAuthBroker === "ZERODHA") {
@@ -2427,6 +2449,10 @@ app.get("/api/zerodha/login", (req, res) => {
     try {
         console.log("[ZERODHA LOGIN] Initiating scoped login.");
         const scope = resolveBrokerSessionScope(req, "zerodha");
+        if (String(req.query?.force ?? "") !== "1" && await zerodhaSavedSessionIsValid(scope)) {
+            console.log("[ZERODHA LOGIN] Saved session is still valid; Kite login skipped.");
+            return res.status(200).type("html").send(zerodhaAlreadyConnectedPage(req));
+        }
         const state = beginScopedBrokerLogin(scope, "zerodha");
         const loginUrl = new URL(getZerodhaLoginUrl(scope));
         loginUrl.searchParams.set("redirect_params", `aj_state=${encodeURIComponent(state)}`);
@@ -2520,7 +2546,7 @@ app.get("/api/fyers/callback", async (req, res) => {
             }
         );
 
-        const openerOrigin = req.headers.origin || AJTRADE_FRONTEND_ORIGIN;
+        const openerOrigin = resolveOpenerOrigin(req);
         return res
             .status(200)
             .type("html")
@@ -2579,7 +2605,7 @@ app.get("/api/fyers/callback", async (req, res) => {
             "'": "&#39;"
         }[char]));
 
-        const openerOrigin = req.headers.origin || AJTRADE_FRONTEND_ORIGIN;
+        const openerOrigin = resolveOpenerOrigin(req);
         return res
             .status(500)
             .type("html")
@@ -2715,7 +2741,7 @@ app.get("/api/aliceblue/login", (req, res) => {
                     provider: "aliceblue",
                     status: "success"
                 },
-                ${JSON.stringify(req.headers.origin || AJTRADE_FRONTEND_ORIGIN)}
+                ${JSON.stringify(resolveOpenerOrigin(req))}
             );
         }
 
@@ -2829,7 +2855,7 @@ app.get("/api/aliceblue/callback", async (req, res) => {
             hasClientId: Boolean(session?.clientId)
         });
 
-        const openerOrigin = req.headers.origin || AJTRADE_FRONTEND_ORIGIN;
+        const openerOrigin = resolveOpenerOrigin(req);
         return res
             .status(200)
             .type("html")
@@ -2888,7 +2914,7 @@ app.get("/api/aliceblue/callback", async (req, res) => {
             }
         );
 
-        const openerOrigin = req.headers.origin || AJTRADE_FRONTEND_ORIGIN;
+        const openerOrigin = resolveOpenerOrigin(req);
         return res
             .status(500)
             .type("html")
@@ -2934,6 +2960,47 @@ app.get("/api/aliceblue/callback", async (req, res) => {
 // ===========================================================================
 // ALICE BLUE  Session status and logout
 // ===========================================================================
+
+// AJ_CALLBACK_RELAY_V1 BEGIN
+// A broker redirects the browser to the callback URL registered at the broker (localhost).
+// On a hosted install that page cannot load, so the signed-in user's browser sends the
+// address here and the existing callback handler is completed on this server's own domain.
+app.post("/api/broker/callback-relay", (req, res) => authRoutes.requireAuth(req, res, () => {
+    try {
+        const provider = String(req.body?.provider ?? "").trim().toLowerCase();
+        if (!["aliceblue", "zerodha", "fyers"].includes(provider)) return res.status(400).json({ ok: false, error: "Unsupported broker." });
+        let pasted = null;
+        try { pasted = new URL(String(req.body?.url ?? "").trim()); } catch { pasted = null; }
+        if (!pasted || pasted.pathname !== "/api/" + provider + "/callback") return res.status(400).json({ ok: false, error: "That address is not a " + provider + " callback address." });
+        let ownHost = "";
+        try { ownHost = new URL(resolveOpenerOrigin(req)).hostname.toLowerCase(); } catch { ownHost = ""; }
+        const host = pasted.hostname.toLowerCase();
+        if (!["localhost", "127.0.0.1", "[::1]", "::1"].includes(host) && host !== ownHost) return res.status(400).json({ ok: false, error: "Unexpected callback host." });
+        const params = new URLSearchParams(pasted.search);
+        if (provider === "fyers") {
+            if (!params.get("state")) return res.status(400).json({ ok: false, error: "The address has no state. Start the login again." });
+        } else if (!params.get("aj_state")) {
+            let nested = null;
+            try { nested = new URL(String(params.get("redirect_uri") ?? "")).searchParams.get("aj_state"); } catch { nested = null; }
+            const recovered = nested || peekPendingBrokerState(resolveBrokerSessionScope(req, provider), provider);
+            if (!recovered) return res.status(400).json({ ok: false, error: "No pending " + provider + " login for this account (it may have expired). Start the login again." });
+            params.set("aj_state", recovered);
+        }
+        return res.json({ ok: true, path: "/api/" + provider + "/callback?" + params.toString() });
+    } catch (error) {
+        console.error("[BROKER CALLBACK RELAY] Failed:", error?.message);
+        return res.status(500).json({ ok: false, error: "Unable to prepare the broker callback." });
+    }
+}));
+// AJ_CALLBACK_RELAY_V1 END
+
+// AJALGOHOMES_CALLBACK_DEFAULTS_V1 BEGIN
+// Tells the signed-in user which callback address to register at each broker for this deployment.
+app.get("/api/broker/callback-defaults", (req, res) => authRoutes.requireAuth(req, res, async () => {
+    try { return res.json({ ok: true, ...(await getDeploymentInfo()) }); }
+    catch (error) { return res.status(500).json({ ok: false, error: "Unable to determine the deployment callback addresses." }); }
+}));
+// AJALGOHOMES_CALLBACK_DEFAULTS_V1 END
 
 app.get("/api/aliceblue/status", (req, res) => {
     try {

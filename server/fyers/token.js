@@ -1,4 +1,5 @@
 // File : server/fyers/token.js
+import { resolveBrokerCallbackUrl } from "../utils/publicOrigin.js";
 import { getSettings } from "../uiauth/sqliteUserSettings.js";
 import { getScopedBrokerSession, saveScopedBrokerSession, clearScopedBrokerSession } from "../brokerexecution/scopedBrokerSessions.js";
 
@@ -46,7 +47,7 @@ export function getSecretId(scope) {
   const s = requireScope(scope);
   return savedBrokerValue(s, "FYERS_SECRET_KEY") || savedBrokerValue(s, "FYERS_SECRET_ID") || "";
 }
-export function getRedirectUri(scope) { return savedBrokerValue(requireScope(scope), "FYERS_REDIRECT_URI"); }
+export function getRedirectUri(scope) { return resolveBrokerCallbackUrl("fyers", savedBrokerValue(requireScope(scope), "FYERS_REDIRECT_URI")); }
 export function getPin(scope) {
   const s = requireScope(scope);
   return savedBrokerValue(s, "FYERS_PIN") || savedBrokerValue(s, "FYERS_USER_PIN") || "";

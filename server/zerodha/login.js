@@ -11,6 +11,7 @@
 //      after successful authentication
 //======================================================
 
+import { resolveBrokerCallbackUrl } from "../utils/publicOrigin.js";
 import dotenv from "dotenv";
 dotenv.config();
 
@@ -18,6 +19,7 @@ import fs from "fs";
 import path from "path";
 
 import axios from "axios";
+import { resolveOpenerOrigin } from "../utils/requestOrigin.js";
 import { requireScopedBrokerCallback, saveScopedBrokerSession, getScopedBrokerSession, resolveBrokerSessionScope } from "../brokerexecution/scopedBrokerSessions.js";
 import { getSettings } from "../uiauth/sqliteUserSettings.js";
 
@@ -88,7 +90,7 @@ function getCallbackUrl(scope = null) {
         const saved = savedBrokerValue(scope, "ZERODHA_CALLBACK_URL");
         if (saved) return saved;
     }
-    return mayUsePlatformEnv(scope) ? (process.env.ZERODHA_CALLBACK_URL ?? "https://localhost:3001/api/zerodha/callback") : "";
+    return resolveBrokerCallbackUrl("zerodha", mayUsePlatformEnv(scope) ? (process.env.ZERODHA_CALLBACK_URL ?? "") : "");
 }
 
 //======================================================
@@ -300,7 +302,7 @@ export function registerLoginRoutes(app, requireAuth = null) {
                 // LOGIN RESPONSE
                 //==================================================
 
-                const openerOrigin = req.headers.origin || "https://ajtrade.in";
+                const openerOrigin = resolveOpenerOrigin(req);
                 res.send(`
                 <!DOCTYPE html>
                 <html>
@@ -430,7 +432,7 @@ export function registerLoginRoutes(app, requireAuth = null) {
 					);
 				} catch {}
 				
-				const openerOrigin = "https://ajtrade.in";
+				const openerOrigin = resolveOpenerOrigin(req);
 				
 				return res.status(500).type("html").send(`
 				<!DOCTYPE html>

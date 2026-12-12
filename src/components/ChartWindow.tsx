@@ -346,6 +346,7 @@
  * and present the resulting outputs to the user interface.
  ******************************************************************************/
 
+import { openBrokerLoginWithRelay } from "../utils/brokerCallbackRelay";
 import { useMemo, useEffect, useRef, useState } from "react";
 import { getMarketStateFor } from "../core/MarketCalendar";
 import { SymbolRegistry } from "../config/SymbolRegistry";
@@ -3671,11 +3672,7 @@ useEffect(() => {
 		// existing ChartWindow.
 		//------------------------------------------------
 	
-		window.open(
-			"/api/fyers/login",
-			"_blank",
-			"width=500,height=700"
-		);
+		openBrokerLoginWithRelay("fyers", "/api/fyers/login");
 	
 	}
 
@@ -3693,15 +3690,7 @@ useEffect(() => {
 			"Opening Alice Blue authentication..."
 		);
 	
-		window.open(
-	
-			"/api/aliceblue/login?force=1",
-	
-			"_blank",
-	
-			"width=500,height=700"
-	
-		);
+		openBrokerLoginWithRelay("aliceblue", "/api/aliceblue/login?force=1");
 	
 	}
 	
@@ -4411,10 +4400,7 @@ if (event.data?.status !== "success") {
 				
 										<button
 											onClick={() =>
-												window.open(
-													"/api/zerodha/login",
-													"_blank"
-												)
+												openBrokerLoginWithRelay("zerodha", "/api/zerodha/login")
 											}
 										>
 											Login to Zerodha

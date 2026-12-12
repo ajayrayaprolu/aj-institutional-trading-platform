@@ -1,6 +1,7 @@
 //================================
 // src/pages/BrokersIntegrations.tsx
 //===================================
+import { callbackPlaceholder, loadCallbackDefaults } from "../utils/brokerCallbackRelay";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   Activity,
@@ -129,6 +130,8 @@ const categoryLabels = [
 ] as const;
 
 export default function BrokersIntegrations() {
+  const [, setCallbackHintTick] = useState(0);
+  useEffect(() => { void loadCallbackDefaults().then(() => setCallbackHintTick((n) => n + 1)); }, []);
   const { theme } = useTheme();
   const light = theme === "light";
   const [statuses, setStatuses] = useState<Record<string, ConfigKeyStatus>>({});
@@ -555,7 +558,7 @@ export default function BrokersIntegrations() {
                           autoComplete="new-password"
                           spellCheck={false}
                           value={drafts[field.key] || ""}
-                          placeholder={statuses[field.key]?.configured ? "Saved — leave blank to keep" : (field.placeholder || "Enter value")}
+                          placeholder={statuses[field.key]?.configured ? "Saved — leave blank to keep" : (callbackPlaceholder(field.key) || field.placeholder || "Enter value")}
                           onChange={(event) => setDrafts((previous) => ({ ...previous, [field.key]: event.target.value }))}
                         />
                         {statuses[field.key]?.configured && <span style={{ color: colors.muted, fontSize: 10, fontWeight: 500 }}>{statuses[field.key]?.source || "Saved on server"}</span>}

@@ -992,6 +992,8 @@ export class ExecutionService {
           ? `${brokerLabel} refused to place this order (HTTP ${brokerStatus}). Most common causes: the public IP of this server is not whitelisted for order placement at ${brokerLabel}, the access token expired, or the token has no trading permission. Check the static IP and token in your ${brokerLabel} API settings, then reconnect.`
           : brokerStatus===429
             ? `${brokerLabel} is rate limiting orders (HTTP 429). Wait a few seconds and try again.`
+            : /whitelist|static ip|ip address/i.test(brokerDetail)
+            ? `${brokerLabel} refused the order (HTTP ${brokerStatus}): ${brokerDetail} Save the IP shown in this message in your ${brokerLabel} API settings. Brokers usually allow IP changes only about once a week, so a fixed IP is the reliable fix.` // AJ_IP_MESSAGE_V1
             : `${brokerLabel} rejected the order (HTTP ${brokerStatus}${brokerDetail ? `: ${brokerDetail}` : ""}). Common reasons: not enough funds or margin, order type not allowed for this contract, invalid quantity, or market closed.`;
       console.warn(`[LIVE ORDER] broker=${name} http=${brokerStatus} code=${error?.code ?? "UNKNOWN"} reject=${definiteReject} detail=${brokerDetail || "(none)"}`);
       store.recordLiveSubmissionError(name, scopedAccountKey, intent.order.recordKey, { code: String(error?.code ?? "BROKER_SUBMISSION_UNCERTAIN"), httpStatus:brokerStatus, message:readableMessage });

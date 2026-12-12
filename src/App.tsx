@@ -2,6 +2,7 @@
 //  src/App.tsx
 //=============================
 
+import { offerBrokerCallbackRelay } from "./utils/brokerCallbackRelay";
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import AlgoHome from "./pages/AlgoHome";
 
@@ -654,6 +655,8 @@ function App() {
       window.alert("The broker login popup was blocked. Allow popups for this site and try again.");
       return;
     }
+
+    offerBrokerCallbackRelay(nextFeed, popup);
 
     let finalized = false;
     const authHandles: {

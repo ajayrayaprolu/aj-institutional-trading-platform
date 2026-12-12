@@ -1,0 +1,299 @@
+SL PSYCHOLOGY SCAN 3  2026-12-11 18:45
+
+==========================================================================================
+A. Exit a single position - client side (AlgoHome exitPosition)
+==========================================================================================
+--- src\pages\AlgoHome.tsx  lines 2815-2850
+ 2815:       await refreshProposalQueue();
+ 2816:       if (mode === "paper") setExecutionRefreshVersion((value) => value + 1); else await refreshBrokerData();
+ 2817:     } catch (error) { setProposalQueueMessage(error instanceof Error ? error.message : "Approved queue did not execute."); }
+ 2818:     finally { setProposalQueueBusy(false); }
+ 2819:   };
+ 2820: 
+ 2821:   const exitPosition = async (position: Position) => {
+ 2822:     const mode = position.reportMode === "PT" ? "paper" : "quick";
+ 2823:     const session = getClientMarketSession(position.exchange);
+ 2824:     if (!session.isOpen) { setPositionActionMessage(session.message); return; }
+ 2825:     if (!window.confirm(`Exit ${position.symbol} · ${position.qty} units from the ${mode === "quick" ? "selected live broker account" : "paper simulation"}?`)) return;
+ 2826:     setPositionActionBusy(true); setPositionActionMessage("");
+ 2827:     try {
+ 2828:       const response = await fetch(`/api/execution/positions/${encodeURIComponent(position.positionKey)}/exit`, {
+ 2829:         method: "POST", credentials: "include", cache: "no-store",
+ 2830:         headers: { Accept: "application/json", "Content-Type": "application/json" },
+ 2831:         body: JSON.stringify({ broker: feed, accountKey: "primary", mode, confirmExit: true }),
+ 2832:       });
+ 2833:       const payload = await response.json().catch(() => null);
+ 2834:       if (!response.ok || payload?.success !== true) throw new Error(payload?.message || "Position exit was not submitted.");
+ 2835:       setPositionActionMessage("Exit order acknowledged. The position remains open until reconciliation confirms it is flat.");
+ 2836:       if (mode === "paper") setExecutionRefreshVersion((value) => value + 1); else await refreshBrokerData();
+ 2837:     } catch (error) { setPositionActionMessage(error instanceof Error ? error.message : "Position exit failed."); }
+ 2838:     finally { setPositionActionBusy(false); }
+ 2839:   };
+ 2840: 
+ 2841:   const exitAllPositions = async () => {
+ 2842:     const brokerCount = openPositions.filter((position) => position.reportMode !== "PT").length;
+ 2843:     const paperCount = openPositions.filter((position) => position.reportMode === "PT").length;
+ 2844:     if (!openPositions.length) { setPositionActionMessage("There are no open positions in the selected broker and Paper Trade snapshots."); return; }
+ 2845:     const warning = [
+ 2846:       brokerCount ? `${brokerCount} broker position(s) will receive live market exit requests.` : "",
+ 2847:       paperCount ? `${paperCount} Paper Trade position(s) will receive simulated exits.` : "",
+ 2848:     ].filter(Boolean).join("\n");
+ 2849:     if (!window.confirm(`${warning}\n\nContinue?`)) return;
+ 2850:     setPositionActionBusy(true); setPositionActionMessage("");
+
+==========================================================================================
+B. Exit a single position - server side (routes.js)
+==========================================================================================
+--- server\brokerexecution\routes.js  lines 588-637
+  588: 
+  589:   function validateExitMode(req, broker, scope) {
+  590:     const mode=String(req.body?.mode??req.query?.mode??'quick').toLowerCase();
+  591:     if(!['quick','paper'].includes(mode)) throw Object.assign(new Error('Select quick or paper mode.'),{code:'INVALID_EXECUTION_MODE',httpStatus:400});
+  592:     if(proposalStore.paused(scope,broker)) throw Object.assign(new Error('Execution is paused. Position exit requests were held.'),{code:'AUTO_TRADE_PAUSED',httpStatus:423});
+  593:     return mode;
+  594:   }
+  595: 
+  596:   router.post('/positions/:positionKey/exit',async(req,res)=>{
+  597:     try{
+  598:       requireFeatureForMode(req,'trade');
+  599:       const {broker,scope}=proposalContext(req);
+  600:       const mode=validateExitMode(req,broker,scope);
+  601:       if(req.body?.confirmExit!==true) throw Object.assign(new Error('Confirm this position exit before submitting.'),{code:'EXIT_CONFIRMATION_REQUIRED',httpStatus:400});
+  602:       const api=await resolveService();
+  603:       const positions=await readExitPositions(api,broker,scope,mode);
+  604:       const position=positions.find((item)=>String(item.positionKey||'')===String(req.params.positionKey));
+  605:       if(!position||Number(position.netQuantity)===0) throw Object.assign(new Error('The open position was not found in the selected account reconciliation.'),{code:'POSITION_NOT_FOUND',httpStatus:404});
+  606:       const result=await submitPositionExit(api,broker,scope,mode,position);
+  607:       return res.status(202).json({success:true,broker,accountKey:scope.accountKey,mode,positionKey:position.positionKey,exitOrder:result,reconciliationRequired:true,positionClosed:false});
+  608:     }catch(error){return handleError(res,error);}
+  609:   });
+  610: 
+  611:   router.post('/positions/exit-all',async(req,res)=>{
+  612:     try{
+  613:       requireFeatureForMode(req,'trade');
+  614:       const {broker,scope}=proposalContext(req);
+  615:       const mode=validateExitMode(req,broker,scope);
+  616:       if(req.body?.confirmExitAll!==true) throw Object.assign(new Error('Explicit Exit All confirmation is required.'),{code:'EXIT_ALL_CONFIRMATION_REQUIRED',httpStatus:400});
+  617:       const api=await resolveService();
+  618:       const positions=(await readExitPositions(api,broker,scope,mode)).filter((item)=>Number(item.netQuantity)!==0);
+  619:       const results=[];
+  620:       for(const position of positions){
+  621:         try{const exitOrder=await submitPositionExit(api,broker,scope,mode,position);results.push({positionKey:position.positionKey,status:'SUBMITTED',exitOrder});}
+  622:         catch(error){const code=String(error?.code||'POSITION_EXIT_FAILED');const unknown=Number(error?.httpStatus)>=500||/UNKNOWN|TIMEOUT|NETWORK/.test(code);results.push({positionKey:position.positionKey,status:unknown?'UNKNOWN':'FAILED',code,message:error?.message||'Position exit failed.'});}
+  623:       }
+  624:       let reconciliation={confirmed:false,openPositions:null,error:null};
+  625:       try{
+  626:         const after=mode==='paper'?await api.getPaperSnapshot(broker,{scope,accountKey:scope.accountKey}):await api.syncSnapshot(broker,{force:true,scope,accountKey:scope.accountKey});
+  627:         const open=(after?.data?.positions||[]).filter((item)=>Number(item.netQuantity)!==0);
+  628:         reconciliation={confirmed:!after?.refresh?.hasErrors&&open.length===0,openPositions:open.length,error:after?.refresh?.hasErrors?'Broker reconciliation returned partial errors.':null};
+  629:       }catch(error){reconciliation={confirmed:false,openPositions:null,error:error?.message||'Post-exit reconciliation failed.'};}
+  630:       return res.status(202).json({success:true,broker,accountKey:scope.accountKey,mode,results,reconciliation,allPositionsClosed:reconciliation.confirmed});
+  631:     }catch(error){return handleError(res,error);}
+  632:   });
+  633: 
+  634:   return router;
+  635: }
+  636: 
+  637: export default createExecutionRouter;
+
+==========================================================================================
+C. Where the execution router is mounted
+==========================================================================================
+--- server\index.js  pattern: brokerexecution|/api/execution  (11 shown)
+  L58: import { beginScopedBrokerLogin, requireScopedBrokerCallback, saveScopedBrokerSession, resolveBrokerSessionScope } from "./brokerexecution/scopedBrokerSessions.js";
+  L63: import createExecutionRouter from "./brokerexecution/routes.js";
+  L65: import brokerReadonlyRouter, { invalidateBrokerReadonlyCache } from "./brokerexecution/readonlyBrokerRoutes.js";
+  L66: import { createLivePortfolioRouter } from "./brokerexecution/livePortfolioRoutes.js"; // AJ_LIVE_PORTFOLIO_V1
+  L67: import marketAnalysisRouter from "./brokerexecution/marketAnalysisRoutes.js";
+  L68: import generateTradeSetupRoute from "./brokerexecution/generateTradeSetupRoute.js";
+  L69: import brokerConfigRouter from "./brokerexecution/brokerConfigRoutes.js";
+  L75: import { startGiftNiftyQuotePolling } from "./brokerexecution/giftNiftyQuote.js";
+  L331: if (!requestPath.startsWith("/api/execution")) return next();
+  L479: const isExecutionRequest = requestPath.startsWith("/api/execution");
+  L500: app.use("/api/execution",
+
+==========================================================================================
+D. Chart props: quickTrade type, onPositionChange, candles, hostResult, timeframe
+==========================================================================================
+--- src\charts\ChartEngine.tsx  lines 500-532
+  500:         upColor: string;
+  501:         downColor: string;
+  502:         borderUpColor: string;
+  503:         borderDownColor: string;
+  504:         wickUpColor: string;
+  505:         wickDownColor: string;
+  506:     }) => void;
+  507: 
+  508:     backgroundColor?: string;
+  509:     onBackgroundColorChange?: (color: string) => void;
+  510:     onBackgroundReset?: () => void;
+  511: 
+  512:     chartTimezone?: string;
+  513: 
+  514:     onChartTimezoneChange?: (timezone: string) => void;
+  515:     institutionalDashboardEnabled?: boolean;
+  516:     onInstitutionalDashboardChange?: (enabled: boolean) => void;
+  517:     quickTrade?: {
+  518:         symbol: string; datasource: string; exchange?: string; underlying?: string; expiry?: string;
+  519:         brokerSymbol?: string; instrumentId?: string; lotSize?: number; tickSize?: number; accountKey?: string;
+  520:         tradeMode?: "quick" | "paper" | null; product?: string; tradable?: boolean;
+  521:         strike?: number; optionType?: string; isOptionChart: boolean; premiumPrice?: number;
+  522:         signalPlan?: { direction: string; state: string; entry: number; stopLoss: number; tp1: number; tp2: number; tp3: number; timestamp: number; maxAgeMs: number } | null;
+  523:         onPositionChange?: (position: { positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; stopLoss?: number | null; tp1?: number | null; tp2?: number | null; tp3?: number | null; stopLossArmed?: boolean; tp1Armed?: boolean; tp2Armed?: boolean; tp3Armed?: boolean; trailingDistance?: number | n...
+  524:     };
+  525: }
+  526: 
+  527: 
+  528: //======================================================
+  529: 
+  530: export default function ChartEngine({
+  531: 
+  532:     chartId,
+--- src\charts\ChartEngine.tsx  pattern: hostResult\s*[:=]|const hostResult|\bcandles\s*[:=?,]|\btimeframe\s*[:=?,]|interface ChartEngineProps|type ChartEngineProps|accountKey|datasource  (40 shown)
+  L9: // - Render candles, selected overlays, AJ markers, price lines, institutional zones, and dashboard.
+  L15: // - candles, indicators, chartId, timeframe, and hostResult.
+  L170: export type ChartHostResult = HostResult & {
+  L474: export interface ChartEngineProps {
+  L480: candles:Candle[];
+  L482: timeframe:string;
+  L484: hostResult: ChartHostResult | null;
+  L518: symbol: string; datasource: string; exchange?: string; underlying?: string; expiry?: string;
+  L519: brokerSymbol?: string; instrumentId?: string; lotSize?: number; tickSize?: number; accountKey?: string;
+  L536: candles,
+  L537: timeframe,
+  L898: body: JSON.stringify({ broker: quickTrade.datasource.toLowerCase(), accountKey: quickTrade.accountKey || "primary", risk: { ...risk, lotSize: paperLotSize } }),
+  L904: window.dispatchEvent(new CustomEvent("aj:execution-order-updated", { detail: { broker: quickTrade.datasource.toLowerCase(), mode: "paper" } }));
+  L2373: }, [hostResult, candles, latestClose, symbol, indicators.ajindicator, indicators.ajspotsniper]);
+  L2498: }, [candles, chartStyle]);
+  L2515: .buildEMA(candles, activeEmaSettings.fastPeriod)
+  L2523: candles,
+  L2541: ? normalizeLineData(OverlayManager.buildEMA(candles, activeEmaSettings.slowPeriod))
+  L2544: }, [candles, indicators.ema, indicators.ema21, administrativeTerminal, activeEmaSettings.slowPeriod]);
+  L2567: const bands = OverlayManager.buildVWAPBands(candles, activeVwapSettings.bandMultiplier);
+  L2575: candles,
+  L2592: candles,
+  L2598: }, [candles, indicators.supertrend, activeSupertrendSettings.period, activeSupertrendSettings.multiplier]);
+  L2675: normalizeLineData(OverlayManager.buildRSI(candles, activeRsiSettings.period, administrativeTerminal))
+  L2677: }, [candles, indicators.rsi, activeRsiSettings.period, activeRsiSettings.overbought, activeRsiSettings.oversold, administrativeTerminal]);
+  L2693: .buildATR(candles, activeAtrPeriod)
+  L2701: candles,
+  L2783: normalizeLineData(OverlayManager.buildADX(candles, activeAdxSettings.period))
+  L2785: }, [candles, indicators.adx, activeAdxSettings.period, activeAdxSettings.strongTrend, activeAdxSettings.weakTrend]);
+  L2787: useCatalogIndicators(chart, candles, chartId, symbol, quickTrade?.datasource);
+  L2865: const fastLine = OverlayManager.buildEMA(candles, activeEmaSettings.fastPeriod);
+  L2866: const slowLine = OverlayManager.buildEMA(candles, activeEmaSettings.slowPeriod);
+  L2937: candles,
+  L3938: disabled={!quickTrade || quickTrade.tradable === false || quickTrade?.tradeMode === "paper" || String(quickTrade?.datasource || "").toLowerCase() === "indstocks"}
+  L3939: title={quickTrade?.tradeMode === "paper" ? "Paper mode does not currently simulate stop-trigger activation." : String(quickTrade?.datasource || "").toLowerCase() === "indstocks" ? "INDstocks adapter currently supports MARKET and LIMIT only." : "Submit a BUY stop-market order."}
+  L3941: if (!quickTrade || quickTrade.tradable === false || quickTrade?.tradeMode === "paper" || String(quickTrade?.datasource || "").toLowerCase() === "indstocks") return;
+  L3946: disabled={!quickTrade || quickTrade.tradable === false || quickTrade?.tradeMode === "paper" || String(quickTrade?.datasource || "").toLowerCase() === "indstocks"}
+  L3947: title={quickTrade?.tradeMode === "paper" ? "Paper mode does not currently simulate stop-trigger activation." : String(quickTrade?.datasource || "").toLowerCase() === "indstocks" ? "INDstocks adapter currently supports MARKET and LIMIT only." : "Submit a BUY stop-limit order."}
+  L3949: if (!quickTrade || quickTrade.tradable === false || quickTrade?.tradeMode === "paper" || String(quickTrade?.datasource || "").toLowerCase() === "indstocks") return;
+  L3973: timeframe,
+
+==========================================================================================
+E. Existing indicator-trailing effect (pattern to mirror)
+==========================================================================================
+--- src\charts\ChartEngine.tsx  lines 952-992
+  952:     useEffect(() => {
+  953:         if (!indicatorTrailingEnabled || executionPosition?.mode !== "paper" || !executionPosition?.positionKey) return;
+  954:         if (executionPosition.stopLossArmed !== true) return;
+  955:         const suggested = Number(hostResult?.runtimePanel?.trailingStop);
+  956:         const currentStop = Number(executionPosition.stopLoss);
+  957:         const quantity = Number(executionPosition.netQuantity);
+  958:         if (![suggested, currentStop, quantity].every(Number.isFinite) ||
+  959:             suggested <= 0 || currentStop <= 0 || quantity === 0) return;
+  960: 
+  961:         const isLong = quantity > 0;
+  962:         const improves = isLong ? suggested > currentStop : suggested < currentStop;
+  963:         if (!improves) return;
+  964: 
+  965:         const positionKey = String(executionPosition.positionKey);
+  966:         const applyKey = `${positionKey}:${suggested}`;
+  967:         if (lastIndicatorTrailKey.current === applyKey) return;
+  968:         lastIndicatorTrailKey.current = applyKey;
+  969: 
+  970:         void savePaperRisk({
+  971:             stopLoss: suggested,
+  972:             stopLossArmed: true,
+  973:             trailingDistance: null
+  974:         }).then((ok) => {
+  975:             if (!ok && lastIndicatorTrailKey.current === applyKey) lastIndicatorTrailKey.current = "";
+  976:         });
+  977:     }, [
+  978:         indicatorTrailingEnabled,
+  979:         savePaperRisk,
+  980:         executionPosition?.positionKey,
+  981:         executionPosition?.mode,
+  982:         executionPosition?.netQuantity,
+  983:         executionPosition?.stopLoss,
+  984:         executionPosition?.stopLossArmed,
+  985:         hostResult?.runtimePanel?.trailingStop
+  986:     ]);
+  987:     const saveTargetLotAllocation = () => {
+  988:         if (!executionPosition || executionPosition.mode !== "paper") return;
+  989:         const values = [targetLotAllocation.tp1, targetLotAllocation.tp2, targetLotAllocation.tp3];
+  990:         const completed = completedPaperTargets;
+  991:         if (values.some((value) => !Number.isInteger(value) || value < 0) || values.reduce((a,b) => a+b,0) !== paperLotCount ||
+  992:             [1,2,3].some((target) => completed.has(target) && values[target - 1] !== 0)) {
+
+==========================================================================================
+F. Where indicator trade levels (SL / TP) are built for the chart
+==========================================================================================
+--- src\charts\ChartEngine.tsx  lines 1202-1238
+ 1202:     // the renderer. Rendering is driven by markers,
+ 1203:     // price lines and runtime panel only.
+ 1204:     
+ 1205:     //--------------------------------------------------
+ 1206:     // TRADE LEVELS
+ 1207:     // ENTRY / SL / TP Renderer
+ 1208:     //--------------------------------------------------
+ 1209: 
+ 1210:     const priceLines = useMemo(
+ 1211:         () => indicators.ajindicator
+ 1212:             ? TradeLevelRenderer.build({
+ 1213:                 entryPrice: hostResult?.runtimePanel?.entryPrice ?? undefined,
+ 1214:                 stopLoss: hostResult?.runtimePanel?.stopLoss ?? undefined,
+ 1215:                 tp1: hostResult?.runtimePanel?.tp1 ?? undefined,
+ 1216:                 tp2: hostResult?.runtimePanel?.tp2 ?? undefined,
+ 1217:                 tp3: hostResult?.runtimePanel?.tp3 ?? undefined,
+ 1218:                 executionAllowed:
+ 1219:                     hostResult?.runtimePanel?.executionAllowed,
+ 1220:                 engineState:
+ 1221:                     hostResult?.runtimePanel?.engineState,
+ 1222: 
+ 1223:                 // TRADE-MGMT forward: hit flags, trailing SL, re-entry
+ 1224:                 tp1Hit: hostResult?.runtimePanel?.tp1Hit,
+ 1225:                 tp2Hit: hostResult?.runtimePanel?.tp2Hit,
+ 1226:                 tp3Hit: hostResult?.runtimePanel?.tp3Hit,
+ 1227:                 stopLossHit: hostResult?.runtimePanel?.stopLossHit,
+ 1228:                 trailingActive: hostResult?.runtimePanel?.trailingActive,
+ 1229:                 trailingStop: hostResult?.runtimePanel?.trailingStop,
+ 1230:                 trailingMode: hostResult?.runtimePanel?.trailingMode,
+ 1231:                 reEntryPrice: hostResult?.runtimePanel?.reEntryPrice,
+ 1232:                 reEntryStopLoss: hostResult?.runtimePanel?.reEntryStopLoss,
+ 1233: 
+ 1234:                 // RR flag forward
+ 1235:                 showRRPosition: hostResult?.runtimePanel?.showRRPosition
+ 1236:             }).levels
+ 1237:             : [],
+ 1238:         [indicators.ajindicator, hostResult?.runtimePanel]
+
+==========================================================================================
+G. Who sets or enforces stopLossArmed (does anything auto-arm or auto-trigger an SL?)
+==========================================================================================
+--- under server  pattern: stopLossArmed  (6 matches)
+  server\brokerexecution\service.js  (5)
+      L21: "stopLossArmed", "tp1Armed", "tp2Armed", "tp3Armed",
+      L764: if(distance>0 && risk.stopLossArmed === true){
+      L772: const stopHit=risk.stopLossArmed === true && Number.isFinite(stop)&&stop>0&&(isLong?price<=stop:price>=stop);
+  server\brokerexecution\store.js  (1)
+      L703: stopLossArmed: false,
+--- under src  pattern: stopLossArmed  (8 matches)
+  src\charts\ChartEngine.tsx  (6)
+      L523: onPositionChange?: (position: { positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; stopLoss?: number | null; tp1?:...
+      L717: const [executionPosition, setExecutionPosition] = useState<{ positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; st...
+  src\components\ChartQuickTradePanel.tsx  (2)
+      L9: export type ChartPosition = { positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; stopLoss?: number | null; tp1?: n...
+      L257: stopLossArmed: position.stopLossArmed === true,
+

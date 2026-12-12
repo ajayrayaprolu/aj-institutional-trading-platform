@@ -144,6 +144,8 @@ import { IndicatorSettingsStore } from "../store/IndicatorSettingsStore";
 import { TerminalIndicatorSettingsStore } from "../store/TerminalIndicatorSettingsStore";
 import { InstitutionalZonePrimitive } from "./primitives/InstitutionalZonePrimitive";
 import { TradeLevelRenderer } from "./TradeLevelRenderer";
+import { MENTAL_SL_AUTO_EXIT_LIVE, MENTAL_SL_REQUIRED_CLOSES, buildMentalSlView, clearMentalSlState, evaluateMentalSl, loadMentalSlState, logMentalSlEvent, playDangerBell, saveMentalSlState } from "./MentalSlGuard";
+import type { MentalSlState, MentalSlView, SlExecutionMode } from "./MentalSlGuard";
 import { TradeLevelSegmentsPrimitive } from "../indicators/AJSpotSniper/TradeLevelSegmentsPrimitive";
 import { getMarketStateFor } from "../core/MarketCalendar";
 import { ActiveChartStore } from "../store/ActiveChartStore";
@@ -722,7 +724,16 @@ export default function ChartEngine({
     const [executionRiskError, setExecutionRiskError] = useState("");
     // Per-chart execution preferences. Defaults preserve current execution behaviour.
     const [targetConfirmationEnabled, setTargetConfirmationEnabled] = useState(true);
-    const [slExecutionMode, setSlExecutionMode] = useState<"positional" | "mental">("positional");
+    const [slExecutionMode, setSlExecutionModeState] = useState<SlExecutionMode>(() => {
+        try { return window.localStorage.getItem("aj-sl-execution-mode") === "mental" ? "mental" : "positional"; } catch { return "positional"; }
+    });
+    const setSlExecutionMode = useCallback((next: SlExecutionMode | ((current: SlExecutionMode) => SlExecutionMode)) => {
+        setSlExecutionModeState((current) => {
+            const resolved = typeof next === "function" ? next(current) : next;
+            try { window.localStorage.setItem("aj-sl-execution-mode", resolved); } catch { /* storage unavailable: mode still applies this session */ }
+            return resolved;
+        });
+    }, []);
     const [, setRiskOverlayPulse] = useState(0);
     const paperLotSize = Math.max(1, Math.trunc(Number(quickTrade?.lotSize) || 1));
     const paperLotCount = Math.max(1, Math.ceil(Math.abs(Number(executionPosition?.netQuantity) || 0) / (quickTrade?.isOptionChart ? paperLotSize : 1)));
@@ -838,6 +849,7 @@ export default function ChartEngine({
 
     const startExecutionRiskDrag = (event: ReactPointerEvent<HTMLButtonElement>, key: "stopLoss" | "tp1" | "tp2" | "tp3") => {
         if (!quickTrade || executionPosition?.mode !== "paper" || !executionPosition.positionKey || !chartRef.current || !candleSeries.current) return;
+        if (slExecutionMode === "mental" && key === "stopLoss") { setExecutionRiskError("Mental SL mode: the SL is watched on candle closes and cannot be dragged. Switch to Positional to place an SL order."); return; }
         event.preventDefault();
         event.stopPropagation();
         setExecutionRiskPending(null);
@@ -1015,6 +1027,124 @@ export default function ChartEngine({
         return () => { cancelled = true; };
     }, [savePaperRisk, executionPosition?.positionKey, executionPosition?.mode, executionPosition?.targetAllocationMode, targetAllocationWeights.tp1, targetAllocationWeights.tp2, targetAllocationWeights.tp3]);
 
+    // AJ_MENTAL_SL_GUARD_V1
+    // Mental SL: the indicator SL is watched on CLOSED candles (wicks ignored).
+    // 1st close beyond = danger bell + banner, 2nd consecutive close beyond = forced exit.
+    // Auto-exit is Paper-only unless MENTAL_SL_AUTO_EXIT_LIVE is set to true in MentalSlGuard.ts.
+    const mentalSlStateRef = useRef<MentalSlState | null>(null);
+    const mentalSlExitStarted = useRef("");
+    const mentalSlLineRef = useRef<IPriceLine | null>(null);
+    const [mentalSlView, setMentalSlView] = useState<MentalSlView | null>(null);
+
+    const mentalSlExit = useCallback(async (): Promise<boolean> => {
+        if (!quickTrade || !executionPosition?.positionKey) return false;
+        const broker = quickTrade.datasource.toLowerCase();
+        try {
+            const response = await fetch(`/api/execution/positions/${encodeURIComponent(String(executionPosition.positionKey))}/exit`, {
+                method: "POST", credentials: "include", cache: "no-store",
+                headers: { Accept: "application/json", "Content-Type": "application/json" },
+                body: JSON.stringify({ broker, accountKey: quickTrade.accountKey || "primary", mode: executionPosition.mode, confirmExit: true }),
+            });
+            const payload = await response.json().catch(() => null);
+            if (!response.ok || payload?.success !== true) throw new Error(payload?.message || "Mental SL exit was not submitted.");
+            window.dispatchEvent(new CustomEvent("aj:execution-order-updated", { detail: { broker, mode: executionPosition.mode } }));
+            return true;
+        } catch (cause) {
+            setExecutionRiskError(cause instanceof Error ? cause.message : "Mental SL exit failed.");
+            return false;
+        }
+    }, [quickTrade, executionPosition?.positionKey, executionPosition?.mode]);
+
+    const runMentalSlExit = useCallback(async () => {
+        const current = mentalSlStateRef.current;
+        if (!current) return;
+        mentalSlExitStarted.current = current.positionKey;
+        const ok = await mentalSlExit();
+        const next: MentalSlState = { ...current, phase: ok ? "exited" : "exit_failed" };
+        mentalSlStateRef.current = next;
+        saveMentalSlState(next);
+        logMentalSlEvent({ t: Date.now(), positionKey: next.positionKey, symbol, mode: String(executionPosition?.mode ?? ""), event: ok ? "exit_ok" : "exit_failed", level: next.level, close: 0 });
+        if (!ok) { mentalSlExitStarted.current = ""; playDangerBell("exit"); }
+        setMentalSlView(buildMentalSlView(next, MENTAL_SL_REQUIRED_CLOSES));
+    }, [mentalSlExit, symbol, executionPosition?.mode]);
+
+    useEffect(() => {
+        const position = executionPosition;
+        const quantity = Number(position?.netQuantity);
+        const active = slExecutionMode === "mental" && !!position?.positionKey && Number.isFinite(quantity) && quantity !== 0;
+        if (!active || !position) {
+            if (mentalSlStateRef.current) clearMentalSlState(mentalSlStateRef.current.positionKey);
+            mentalSlStateRef.current = null;
+            mentalSlExitStarted.current = "";
+            setMentalSlView((current) => (current && current.phase === "exited" && slExecutionMode === "mental" ? current : null));
+            return;
+        }
+
+        const positionKey = String(position.positionKey);
+        const previous = mentalSlStateRef.current && mentalSlStateRef.current.positionKey === positionKey
+            ? mentalSlStateRef.current
+            : loadMentalSlState(positionKey);
+        const autoExit = position.mode === "paper" || MENTAL_SL_AUTO_EXIT_LIVE;
+        const result = evaluateMentalSl({
+            state: previous,
+            positionKey,
+            netQuantity: quantity,
+            averagePrice: Number(position.averagePrice),
+            indicatorStop: Number(hostResult?.runtimePanel?.stopLoss),
+            trailingStop: indicatorTrailingEnabled ? Number(hostResult?.runtimePanel?.trailingStop) : Number.NaN,
+            candles: candles as unknown as ReadonlyArray<{ time: unknown; close: unknown }>,
+            requiredCloses: MENTAL_SL_REQUIRED_CLOSES,
+            autoExit,
+        });
+
+        mentalSlStateRef.current = result.state;
+        if (result.state && (result.events.length > 0 || !previous
+            || previous.lastEvaluatedTime !== result.state.lastEvaluatedTime || previous.level !== result.state.level)) {
+            saveMentalSlState(result.state);
+        }
+        for (const event of result.events) {
+            logMentalSlEvent({ t: Date.now(), positionKey, symbol, mode: String(position.mode), event, level: result.state?.level ?? 0, close: Number.isFinite(result.eventClose) ? result.eventClose : 0 });
+        }
+        if (result.events.includes("exit")) playDangerBell("exit");
+        else if (result.events.includes("warning")) playDangerBell("warning");
+
+        const nextView = buildMentalSlView(result.state, MENTAL_SL_REQUIRED_CLOSES);
+        setMentalSlView((current) => (current && current.phase === nextView.phase && current.level === nextView.level
+            && current.closesBeyond === nextView.closesBeyond && current.text === nextView.text ? current : nextView));
+
+        if (result.events.includes("exit") && autoExit && mentalSlExitStarted.current !== positionKey) void runMentalSlExit();
+    }, [
+        slExecutionMode,
+        executionPosition?.positionKey,
+        executionPosition?.netQuantity,
+        executionPosition?.averagePrice,
+        executionPosition?.mode,
+        candles,
+        symbol,
+        hostResult?.runtimePanel?.stopLoss,
+        hostResult?.runtimePanel?.trailingStop,
+        indicatorTrailingEnabled,
+        runMentalSlExit
+    ]);
+
+    // Dashed amber "MENTAL SL" line on the chart at the watched level.
+    useEffect(() => {
+        const series = candleSeries.current;
+        if (mentalSlLineRef.current && series) {
+            try { series.removePriceLine(mentalSlLineRef.current); } catch { /* chart was rebuilt */ }
+        }
+        mentalSlLineRef.current = null;
+        if (!series || !mentalSlView || mentalSlView.phase === "waiting" || mentalSlView.phase === "exited" || !(mentalSlView.level > 0)) return;
+        mentalSlLineRef.current = series.createPriceLine({
+            price: mentalSlView.level,
+            color: "#f59e0b",
+            lineWidth: 2,
+            lineStyle: 2,
+            axisLabelVisible: true,
+            title: "MENTAL SL",
+        });
+    }, [mentalSlView?.level, mentalSlView?.phase, candles.length]);
+
     const adjustPaperTargetAllocation = async (key: "tp1" | "tp2" | "tp3", direction: -1 | 1) => {
         if (!executionPosition || executionPosition.mode !== "paper" || completedPaperTargets.has(Number(key.slice(2)))) return;
         const next = { ...targetLotAllocation };
@@ -1048,6 +1178,7 @@ export default function ChartEngine({
         { key: "tp3" as const, price: executionRiskDrag?.key === "tp3" ? executionRiskDrag.price : (Number(executionPosition.tp3) > 0 ? executionPosition.tp3 : executionPosition.averagePrice), title: "TARGET 3", color: "#15803d" },
     ].map((level, index) => ({ ...level, lane: index, y: Number(candleSeries.current?.priceToCoordinate(Number(level.price))) }))
       .filter((level) => {
+          if (slExecutionMode === "mental" && level.key === "stopLoss") return false;
           if (level.key.startsWith("tp") && completedPaperTargets.has(Number(level.key.slice(2)))) return false;
           if (completedPaperTargets.size === 0 && level.key === "tp2" && paperLotCount < 2) return false;
           if (completedPaperTargets.size === 0 && level.key === "tp3" && paperLotCount < 3) return false;
@@ -3803,6 +3934,51 @@ chart.current.subscribeCrosshairMove((param) => {
                     ⚙
                 </button>
 
+                {slExecutionMode === "mental" && mentalSlView && (() => {
+                    const phase = mentalSlView.phase;
+                    const alarm = phase === "warned" || phase === "exit_due" || phase === "exiting" || phase === "exited" || phase === "exit_failed";
+                    const pulse = phase === "warned" || phase === "exit_due" || phase === "exit_failed";
+                    const canExit = phase === "warned" || phase === "exit_due" || phase === "exit_failed";
+                    const canDismiss = phase === "exited" || phase === "exit_failed";
+                    return (
+                        <div
+                            role="alert"
+                            style={{
+                                position: "absolute", top: 8, left: "50%", transform: "translateX(-50%)", zIndex: 1200,
+                                maxWidth: "92%", display: "flex", alignItems: "center", gap: 10,
+                                padding: alarm ? "10px 16px" : "4px 10px", borderRadius: 8,
+                                background: alarm ? "#b91c1c" : "rgba(245, 158, 11, 0.16)",
+                                color: alarm ? "#ffffff" : "#f59e0b",
+                                border: alarm ? "2px solid #fecaca" : "1px solid #f59e0b",
+                                fontSize: alarm ? 14 : 11, fontWeight: alarm ? 800 : 600,
+                                boxShadow: alarm ? "0 0 18px rgba(239, 68, 68, 0.75)" : "none",
+                                animation: pulse ? "ajMentalSlPulse 0.9s ease-in-out infinite" : undefined,
+                            }}
+                        >
+                            <style>{"@keyframes ajMentalSlPulse{0%,100%{opacity:1}50%{opacity:.6}}"}</style>
+                            {alarm && <span style={{ fontSize: 18 }}>{"\u26A0"}</span>}
+                            <span>{mentalSlView.text}</span>
+                            {canExit && (
+                                <button
+                                    type="button"
+                                    onClick={() => { void runMentalSlExit(); }}
+                                    style={{ padding: "4px 12px", borderRadius: 6, border: "1px solid #ffffff", background: "#ffffff", color: "#b91c1c", fontWeight: 800, cursor: "pointer" }}
+                                >
+                                    {phase === "exit_failed" ? "RETRY EXIT" : "EXIT NOW"}
+                                </button>
+                            )}
+                            {canDismiss && (
+                                <button
+                                    type="button"
+                                    onClick={() => setMentalSlView(null)}
+                                    style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid #fecaca", background: "transparent", color: "#ffffff", fontWeight: 700, cursor: "pointer" }}
+                                >
+                                    OK
+                                </button>
+                            )}
+                        </div>
+                    );
+                })()}
                 {showChartSettings && (
                     <ChartSettingsPanel
                         colors={resolvedCandleColors}

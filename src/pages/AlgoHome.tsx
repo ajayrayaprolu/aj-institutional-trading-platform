@@ -13,6 +13,7 @@
 // - Existing Terminal / ChartWindow remain untouched.
 // ============================================================
 
+import { openBrokerLoginWithRelay } from "../utils/brokerCallbackRelay";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "../theme/ThemeContext";
@@ -1988,13 +1989,13 @@ function BrokerStatusIndicator({ broker, compact = false }: {
         if (!canReconnect) return;
         event.preventDefault();
         event.stopPropagation();
-        window.open(broker === "aliceblue" ? "/api/aliceblue/login?force=1" : broker === "zerodha" ? "/api/zerodha/login" : "/api/fyers/login", "_blank", "noopener,noreferrer");
+        openBrokerLoginWithRelay(broker, broker === "aliceblue" ? "/api/aliceblue/login?force=1" : broker === "zerodha" ? "/api/zerodha/login" : "/api/fyers/login");
       }}
       onKeyDown={(event) => {
         if (!canReconnect || (event.key !== "Enter" && event.key !== " ")) return;
         event.preventDefault();
         event.stopPropagation();
-        window.open(broker === "aliceblue" ? "/api/aliceblue/login?force=1" : broker === "zerodha" ? "/api/zerodha/login" : "/api/fyers/login", "_blank", "noopener,noreferrer");
+        openBrokerLoginWithRelay(broker, broker === "aliceblue" ? "/api/aliceblue/login?force=1" : broker === "zerodha" ? "/api/zerodha/login" : "/api/fyers/login");
       }}
       title={`${broker.toUpperCase()}: ${state.label}`}
       data-aj-reconnect="true"
