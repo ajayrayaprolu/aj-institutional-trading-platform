@@ -687,7 +687,7 @@ function App() {
         message?: string;
       } | null;
 
-      if (message?.type !== "AJTRADE_BROKER_AUTH" || message.provider !== nextFeed) return;
+      if (message?.type !== "AJ_BROKER_AUTH" || message.provider !== nextFeed) return;
 
       if (message.status === "error") {
         if (finalized) return;

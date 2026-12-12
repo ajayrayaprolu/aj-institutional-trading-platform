@@ -3705,7 +3705,7 @@ useEffect(() => {
 		) {
 	
 			if (
-                    event.data?.type !== "AJTRADE_BROKER_AUTH" ||
+                    event.data?.type !== "AJ_BROKER_AUTH" ||
                     event.data?.provider !== "fyers"
             ) {
                     return;
@@ -3795,7 +3795,7 @@ useEffect(() => {
 		) {
 	
 			if (
-    event.data?.type !== "AJTRADE_BROKER_AUTH" ||
+    event.data?.type !== "AJ_BROKER_AUTH" ||
     event.data?.provider !== "aliceblue"
 ) {
     return;
