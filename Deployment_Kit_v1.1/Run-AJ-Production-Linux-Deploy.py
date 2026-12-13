@@ -3668,6 +3668,7 @@ def prepare_application_env(source: Path, network: dict) -> dict:
         "FRONTEND_PORT": str(network["frontend_port"]),
     }
     updates["AJ_PROXY_EXTERNAL"] = "1" if network.get("ingress_mode") == "shared-existing-aj-proxy" else "0"
+    updates["AJ_DEPLOYMENT_MODE"] = "local" if network.get("local_only") else "public"
     for key, value in (network.get("existing_env_values") or {}).items():
         if key not in updates and key not in obsolete:
             updates[key] = value
@@ -5909,6 +5910,7 @@ def publish_website_configuration() -> int:
         elif new_origin not in auth_text:
             raise RuntimeError("Unsupported authRoutes.js origin policy. .env/routes were not yet updated; review the auth source before publishing aliases.")
     _publish_write_env(env_path, {"AJ_PUBLIC_ORIGIN": "https://" + host,
+                                  "AJ_DEPLOYMENT_MODE": "public",
                                   "AJ_PUBLIC_HOST": host,
                                   "AJ_ALLOWED_BROWSER_ORIGINS": ",".join(origins),
                                   "PROXY_HOST": "0.0.0.0"})

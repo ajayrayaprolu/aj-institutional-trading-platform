@@ -248,7 +248,7 @@ try:
     origin=f"https://{website_host}"
     (netdir/"deployment-network.json").write_text(json.dumps({"origin":origin,"hostname":website_host,"backend_port":backend_port,"https_port":https_port,"frontend_port":frontend_port},indent=2)+"\n")
     env_file=work/"aj.env"
-    env_file.write_text(f"NODE_ENV=production\nAJ_PUBLIC_ORIGIN={origin}\nPORT={backend_port}\nBACKEND_PORT={backend_port}\nHTTPS_PORT={https_port}\nPROXY_PORT={https_port}\nVITE_PORT={frontend_port}\nFRONTEND_PORT={frontend_port}\n")
+    env_file.write_text(f"NODE_ENV=production\nAJ_PUBLIC_ORIGIN={origin}\nPORT={backend_port}\nBACKEND_PORT={backend_port}\nHTTPS_PORT={https_port}\nPROXY_PORT={https_port}\nVITE_PORT={frontend_port}\nFRONTEND_PORT={frontend_port}\nAJ_DEPLOYMENT_MODE=public\n")
     run(["sudo","install","-d","-m","0755","/etc/ajalgohomes"])
     run(["sudo","install","-m","0644",str(env_file),"/etc/ajalgohomes/aj.env"])
     service=destp/"deployment-kit"/"Install-Linux-Systemd-Service.py"

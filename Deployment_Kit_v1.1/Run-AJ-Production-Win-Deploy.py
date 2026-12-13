@@ -4284,6 +4284,7 @@ def prepare_application_env(source: Path, network: dict) -> dict:
         "FRONTEND_PORT": str(network["frontend_port"]),
     }
     updates["AJ_PROXY_EXTERNAL"] = "1" if network.get("ingress_mode") == "shared-existing-aj-proxy" else "0"
+    updates["AJ_DEPLOYMENT_MODE"] = "local" if network.get("local_only") else "public"
     for key, value in (network.get("existing_env_values") or {}).items():
         if key not in updates and key not in obsolete:
             updates[key] = value
