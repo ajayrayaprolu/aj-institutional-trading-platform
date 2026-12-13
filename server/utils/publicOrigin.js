@@ -1,9 +1,12 @@
-// AJALGOHOMES_DEPLOYMENT_MODE_V1
+// AJALGOHOMES_DEPLOYMENT_MODE_V2
 // AjAlgoHomes - public origin and broker callback defaults.
 // AJ_PUBLIC_ORIGIN is the address users open the app on.
 //  - public deployment (https + a domain that resolves to a public IP): broker callbacks are <origin>/api/<broker>/callback
 //  - anything else (localhost, unresolved or private address, http): broker callbacks are https://localhost:<PORT>/api/<broker>/callback
 // A callback saved by the user (Integrations & Settings) always wins; the default only applies when none is saved.
+// AJ_PUBLIC_ORIGIN must be ONE origin (scheme + host [+ port]); put extra browser origins in AJ_ALLOWED_BROWSER_ORIGINS.
+// AJ_DEPLOYMENT_MODE=local|public overrides the automatic detection (for example a domain that exists in public DNS
+// but is not served by this machine: set local, so broker callbacks default to https://localhost:<PORT>).
 import dns from "node:dns/promises";
 import net from "node:net";
 
@@ -41,8 +44,14 @@ export function getPublicOrigin() {
     return u.origin;
 }
 // Lenient: "" when unset or invalid.
+let warnedInvalid = false;
 export function getConfiguredOrigin() {
-    const u = parseOrigin(process.env.AJ_PUBLIC_ORIGIN);
+    const raw = String(process.env.AJ_PUBLIC_ORIGIN || "").trim();
+    const u = parseOrigin(raw);
+    if (raw && !u && !warnedInvalid) {
+        warnedInvalid = true;
+        console.warn("[ORIGIN] AJ_PUBLIC_ORIGIN must be a single origin such as https://www.example.com (no comma list, path or credentials). It is being ignored. Use AJ_ALLOWED_BROWSER_ORIGINS for additional browser origins.");
+    }
     return u ? u.origin : "";
 }
 
@@ -62,7 +71,14 @@ let cache = { mode: "local", origin: "", host: "", reason: "not checked yet", ch
 export async function refreshDeploymentMode() {
     const origin = getConfiguredOrigin();
     const next = { mode: "local", origin, host: "", reason: "", checkedAt: Date.now() };
-    if (!origin) next.reason = "AJ_PUBLIC_ORIGIN is not set";
+    const forced = String(process.env.AJ_DEPLOYMENT_MODE || "").trim().toLowerCase();
+    if (forced === "local" || forced === "public") {
+        next.mode = forced; next.reason = "forced by AJ_DEPLOYMENT_MODE";
+        if (origin) next.host = new URL(origin).hostname.toLowerCase();
+        cache = next;
+        return next;
+    }
+    if (!origin) next.reason = "AJ_PUBLIC_ORIGIN is not set or is not a single valid origin";
     else {
         const u = new URL(origin);
         const host = u.hostname.toLowerCase();
@@ -93,7 +109,7 @@ export function getRecommendedBrokerCallbackUrl(broker) {
     const name = String(broker || "").trim().toLowerCase();
     const callbackPath = BROKER_CALLBACK_PATHS[name];
     if (!callbackPath) throw new Error("Unsupported broker: " + name + ". Supported brokers: " + Object.keys(BROKER_CALLBACK_PATHS).join(", "));
-    if (getDeploymentMode() === "public") return new URL(callbackPath, getPublicOrigin()).toString();
+    if (getDeploymentMode() === "public" && getConfiguredOrigin()) return new URL(callbackPath, getPublicOrigin()).toString();
     const port = String(process.env.PORT || "3001").trim() || "3001";
     return "https://localhost:" + port + callbackPath;
 }
