@@ -13,13 +13,19 @@ This folder contains exactly one runtime launcher: `ajalgohomes.js`.
 
     # Start production (HTTPS proxy + backend)
     node ajalgohomes -start production
+	ajalgohomes -stop
+	ajalghomes -start production
 
     # Start only the shared HTTPS proxy
     node ajalgohomes -start proxy
-
+    ajalgohomes -stop proxy
+	ajalgohomes -start proxy
+	
     # Start only the backend
     node ajalgohomes -start backend
-
+    ajalgohomes -stop backend
+	ajalgohomes -start backend
+	
     # Start with trace mode
     node ajalgohomes -start trace
 
