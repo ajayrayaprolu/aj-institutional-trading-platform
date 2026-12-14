@@ -298,7 +298,16 @@ router.put("/", (req, res) => {
     return res.json({ success: true, message: "Saved and verified.", savedFiles: result.savedFiles, backupCreated: result.backupCreated, envModified: false, restartRequired: false, keys: makeResponseKeys(combined, scope) });
   } catch (error) {
     console.error("[CONFIG] Save failed:", String(error?.message || error));
-    return res.status(500).json({ success: false, error: "Configuration save failed. The SQLite transaction failed; previous values were retained where the transaction rolled back." });
+    // AJ_CONFIG_REASON: say WHY the save failed using a fixed phrase (never the raw error text).
+    const failure = String(error?.message || error);
+    const reason = /AJ_CONFIG_ENCRYPTION_KEY/.test(failure) ? "the server process has no valid AJ_CONFIG_ENCRYPTION_KEY"
+      : /unable to authenticate data|unsupported state|unknown encrypted settings format/i.test(failure) ? "stored values cannot be decrypted with the server's AJ_CONFIG_ENCRYPTION_KEY"
+      : /SQLITE_BUSY|database is locked/i.test(failure) ? "the database is locked by another process"
+      : /readonly|read-only/i.test(failure) ? "the database is read-only for the server process"
+      : /constraint/i.test(failure) ? "a database constraint rejected the value"
+      : /cannot verify broker assignments/i.test(failure) ? "the server could not read your broker assignments"
+      : "see the server console line starting [CONFIG] Save failed";
+    return res.status(500).json({ success: false, reason, error: `Configuration save failed: ${reason}. Previous values were retained.` });
   }
 });
 

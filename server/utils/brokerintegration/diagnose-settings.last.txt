@@ -1,0 +1,85 @@
+
+=== 1. AJ_CONFIG_ENCRYPTION_KEY ===
+  [ OK ] Key found in the process environment, valid. Fingerprint: a5d9426f  (must be the same every run and the same as when the credentials were saved)
+
+=== 2. Database file ===
+         server\uiauth\data\aj-auth.sqlite  324 KB  modified 2026-12-13T10:17:33.824Z   <- the server uses this one (process.cwd()/server/uiauth/data)
+  [ OK ] File is readable and writable by this user.
+  [ OK ] PRAGMA quick_check: ok
+         journal_mode=wal
+
+=== 3. Settings table schema (constraints and triggers can reject keys) ===
+         table aj_user_settings
+         index sqlite_autoindex_aj_user_settings_1
+
+=== 4. Stored settings (names only) and decrypt test ===
+  tenant:19bdfa6d… / broker: 3 value(s), decrypt OK 3, FAILED 0
+  tenant:19bdfa6d… / integration: 2 value(s), decrypt OK 2, FAILED 0
+  platform:platform / broker: 13 value(s), decrypt OK 13, FAILED 0
+  user:53cbecaa… / broker: 3 value(s), decrypt OK 3, FAILED 0
+  user:a736f076… / broker: 7 value(s), decrypt OK 7, FAILED 0
+  user:6e5d1e34… / broker: 7 value(s), decrypt OK 7, FAILED 0
+  indstocks_session:ff7a2e36… / indstocks: 2 value(s), decrypt OK 2, FAILED 0
+  broker_session:WyI3MmVj… / broker-session:aliceblue: 3 value(s), decrypt OK 3, FAILED 0
+  broker_session:WyI3MmVj… / broker-session:fyers: 2 value(s), decrypt OK 2, FAILED 0
+  indstocks_session:f983f048… / indstocks: 2 value(s), decrypt OK 2, FAILED 0
+  broker_session:WyIxOWJk… / broker-session:fyers: 3 value(s), decrypt OK 3, FAILED 0
+  indstocks_session:4790660e… / indstocks: 2 value(s), decrypt OK 2, FAILED 0
+  user:8709679f… / broker: 7 value(s), decrypt OK 7, FAILED 0
+  broker_session:WyIxOWJk… / broker-session:aliceblue: 2 value(s), decrypt OK 2, FAILED 0
+  user:e0db849f… / broker: 7 value(s), decrypt OK 7, FAILED 0
+  indstocks_session:ecd28a23… / indstocks: 2 value(s), decrypt OK 2, FAILED 0
+  user:74cc6d34… / broker: 6 value(s), decrypt OK 6, FAILED 0
+  indstocks_session:84a66510… / indstocks: 2 value(s), decrypt OK 2, FAILED 0
+  broker_session:WyIxOWJk… / broker-session:zerodha: 1 value(s), decrypt OK 1, FAILED 0
+  indstocks_session:f5b81094… / indstocks: 2 value(s), decrypt OK 2, FAILED 0
+  user:af6795db… / broker: 3 value(s), decrypt OK 3, FAILED 0
+  indstocks_session:c3bcee9a… / indstocks: 2 value(s), decrypt OK 2, FAILED 0
+  broker_session:WyI3MmVj… / broker-login-pending: 1 value(s), decrypt OK 1, FAILED 0
+  broker_session:WyIxOWJk… / broker-login-pending: 1 value(s), decrypt OK 1, FAILED 0
+  indstocks_session:b72d66b4… / indstocks: 2 value(s), decrypt OK 2, FAILED 0
+  user:25227a4c… / broker: 9 value(s), decrypt OK 9, FAILED 0
+  broker_session:WyI3MmVj… / broker-session:zerodha: 2 value(s), decrypt OK 2, FAILED 0
+  user:2640702f… / broker: 7 value(s), decrypt OK 7, FAILED 0
+  user:88b60e8f… / broker: 3 value(s), decrypt OK 3, FAILED 0
+  broker_session:WyI3MmVj… / broker-session:indstocks: 1 value(s), decrypt OK 1, FAILED 0
+  broker_session:WyIxOWJk… / broker-session:indstocks: 1 value(s), decrypt OK 1, FAILED 0
+  broker_session:WyJwbGF0… / broker-session:aliceblue: 2 value(s), decrypt OK 2, FAILED 0
+  broker_session:WyJwbGF0… / broker-session:zerodha: 2 value(s), decrypt OK 2, FAILED 0
+  broker_session:WyJwbGF0… / broker-session:fyers: 2 value(s), decrypt OK 2, FAILED 0
+  broker_session:WyJwbGF0… / broker-session:indstocks: 3 value(s), decrypt OK 3, FAILED 0
+
+=== 5. Broker assignments (a non-admin user can only save brokers assigned to them) ===
+  tenant c91c0479… user 7e384985…: fyers, indstocks, aliceblue, zerodha   <- dhan NOT assigned
+  tenant c12f5812… user a83c5158…: fyers, indstocks, aliceblue, zerodha   <- dhan NOT assigned
+  tenant c12f5812… user 0a8f6eda…: fyers, indstocks, aliceblue, zerodha   <- dhan NOT assigned
+  tenant c91c0479… user 0a8f6eda…: fyers, indstocks, aliceblue, zerodha   <- dhan NOT assigned
+  tenant f628ae4c… user a83c5158…: fyers, indstocks, aliceblue, zerodha   <- dhan NOT assigned
+  tenant f628ae4c… user 0a8f6eda…: fyers, indstocks, aliceblue, zerodha   <- dhan NOT assigned
+  tenant 19bdfa6d… user 2640702f…: fyers, indstocks   <- dhan NOT assigned
+  tenant 72ec4a7d… user 25227a4c…: aliceblue, zerodha   <- dhan NOT assigned
+  tenant 72ec4a7d… user 88b60e8f…: aliceblue, zerodha   <- dhan NOT assigned
+  tenant 19bdfa6d… user b41aa85e…: fyers, indstocks   <- dhan NOT assigned
+  tenant 8f4193e7… user 98540136…: indstocks, aliceblue   <- dhan NOT assigned
+  tenant f628ae4c… user 9eb1c4ed…: fyers, indstocks   <- dhan NOT assigned
+  tenant 8f4193e7… user e6f41d86…: fyers, indstocks, aliceblue, zerodha   <- dhan NOT assigned
+  tenant 8f4193e7… user 521a8fe7…: fyers   <- dhan NOT assigned
+  tenant 8f4193e7… user 8454898e…: fyers, zerodha   <- dhan NOT assigned
+  tenant 8f4193e7… user c0d82cc7…: fyers, indstocks, aliceblue, zerodha, dhan
+  tenant 8f4193e7… user abfa4fd6…: fyers, indstocks, aliceblue, zerodha, dhan
+  tenant 19bdfa6d… user 7b239f8e…: fyers, indstocks, aliceblue, zerodha, dhan
+  tenant 8f4193e7… user ce3a5b75…: fyers, indstocks   <- dhan NOT assigned
+  tenant 8f4193e7… user b33621ee…: zerodha   <- dhan NOT assigned
+
+=== 6. Write test (rolled back, nothing is kept) ===
+  [ OK ] tenant:19bdfa6d… - inserting the 4 Dhan keys works (rolled back)
+  [ OK ] platform:platform - inserting the 4 Dhan keys works (rolled back)
+  [ OK ] user:53cbecaa… - inserting the 4 Dhan keys works (rolled back)
+  [ OK ] user:a736f076… - inserting the 4 Dhan keys works (rolled back)
+  [ OK ] user:6e5d1e34… - inserting the 4 Dhan keys works (rolled back)
+  [ OK ] indstocks_session:ff7a2e36… - inserting the 4 Dhan keys works (rolled back)
+
+=== Diagnosis ===
+  No problem found in the database/key. The save error then comes from the request itself: run the server in a console, press Save again and send me the line that starts with  [CONFIG] Save failed:
+
+Send me this whole output (it contains no secrets). The server console line  [CONFIG] Save failed: ...  right after you press Save also shows the exact reason.
