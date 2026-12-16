@@ -1,5 +1,3 @@
-import path from "node:path";
-import fs from "node:fs";
 //=====================================================================
 // telegramRoute.js   (BACKEND)   v2
 //
@@ -16,7 +14,9 @@ import fs from "node:fs";
 //   - express.json() inside the router (no dependency on global middleware)
 //   - optional `expiry` in the payload, `buildMessage` exported for tests
 //
-// .env (server side):
+// Settings are PER USER and live in the encrypted SQLite settings store
+// (group "telegram", scope = the logged-in user). Each user saves their own
+// bot token + chat id from Integrations & Settings. No .env / JSON fallback.
 //     TELEGRAM_BOT_TOKEN=123456:ABC...
 //     TELEGRAM_CHAT_ID=-1001234567890      (or @channelname)
 //
@@ -25,24 +25,26 @@ import fs from "node:fs";
 
 import express, { Router } from "express";
 import { getMarketState } from "../../src/core/MarketCalendar.ts";
+import { getSettings } from "../uiauth/sqliteUserSettings.js";
 
 const router = Router();
 
 router.use(express.json({ limit: "10kb" }));
 
 //---------------------------------------------------------------------
-// Abuse cap: max 30 messages per minute for the whole server.
+// Abuse cap: max 30 messages per minute per user.
 //---------------------------------------------------------------------
 
 const WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = 30;
-let sentTimes = [];
+const sentByUser = new Map(); // userId -> send timestamps
 
-function rateLimited() {
+function rateLimited(userId) {
     const now = Date.now();
-    sentTimes = sentTimes.filter((t) => now - t < WINDOW_MS);
-    if (sentTimes.length >= MAX_PER_WINDOW) return true;
-    sentTimes.push(now);
+    const times = (sentByUser.get(userId) || []).filter((t) => now - t < WINDOW_MS);
+    if (times.length >= MAX_PER_WINDOW) { sentByUser.set(userId, times); return true; }
+    times.push(now);
+    sentByUser.set(userId, times);
     return false;
 }
 
@@ -54,12 +56,12 @@ const ENTRY_TTL_MS = 15 * 60_000;
 const TARGET_TTL_MS = 6 * 60 * 60_000;
 const recent = new Map(); // key -> { at, ttl }
 
-function dedupeKey(p) {
+function dedupeKey(p, userId) {
     if (p.type === "TEST") return null;
     // The source is part of the key: two indicators announcing the same
     // contract must not swallow each other's message.
     const contract = [p.underlying, p.expiry || "", p.strike, p.optionType].join("|");
-    const who = p.source || "unknown";
+    const who = (userId || "anon") + "|" + (p.source || "unknown");
     return p.type === "ENTRY"
         ? `ENTRY|${who}|${contract}`
         : `TARGET${p.targetIndex}|${who}|${contract}`;
@@ -175,30 +177,32 @@ export function buildMessage(p) {
 }
 
 //---------------------------------------------------------------------
-// AJ_DYNAMIC_INTEGRATION_CONFIG_V1
-// Re-read configuration per send; no server restart is needed after a JSON save.
-const integrationDataDir = path.join(process.cwd(), "server", "UIauth", "data");
-const integrationConfigPath = path.join(integrationDataDir, "integration-config.json");
-const legacyBrokerConfigPath = path.join(integrationDataDir, "broker-config.json");
+// Per-user Telegram settings (encrypted SQLite, group "telegram").
+// Saved from Integrations & Settings by each individual user.
+//---------------------------------------------------------------------
 
-function readRuntimeIntegrationValue(key) {
-  for (const file of [integrationConfigPath, legacyBrokerConfigPath]) {
+// Channel/group ids are negative (-100xxxxxxxxxx). A saved "100xxxxxxxxxx" has
+// lost its minus sign and Telegram answers "chat not found".
+function normalizeChatId(v) {
+    const s = String(v ?? "").trim();
+    return /^100\d{9,}$/.test(s) ? "-" + s : s;
+}
+
+function readUserTelegram(req) {
+    const user = (req && (req.ajUser || req.user)) || {};
+    const userId = String(user.id ?? user.userId ?? "").trim();
+    if (!userId) return { userId: "", token: "", chatId: "" };
     try {
-      if (!fs.existsSync(file)) continue;
-      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-      const values =
-        parsed && parsed.values && typeof parsed.values === "object"
-          ? parsed.values
-          : parsed;
-      if (typeof values[key] === "string" && values[key].trim()) {
-        return values[key].trim();
-      }
-    } catch {
-      // Fall through to legacy storage/environment without logging secrets.
+        const saved = getSettings({ type: "user", id: userId }, "telegram");
+        return {
+            userId,
+            token: String(saved.TELEGRAM_BOT_TOKEN || "").trim(),
+            chatId: normalizeChatId(saved.TELEGRAM_CHAT_ID)
+        };
+    } catch (err) {
+        console.warn("[telegram] could not read saved settings:", err?.message);
+        return { userId, token: "", chatId: "" };
     }
-  }
-
-  return typeof process.env[key] === "string" ? process.env[key].trim() : "";
 }
 
 // POST /api/telegram/signal
@@ -206,20 +210,25 @@ function readRuntimeIntegrationValue(key) {
 
 router.post("/signal", async (req, res) => {
 
-    const token = readRuntimeIntegrationValue("TELEGRAM_BOT_TOKEN");
-    const chatId = readRuntimeIntegrationValue("TELEGRAM_CHAT_ID");
+    const { userId, token, chatId } = readUserTelegram(req);
+
+    if (!userId) {
+        return res.status(401).json({ ok: false, error: "Login required" });
+    }
 
     if (!token || !chatId) {
-        return res.status(503).json({ ok: false, error: "Telegram is not configured on the server (.env not loaded?)" });
+        console.warn("[telegram] not configured for user", userId, "| tokenLen=", token.length, "chatId=", chatId || "(empty)");
+        return res.status(503).json({ ok: false, error: "Telegram is not configured for your account. Save your bot token and chat id in Integrations & Settings." });
     }
 
     const payload = parsePayload(req.body);
 
     if (!payload) {
+        console.warn("[telegram] invalid payload:", JSON.stringify(req.body));
         return res.status(400).json({ ok: false, error: "Invalid payload" });
     }
 
-    const key = dedupeKey(payload);
+    const key = dedupeKey(payload, userId);
 
     if (key && isDuplicate(key)) {
         // 200 so the browser does not retry; nothing is sent to Telegram
@@ -232,6 +241,7 @@ router.post("/signal", async (req, res) => {
         const marketState = getMarketState(payload.underlying);
 
         if (marketState.market === "UNKNOWN") {
+            console.warn("[telegram] blocked UNKNOWN market:", payload.type, payload.underlying, payload.source);
             if (key) recent.delete(key);
             return res.status(400).json({
                 ok: false,
@@ -240,6 +250,7 @@ router.post("/signal", async (req, res) => {
         }
 
         if (marketState.open !== true) {
+            console.warn("[telegram] blocked market closed:", payload.type, payload.underlying, JSON.stringify(marketState));
             if (key) recent.delete(key);
             return res.status(403).json({
                 ok: false,
@@ -248,7 +259,7 @@ router.post("/signal", async (req, res) => {
         }
     }
 
-    if (rateLimited()) {
+    if (rateLimited(userId)) {
         if (key) recent.delete(key);
         return res.status(429).json({ ok: false, error: "Too many messages" });
     }
@@ -270,13 +281,15 @@ router.post("/signal", async (req, res) => {
         const data = await response.json().catch(() => ({}));
 
         if (!response.ok || data.ok === false) {
+            console.warn("[telegram] rejected:", response.status, data.description, "user=", userId, "tokenLen=", token.length, "chatId=", chatId);
             if (key) recent.delete(key); // let the browser retry
             return res.status(502).json({ ok: false, error: data.description ?? "Telegram rejected the message" });
         }
 
         return res.json({ ok: true });
 
-    } catch {
+    } catch (err) {
+        console.warn("[telegram] fetch failed:", err?.message);
         if (key) recent.delete(key);
         return res.status(502).json({ ok: false, error: "Could not reach Telegram" });
     }

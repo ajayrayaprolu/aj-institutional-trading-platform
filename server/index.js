@@ -346,9 +346,9 @@ if (__poTraceEnabled) {
 }
 // AJ_PO_TRACE_V1 END
 
-// Telegram API routes are mounted before the shared middleware, as in the
-// current application. Review the route module if it needs parsed JSON bodies.
-app.use("/api/telegram", telegramRoute);
+// AJ_TELEGRAM_USER_SCOPE_V1: Telegram is mounted further down (after cors/json), behind requireAuth,
+// because settings are per user (server/telegram/telegramRoute.js).
+
 app.use(cors());
 app.use(express.json());
 //import { registerAJSpotSniperLog } from "./utils/ajSpotSniperLog.js";
@@ -361,6 +361,7 @@ app.use("/api/market-diag", marketDiagnosticRoutes);
 // AJ_MASTER_DATA_ALERT_V1 BEGIN -- broker master-contract update alerts (tails .logs/backend.log; bell + header badges)
 startMasterDataAlertWatcher();
 app.use("/api/master-data-alerts", authRoutes.requireAuth, createMasterDataAlertRouter());
+app.use("/api/telegram", authRoutes.requireAuth, telegramRoute);
 // AJ_MASTER_DATA_ALERT_V1 END
 app.use(
     "/api/broker-readonly",

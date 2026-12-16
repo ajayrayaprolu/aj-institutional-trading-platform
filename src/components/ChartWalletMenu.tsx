@@ -1,7 +1,9 @@
+//==================================================================
 // src/components/ChartWalletMenu.tsx
 // AJ_WALLET_ICON_V1 / AJ_NAV_TOOLS_V1: wallet icon. Hover/focus/tap shows broker wallet balance and P&L.
 // Read-only: uses the existing /api/broker-readonly/:broker account route. No order APIs.
 // variant "nav" = styled like the master header icon buttons (bell/theme/profile) for the sub-navigation bar.
+//==================================================================
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type WalletState = {
@@ -113,18 +115,39 @@ export default function ChartWalletMenu({
   }, [normalized]);
 
   useEffect(() => {
-    mounted.current = true;
-    lastFetch.current = 0;
-    queueMicrotask(() => {
-      if (mounted.current) setWallet(EMPTY_STATE);
-    });
-    void refresh(true);
-    const timer = window.setInterval(() => void refresh(true), REFRESH_MS);
-    return () => {
-      mounted.current = false;
-      window.clearInterval(timer);
-      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
-    };
+      mounted.current = true;
+      lastFetch.current = 0;
+  
+      queueMicrotask(() => {
+          if (mounted.current) {
+              setWallet(EMPTY_STATE);
+          }
+      });
+  
+      // Run the initial refresh asynchronously, outside the effect's
+      // synchronous execution.
+      const initialRefresh = window.setTimeout(() => {
+          if (mounted.current) {
+              void refresh(true);
+          }
+      }, 0);
+  
+      const timer = window.setInterval(() => {
+          if (mounted.current) {
+              void refresh(true);
+          }
+      }, REFRESH_MS);
+  
+      return () => {
+          mounted.current = false;
+          window.clearTimeout(initialRefresh);
+          window.clearInterval(timer);
+  
+          if (closeTimer.current !== null) {
+              window.clearTimeout(closeTimer.current);
+              closeTimer.current = null;
+          }
+      };
   }, [normalized, refresh]);
 
   const cancelClose = () => {

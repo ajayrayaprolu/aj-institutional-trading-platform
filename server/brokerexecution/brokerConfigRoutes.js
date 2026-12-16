@@ -22,9 +22,11 @@ const brokerKeys = [
 ];
 const integrationKeys = [
   "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
-  "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID",
+  
 ];
-const allowedKeys = [...brokerKeys, ...integrationKeys];
+// AJ_TELEGRAM_USER_SCOPE_V1: Telegram is configured per individual user (never per tenant / app).
+const telegramKeys = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"];
+const allowedKeys = [...brokerKeys, ...integrationKeys, ...telegramKeys];
 
 function authDatabase() {
   try {
@@ -102,8 +104,8 @@ function resolveScope(req, res) {
   if (isPlatformAdmin(user)) {
     const requestedTenant = String(req.query?.tenantId ?? req.body?.tenantId ?? "").trim();
     return requestedTenant
-      ? { kind: "tenant", id: requestedTenant, platformActor: true }
-      : { kind: "platform", id: "platform", platformActor: true };
+      ? { kind: "tenant", id: requestedTenant, platformActor: true, userId: userIdFor(user) }
+      : { kind: "platform", id: "platform", platformActor: true, userId: userIdFor(user) };
   }
 
   const userId = userIdFor(user);
@@ -120,7 +122,7 @@ function resolveScope(req, res) {
   }
 
   // Broker credentials are user-specific. Integration settings remain tenant-scoped.
-  return { kind: "user", id: userId, tenantId, tenantRole: role, platformActor: false };
+  return { kind: "user", id: userId, tenantId, tenantRole: role, platformActor: false, userId };
 }
 
 function dbScope(scope, group) {
@@ -130,6 +132,11 @@ function dbScope(scope, group) {
       : { type: "tenant", id: scope.tenantId };
   }
   return { type: scope.kind, id: scope.id };
+}
+function telegramScope(scope) {
+  const id = String(scope.userId || (scope.kind === "user" ? scope.id : "")).trim();
+  if (!id) throw new Error("Authenticated user identity is missing; refusing unscoped Telegram settings.");
+  return { type: "user", id };
 }
 function statusFor(values, key) {
   const saved = typeof values[key] === "string" && Boolean(values[key].trim());
@@ -164,6 +171,7 @@ function assignedBrokers(scope) {
 }
 
 function keyAccessError(scope, key, operation) {
+  if (telegramKeys.includes(key)) return null;
   if (integrationKeys.includes(key)) {
     if (scope.kind === "user" && scope.tenantRole !== "tenant_admin") {
       return "Only a tenant administrator can " + operation + " tenant integration settings.";
@@ -221,14 +229,15 @@ function makeResponseKeys(values, scope) {
 function loadScopeValues(scope) {
   return {
     broker: getSettings(dbScope(scope, "broker"), "broker"),
-    integration: getSettings(dbScope(scope, "integration"), "integration")
+    integration: getSettings(dbScope(scope, "integration"), "integration"),
+    telegram: getSettings(telegramScope(scope), "telegram")
   };
 }
 
 function saveScopeValues(scope, old, incoming, deleting = []) {
-  const brokerChanges = {}, integrationChanges = {};
+  const brokerChanges = {}, integrationChanges = {}, telegramChanges = {};
   for (const [key, value] of Object.entries(incoming)) {
-    (integrationKeys.includes(key) ? integrationChanges : brokerChanges)[key] = value;
+    (telegramKeys.includes(key) ? telegramChanges : integrationKeys.includes(key) ? integrationChanges : brokerChanges)[key] = value;
   }
 
   const brokerScope = dbScope(scope, "broker");
@@ -241,6 +250,11 @@ function saveScopeValues(scope, old, incoming, deleting = []) {
 
   const brokerDeletes = deleting.filter(key => brokerKeys.includes(key));
   const integrationDeletes = deleting.filter(key => integrationKeys.includes(key));
+  const telegramDeletes = deleting.filter(key => telegramKeys.includes(key));
+  const telegramSaved = Object.keys(telegramChanges).length
+    ? setSettings(telegramScope(scope), "telegram", telegramChanges) : old.telegram;
+  const nextTelegram = telegramDeletes.length
+    ? deleteSettings(telegramScope(scope), "telegram", telegramDeletes) : telegramSaved;
 
   const nextBroker = brokerDeletes.length
     ? deleteSettings(brokerScope, "broker", brokerDeletes) : broker;
@@ -248,7 +262,7 @@ function saveScopeValues(scope, old, incoming, deleting = []) {
     ? deleteSettings(integrationScope, "integration", integrationDeletes) : integration;
 
   return {
-    values: { broker: nextBroker, integration: nextIntegration },
+    values: { broker: nextBroker, integration: nextIntegration, telegram: nextTelegram },
     backupCreated: false,
     savedFiles: ["server/uiauth/data/aj-auth.sqlite"]
   };
@@ -260,7 +274,7 @@ router.get("/", (req, res) => {
   if (!scope) return;
   try {
     const values = loadScopeValues(scope);
-    const combined = { ...values.broker, ...values.integration };
+    const combined = { ...values.broker, ...values.integration, ...values.telegram };
     return res.json({
       success: true,
       scope: scope.kind,
@@ -294,7 +308,7 @@ router.put("/", (req, res) => {
   try {
     const old = loadScopeValues(scope);
     const result = saveScopeValues(scope, old, changes);
-    const combined = { ...result.values.broker, ...result.values.integration };
+    const combined = { ...result.values.broker, ...result.values.integration, ...result.values.telegram };
     return res.json({ success: true, message: "Saved and verified.", savedFiles: result.savedFiles, backupCreated: result.backupCreated, envModified: false, restartRequired: false, keys: makeResponseKeys(combined, scope) });
   } catch (error) {
     console.error("[CONFIG] Save failed:", String(error?.message || error));
@@ -323,7 +337,7 @@ router.delete("/", (req, res) => {
   try {
     const old = loadScopeValues(scope);
     const result = saveScopeValues(scope, old, {}, [...new Set(requested)]);
-    const combined = { ...result.values.broker, ...result.values.integration };
+    const combined = { ...result.values.broker, ...result.values.integration, ...result.values.telegram };
     return res.json({ success: true, message: "Saved credentials cleared. Environment variables were not changed.", savedFiles: result.savedFiles, backupCreated: result.backupCreated, envModified: false, keys: makeResponseKeys(combined, scope) });
   } catch (error) {
     console.error("[CONFIG] Clear failed:", String(error?.message || error));

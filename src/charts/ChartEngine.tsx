@@ -1036,6 +1036,21 @@ export default function ChartEngine({
     const mentalSlLineRef = useRef<IPriceLine | null>(null);
     const [mentalSlView, setMentalSlView] = useState<MentalSlView | null>(null);
 
+	// Display the Mental SL view only while a position is active,
+	// but preserve the exited/failed alert until the user dismisses it.
+	const mentalSlPositionActive =
+		slExecutionMode === "mental" &&
+		!!executionPosition?.positionKey &&
+		Number.isFinite(Number(executionPosition?.netQuantity)) &&
+		Number(executionPosition?.netQuantity) !== 0;
+	
+	const mentalSlDisplayView =
+		mentalSlPositionActive ||
+		(slExecutionMode === "mental" &&
+			(mentalSlView?.phase === "exited" || mentalSlView?.phase === "exit_failed"))
+			? mentalSlView
+			: null;
+
     const mentalSlExit = useCallback(async (): Promise<boolean> => {
         if (!quickTrade || !executionPosition?.positionKey) return false;
         const broker = quickTrade.datasource.toLowerCase();
@@ -1072,13 +1087,12 @@ export default function ChartEngine({
         const position = executionPosition;
         const quantity = Number(position?.netQuantity);
         const active = slExecutionMode === "mental" && !!position?.positionKey && Number.isFinite(quantity) && quantity !== 0;
-        if (!active || !position) {
-            if (mentalSlStateRef.current) clearMentalSlState(mentalSlStateRef.current.positionKey);
-            mentalSlStateRef.current = null;
-            mentalSlExitStarted.current = "";
-            setMentalSlView((current) => (current && current.phase === "exited" && slExecutionMode === "mental" ? current : null));
-            return;
-        }
+		if (!active || !position) {
+			if (mentalSlStateRef.current) clearMentalSlState(mentalSlStateRef.current.positionKey);
+			mentalSlStateRef.current = null;
+			mentalSlExitStarted.current = "";
+			return;
+		}
 
         const positionKey = String(position.positionKey);
         const previous = mentalSlStateRef.current && mentalSlStateRef.current.positionKey === positionKey
@@ -1114,36 +1128,49 @@ export default function ChartEngine({
 
         if (result.events.includes("exit") && autoExit && mentalSlExitStarted.current !== positionKey) void runMentalSlExit();
     }, [
-        slExecutionMode,
-        executionPosition?.positionKey,
-        executionPosition?.netQuantity,
-        executionPosition?.averagePrice,
-        executionPosition?.mode,
-        candles,
-        symbol,
-        hostResult?.runtimePanel?.stopLoss,
-        hostResult?.runtimePanel?.trailingStop,
-        indicatorTrailingEnabled,
-        runMentalSlExit
-    ]);
+		slExecutionMode,
+		executionPosition,
+		candles,
+		symbol,
+		hostResult?.runtimePanel?.stopLoss,
+		hostResult?.runtimePanel?.trailingStop,
+		indicatorTrailingEnabled,
+		runMentalSlExit
+	]);
 
-    // Dashed amber "MENTAL SL" line on the chart at the watched level.
-    useEffect(() => {
-        const series = candleSeries.current;
-        if (mentalSlLineRef.current && series) {
-            try { series.removePriceLine(mentalSlLineRef.current); } catch { /* chart was rebuilt */ }
-        }
-        mentalSlLineRef.current = null;
-        if (!series || !mentalSlView || mentalSlView.phase === "waiting" || mentalSlView.phase === "exited" || !(mentalSlView.level > 0)) return;
-        mentalSlLineRef.current = series.createPriceLine({
-            price: mentalSlView.level,
-            color: "#f59e0b",
-            lineWidth: 2,
-            lineStyle: 2,
-            axisLabelVisible: true,
-            title: "MENTAL SL",
-        });
-    }, [mentalSlView?.level, mentalSlView?.phase, candles.length]);
+	// Dashed amber "MENTAL SL" line on the chart at the watched level.
+	useEffect(() => {
+		const series = candleSeries.current;
+	
+		if (mentalSlLineRef.current && series) {
+			try {
+				series.removePriceLine(mentalSlLineRef.current);
+			} catch {
+				// Chart was rebuilt.
+			}
+		}
+	
+		mentalSlLineRef.current = null;
+	
+		if (
+			!series ||
+			!mentalSlDisplayView ||
+			mentalSlDisplayView.phase === "waiting" ||
+			mentalSlDisplayView.phase === "exited" ||
+			!(mentalSlDisplayView.level > 0)
+		) {
+			return;
+		}
+	
+		mentalSlLineRef.current = series.createPriceLine({
+			price: mentalSlDisplayView.level,
+			color: "#f59e0b",
+			lineWidth: 2,
+			lineStyle: 2,
+			axisLabelVisible: true,
+			title: "MENTAL SL",
+		});
+	}, [mentalSlDisplayView, candles.length]);
 
     const adjustPaperTargetAllocation = async (key: "tp1" | "tp2" | "tp3", direction: -1 | 1) => {
         if (!executionPosition || executionPosition.mode !== "paper" || completedPaperTargets.has(Number(key.slice(2)))) return;
@@ -3934,8 +3961,8 @@ chart.current.subscribeCrosshairMove((param) => {
                     ⚙
                 </button>
 
-                {slExecutionMode === "mental" && mentalSlView && (() => {
-                    const phase = mentalSlView.phase;
+                {slExecutionMode === "mental" && mentalSlDisplayView && (() => {
+                    const phase = mentalSlDisplayView.phase;
                     const alarm = phase === "warned" || phase === "exit_due" || phase === "exiting" || phase === "exited" || phase === "exit_failed";
                     const pulse = phase === "warned" || phase === "exit_due" || phase === "exit_failed";
                     const canExit = phase === "warned" || phase === "exit_due" || phase === "exit_failed";
@@ -3957,7 +3984,7 @@ chart.current.subscribeCrosshairMove((param) => {
                         >
                             <style>{"@keyframes ajMentalSlPulse{0%,100%{opacity:1}50%{opacity:.6}}"}</style>
                             {alarm && <span style={{ fontSize: 18 }}>{"\u26A0"}</span>}
-                            <span>{mentalSlView.text}</span>
+                            <span>{mentalSlDisplayView.text}</span>
                             {canExit && (
                                 <button
                                     type="button"
@@ -4090,7 +4117,7 @@ chart.current.subscribeCrosshairMove((param) => {
                                 Math.max(8, (chartRef.current?.clientHeight ?? 300) - 230)
                             ),
                             zIndex: 1005,
-                            minWidth: 190,
+                            minWidth: 330,
                             display: "flex",
                             flexDirection: "column",
                             gap: 3,
@@ -4105,27 +4132,27 @@ chart.current.subscribeCrosshairMove((param) => {
                         <div style={{ padding: "3px 6px 6px", fontSize: 10, fontWeight: 800, color: "var(--text-secondary)" }}>
                             PRICE ₹{fmtAlertPrice(priceActionMenu.price)}
                         </div>
-                        <button type="button" role="menuitem" disabled={!quickTrade || quickTrade.tradable === false} onClick={() => {
-                            if (!quickTrade || quickTrade.tradable === false) return;
-                            setPriceOrderRequest({ side: "SELL", orderType: "LIMIT", price: priceActionMenu.price, label: "Sell Limit" });
-                            setPriceActionMenu(null);
-                        }} style={priceActionButtonStyle}>Sell Limit</button>
-                        <button type="button" role="menuitem"
-                            disabled={!quickTrade || quickTrade.tradable === false || quickTrade?.tradeMode === "paper" || String(quickTrade?.datasource || "").toLowerCase() === "indstocks"}
-                            title={quickTrade?.tradeMode === "paper" ? "Paper mode does not currently simulate stop-trigger activation." : String(quickTrade?.datasource || "").toLowerCase() === "indstocks" ? "INDstocks adapter currently supports MARKET and LIMIT only." : "Submit a BUY stop-market order."}
-                            onClick={() => {
-                                if (!quickTrade || quickTrade.tradable === false || quickTrade?.tradeMode === "paper" || String(quickTrade?.datasource || "").toLowerCase() === "indstocks") return;
-                                setPriceOrderRequest({ side: "BUY", orderType: "SL-M", price: priceActionMenu.price, label: "Buy Stop" });
-                                setPriceActionMenu(null);
-                            }} style={priceActionButtonStyle}>Buy Stop (Stop Market)</button>
-                        <button type="button" role="menuitem"
-                            disabled={!quickTrade || quickTrade.tradable === false || quickTrade?.tradeMode === "paper" || String(quickTrade?.datasource || "").toLowerCase() === "indstocks"}
-                            title={quickTrade?.tradeMode === "paper" ? "Paper mode does not currently simulate stop-trigger activation." : String(quickTrade?.datasource || "").toLowerCase() === "indstocks" ? "INDstocks adapter currently supports MARKET and LIMIT only." : "Submit a BUY stop-limit order."}
-                            onClick={() => {
-                                if (!quickTrade || quickTrade.tradable === false || quickTrade?.tradeMode === "paper" || String(quickTrade?.datasource || "").toLowerCase() === "indstocks") return;
-                                setPriceOrderRequest({ side: "BUY", orderType: "SL", price: priceActionMenu.price, label: "Buy Stop Limit" });
-                                setPriceActionMenu(null);
-                            }} style={priceActionButtonStyle}>Buy Stop Limit</button>
+                        {(() => {
+                            const m = String(symbol || "").match(/^(.+?)\s*(\d{1,2})\s*([A-Za-z]{3})\s*(\d+(?:\.\d+)?)\s*(CE|PE)$/i);
+                            const label = m
+                                ? `${m[1].trim()} ${m[2]} ${m[3][0].toUpperCase()}${m[3].slice(1).toLowerCase()} ${m[4]} ${m[5].toUpperCase()}`
+                                : String(symbol || "");
+                            const lot = Number((quickTrade as any)?.lotSize);
+                            const qty = Number.isInteger(lot) && lot > 0 ? `${lot} ` : "";
+                            const px = fmtAlertPrice(priceActionMenu.price);
+                            const off = !quickTrade || quickTrade.tradable === false;
+                            return (["BUY", "SELL"] as const).map((side) => (
+                                <button key={side} type="button" role="menuitem" disabled={off}
+                                    onClick={() => {
+                                        if (off) return;
+                                        setPriceOrderRequest({ side, orderType: "LIMIT", price: priceActionMenu.price, label: side === "BUY" ? "Buy Limit" : "Sell Limit" });
+                                        setPriceActionMenu(null);
+                                    }}
+                                    style={{ ...priceActionButtonStyle, whiteSpace: "nowrap", color: side === "BUY" ? "#22c55e" : "#ef4444" }}>
+                                    {`${side === "BUY" ? "Buy" : "Sell"} ${qty}${label} @ ${px} limit`}
+                                </button>
+                            ));
+                        })()}
                         <div style={{ height: 1, margin: "3px 0", background: "var(--border-primary)" }} />
                         <button type="button" role="menuitem" onClick={() => {
                             const series = candleSeries.current;

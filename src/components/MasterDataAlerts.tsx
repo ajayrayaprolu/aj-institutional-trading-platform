@@ -248,6 +248,8 @@ function allowedSet(key: string): Set<string> | null {
 }
 
 /** Alerts (one per broker), optionally limited to the brokers shown in the header. */
+// This shared-store hook intentionally lives alongside its alert UI components.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useMasterDataAlerts(brokerIds?: readonly string[]) {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const key = brokerKey(brokerIds);
