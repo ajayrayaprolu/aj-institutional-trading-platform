@@ -71,6 +71,7 @@ import generateTradeSetupRoute from "./brokerexecution/generateTradeSetupRoute.j
 import brokerConfigRouter from "./brokerexecution/brokerConfigRoutes.js";
 import backendLogRouter from "./utils/backendLogRoutes.js";
 import { createMasterDataAlertRouter, startMasterDataAlertWatcher } from "./utils/masterdataalert.mjs"; // AJ_MASTER_DATA_ALERT_V1
+import { startNotificationCleanup } from "./utils/notificationCleanup.js"; // AJ_NOTIFICATION_CLEANUP_V1
 const executionRouter = createExecutionRouter();
 import marketDiagnosticRoutes from "./utils/marketDiagnosticRoutes.js";
 import { startCandleHistorySyncScheduler } from "./utils/candleHistorySyncScheduler.js";
@@ -3250,6 +3251,7 @@ const bindHost = process.env.BACKEND_HOST || "0.0.0.0";
 server.listen(PORT, bindHost, () => {
     startCandleHistorySyncScheduler();
     startGiftNiftyQuotePolling();
+    startNotificationCleanup();
     console.log("YAHOO ROUTE LOADED");
     console.log("BINANCE ROUTE LOADED");
     console.log("ZERODHA ROUTE LOADED");

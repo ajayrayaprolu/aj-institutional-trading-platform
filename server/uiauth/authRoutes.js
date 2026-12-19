@@ -682,7 +682,7 @@ router.post("/registration-requests/:id/approve", requireSameOrigin, (req, res) 
   }
 });
 
-// GET /api/auth/notifications - Get notifications for the current user
+// GET /api/auth/notifications - Get notifications for the current user (2-day retention)
 router.get("/notifications", (req, res) => {
   const user = currentUser(req);
   if (!user) return jsonError(res, 401, "Sign in required.");
@@ -690,12 +690,15 @@ router.get("/notifications", (req, res) => {
   const unreadOnly = String(req.query?.unread || "").toLowerCase() === "true";
   const limit = Math.min(parseInt(String(req.query?.limit || "50")), 200);
 
+  // 2-day retention: only show notifications from the last 48 hours
+  const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60 * 1000;
+
   let query = `
     SELECT id, type, title, message, data_json, read, created_at
     FROM aj_notifications
-    WHERE user_id = ?
+    WHERE user_id = ? AND created_at >= ?
   `;
-  const params = [user.id];
+  const params = [user.id, twoDaysAgo];
 
   if (unreadOnly) {
     query += ` AND read = 0`;
