@@ -172,7 +172,7 @@ export function buildMentalSlView(state: MentalSlState | null, required: number)
     const base = { phase: state.phase, level: state.level, closesBeyond: state.closesBeyond };
     switch (state.phase) {
         case "watching":
-            return { ...base, text: `MENTAL SL ${level} - watching candle closes (wicks ignored)${state.trapsAvoided > 0 ? ` | wick traps avoided: ${state.trapsAvoided}` : ""}` };
+            return { ...base, text: `MENTAL SL ${level} - watching closes${state.trapsAvoided > 0 ? ` | wick traps avoided: ${state.trapsAvoided}` : ""}` };
         case "warned":
             return { ...base, text: `DANGER - candle closed beyond your SL ${level} (${state.closesBeyond} of ${required}). Check your SL placement. ${Math.max(1, required - state.closesBeyond)} more close(s) beyond = forced exit.` };
         case "exit_due":
@@ -266,9 +266,13 @@ export function playDangerBell(kind: "warning" | "exit"): void {
         if (!AudioContextConstructor) return;
         const ctx = new AudioContextConstructor();
         if (ctx.state === "suspended") void ctx.resume();
-        const pulses = kind === "exit" ? 10 : 4;
+        const ringPulses = kind === "exit" ? 8 : 4;
+        const rings = 2;
+        const gapPulses = 3;
+        const pulses = ringPulses * rings + gapPulses * (rings - 1);
         const step = 0.28;
         for (let i = 0; i < pulses; i++) {
+            if (i % (ringPulses + gapPulses) >= ringPulses) continue;
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
             osc.type = "square";

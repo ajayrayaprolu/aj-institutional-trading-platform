@@ -547,6 +547,7 @@ const defaultCharts: ChartConfig[] = [
     }));
   });
 
+  const [modeSwitchesInNav, setModeSwitchesInNav] = useState(false); // AJ_MODE_SWITCHES_V1
   const [activeChartId, setActiveChartId] =
     useState<number>(
       savedWorkspace?.charts?.[0]?.id ??
@@ -1487,7 +1488,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
                 ? "Trade mode status unavailable. Check the connection to the trade mode service."
                 : `Paper Trade ${executionModeStatus?.paperEnabled ? "ON" : "OFF"}; Quick Trade ${executionModeStatus?.quickEnabled ? "ON" : "OFF"}. Change these controls on AlgoHome.`}
               style={{
-                flexShrink: 0, marginLeft: 8, padding: "5px 8px", borderRadius: 7,
+                display: modeSwitchesInNav ? "none" : undefined, flexShrink: 0, marginLeft: 8, padding: "5px 8px", borderRadius: 7,
                 border: "1px solid var(--border-primary, #35445a)",
                 background: "var(--bg-panel-secondary, #101a2b)",
                 color: executionModeStatus?.available === false ? "#f59e0b" : executionMode ? "#22c55e" : "var(--text-secondary, #94a3b8)",
@@ -1496,7 +1497,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
             >
               {executionModeStatus?.loading ? "Trade modes …" : executionModeStatus?.available === false
                 ? "Trade modes unavailable"
-                : `Paper ${executionModeStatus?.paperEnabled ? "ON" : "OFF"} · Quick ${executionModeStatus?.quickEnabled ? "ON" : "OFF"}`}
+                : `${String(executionBroker ?? "").toUpperCase()} · Paper ${executionModeStatus?.paperEnabled ? "ON" : "OFF"} · Quick ${executionModeStatus?.quickEnabled ? "ON" : "OFF"}`}
             </div>
           )}
 
@@ -1665,7 +1666,8 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
           {/* AJ_NAV_TOOLS_V1: wallet + positions icons live in the sub-navigation bar (inline here only when that bar is not shown) */}
           {executionBroker && (
             <ChartNavTools
-              broker={String(executionBroker)}
+              broker={String(activeChart?.datasource ?? "").trim().toLowerCase().replace(/[^a-z]/g, "") || String(executionBroker)}
+              onInNavChange={setModeSwitchesInNav}
               lightTheme={themeOverride === "light"}
               paperEnabled={executionModeStatus?.paperEnabled === true}
               positionsOpen={executionPanelOpen}

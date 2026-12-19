@@ -104,14 +104,14 @@ function scopedOrderSubscriptionKey(broker, scope, accountKey, order) {
 async function ensurePaperOrderTickSubscription(broker, order, scope, accountKey) {
   const provider = String(broker).toLowerCase();
   const exchange = String(order?.exchange ?? "").trim().toUpperCase();
-  if (provider === "indstocks" && exchange !== "BFO") return;
+  if (provider === "indstocks" && exchange !== "BFO" && exchange !== "NFO") return; // AJ_INDSTOCKS_NFO_TICKS_V1
   const key = scopedOrderSubscriptionKey(broker, scope, accountKey, order);
   if (paperOrderTickSubscriptions.has(key)) return;
   const scoped = { ...scope, accountKey: String(accountKey || "primary") };
   const instrumentId = String(order?.instrumentId ?? "").trim();
   const nativeSymbol = String(order?.brokerSymbol || order?.symbol || "").trim();
   const exactFeedSymbol = provider === "indstocks"
-    ? (instrumentId ? `BSE_${instrumentId}` : order.symbol)
+    ? (instrumentId ? `${exchange === "NFO" ? "NSE" : "BSE"}_${instrumentId}` : order.symbol)
     : provider === "aliceblue"
       ? (instrumentId ? `${exchange}|${instrumentId}` : nativeSymbol)
       : provider === "zerodha"
@@ -151,6 +151,7 @@ function paperQuoteSymbol(broker, order = {}) {
   const native = String(order.brokerSymbol || order.symbol || "").trim();
   const instrumentId = String(order.instrumentId ?? "").trim();
   if (provider === "aliceblue") return instrumentId || native;
+  if (provider === "indstocks" && /^\d+$/.test(instrumentId)) return instrumentId; // AJ_INDSTOCKS_QUOTE_ID_V1: IndStocks quote codes need the numeric security ID
   if (provider === "zerodha") return native.replace(/^(NSE|NFO|BSE|BFO|MCX):/i, "");
   if (provider === "fyers") {
     const fyersExchange = exchange === "BFO" ? "BSE" : exchange === "NFO" ? "NSE" : exchange;
@@ -941,7 +942,7 @@ export class ExecutionService {
         if (typeof adapter?.getQuote !== "function") throw new ExecutionServiceError("This broker adapter cannot verify a live reference price; market orders are unavailable.", { code:"LIVE_PRICE_CHECK_UNAVAILABLE", httpStatus:501 });
         let quote;
         try { quote=await adapter.getQuote(paperQuoteSymbol(name,validated),validated.exchange); }
-        catch (error) { console.warn(`[LIVE QUOTE] broker quote lookup failed broker=${name} exchange=${validated.exchange} code=${error?.code ?? "UNKNOWN"}; trying the scoped market stream.`); } // AJ_LIVE_QUOTE_FALLBACK_V1
+        catch (error) { console.warn(`${new Date().toISOString()} [LIVE QUOTE] broker quote lookup failed broker=${name} exchange=${validated.exchange} code=${error?.code ?? "UNKNOWN"} symbol=${paperQuoteSymbol(name,validated)} instrumentId=${validated.instrumentId ?? ""}; trying the scoped market stream.`); /* AJ_QUOTE_LOG_DETAIL_V1 */ } // AJ_LIVE_QUOTE_FALLBACK_V1
         const brokerQuoteAt=Date.parse(quote?.timestamp ?? "");
         const brokerQuoteFresh=Number.isFinite(Number(quote?.price)) && Number(quote.price)>0 && Number.isFinite(brokerQuoteAt) && this.clock()-brokerQuoteAt>=0 && this.clock()-brokerQuoteAt<=Number(quote?.maxAgeMs ?? 15_000);
         if (!brokerQuoteFresh) {
@@ -960,7 +961,7 @@ export class ExecutionService {
                 quote=readTick();
               }
             } catch (error) {
-              console.warn(`[LIVE QUOTE] scoped feed subscription failed broker=${name} exchange=${validated.exchange} code=${error?.code ?? "FEED_SUBSCRIBE_FAILED"}`);
+              console.warn(`${new Date().toISOString()} [LIVE QUOTE] scoped feed subscription failed broker=${name} exchange=${validated.exchange} code=${error?.code ?? "FEED_SUBSCRIBE_FAILED"}`);
             } finally {
               releasePaperOrderTickSubscription(name,validated,scope,accountKey);
             }
@@ -978,6 +979,7 @@ export class ExecutionService {
     if (intent.idempotentReplay) return { success:true, broker:name, idempotentReplay:true, order:intent.order, message:"Existing order intent returned; no duplicate submission was made." };
     try {
       const ack = await adapter.placeOrder(validated);
+      console.log(`${new Date().toISOString()} [LIVE ORDER] broker=${name} accepted status=${String(ack?.status ?? "UNKNOWN")} brokerOrderId=${String(ack?.brokerOrderId ?? ack?.orderId ?? ack?.id ?? "(none)")}`); /* AJ_LIVE_ORDER_ACCEPTED_LOG_V1 */
       const updated = store.recordLiveOrderAcknowledgement(name, scopedAccountKey, intent.order.recordKey, ack);
       return { success: true, broker: name, idempotentReplay: false, order: updated, acknowledgement: ack };
     } catch (error) {
@@ -995,7 +997,7 @@ export class ExecutionService {
             : /whitelist|static ip|ip address/i.test(brokerDetail)
             ? `${brokerLabel} refused the order (HTTP ${brokerStatus}): ${brokerDetail} Save the IP shown in this message in your ${brokerLabel} API settings. Brokers usually allow IP changes only about once a week, so a fixed IP is the reliable fix.` // AJ_IP_MESSAGE_V1
             : `${brokerLabel} rejected the order (HTTP ${brokerStatus}${brokerDetail ? `: ${brokerDetail}` : ""}). Common reasons: not enough funds or margin, order type not allowed for this contract, invalid quantity, or market closed.`;
-      console.warn(`[LIVE ORDER] broker=${name} http=${brokerStatus} code=${error?.code ?? "UNKNOWN"} reject=${definiteReject} detail=${brokerDetail || "(none)"}`);
+      console.warn(`${new Date().toISOString()} [LIVE ORDER] broker=${name} http=${brokerStatus} code=${error?.code ?? "UNKNOWN"} reject=${definiteReject} detail=${brokerDetail || "(none)"}`);
       store.recordLiveSubmissionError(name, scopedAccountKey, intent.order.recordKey, { code: String(error?.code ?? "BROKER_SUBMISSION_UNCERTAIN"), httpStatus:brokerStatus, message:readableMessage });
       throw new ExecutionServiceError(readableMessage, { code: error?.code ?? "BROKER_SUBMISSION_UNCERTAIN", httpStatus: brokerStatus });
     }

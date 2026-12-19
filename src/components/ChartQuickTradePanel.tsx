@@ -109,8 +109,10 @@ export default function ChartQuickTradePanel({
   const validLotSize = Number.isInteger(effectiveLotSize) && effectiveLotSize > 0;
   const configuredTickSize = Number(tickSize || resolvedOption?.tickSize);
   const tick = Number.isFinite(configuredTickSize) && configuredTickSize > 0 ? configuredTickSize : 0.05;
-  const effectiveBrokerSymbol = String(brokerSymbol || resolvedOption?.brokerSymbol || "").trim();
-  const effectiveInstrumentId = String(instrumentId || resolvedOption?.instrumentId || "").trim();
+  // AJ_BROKER_CONTRACT_FIRST_V1: the selected broker's own contract lookup wins over contract details carried by the chart tile
+  // (for example a Fyers tile carrying IndStocks details); the tile's values are only a fallback if the lookup returns nothing.
+  const effectiveBrokerSymbol = String(resolvedOption?.brokerSymbol || brokerSymbol || "").trim();
+  const effectiveInstrumentId = String(resolvedOption?.instrumentId || instrumentId || "").trim();
   const units = validCount ? (isOptionChart && validLotSize ? effectiveLotSize * quantityCount : isOptionChart ? 0 : quantityCount) : 0;
   const premium = Number.isFinite(premiumPrice) && Number(premiumPrice) > 0 ? Number(premiumPrice) : undefined;
   const estimate = premium !== undefined && units > 0 ? premium * units : undefined;
@@ -123,7 +125,7 @@ export default function ChartQuickTradePanel({
   const contractReady = Boolean(broker && symbol.trim() && brokerNativeSymbol && effectiveInstrumentId && exactExchange && validCount && units > 0 && tradable);
   // Manual chart orders are available during the session once the contract is
   // resolved. The selected Paper/Quick mode is checked when an order is sent.
-  const canTrade = contractReady && session.isOpen && Boolean(selectedMode) && !busy;
+  const canTrade = contractReady && session.isOpen && Boolean(selectedMode) && !busy && !contractLookupLoading;
   const unavailableReason = busy ? "Submitting order…"
     : contractLookupLoading ? "Loading the exact broker contract and units per lot…"
     : !broker ? "Select a supported broker."
@@ -144,7 +146,7 @@ export default function ChartQuickTradePanel({
           : "";
 
   useEffect(() => {
-    const propContractComplete = hasPropLotSize && Boolean(String(instrumentId || "").trim()) && Boolean(String(brokerSymbol || "").trim());
+    const propContractComplete = false; // AJ_BROKER_CONTRACT_FIRST_V1: always resolve through the selected broker's own contract master
     if (!isOptionChart || !broker || propContractComplete || !underlying || !expiry || !Number.isFinite(Number(strike)) || Number(strike) <= 0 || !/^(CE|PE)$/i.test(String(optionType || ""))) {
       let active = true;
       void Promise.resolve().then(() => {
@@ -518,6 +520,8 @@ export default function ChartQuickTradePanel({
       }}
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minWidth: 0, maxWidth: "100%", whiteSpace: "nowrap" }}>
+        {/* AJ_TILE_MODE_BADGE_V1: the mode THIS tile's broker is in */}
+        <span title={selectedMode === "quick" ? "This broker is in LIVE Quick Trade mode: Buy/Sell sends real orders." : selectedMode === "paper" ? "This broker is in PAPER mode: Buy/Sell is simulated." : "Trade mode is off for this broker."} style={{ flex: "0 0 auto", padding: "1px 4px", borderRadius: 3, fontSize: 8, fontWeight: 800, letterSpacing: 0.3, color: "#fff", background: selectedMode === "quick" ? "#047857" : selectedMode === "paper" ? "#b45309" : "#475569" }}>{selectedMode === "quick" ? "LIVE" : selectedMode === "paper" ? "PAPER" : "OFF"}</span>
         <span title={premium === undefined ? "Latest chart price unavailable" : "Indicative chart price; market execution price may differ"} style={{ flex: "0 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", fontSize: 10, fontWeight: 700 }}>
           {premium === undefined ? "₹—" : money(premium)}
         </span>

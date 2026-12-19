@@ -849,7 +849,6 @@ export default function ChartEngine({
 
     const startExecutionRiskDrag = (event: ReactPointerEvent<HTMLButtonElement>, key: "stopLoss" | "tp1" | "tp2" | "tp3") => {
         if (!quickTrade || executionPosition?.mode !== "paper" || !executionPosition.positionKey || !chartRef.current || !candleSeries.current) return;
-        if (slExecutionMode === "mental" && key === "stopLoss") { setExecutionRiskError("Mental SL mode: the SL is watched on candle closes and cannot be dragged. Switch to Positional to place an SL order."); return; }
         event.preventDefault();
         event.stopPropagation();
         setExecutionRiskPending(null);
@@ -1086,7 +1085,8 @@ export default function ChartEngine({
     useEffect(() => {
         const position = executionPosition;
         const quantity = Number(position?.netQuantity);
-        const active = slExecutionMode === "mental" && !!position?.positionKey && Number.isFinite(quantity) && quantity !== 0;
+        // An armed SL pill is a normal SL order: the Mental guard stands down for that trade.
+        const active = slExecutionMode === "mental" && !!position?.positionKey && Number.isFinite(quantity) && quantity !== 0 && position?.stopLossArmed !== true;
 		if (!active || !position) {
 			if (mentalSlStateRef.current) clearMentalSlState(mentalSlStateRef.current.positionKey);
 			mentalSlStateRef.current = null;
@@ -1135,7 +1135,8 @@ export default function ChartEngine({
 		hostResult?.runtimePanel?.stopLoss,
 		hostResult?.runtimePanel?.trailingStop,
 		indicatorTrailingEnabled,
-		runMentalSlExit
+        executionPosition?.stopLossArmed,
+        runMentalSlExit
 	]);
 
 	// Dashed amber "MENTAL SL" line on the chart at the watched level.
@@ -1205,7 +1206,6 @@ export default function ChartEngine({
         { key: "tp3" as const, price: executionRiskDrag?.key === "tp3" ? executionRiskDrag.price : (Number(executionPosition.tp3) > 0 ? executionPosition.tp3 : executionPosition.averagePrice), title: "TARGET 3", color: "#15803d" },
     ].map((level, index) => ({ ...level, lane: index, y: Number(candleSeries.current?.priceToCoordinate(Number(level.price))) }))
       .filter((level) => {
-          if (slExecutionMode === "mental" && level.key === "stopLoss") return false;
           if (level.key.startsWith("tp") && completedPaperTargets.has(Number(level.key.slice(2)))) return false;
           if (completedPaperTargets.size === 0 && level.key === "tp2" && paperLotCount < 2) return false;
           if (completedPaperTargets.size === 0 && level.key === "tp3" && paperLotCount < 3) return false;
@@ -3972,7 +3972,7 @@ chart.current.subscribeCrosshairMove((param) => {
                             role="alert"
                             style={{
                                 position: "absolute", top: 8, left: "50%", transform: "translateX(-50%)", zIndex: 1200,
-                                maxWidth: "92%", display: "flex", alignItems: "center", gap: 10,
+                                maxWidth: "92%", display: "flex", alignItems: "center", gap: 10, pointerEvents: alarm ? "auto" : "none",
                                 padding: alarm ? "10px 16px" : "4px 10px", borderRadius: 8,
                                 background: alarm ? "#b91c1c" : "rgba(245, 158, 11, 0.16)",
                                 color: alarm ? "#ffffff" : "#f59e0b",

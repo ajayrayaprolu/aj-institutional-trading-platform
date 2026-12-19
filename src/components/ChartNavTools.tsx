@@ -1,11 +1,14 @@
 // src/components/ChartNavTools.tsx
-// AJ_NAV_TOOLS_V1: wallet + positions/orders icons for the Live Charts toolbar.
+// AJ_NAV_TOOLS_V1 / AJ_MODE_SWITCHES_V1: wallet + positions/orders icons and the Paper / Quick switches for the Live Charts toolbar.
 // Rendered (via a portal) into the master header's sub-navigation bar, right after the Indicators tab,
-// using the master header icon look. If that bar is not on the page (or is hidden), the icons stay inline
+// using the master header icon look. If that bar is not on the page (or is hidden), everything stays inline
 // in the chart toolbar exactly where this component is placed.
+// `broker` is the broker of the SELECTED chart tile, so the switches and the wallet follow the chart.
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import ChartWalletMenu from "./ChartWalletMenu";
+import ChartModeSwitches, { modeBrokerKey } from "./ChartModeSwitches";
+import { useExecutionModeStatus } from "../utils/useExecutionMode";
 
 const SLOT_ID = "aj-nav-tools-slot";
 
@@ -32,19 +35,30 @@ function useNavToolsSlot(): HTMLElement | null {
 export default function ChartNavTools({
   broker,
   lightTheme = false,
-  paperEnabled = false,
   positionsOpen,
   onTogglePositions,
+  modeExchange,
+  onInNavChange,
 }: {
   broker: string;
   lightTheme?: boolean;
+  /** Kept for compatibility with older callers; the selected broker's own status is read here. */
   paperEnabled?: boolean;
   positionsOpen: boolean;
   onTogglePositions: () => void;
+  modeExchange?: string;
+  onInNavChange?: (inNav: boolean) => void;
 }) {
   const slot = useNavToolsSlot();
   const inNav = slot !== null;
+  const modeBroker = modeBrokerKey(broker);
+  const modeStatus = useExecutionModeStatus(modeBroker);
   const positionsTitle = positionsOpen ? "Close positions, orders, and history" : "Open positions, orders, and history";
+
+  useEffect(() => {
+    onInNavChange?.(inNav);
+    return () => onInNavChange?.(false);
+  }, [inNav, onInNavChange]);
 
   const toolbarStyle: CSSProperties = {
     width: 31,
@@ -93,13 +107,15 @@ export default function ChartNavTools({
     </button>
   );
 
-  const wallet = <ChartWalletMenu broker={broker} lightTheme={lightTheme} paperEnabled={paperEnabled} variant={inNav ? "nav" : "toolbar"} />;
+  const wallet = <ChartWalletMenu broker={broker} lightTheme={lightTheme} paperEnabled={modeStatus.paperEnabled} variant={inNav ? "nav" : "toolbar"} />;
+  const switches = <ChartModeSwitches broker={broker} status={modeStatus} exchange={modeExchange} lightTheme={lightTheme} variant={inNav ? "nav" : "toolbar"} />;
 
   if (slot) {
     return createPortal(
       <span style={{ display: "inline-flex", alignItems: "center", gap: 8, marginLeft: 8 }}>
         {wallet}
         {positionsButton}
+        {switches}
       </span>,
       slot,
     );
@@ -108,6 +124,7 @@ export default function ChartNavTools({
     <>
       {wallet}
       {positionsButton}
+      {switches}
     </>
   );
 }

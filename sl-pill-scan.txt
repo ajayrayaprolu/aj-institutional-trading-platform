@@ -1,0 +1,242 @@
+SL PILL SCAN  2026-12-17 07:40
+
+==========================================================================================
+A. Pill-related lines in ChartEngine.tsx
+==========================================================================================
+  L525: onPositionChange?: (position: { positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; stopLoss?: number | null; tp1?:...
+  L719: const [executionPosition, setExecutionPosition] = useState<{ positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; st...
+  L740: const completedPaperTargets = useMemo(
+  L741: () => new Set((executionPosition?.hitTargets ?? []).map(Number)),
+  L742: [executionPosition?.hitTargets]
+  L767: const active = [1, 2, 3].filter((target) => !completedPaperTargets.has(target));
+  L786: }, [completedPaperTargets, targetAllocationWeights.tp1, targetAllocationWeights.tp2, targetAllocationWeights.tp3]);
+  L796: const completed = completedPaperTargets;
+  L803: }, [executionPosition?.positionKey, executionPosition?.initialQuantity, executionPosition?.netQuantity, executionPosition?.tp1Lots, executionPosition?.tp2Lots, executionPosition?.tp3Lots, paperLotSize, paperLotCount, com...
+  L829: title: `${executionPosition.mode.toUpperCase()} ${isLong ? "BUY" : "SELL"} ENTRY`,
+  L850: const startExecutionRiskDrag = (event: ReactPointerEvent<HTMLButtonElement>, key: "stopLoss" | "tp1" | "tp2" | "tp3") => {
+  L1001: const completed = completedPaperTargets;
+  L1177: if (!executionPosition || executionPosition.mode !== "paper" || completedPaperTargets.has(Number(key.slice(2)))) return;
+  L1181: const donors = [0, 1, 2].filter((candidate) => candidate !== index && !completedPaperTargets.has(candidate + 1))
+  L1190: const receiver = ([1, 2, 3].map((target) => target - 1).find((candidate) => candidate !== index && !completedPaperTargets.has(candidate + 1) && candidate > index)
+  L1191: ?? [0, 1, 2].find((candidate) => candidate !== index && !completedPaperTargets.has(candidate + 1)));
+  L1202: const paperRiskHandles = executionPosition?.mode === "paper" ? ([
+  L1209: if (level.key.startsWith("tp") && completedPaperTargets.has(Number(level.key.slice(2)))) return false;
+  L1210: if (completedPaperTargets.size === 0 && level.key === "tp2" && paperLotCount < 2) return false;
+  L1211: if (completedPaperTargets.size === 0 && level.key === "tp3" && paperLotCount < 3) return false;
+  L1231: `${paperIsLong ? "BUY" : "SELL"} ENTRY: ₹${Number.isFinite(paperEntry) ? paperEntry.toFixed(2) : "—"}`,
+  L2975: marker.action === "BUY" ||
+  L2977: marker.text === "BUY" ||
+  L3011: : "BUY"
+  L3880: {Number(executionPosition.netQuantity) >= 0 ? "BUY" : "SELL"}
+  L3884: {paperRiskHandles.map((level) => {
+  L3893: const riskLabel = isStop ? "SL" : `${level.key.toUpperCase()} +${Number(targetLotAllocation[level.key as "tp1" | "tp2" | "tp3"] ?? 0)}L`;
+  L3902: <button type="button" onPointerDown={(event) => startExecutionRiskDrag(event, level.key)}
+  L4031: completedTargetNumbers={executionPosition?.hitTargets ?? []}
+  L4144: return (["BUY", "SELL"] as const).map((side) => (
+  L4148: setPriceOrderRequest({ side, orderType: "LIMIT", price: priceActionMenu.price, label: side === "BUY" ? "Buy Limit" : "Sell Limit" });
+  L4151: style={{ ...priceActionButtonStyle, whiteSpace: "nowrap", color: side === "BUY" ? "#22c55e" : "#ef4444" }}>
+  L4152: {`${side === "BUY" ? "Buy" : "Sell"} ${qty}${label} @ ${px} limit`}
+
+==========================================================================================
+B. Where the pill list is built and filtered
+==========================================================================================
+--- ChartEngine.tsx lines 1164-1249
+ 1164: 		}
+ 1165: 	
+ 1166: 		mentalSlLineRef.current = series.createPriceLine({
+ 1167: 			price: mentalSlDisplayView.level,
+ 1168: 			color: "#f59e0b",
+ 1169: 			lineWidth: 2,
+ 1170: 			lineStyle: 2,
+ 1171: 			axisLabelVisible: true,
+ 1172: 			title: "MENTAL SL",
+ 1173: 		});
+ 1174: 	}, [mentalSlDisplayView, candles.length]);
+ 1175: 
+ 1176:     const adjustPaperTargetAllocation = async (key: "tp1" | "tp2" | "tp3", direction: -1 | 1) => {
+ 1177:         if (!executionPosition || executionPosition.mode !== "paper" || completedPaperTargets.has(Number(key.slice(2)))) return;
+ 1178:         const next = { ...targetLotAllocation };
+ 1179:         const index = Number(key.slice(2)) - 1;
+ 1180:         if (direction > 0) {
+ 1181:             const donors = [0, 1, 2].filter((candidate) => candidate !== index && !completedPaperTargets.has(candidate + 1))
+ 1182:                 .sort((a, b) => next[b === 0 ? "tp1" : b === 1 ? "tp2" : "tp3"] - next[a === 0 ? "tp1" : a === 1 ? "tp2" : "tp3"] || b - a);
+ 1183:             const donor = donors.find((candidate) => next[candidate === 0 ? "tp1" : candidate === 1 ? "tp2" : "tp3"] > 1);
+ 1184:             if (donor === undefined) { setExecutionRiskError("No spare lot is available to increase this target."); return; }
+ 1185:             const donorKey = (["tp1", "tp2", "tp3"] as const)[donor];
+ 1186:             next[donorKey] -= 1;
+ 1187:             next[key] += 1;
+ 1188:         } else {
+ 1189:             if (next[key] <= 1) { setExecutionRiskError("Each active target must retain at least one lot."); return; }
+ 1190:             const receiver = ([1, 2, 3].map((target) => target - 1).find((candidate) => candidate !== index && !completedPaperTargets.has(candidate + 1) && candidate > index)
+ 1191:                 ?? [0, 1, 2].find((candidate) => candidate !== index && !completedPaperTargets.has(candidate + 1)));
+ 1192:             if (receiver === undefined) return;
+ 1193:             next[key] -= 1;
+ 1194:             next[(["tp1", "tp2", "tp3"] as const)[receiver]] += 1;
+ 1195:         }
+ 1196:         const values = [next.tp1, next.tp2, next.tp3];
+ 1197:         if (values.reduce((sum, value) => sum + value, 0) !== paperLotCount) return;
+ 1198:         const ok = await savePaperRisk({ tp1Lots: values[0], tp2Lots: values[1], tp3Lots: values[2] });
+ 1199:         if (ok) setTargetLotAllocation(next);
+ 1200:     };
+ 1201: 
+ 1202:     const paperRiskHandles = executionPosition?.mode === "paper" ? ([
+ 1203:         { key: "stopLoss" as const, price: executionRiskDrag?.key === "stopLoss" ? executionRiskDrag.price : (Number(executionPosition.stopLoss) > 0 ? executionPosition.stopLoss : executionPosition.averagePrice), title: Number(executionPosition.trailingDistance) > 0 ? "TRAILING SL" : "STOP LOSS", co...
+ 1204:         { key: "tp1" as const, price: executionRiskDrag?.key === "tp1" ? executionRiskDrag.price : (Number(executionPosition.tp1) > 0 ? executionPosition.tp1 : executionPosition.averagePrice), title: paperLotCount <= 1 ? "TAKE PROFIT" : "TARGET 1", color: "#22c55e" },
+ 1205:         { key: "tp2" as const, price: executionRiskDrag?.key === "tp2" ? executionRiskDrag.price : (Number(executionPosition.tp2) > 0 ? executionPosition.tp2 : executionPosition.averagePrice), title: "TARGET 2", color: "#16a34a" },
+ 1206:         { key: "tp3" as const, price: executionRiskDrag?.key === "tp3" ? executionRiskDrag.price : (Number(executionPosition.tp3) > 0 ? executionPosition.tp3 : executionPosition.averagePrice), title: "TARGET 3", color: "#15803d" },
+ 1207:     ].map((level, index) => ({ ...level, lane: index, y: Number(candleSeries.current?.priceToCoordinate(Number(level.price))) }))
+ 1208:       .filter((level) => {
+ 1209:           if (level.key.startsWith("tp") && completedPaperTargets.has(Number(level.key.slice(2)))) return false;
+ 1210:           if (completedPaperTargets.size === 0 && level.key === "tp2" && paperLotCount < 2) return false;
+ 1211:           if (completedPaperTargets.size === 0 && level.key === "tp3" && paperLotCount < 3) return false;
+ 1212:           if (level.key.startsWith("tp") && Number(targetLotAllocation[level.key as "tp1" | "tp2" | "tp3"] ?? 0) <= 0) return false;
+ 1213:           return Number.isFinite(level.price) && Number(level.price) > 0 && Number.isFinite(level.y) && level.y >= 0 && level.y <= (chartRef.current?.clientHeight ?? 0);
+ 1214:       })) : [];
+ 1215:     const paperEntryY = executionPosition?.mode === "paper"
+ 1216:         ? Number(candleSeries.current?.priceToCoordinate(Number(executionPosition.averagePrice)))
+ 1217:         : NaN;
+ 1218:     const paperEntry = Number(executionPosition?.averagePrice);
+ 1219:     const paperMark = Number(quickTrade?.premiumPrice);
+ 1220:     const paperQuantity = Math.abs(Number(executionPosition?.netQuantity) || 0);
+ 1221:     const paperIsLong = Number(executionPosition?.netQuantity) >= 0;
+ 1222:     const paperPositionProfitable = paperIsLong
+ 1223:         ? paperMark >= paperEntry
+ 1224:         : paperMark <= paperEntry;
+ 1225:     const paperEntryBorderColor = Number.isFinite(paperMark) && paperMark > 0 && Number.isFinite(paperEntry) && paperEntry > 0
+ 1226:         ? paperPositionProfitable ? "#22c55e" : "#ef4444"
+ 1227:         : "#22c55e";
+ 1228:     const paperCurrentDifference = paperIsLong ? paperMark - paperEntry : paperEntry - paperMark;
+ 1229:     const paperUnrealizedPnl = paperCurrentDifference * paperQuantity;
+ 1230:     const paperEntryTooltip = [
+ 1231:         `${paperIsLong ? "BUY" : "SELL"} ENTRY: ₹${Number.isFinite(paperEntry) ? paperEntry.toFixed(2) : "—"}`,
+ 1232:         `P&L: ${Number.isFinite(paperUnrealizedPnl) ? (paperUnrealizedPnl >= 0 ? "+" : "−") + "₹" + Math.abs(paperUnrealizedPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}`
+ 1233:     ].join("\n");
+ 1234: 
+ 1235:     const markerPlugin =
+ 1236:         useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+ 1237: 
+ 1238:     // AJ_CANDLE_COLOR_LIVE_APPLY_V1
+ 1239:     // Changing a setting updates the existing candlestick series immediately.
+ 1240:     useEffect(() => {
+ 1241:         const series = candleSeries.current;
+ 1242:         if (!series) return;
+ 1243: 
+ 1244:         series.applyOptions(chartSeriesOptions(chartStyle, resolvedCandleColors, resolvedChartBackground));
+ 1245:     }, [
+ 1246:         resolvedCandleColors,
+ 1247:         chartStyle,
+ 1248:         resolvedChartBackground
+ 1249:     ]);
+
+==========================================================================================
+C. Where the pills are drawn (last use of startExecutionRiskDrag)
+==========================================================================================
+--- ChartEngine.tsx lines 3857-3937
+ 3857:                         padding:
+ 3858:                             "4px 8px",
+ 3859:                         borderRadius:4,
+ 3860:                         fontSize:12,
+ 3861:                         fontWeight:700,
+ 3862:                         pointerEvents:"none",
+ 3863:                         zIndex:999,
+ 3864:                         border: "1px solid var(--border-primary)",
+ 3865:                         boxShadow: "var(--shadow)"
+ 3866:                     }}
+ 3867:                 >
+ 3868:                     {marketLabel ?? countdown}
+ 3869:                 </div>
+ 3870: {executionRiskPending && executionPosition?.mode === "paper" && (
+ 3871:                     <div style={{ position: "absolute", top: 38, left: 8, zIndex: 1003, display: "flex", alignItems: "center", gap: 5, padding: "4px 6px", borderRadius: 5, border: "1px solid #16a34a", background: "var(--bg-panel)", color: "var(--text-primary)", fontSize: 9 }}>
+ 3872:                         <span>{executionRiskPending.key.toUpperCase()} ₹{executionRiskPending.price.toFixed(2)}</span>
+ 3873:                         <button type="button" onClick={() => void confirmPaperRisk()} style={{ border: 0, borderRadius: 3, padding: "3px 6px", background: "#15803d", color: "#fff", fontWeight: 800, cursor: "pointer" }}>Confirm</button>
+ 3874:                         <button type="button" onClick={() => setExecutionRiskPending(null)} style={{ border: "1px solid var(--border-primary)", borderRadius: 3, padding: "3px 6px", background: "var(--bg-panel)", color: "var(--text-primary)", cursor: "pointer" }}>Cancel</button>
+ 3875:                     </div>
+ 3876:                 )}
+ 3877:                 {executionPosition?.mode === "paper" && Number.isFinite(paperEntryY) && paperEntryY >= 0 && paperEntryY <= (chartRef.current?.clientHeight ?? 0) && (
+ 3878:                     <span title={paperEntryTooltip}
+ 3879:                         style={{ position: "absolute", top: paperEntryY, right: 54 + 4 * 116, transform: "translateY(-50%)", zIndex: 1000, padding: "3px 7px", borderRadius: 5, border: `1px solid ${paperEntryBorderColor}`, background: "#052e16", color: "#86efac", fontSize: 10, lineHeight: "14px", fon...
+ 3880:                         {Number(executionPosition.netQuantity) >= 0 ? "BUY" : "SELL"}
+ 3881:                     </span>
+ 3882:                 )}
+ 3883:                 {/* AJ_INDEPENDENT_TP_PRICE_ANCHOR_V1: each pill follows its own target price coordinate. */}
+ 3884:                 {paperRiskHandles.map((level) => {
+ 3885:                     const isLong = Number(executionPosition?.netQuantity) > 0;
+ 3886:                     const isStop = level.key === "stopLoss";
+ 3887:                     const arrow = (isLong !== isStop) ? "↑" : "↓";
+ 3888:                     const entryPremium = Number(executionPosition?.averagePrice);
+ 3889:                     const exitPremium = Number(level.price);
+ 3890:                     const quantity = Math.abs(Number(executionPosition?.netQuantity) || 0);
+ 3891:                     const priceDifference = isLong ? exitPremium - entryPremium : entryPremium - exitPremium;
+ 3892:                     const estimatedPnl = priceDifference * quantity;
+ 3893:                     const riskLabel = isStop ? "SL" : `${level.key.toUpperCase()} +${Number(targetLotAllocation[level.key as "tp1" | "tp2" | "tp3"] ?? 0)}L`;
+ 3894:                     const pnlLabel = estimatedPnl >= 0 ? "Profit" : "Loss";
+ 3895:                     const riskTooltip = `${riskLabel}: ₹${Number(level.price).toFixed(2)}\n${pnlLabel}: ${estimatedPnl >= 0 ? "+" : "−"}₹${Math.abs(estimatedPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+ 3896:                     const armedField = `${level.key}Armed` as "stopLossArmed" | "tp1Armed" | "tp2Armed" | "tp3Armed";
+ 3897:                     const armed = executionPosition?.[armedField] === true;
+ 3898:                     const pendingPrice = executionRiskPending?.key === level.key ? executionRiskPending.price : null;
+ 3899:                     const pillPrice = executionRiskDrag?.key === level.key ? executionRiskDrag.price : pendingPrice ?? Number(level.price);
+ 3900:                     const pillY = Number(candleSeries.current?.priceToCoordinate(pillPrice));
+ 3901:                     return <div key={level.key} style={{ position: "absolute", top: Number.isFinite(pillY) ? pillY : level.y, right: 54 + level.lane * 116, transform: "translateY(-50%)", zIndex: 1001, display: "flex", alignItems: "center", gap: 2 }}>
+ 3902:                         <button type="button" onPointerDown={(event) => startExecutionRiskDrag(event, level.key)}
+ 3903:                             title={riskTooltip}
+ 3904:                             style={{ cursor: executionRiskDrag?.key === level.key ? "grabbing" : "grab", touchAction: "none", width: 74, minWidth: 74, boxSizing: "border-box", display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "3px 4px", borderRadius: 5, border: `1px so...
+ 3905:                             {riskLabel} {arrow}{armed ? " ✓" : ""}
+ 3906:                         </button>
+ 3907:                         {!isStop && <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+ 3908:                             <button type="button" aria-label={`Increase ${level.key} allocation`} title={`Add one lot to ${level.key.toUpperCase()}`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); void adjustPaperTargetAllocation(level.key as "tp1" ...
+ 3909:                             <button type="button" aria-label={`Decrease ${level.key} allocation`} title={`Remove one lot from ${level.key.toUpperCase()}`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); void adjustPaperTargetAllocation(level.key as "...
+ 3910:                         </div>}
+ 3911:                         <button type="button" aria-label={`Reset ${level.key} to entry`} title={`Reset ${level.key} to entry`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); void resetPaperRisk(level.key); }}
+ 3912:                             style={{ padding: "1px 4px", borderRadius: 4, border: "1px solid #64748b", background: "var(--bg-panel)", color: "#cbd5e1", fontSize: 10, fontWeight: 800, cursor: "pointer" }}>×</button>
+ 3913:                     </div>;
+ 3914:                 })}
+ 3915:                 {(executionRiskDrag || executionRiskPending) && (() => {
+ 3916:                     const preview = executionRiskDrag ?? executionRiskPending;
+ 3917:                     const previewY = preview ? candleSeries.current?.priceToCoordinate(preview.price) : null;
+ 3918:                     if (!preview || previewY == null) return null;
+ 3919:                     const previewColor = preview.key === "stopLoss" ? "#ef4444" : "#22c55e";
+ 3920:                     return <div aria-live="polite" style={{ position: "absolute", left: 0, right: 0, top: previewY, zIndex: 1000, pointerEvents: "none", borderTop: `1px dashed ${previewColor}` }}>
+ 3921:                         <span style={{ position: "absolute", right: 58, top: -19, padding: "2px 6px", borderRadius: 3, background: "var(--bg-panel)", border: `1px solid ${previewColor}`, color: previewColor, fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>
+ 3922:                             {preview.key.toUpperCase()} ₹{preview.price.toFixed(2)} {executionRiskPending ? "— confirm" : "— release to set"}
+ 3923:                         </span>
+ 3924:                     </div>;
+ 3925:                 })()}
+ 3926:                 {executionRiskError && executionPosition?.mode === "paper" && (
+ 3927:                     <div role="alert" style={{ position: "absolute", left: 8, bottom: 38, zIndex: 1002, maxWidth: "75%", padding: "5px 8px", borderRadius: 4, border: "1px solid #7f1d1d", background: "#450a0a", color: "#fecaca", fontSize: 10 }}>
+ 3928:                         {executionRiskError}
+ 3929:                     </div>
+ 3930:                 )}
+ 3931: 
+ 3932: 				{/*==================================================
+ 3933:                     CHART SETTINGS BUTTON
+ 3934:                 ==================================================*/}
+ 3935: 
+ 3936:                 <button
+ 3937:                     onClick={(e) => {
+
+==========================================================================================
+D. Pill-related lines in the quick-trade panel
+==========================================================================================
+  L9: export type ChartPosition = { positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; stopLoss?: nu...
+  L10: tp1Lots?: number;
+  L18: side: "BUY" | "SELL";
+  L138: const buyUnavailableReason = unavailableReason;
+  L253: stopLoss: Number(position.stopLoss) || undefined,
+  L254: tp1: Number(position.tp1) || undefined,
+  L257: stopLossArmed: position.stopLossArmed === true,
+  L258: tp1Armed: position.tp1Armed === true,
+  L262: tp1Lots: position.tp1Lots !== undefined && position.tp1Lots !== null && Number.isInteger(Number(position.tp1Lots)) ? Number(position.tp1Lots) : undefined,
+  L313: side: "BUY" | "SELL",
+  L360: if (side === "BUY") setActiveOrderCount(count => Math.max(count, 0) + 1);
+  L393: if (premium !== undefined && request.side === "BUY" && triggerPrice <= premium) {
+  L394: setMessage("A Buy Stop trigger must be above the current chart price.");
+  L407: if (request.side === "BUY" && limitPrice < triggerPrice) {
+  L408: setMessage("For a Buy Stop Limit, the limit price must be at or above the trigger price.");
+  L486: const buyTitle = activeOrderCount > 0
+  L487: ? `Buy accepted · ${activeOrderCount} matching order${activeOrderCount === 1 ? "" : "s"} today (${openOrders.length} working)${openPosition ? "; position is open" : ""}. Click Buy to place another ord...
+  L488: : buyUnavailableReason;
+  L510: aria-label="Chart Buy and Sell"
+  L532: <button type="button" disabled={!canTrade} title={buyTitle} aria-label={`Buy selected chart contract. ${buyTitle}`} onClick={() => void submit("BUY")} style={{ ...buttonBase, background: "#079b60", fl...
+  L533: {busy ? "…" : "Buy"}
+  L624: style={{ padding: "7px 14px", border: 0, borderRadius: 5, background: priceOrderRequest.side === "BUY" ? "#079b60" : "#e3262e", color: "#fff", fontWeight: 800, cursor: "pointer", opacity: !canTrade ||...
+

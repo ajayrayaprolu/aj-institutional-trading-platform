@@ -250,7 +250,7 @@ export class IndstocksExecutionAdapter extends BrokerExecutionAdapter {
       const price=Number(data?.live_price ?? data?.ltp);
       const rawTime=data?.timestamp ?? data?.last_trade_time ?? data?.last_traded_time ?? data?.tt;
       const parsed=typeof rawTime === "number" ? new Date(rawTime < 1e12 ? rawTime*1000 : rawTime) : new Date(rawTime ?? NaN);
-      if(data && Number.isFinite(price) && price>0 && !Number.isNaN(parsed.getTime())) result.set(mapping.raw.toUpperCase(),{price,timestamp:parsed.toISOString(),symbol:mapping.raw,source:"INDSTOCKS_MARKET_QUOTES_API"});
+      if(data && Number.isFinite(price) && price>0 && !Number.isNaN(parsed.getTime())) result.set(mapping.raw.toUpperCase(),{price,timestamp:parsed.toISOString(),symbol:mapping.raw,source:"INDSTOCKS_MARKET_QUOTES_API"}); else { const warned = (globalThis.__ajIndstocksQuoteWarned ??= new Map()); const nowMs = Date.now(); if (nowMs - (warned.get(mapping.code) ?? 0) > 300000) { warned.set(mapping.code, nowMs); console.warn(`${new Date().toISOString()} [INDSTOCKS QUOTE] unusable quote for ${mapping.code}: price=${data?.live_price ?? data?.ltp} time=${rawTime} fields=${JSON.stringify(data ? Object.keys(data).slice(0, 30) : null)} dataKeys=${JSON.stringify(Object.keys(payload?.data ?? {}).slice(0, 5))}`); } } /* AJ_INDSTOCKS_QUOTE_DIAG_V2 */
     }
     return result;
   }
