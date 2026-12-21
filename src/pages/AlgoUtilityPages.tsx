@@ -1,7 +1,9 @@
+//=============================================================================
 // File : src/pages/AlgoUtilityPages.tsx
 // AJ_UTILITY_PAGES_V1
 // Shared-theme prototypes for Brokers, Watch List and Indicators.
 // Uses existing WatchlistPanel / AlertsPanel. No new broker or candle engine.
+//=============================================================================
 import { useMemo, useState, type CSSProperties, useEffect } from "react";
 import { getPuterAuthStatus, PUTER_AI_MODELS } from "../services/puterAI";
 import { useTheme } from "../theme/useTheme";
@@ -745,7 +747,7 @@ export default function AlgoUtilityPages({ page }: { page: string }) {
       subtitle: "Your saved symbol watchlists and existing Telegram alert integration.",
     },
     indicators: {
-      title: "⌁ Indicators",
+      title: "Indicators",
       subtitle: "Search indicators referenced by the existing AJIndicator and chart architecture.",
     },
   };
