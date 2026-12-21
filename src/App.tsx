@@ -1090,7 +1090,7 @@ function App() {
   }
 
   return (
-    <div className="aj-workspace-shell">
+    <div className="aj-workspace-shell aj-workspace-shared-header">
       <AJChartAwareHeader
         activePage={activePage}
         brokers={brokerCards}
