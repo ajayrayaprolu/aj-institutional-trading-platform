@@ -389,10 +389,6 @@ export default function BrokersIntegrations() {
             </p>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
-            <div style={{ ...styles.panel, display: "flex", alignItems: "center", gap: 9, padding: "9px 12px", boxShadow: "none" }}>
-              <ShieldCheck size={17} color="#34d399" />
-              <span style={{ fontSize: 11, fontWeight: 750 }}>Credentials stay server-side</span>
-            </div>
             <button type="button" style={styles.button} onClick={() => void loadStatus(true)} disabled={loading || refreshing}>
               <RefreshCw size={14} style={{ animation: refreshing ? "aj-integrations-spin 1s linear infinite" : undefined }} />
               {refreshing ? "Refreshing…" : "Refresh status"}
