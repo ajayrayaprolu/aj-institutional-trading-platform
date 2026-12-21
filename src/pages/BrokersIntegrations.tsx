@@ -375,20 +375,14 @@ export default function BrokersIntegrations() {
       fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
     }}>
       <div style={{ maxWidth: 1480, margin: "0 auto" }}>
-        <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 24 }}>
+        <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 12 }}>
           <div style={{ minWidth: 240, flex: "1 1 420px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, color: colors.blue, fontSize: 10, fontWeight: 900, letterSpacing: ".16em" }}>
-              <span style={{ width: 7, height: 7, borderRadius: 99, background: "#38bdf8", boxShadow: "0 0 12px rgba(56,189,248,.6)" }} />
-              AJ INSTITUTIONAL <span style={{ color: colors.muted }}> / </span> INTEGRATIONS
-            </div>
             <h1 style={{ margin: "10px 0 8px", fontSize: "clamp(27px, 3vw, 38px)", letterSpacing: "-.045em", lineHeight: 1.12, fontWeight: 850 }}>
               Integrations &amp; Settings
             </h1>
-            <p style={{ margin: 0, maxWidth: 740, color: colors.muted, fontSize: 13, lineHeight: 1.7 }}>
+            <p style={{ margin: 0, maxWidth: 800, color: colors.muted, fontSize: 13, lineHeight: 1.7 }}>
               Manage broker credentials and AI-provider API keys from one secure workspace. Telegram bot setup and AI prompt templates are available under Messaging &amp; Notifications.
             </p>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
           </div>
         </header>
 

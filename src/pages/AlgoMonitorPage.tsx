@@ -1,6 +1,8 @@
+//=====================================================================
 // File : src/pages/AlgoMonitorPage.tsx
 // AJ_ALGO_MONITOR_STATIC_UI_V1
 // Static UI only: no broker orders, live metrics, or execution calls.
+//=====================================================================
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTheme } from "../theme/useTheme";
 
@@ -30,11 +32,11 @@ type BackendLogLine = {
 
 const tools: ToolItem[] = [
   { id: "strategy-builder", code: "SB", title: "Strategy Builder", description: "Build multi-leg option strategies with live Greeks, payoff diagram and what-if simulators", color: "#d946ef", detail: "Build a strategy from individual option legs, configure strikes and quantities, examine theoretical payoff and Greeks, and compare what-if scenarios. Live chain data and calculations require integration." },
-  { id: "strategy-portfolio", code: "SP", title: "Strategy Portfolio", description: "Saved strategies across MyTrades and Simulation watchlists", color: "#8b5cf6", detail: "A workspace for organizing saved strategies and grouping them into real-trade and simulation watchlists. Portfolio persistence is not connected in this prototype." },
+  { id: "strategy-portfolio", code: "SP", title: "Strategy Portfolio", description: "Saved strategies across MyTrades and Simulation watchlists", color: "#8b5cf6", detail: "A workspace for organizing saved strategies and grouping them into real-trade and simulation watchlists. Portfolio persistence is not connected in this Algo Monitor." },
   { id: "portfolio-backtester", code: "PB", title: "Portfolio Backtester", description: "Backtest a weighted portfolio against an index with real delivery costs, rebalancing rules, crisis periods and a full tearsheet", color: "#10b981", detail: "Configure portfolio weights, a benchmark, transaction and delivery costs, rebalancing policy, and historical regimes. Results require a verified historical data and backtest engine." },
   { id: "sip-backtester", code: "SB", title: "SIP Backtester", description: "What a monthly, weekly or quarterly SIP would actually have returned: XIRR, rupee-cost averaging, start-date sensitivity and how it compares with a lumpsum", color: "#10b981", detail: "Compare investment frequency, start-date sensitivity, XIRR and rupee-cost averaging against a lump-sum investment. No return figures are fabricated." },
   { id: "portfolio-analyzer", code: "PA", title: "Portfolio Analyzer", description: "Grade the holdings you actually own: concentration, co-movement, drawdown resilience and behaviour in past crises", color: "#0ea5e9", detail: "Analyze holdings concentration, cross-asset co-movement, drawdown resilience and historical crisis behavior when an actual portfolio and historical data source are connected." },
-  { id: "option-chain", code: "OC", title: "Option Chain", description: "Real-time option chain with live Greeks, OI data, and quick order placement", color: "#10b981", detail: "Display calls and puts across strikes, Greeks, open interest and expiry selection. This prototype does not load live option data or submit orders." },
+  { id: "option-chain", code: "OC", title: "Option Chain", description: "Real-time option chain with live Greeks, OI data, and quick order placement", color: "#10b981", detail: "Display calls and puts across strikes, Greeks, open interest and expiry selection. This Algo Monitor does not load live option data or submit orders." },
   { id: "option-greeks", code: "OG", title: "Option Greeks", description: "Historical IV, Delta, Theta, Vega, and Gamma charts for ATM options", color: "#8b5cf6", detail: "Explore historical implied volatility and Delta, Theta, Vega and Gamma for ATM options once verified option-history data is available." },
   { id: "oi-tracker", code: "OT", title: "OI Tracker", description: "Open Interest analysis with CE/PE OI bars, PCR overlay, and ATM strike marker", color: "#3b82f6", detail: "A chart workspace for CE/PE open-interest bars, put-call ratio and the at-the-money strike marker. Data integration is required." },
   { id: "oi-range", code: "OR", title: "OI Range", description: "Open Interest by strike for a custom range with ATM-relative quick selectors and optional 1-minute auto-refresh", color: "#06b6d4", detail: "Choose an ATM-relative strike range and inspect open interest around the underlying. Automatic refresh remains disabled until a live data source is connected." },
@@ -53,7 +55,7 @@ const monitoringItems: MonitorItem[] = [
   { title: "Broker Connections", code: "BR", description: "Connection state, authorization, adapter health and account availability.", state: "Not verified", detail: "Connection status should come from each broker adapter and its authentication check. No broker health state is asserted here." },
   { title: "Execution Logs", code: "EX", description: "Recent backend activity, warnings, errors and execution events from the current server run.", state: "Live log feed", detail: "Authenticated platform administrators can review recent sanitized messages from the backend log files. The panel refreshes automatically and reloads after a backend restart." },
   { title: "API Diagnostics", code: "API", description: "Endpoint status, authentication errors, timeouts and recent failures.", state: "Not checked", detail: "API checks have not been run from this page. A later integration can surface sanitized health-check results without exposing secrets." },
-  { title: "Latency", code: "LAT", description: "Request duration, market-data freshness and end-to-end processing time.", state: "Not measured", detail: "Latency should be sourced from instrumented requests and market-data timestamps; this prototype does not invent timing figures." },
+  { title: "Latency", code: "LAT", description: "Request duration, market-data freshness and end-to-end processing time.", state: "Not measured", detail: "Latency should be sourced from instrumented requests and market-data timestamps; this Algo Monitor does not invent timing figures." },
   { title: "Risk Settings", code: "RISK", description: "Per-trade risk, daily limits, exposure controls and protective stops.", state: "Not configured", detail: "Risk rules require explicit configuration, validation and connection to the strategy/order guard layer. This panel does not apply settings." },
   { title: "Feed Health", code: "FEED", description: "Feed connectivity, candle freshness, gaps and subscription errors.", state: "Not verified", detail: "Feed health should use the existing AJ market-data runtime's verified status and freshness metrics. No duplicate feed engine is created." },
   { title: "Security Events", code: "SEC", description: "Authentication events, permission changes and security-related warnings.", state: "Not connected", detail: "Security events will require a verified and appropriately sanitized security log source." },
@@ -118,6 +120,14 @@ export default function AlgoMonitorPage() {
 
   const light = theme === "light";
   const muted = light ? "#64748b" : "#91a3bd";
+  const palette = {
+    bg: light ? "#eef3f9" : "#050b16",
+    panel: light ? "#fff" : "#0b1423",
+    panel2: light ? "#f8fafc" : "#101c2e",
+    line: light ? "#d7e1ed" : "#243247",
+    text: light ? "#15243a" : "#eaf2ff",
+    muted: light ? "#64748b" : "#91a3bc",
+  };
   const border = light ? "#d7e0ea" : "rgba(148,163,184,.15)";
 
   const root: CSSProperties = {
@@ -172,11 +182,10 @@ export default function AlgoMonitorPage() {
 
   return (
     <main style={root}>
-      <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 20 }}>
+      <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 12 }}>
         <div>
-          <div style={{ color: "#60a5fa", fontSize: 11, fontWeight: 850, letterSpacing: ".14em" }}>AJ INSTITUTIONAL · MONITORING WORKSPACE</div>
-          <h1 style={{ margin: "8px 0", fontSize: 32 }}>Algo Monitor</h1>
-          <p style={{ color: muted, margin: 0 }}>Analytical tools for options trading and market analysis, with a dedicated space for monitoring, diagnostics and risk configuration.</p>
+          <h1 style={{ margin: "10px 0 8px", fontSize: "clamp(27px, 3vw, 38px)", letterSpacing: "-.045em", lineHeight: 1.12, fontWeight: 850 }}>Algo Monitor</h1>
+          <p style={{ margin: 0, maxWidth: 800, color: palette.muted, fontSize: 13, lineHeight: 1.7 }}>Analytical tools for options trading and market analysis, with a dedicated space for monitoring, diagnostics and risk configuration.</p>
         </div>
       </header>
 
@@ -305,7 +314,7 @@ export default function AlgoMonitorPage() {
       </section>
 
       <footer style={{ marginTop: 24, fontSize: 11, color: muted, lineHeight: 1.7 }}>
-        AJ Institutional · Algo Monitor UI prototype · Existing indicator and market-data architecture remains the source of truth for future integrations.
+        Algo Monitor: Monitoring Status will be updated at backend Execution Logs and reads sanitized messages. Other monitoring panels still require their respective verified data sources · Existing indicator and market-data architecture remains the source of truth for future integrations.
       </footer>
     </main>
   );

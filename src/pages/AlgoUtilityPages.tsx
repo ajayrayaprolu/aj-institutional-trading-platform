@@ -674,13 +674,21 @@ function BrokerConfigurationPanel({ light, panel, border, muted, button, setNoti
 }
 
 export default function AlgoUtilityPages({ page }: { page: string }) {
-  const { theme, toggleTheme } = useTheme();
+  const { theme } = useTheme();
   const [search, setSearch] = useState("");
   const [, setNotice] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState("");
 
   const light = theme === "light";
   const muted = light ? "#64748b" : "#91a3bd";
+  const palette = {
+    bg: light ? "#eef3f9" : "#050b16",
+    panel: light ? "#fff" : "#0b1423",
+    panel2: light ? "#f8fafc" : "#101c2e",
+    line: light ? "#d7e1ed" : "#243247",
+    text: light ? "#15243a" : "#eaf2ff",
+    muted: light ? "#64748b" : "#91a3bc",
+  };
   const border = light ? "#d7e0ea" : "rgba(148,163,184,.15)";
   const accent = "#60a5fa";
 
@@ -752,11 +760,6 @@ export default function AlgoUtilityPages({ page }: { page: string }) {
     );
   }, [search]);
 
-  function goHome() {
-    const feed = new URLSearchParams(window.location.search).get("feed") || "fyers";
-    window.location.assign(`${window.location.origin}${window.location.pathname}?feed=${encodeURIComponent(feed)}`);
-  }
-
   function openCharts() {
     const feed = new URLSearchParams(window.location.search).get("feed") || "fyers";
     window.open(`${window.location.pathname}?terminal=1&feed=${encodeURIComponent(feed)}`, "_blank", "noopener,noreferrer");
@@ -764,45 +767,18 @@ export default function AlgoUtilityPages({ page }: { page: string }) {
 
   return (
     <main style={root}>
-      <header style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "flex-start",
-        gap: 18,
-        flexWrap: "wrap",
-        marginBottom: 22,
-      }}>
+      <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 12 }}>
         <div>
-          <div style={{ color: accent, fontSize: 11, fontWeight: 850, letterSpacing: ".14em" }}>
-            AJ INSTITUTIONAL · WORKSPACE
-          </div>
-          <h1 style={{ margin: "9px 0 6px", fontSize: "clamp(28px, 3vw, 38px)", letterSpacing: "-.035em" }}>
+          <h1 style={{ margin: "10px 0 8px", fontSize: "clamp(27px, 3vw, 38px)", letterSpacing: "-.045em", lineHeight: 1.12, fontWeight: 850 }}>
             {pageTitles[utilityPage].title}
           </h1>
-          <p style={{ margin: 0, maxWidth: 780, color: muted, lineHeight: 1.65 }}>
+          <p style={{ margin: 0, maxWidth: 800, color: palette.muted, fontSize: 13, lineHeight: 1.7 }}>
             {pageTitles[utilityPage].subtitle}
           </p>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <button type="button" style={button} onClick={toggleTheme}>
-            {light ? "◐ Dark mode" : "☀ Light mode"}
-          </button>
-          <button
-            type="button"
-            style={{
-              ...button,
-              background: light ? "#dbeafe" : "rgba(37,99,235,.17)",
-              borderColor: light ? "#2563eb" : "rgba(59,130,246,.6)",
-              color: light ? "#1d4ed8" : "#bfdbfe",
-            }}
-            onClick={goHome}
-          >
-            ← AlgoHome
-          </button>
-        </div>
       </header>
 
-      {utilityPage !== "brokers" && (
+      {utilityPage === "watchlist" && (
         <div style={{
                 padding: "13px 15px",
                 marginBottom: 20,

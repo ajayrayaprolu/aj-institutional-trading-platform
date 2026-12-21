@@ -1,5 +1,7 @@
+//=================================================================================
 // File : server/strategystore/strategyRoutes.js
-// AJTrade Strategy Store: SQLite persistence with user + tenant + broker isolation.
+// AjAlgoHomes Strategy Store: SQLite persistence with user + tenant + broker isolation.
+//==================================================================================
 import express from "express";
 import path from "node:path";
 import fs from "node:fs";
@@ -38,7 +40,7 @@ const MAX_BODY_BYTES = 256 * 1024;
 const authDbPath = path.resolve(here, "../uiauth/data/aj-auth.sqlite");
 let authDb;
 function getAuthDb() {
-  if (!fs.existsSync(authDbPath)) throw new Error("AJTrade authentication database is unavailable.");
+  if (!fs.existsSync(authDbPath)) throw new Error("AjAlgoHomes Authentication database is unavailable.");
   if (!authDb) authDb = new Database(authDbPath, { readonly: true, fileMustExist: true });
   return authDb;
 }

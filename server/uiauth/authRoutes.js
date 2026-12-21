@@ -274,7 +274,7 @@ function isAllowedBrowserOrigin(origin, requestHost) {
     if (actual.protocol !== "https:" || actual.username || actual.password) return false;
 
     // The deployment installer sets this to the exact customer-facing HTTPS origin.
-    // Support multiple origins separated by commas (e.g., "https://ajtrade.in,https://localhost:5174")
+    // Support multiple origins separated by commas (e.g., "https://domainname.in,https://localhost:5174")
     const configuredValue = String(process.env.AJ_PUBLIC_ORIGIN || "").trim();
     if (configuredValue) {
       const configuredOrigins = configuredValue.split(',').map(o => o.trim()).filter(Boolean);

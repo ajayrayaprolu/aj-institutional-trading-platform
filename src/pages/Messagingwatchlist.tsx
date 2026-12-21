@@ -307,9 +307,8 @@ export default function Messagingwatchlist() {
 
   return <main style={{ minHeight: "calc(100vh - 145px)", padding: "clamp(16px, 2.4vw, 30px)", color: c.text, background: `radial-gradient(circle at 10% 0%, ${light ? "rgba(59,130,246,.07)" : "rgba(37,99,235,.16)"}, transparent 28%), radial-gradient(circle at 92% 8%, ${light ? "rgba(124,58,237,.05)" : "rgba(124,58,237,.11)"}, transparent 25%), ${c.page}`, fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }}>
     <div style={{ maxWidth: 1480, margin: "0 auto" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 22 }}>
+      <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 12 }}>
         <div style={{ minWidth: 240, flex: "1 1 420px" }}>
-          <div style={{ color: c.blue, fontSize: 10, fontWeight: 900, letterSpacing: ".16em" }}>AJ INSTITUTIONAL / MESSAGING</div>
           <h1 style={{ margin: "10px 0 8px", fontSize: "clamp(27px, 3vw, 38px)", letterSpacing: "-.045em", lineHeight: 1.12, fontWeight: 850 }}>Messaging &amp; Notifications</h1>
           <p style={{ margin: 0, maxWidth: 800, color: c.muted, fontSize: 13, lineHeight: 1.7 }}>Manage Telegram delivery, existing alerts and watchlists, and AI market-analysis prompt templates.</p>
         </div>

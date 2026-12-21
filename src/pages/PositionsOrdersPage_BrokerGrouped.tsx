@@ -406,8 +406,8 @@ export default function PositionsOrdersPage() {
   })();
 
   return <main style={{ minHeight: "100vh", boxSizing: "border-box", padding: 24, color: light ? "#202938" : "#e5edf8", background: light ? "#f3f6fa" : "radial-gradient(circle at 12% 0%, rgba(37,99,235,.18), transparent 28%), #050816", fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' }}>
-    <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 20 }}>
-      <div><div style={{ color: "#60a5fa", fontSize: 11, fontWeight: 850, letterSpacing: ".14em" }}>AJ INSTITUTIONAL · ACCOUNT WORKSPACE</div><h1 style={{ margin: "8px 0", fontSize: 32 }}>Positions &amp; Orders</h1><p style={{ color: muted, margin: 0 }}>Broker account records and Paper Trade simulation records, shown independently of execution mode.</p></div>
+    <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 12 }}>
+      <div><h1 style={{ margin: "10px 0 8px", fontSize: "clamp(27px, 3vw, 38px)", letterSpacing: "-.045em", lineHeight: 1.12, fontWeight: 850 }}>Positions &amp; Orders</h1><p style={{ margin: 0, maxWidth: 800, color: muted, fontSize: 13, lineHeight: 1.7 }}>Broker account records and Paper Trade simulation records, shown independently of execution mode.</p></div>
     </header>
 
     <section style={{ ...panel, marginBottom: 16 }}>

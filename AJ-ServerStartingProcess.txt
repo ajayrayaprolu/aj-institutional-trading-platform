@@ -93,7 +93,7 @@ Actually — better yet, run just the backend without the proxy:
 cd C:\AI-Institutional
 PORT=3001 BACKEND_HOST=127.0.0.1 NODE_ENV=production node server/index.js
 
-This starts the Express backend on 3001 directly. The shared proxy on 443 (PID 20352) already routes ajtrade.in → 3001, so everything works.
+This starts the Express backend on 3001 directly. The shared proxy on 443 (PID 20352) already routes ajalgohomes.in → 3001, so everything works.
 
 Option B: Stop the shared proxy first, then use ajalgohomes normally
 # Find and kill the shared proxy on 443 (PID 20352)

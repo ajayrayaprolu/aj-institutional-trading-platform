@@ -319,7 +319,7 @@ export function registerLoginRoutes(app, requireAuth = null) {
 						if (window.opener && !window.opener.closed) {
 							window.opener.postMessage(
 								{
-									type: "AJTRADE_BROKER_AUTH",
+									type: "AJALGOHOMES_BROKER_AUTH",
 									provider: "zerodha",
 									status: "success"
 								},
@@ -452,7 +452,7 @@ export function registerLoginRoutes(app, requireAuth = null) {
 							if (window.opener && !window.opener.closed) {
 								window.opener.postMessage(
 									{
-										type: "AJTRADE_BROKER_AUTH",
+										type: "AJALGOHIMES_BROKER_AUTH",
 										provider: "zerodha",
 										status: "error",
 										message: ${JSON.stringify(errorMessage)}

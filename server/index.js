@@ -2428,7 +2428,7 @@ async function zerodhaSavedSessionIsValid(scope) {
 }
 function zerodhaAlreadyConnectedPage(req) {
     const origin = JSON.stringify(resolveOpenerOrigin(req));
-    return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Zerodha Connected</title></head><body><h2>Zerodha is already connected</h2><p>This window will close automatically.</p><script>(function(){try{if(window.opener&&!window.opener.closed){window.opener.postMessage({type:\"AJTRADE_BROKER_AUTH\",provider:\"zerodha\",status:\"success\"}," + origin + ");}}catch(e){}setTimeout(function(){window.close();},800);})();</script></body></html>";
+    return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Zerodha Connected</title></head><body><h2>Zerodha is already connected</h2><p>This window will close automatically.</p><script>(function(){try{if(window.opener&&!window.opener.closed){window.opener.postMessage({type:\"AJALGOHOMES_BROKER_AUTH\",provider:\"zerodha\",status:\"success\"}," + origin + ");}}catch(e){}setTimeout(function(){window.close();},800);})();</script></body></html>";
 }
 // AJALGOHOMES_ZERODHA_SESSION_REUSE END
 
@@ -2566,7 +2566,7 @@ app.get("/api/fyers/callback", async (req, res) => {
                 if (window.opener && !window.opener.closed) {
                     window.opener.postMessage(
                         {
-                            type: "AJTRADE_BROKER_AUTH",
+                            type: "AJALGOHOMES_BROKER_AUTH",
                             provider: "fyers",
                             status: "success"
                         },
@@ -2625,7 +2625,7 @@ app.get("/api/fyers/callback", async (req, res) => {
                 if (window.opener && !window.opener.closed) {
                     window.opener.postMessage(
                         {
-                            type: "AJTRADE_BROKER_AUTH",
+                            type: "AJALGOHOMES_BROKER_AUTH",
                             provider: "fyers",
                             status: "error",
                             message: ${safeMessage}
@@ -2739,7 +2739,7 @@ app.get("/api/aliceblue/login", (req, res) => {
         if (window.opener && !window.opener.closed) {
             window.opener.postMessage(
                 {
-                    type: "AJTRADE_BROKER_AUTH",
+                    type: "AJALGOHOMES_BROKER_AUTH",
                     provider: "aliceblue",
                     status: "success"
                 },
@@ -2875,7 +2875,7 @@ app.get("/api/aliceblue/callback", async (req, res) => {
                 if (window.opener && !window.opener.closed) {
                     window.opener.postMessage(
                         {
-                            type: "AJTRADE_BROKER_AUTH",
+                            type: "AJALGOHOMES_BROKER_AUTH",
                             provider: "aliceblue",
                             status: "success"
                         },
@@ -2940,7 +2940,7 @@ app.get("/api/aliceblue/callback", async (req, res) => {
                 if (window.opener && !window.opener.closed) {
                     window.opener.postMessage(
                         {
-                            type: "AJTRADE_BROKER_AUTH",
+                            type: "AJALGOHOMES_BROKER_AUTH",
                             provider: "aliceblue",
                             status: "error",
                             message: "Alice Blue authentication failed."

@@ -1,7 +1,7 @@
 // File : src/pages/BacktestLabPage.tsx
 import { useMemo, useState } from "react";
 import { useTheme } from "../theme/useTheme";
-import { ArrowLeft, Play, RefreshCw, TrendingUp, Activity, ShieldAlert } from "lucide-react";
+import { Play, RefreshCw, TrendingUp, ShieldAlert } from "lucide-react";
 import type { CSSProperties } from "react";
 
 type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "yahoo" | "dhan";
@@ -111,6 +111,14 @@ const date = (v:number) => new Date(v).toLocaleString();
 export default function BacktestLabPage() {
   const theme = useTheme() as { theme?: string; isDark?: boolean };
   const dark = theme.isDark ?? theme.theme !== "light";
+  const palette = {
+    bg: dark ? "#050b16" : "#eef3f9",
+    panel: dark ? "#0b1423" : "#fff",
+    panel2: dark ? "#101c2e" : "#f8fafc",
+    line: dark ? "#243247" : "#d7e1ed",
+    text: dark ? "#eaf2ff" : "#15243a",
+    muted: dark ? "#91a3bc" : "#64748b",
+  };
   const [broker,setBroker] = useState<Broker>("fyers");
   const [symbol,setSymbol] = useState("NSE:SBIN-EQ");
   const [timeframe,setTimeframe] = useState<Timeframe>("5m");
@@ -166,12 +174,11 @@ export default function BacktestLabPage() {
   ] as const : [];
 
   return <main style={styles.page}>
-    <header style={{display:"flex",gap:14,alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",marginBottom:22}}>
-      <div style={{display:"flex",gap:12,alignItems:"center"}}>
-        <div style={{width:44,height:44,borderRadius:12,display:"grid",placeItems:"center",background:"#2563eb"}}><Activity size={23} color="#fff"/></div>
-        <div><div style={{fontSize:25,fontWeight:800,letterSpacing:"-.03em"}}>Backtest Lab</div><div style={styles.muted}>Historical data · simulated fills · performance analytics</div></div>
+    <header style={{display:"flex",justifyContent:"flex-start",alignItems:"flex-start",gap:18,flexWrap:"wrap",marginBottom:12}}>
+      <div>
+        <h1 style={{margin:"10px 0 8px",fontSize:"clamp(27px, 3vw, 38px)",letterSpacing:"-.045em",lineHeight:1.12,fontWeight:850}}>Backtest Lab</h1>
+        <p style={{margin:0,maxWidth:800,color:palette.muted,fontSize:13,lineHeight:1.7}}>Historical data · simulated fills · performance analytics</p>
       </div>
-      <button onClick={()=>{ const url = new URL(window.location.href); url.searchParams.delete("page"); url.searchParams.delete("terminal"); window.location.assign(url.toString()); }} style={{display:"inline-flex",alignItems:"center",gap:8,border:"1px solid #475569",borderRadius:9,padding:"9px 12px",background:"transparent",color:"inherit",cursor:"pointer"}}><ArrowLeft size={16}/> Back to Algo Home</button>
     </header>
 
     <section style={{...styles.panel,marginBottom:18}}>
