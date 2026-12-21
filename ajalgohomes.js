@@ -653,7 +653,11 @@ async function launchProxyProcess(command, args, options, logPath, processLabel)
   return launchDetached(command, args, options, logPath, processLabel);
 }
 
-function httpsResponds(port, hostname = "ajtrade.in", timeout = 3000) {
+function httpsResponds(port, hostname, timeout = 3000) {
+  if (!hostname) {
+    const origin = envValue(["AJ_PUBLIC_ORIGIN"], "");
+    hostname = origin ? origin.split(",")[0].replace(/^https?:\/\//, "").split(":")[0] : "localhost";
+  }
   return new Promise(resolve => {
     const request = https.request({
       hostname: "127.0.0.1",
@@ -1574,7 +1578,7 @@ async function startDevelopment(options = {}) {
   if (httpsPort !== 443) throw new Error("Development shared HTTPS ingress must use TCP 443.");
   const routeData = readProxyRoutes();
   if (routeData.error && routeData.error.code !== "ENOENT") throw new Error(`Invalid proxy routes: ${routeData.error.message}`);
-  const firstRouteHost = Object.keys(routeData.routes || {}).find(host => !require("node:net").isIP(host)) || "ajtrade.in";
+  const firstRouteHost = Object.keys(routeData.routes || {}).find(host => !require("node:net").isIP(host)) || envValue(["AJ_PUBLIC_ORIGIN"], "https://localhost").split(",")[0].replace(/^https?:\/\//, "").split(":")[0];
   const origin = String(options.origin || envValue(["AJ_PUBLIC_ORIGIN"], `https://${firstRouteHost}`)).replace(/\/+$/, "");
   const tlsGenerator = path.join(ROOT, "server", "utils", "generate-local-tls.mjs");
   if (fs.existsSync(tlsGenerator)) {

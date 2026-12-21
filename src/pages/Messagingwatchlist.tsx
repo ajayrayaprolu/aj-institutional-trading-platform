@@ -305,7 +305,7 @@ export default function Messagingwatchlist() {
   const configuredFields = [statuses.TELEGRAM_BOT_TOKEN?.configured, statuses.TELEGRAM_CHAT_ID?.configured].filter(Boolean).length;
   const fieldLabel: CSSProperties = { display: "grid", gap: 7, color: c.muted, fontSize: 12, fontWeight: 750 };
 
-  return <main style={{ minHeight: "calc(100vh - 145px)", padding: "clamp(16px, 2.4vw, 30px)", color: c.text, background: `radial-gradient(circle at 10% 0%, ${light ? "rgba(59,130,246,.07)" : "rgba(37,99,235,.16)"}, transparent 28%), radial-gradient(circle at 92% 8%, ${light ? "rgba(124,58,237,.05)" : "rgba(124,58,237,.11)"}, transparent 25%), ${c.page}`, fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }}>
+  return <main style={{ minHeight: "calc(100vh - 145px)", padding: "0 22px 24px", color: c.text, background: `radial-gradient(circle at 10% 0%, ${light ? "rgba(59,130,246,.07)" : "rgba(37,99,235,.16)"}, transparent 28%), radial-gradient(circle at 92% 8%, ${light ? "rgba(124,58,237,.05)" : "rgba(124,58,237,.11)"}, transparent 25%), ${c.page}`, fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }}>
     <div style={{ maxWidth: 1480, margin: "0 auto" }}>
       <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 12 }}>
         <div style={{ minWidth: 240, flex: "1 1 420px" }}>

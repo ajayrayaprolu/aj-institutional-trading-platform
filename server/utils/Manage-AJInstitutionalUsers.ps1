@@ -146,8 +146,8 @@ async function updateEmail(u) {
       return;
     }
 
-    const idLines=[...envText.matchAll(/^([ \t]*AJ_PRIMARY_ADMIN_USER_ID[ \t]*=[ \t]*)(.*?)([ \t]*)$/gm)];
-    const emailLines=[...envText.matchAll(/^([ \t]*AJ_PRIMARY_ADMIN_EMAIL[ \t]*=[ \t]*)(.*?)([ \t]*)$/gm)];
+    const idLines=[...envText.matchAll(/^([ \t]*AJALGOHOMES_PRIMARY_ADMIN_USER_ID[ \t]*=[ \t]*)(.*?)([ \t]*)$/gm)];
+    const emailLines=[...envText.matchAll(/^([ \t]*AJALGOHOMES_PRIMARY_ADMIN_EMAIL[ \t]*=[ \t]*)(.*?)([ \t]*)$/gm)];
     const cleanValue=v=>String(v).trim().replace(/^["']|["']$/g,"");
 
     if(idLines.length!==1 || cleanValue(idLines[0][2])!==primaryId ||
@@ -398,7 +398,7 @@ try {
     } else if(choice==="3") await manageTenant();
     else if(choice==="4") {
       console.log(`Protected DB identity: ${admin.id} / ${admin.email}`);
-      console.log("The source authRoutes.js compares AJ_PRIMARY_ADMIN_USER_ID and AJ_PRIMARY_ADMIN_EMAIL against reviewed literals.");
+      console.log("The source authRoutes.js compares AJALGOHOMES_PRIMARY_ADMIN_USER_ID and AJALGOHOMES_PRIMARY_ADMIN_EMAIL against reviewed literals.");
       console.log("Primary-admin email changes use the coordinated, backup-protected update workflow.");
     } else if(choice==="0") exit=true;
     else console.log("Invalid choice.");

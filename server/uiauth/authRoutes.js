@@ -1005,10 +1005,10 @@ router.post("/register-first", requireSameOrigin, (req, res) => {
         VALUES (?, ?, ?, ?, ?, 'admin')
       `).run(id, email, salt, passwordHash(password, salt), now);
 
-      // AJ_PRIMARY_ADMIN_SQLITE_BOOTSTRAP_V1
+      // AJALGOHOMES_PRIMARY_ADMIN_SQLITE_BOOTSTRAP_V1
       // The first account becomes the protected Primary Admin in SQLite.
-      // Production startup never depends on AJ_PRIMARY_ADMIN_USER_ID or
-      // AJ_PRIMARY_ADMIN_EMAIL environment variables.
+      // Production startup never depends on AJALGOHOMES_PRIMARY_ADMIN_USER_ID or
+      // AJALGOHOMES_PRIMARY_ADMIN_EMAIL environment variables.
       db.prepare(`
         INSERT INTO aj_platform_roles
           (user_id, role, protected_primary, updated_at, updated_by)
@@ -1197,10 +1197,10 @@ function requirePrimaryAdmin(req, res, next) {
   req.ajUser = user;
   next();
 }
-// AJ_PRIMARY_ADMIN_SQLITE_AUTHORITY_V1
+// AJALGOHOMES_PRIMARY_ADMIN_SQLITE_AUTHORITY_V1
 // Primary-admin identity and authorization are stored in SQLite only.
-// Do not require, compare, or promote users from AJ_PRIMARY_ADMIN_USER_ID or
-// AJ_PRIMARY_ADMIN_EMAIL during production server startup.
+// Do not require, compare, or promote users from AJALGOHOMES_PRIMARY_ADMIN_USER_ID or
+// AJALGOHOMES_PRIMARY_ADMIN_EMAIL during production server startup.
 //
 // Existing primary_admin rows are intentionally preserved. On a fresh
 // installation, /register-first creates the first user and its protected

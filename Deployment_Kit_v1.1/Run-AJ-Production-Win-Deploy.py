@@ -1878,7 +1878,7 @@ def ask_primary_admin_email(network, existing_env_path=None):
     """Collect the installer-selected email for the SQLite first-run SuperAdmin."""
     host = str(network.get("hostname") or "localhost").strip().lower()
     existing = _read_env_file(existing_env_path)
-    default_email = existing.get("AJ_PRIMARY_ADMIN_EMAIL") or (
+    default_email = existing.get("AJALGOHOMES_PRIMARY_ADMIN_EMAIL") or (
         "superadmin@localhost.com" if (host == "localhost" or _is_ip_address(host)) else f"superadmin@{host}"
     )
     print("\nINITIAL SUPERADMIN CONFIGURATION", flush=True)
@@ -4269,7 +4269,7 @@ def prepare_application_env(source: Path, network: dict) -> dict:
         raise RuntimeError("Configured HTTPS origin port does not match the selected ingress port.")
     if parsed_origin["origin"].rstrip("/") != public_origin.rstrip("/"):
         raise RuntimeError("The configured public website origin is not normalized or does not match the selected hostname.")
-    obsolete = {"AJ_PRIMARY_ADMIN_USER_ID", "AJ_PRIMARY_ADMIN_EMAIL", "AJ_AUTH_BOOTSTRAP_SECRET"}
+    obsolete = {"AJALGOHOMES_PRIMARY_ADMIN_USER_ID", "AJALGOHOMES_PRIMARY_ADMIN_EMAIL", "AJ_AUTH_BOOTSTRAP_SECRET"}
     updates = {
         "AJ_PUBLIC_ORIGIN": public_origin,
         "AJ_PUBLIC_HOST": str(network.get("hostname") or urlsplit(str(network["origin"])).hostname or "localhost"),

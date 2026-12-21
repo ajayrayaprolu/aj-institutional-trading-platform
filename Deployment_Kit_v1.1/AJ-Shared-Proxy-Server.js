@@ -40,7 +40,7 @@ function readRoutes() {
             websocketHostHeader: DEFAULT_HOST,
             websocketPaths: ["/ws/market"]
         };
-        routes["ajtrade.in"] = legacy;
+        routes[DEFAULT_HOST] = legacy;
         routes["localhost"] = legacy;
         routes["127.0.0.1"] = legacy;
     }

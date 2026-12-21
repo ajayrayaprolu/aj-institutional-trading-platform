@@ -370,7 +370,7 @@ export default function BrokersIntegrations() {
 
   return (
     <main style={{
-      minHeight: "calc(100vh - 145px)", padding: "clamp(16px, 2.4vw, 30px)",
+      minHeight: "calc(100vh - 145px)", padding: "0 22px 24px",
       color: colors.text, background: `radial-gradient(circle at 10% 0%, ${light ? "rgba(59,130,246,.07)" : "rgba(37,99,235,.16)"}, transparent 28%), radial-gradient(circle at 92% 8%, ${light ? "rgba(124,58,237,.05)" : "rgba(124,58,237,.11)"}, transparent 25%), ${colors.page}`,
       fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
     }}>

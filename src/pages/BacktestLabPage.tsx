@@ -140,7 +140,7 @@ export default function BacktestLabPage() {
     return candles.filter(c=>c.time>=start && c.time<=end);
   },[candles,from,to]);
   const styles = useMemo(() => ({
-    page: { minHeight:"100vh", padding:24, background:"var(--background, #0b1020)", color:"var(--foreground, #e5e7eb)", fontFamily:"inherit" } as CSSProperties,
+    page: { minHeight:"100vh", padding:"0 22px 24px", background:"var(--background, #0b1020)", color:"var(--foreground, #e5e7eb)", fontFamily:"inherit" } as CSSProperties,
     panel: { background: dark ? "rgba(22,30,48,.92)" : "#fff", border:`1px solid ${dark?"#26334a":"#d9e0ea"}`, borderRadius:14, padding:18 } as CSSProperties,
     field: { width:"100%", boxSizing:"border-box", marginTop:7, padding:"10px 11px", borderRadius:8, border:`1px solid ${dark?"#34435c":"#cbd5e1"}`, background:dark?"#0e1728":"#fff", color:dark?"#e5e7eb":"#111827" } as CSSProperties,
     muted: { color: dark ? "#9caec5" : "#64748b" } as CSSProperties,

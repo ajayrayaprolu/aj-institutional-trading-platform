@@ -141,14 +141,14 @@ export default defineConfig({
 
         hmr: {
             protocol: "wss",
-            host: "ajtrade.in",
+            host: viteTlsHostname,
             port: 5174,
             clientPort: 443,
         },
 
         allowedHosts: [
-            "ajtrade.in",
-            "www.ajtrade.in",
+            viteTlsHostname,
+            viteTlsHostname === "ajtrade.in" ? "www.ajtrade.in" : viteTlsHostname,
             "localhost",
             "127.0.0.1",
         ],

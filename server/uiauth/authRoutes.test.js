@@ -276,9 +276,13 @@ function requireSameOrigin(req, res, next) {
     const hostname = parsed.hostname.toLowerCase();
     const protocol = parsed.protocol;
 
-    const allowedPublicOrigin =
-      hostname === "ajtrade.in" ||
-      hostname === "www.ajtrade.in";
+    const allowedPublicHosts = String(process.env.AJ_PUBLIC_ORIGIN || "")
+      .split(",")
+      .map(o => {
+        try { return new URL(o.trim()).hostname.toLowerCase(); } catch { return ""; }
+      })
+      .filter(Boolean);
+    const allowedPublicOrigin = allowedPublicHosts.includes(hostname);
 
     const allowedLocalOrigin =
       (hostname === "localhost" || hostname === "127.0.0.1") &&
@@ -649,15 +653,15 @@ function requirePrimaryAdmin(req, res, next) {
   req.ajUser = user;
   next();
 }
-const configuredPrimaryAdminId = String(process.env.AJ_PRIMARY_ADMIN_USER_ID || "").trim();
-if (!configuredPrimaryAdminId) throw new Error("AJ_PRIMARY_ADMIN_USER_ID must be configured before auth routes start.");
-const configuredPrimaryAdminEmail = String(process.env.AJ_PRIMARY_ADMIN_EMAIL || "").trim().toLowerCase();
+const configuredPrimaryAdminId = String(process.env.AJALGOHOMES_PRIMARY_ADMIN_USER_ID || "").trim();
+if (!configuredPrimaryAdminId) throw new Error("AJALGOHOMES_PRIMARY_ADMIN_USER_ID must be configured before auth routes start.");
+const configuredPrimaryAdminEmail = String(process.env.AJALGOHOMES_PRIMARY_ADMIN_EMAIL || "").trim().toLowerCase();
 if (configuredPrimaryAdminId !== "a83c5158-6fe7-4198-a40e-fde8ecbc2151" || configuredPrimaryAdminEmail !== "superadmin@ajtrade.in") {
-  throw new Error("AJ primary identity configuration must match the reviewed Primary Admin ID and email.");
+  throw new Error("AjAlgoHomes primary identity configuration must match the reviewed Primary Admin ID and email.");
 }
 const configuredPrimaryAdmin = db.prepare("SELECT id, email FROM aj_users WHERE id = ?").get(configuredPrimaryAdminId);
 if (!configuredPrimaryAdmin || String(configuredPrimaryAdmin.email || "").trim().toLowerCase() !== configuredPrimaryAdminEmail) {
-  throw new Error("AJ_PRIMARY_ADMIN_USER_ID and AJ_PRIMARY_ADMIN_EMAIL do not match the same existing account.");
+  throw new Error("AJALGOHOMES_PRIMARY_ADMIN_USER_ID and AJALGOHOMES_PRIMARY_ADMIN_EMAIL do not match the same existing account.");
 }
 db.transaction(() => {
   const otherPrimary = db.prepare("SELECT user_id FROM aj_platform_roles WHERE role = 'primary_admin' AND user_id <> ?").get(configuredPrimaryAdminId);
@@ -1279,7 +1283,9 @@ router.authenticateWebSocket = function authenticateWebSocket(req) {
       const parsed = new URL(origin);
       const hostname = parsed.hostname.toLowerCase();
       const protocol = parsed.protocol;
-      const allowedPublic = (hostname === "ajtrade.in" || hostname === "www.ajtrade.in") && protocol === "https:";
+      const allowedPublic = protocol === "https:" && String(process.env.AJ_PUBLIC_ORIGIN || "")
+        .split(",")
+        .some(o => { try { return new URL(o.trim()).hostname.toLowerCase() === hostname; } catch { return false; } });
       const allowedLocal = (hostname === "localhost" || hostname === "127.0.0.1") && (protocol === "http:" || protocol === "https:");
       const sameHost = parsed.host.toLowerCase() === String(req.headers?.host || "").toLowerCase() && (protocol === "http:" || protocol === "https:");
       if (!(allowedPublic || allowedLocal || sameHost)) return null;

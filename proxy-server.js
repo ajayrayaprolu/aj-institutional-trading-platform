@@ -46,10 +46,10 @@ function readRoutes() {
             tlsKey: DEFAULT_KEY,
             tlsCert: DEFAULT_CERT,
             upstreamHostHeader: "localhost:" + Number(process.env.BACKEND_PORT || process.env.PORT || 3001),
-            websocketHostHeader: "ajtrade.in",
+            websocketHostHeader: DEFAULT_HOST,
             websocketPaths: ["/ws/market"]
         };
-        routes["ajtrade.in"] = legacy;
+        routes[DEFAULT_HOST] = legacy;
         routes["localhost"] = legacy;
         routes["127.0.0.1"] = legacy;
     }

@@ -66,7 +66,7 @@ function principal(req) {
   return { userId, tenantScope };
 }
 function selectedBroker(req, body = false) {
-  const raw = body ? req.body?.broker : (req.query?.broker ?? req.get("x-ajtrade-broker"));
+  const raw = body ? req.body?.broker : (req.query?.broker ?? req.get("x-ajalgohomes-broker"));
   const broker = String(raw ?? "").trim().toLowerCase();
   return VALID_BROKERS.has(broker) ? broker : "";
 }
