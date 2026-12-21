@@ -1,5 +1,7 @@
+//==============================================================================================================
 // File : src/services/strategyApi.ts
 /** AJTrade strategy persistence API. All operations are scoped by authenticated account and selected broker. */
+//===============================================================================================================
 export type StrategyApiRecord = {
   id: string;
   broker?: string;
