@@ -98,7 +98,7 @@ function nextStrategyItemId(): number {
 
 export default function StrategiesBuilderPage() {
   const { theme } = useTheme();
-  const [aiOpen,setAiOpen]=useState(false); const [tab,setTab]=useState<Tab>("builder"); const [saved,setSaved]=useState<Strategy[]>(()=>readSaved(initialBroker)); const [editingStrategyId,setEditingStrategyId]=useState<string|null>(null); const [editingBroker,setEditingBroker]=useState(initialBroker); const [search,setSearch]=useState(""); const [name,setName]=useState("NIFTY EMA RSI Trend"); const [description,setDescription]=useState("Buy CE when EMA(9) crosses above EMA(21) and RSI > 50. Exit on reverse crossover or stop loss."); const [underlying,setUnderlying]=useState("NIFTY"); const [timeframe,setTimeframe]=useState("5m"); const [expiry,setExpiry]=useState("Current weekly"); const [risk,setRisk]=useState(1); const [capital,setCapital]=useState(100000); const [quantity,setQuantity]=useState(1); const [feePct,setFeePct]=useState(0.03); const [rules,setRules]=useState<Rule[]>([{...makeRule(1)},{id:2,left:"RSI",period:14,operator:"is above",rightType:"value",right:"value",rightPeriod:14,value:50,join:"AND"}]); const [exit,setExit]=useState("EMA(9) crosses below EMA(21) or stop-loss"); const [legs,setLegs]=useState<Leg[]>([makeLeg(1),{...makeLeg(2),id:2,optionType:"PE",side:"SELL",strikeType:"OTM"}]); const [collapsedGroups,setCollapsedGroups]=useState<string[]>(()=>indicatorGroups.map(g=>g.group)); const [query,setQuery]=useState(""); const [favoriteIndicators,setFavoriteIndicators]=useState<string[]>(()=>{try{const raw=localStorage.getItem("ajalgohomes.strategy-builder.indicator-favorites.v1");return raw?JSON.parse(raw) as string[]:[];}catch{return [];}}); const [,setNotice]=useState(""); const [validation,setValidation]=useState<string[]>([]); const [backtest,setBacktest]=useState<Backtest|null>(null); const [loading,setLoading]=useState(false); const [broker]=useState(initialBroker); const [symbol,setSymbol]=useState("NSE:NIFTY50-INDEX"); const [from,setFrom]=useState(()=>{const d=new Date();d.setDate(d.getDate()-90);return d.toISOString().slice(0,10)}); const [to,setTo]=useState(()=>new Date().toISOString().slice(0,10)); const [chartTab,setChartTab]=useState("Chart & Signals"); const [settingsTab,setSettingsTab]=useState("Strategy Settings");
+  const [aiOpen,setAiOpen]=useState(false); const [tab,setTab]=useState<Tab>("builder"); const [saved,setSaved]=useState<Strategy[]>(()=>readSaved(initialBroker)); const [editingStrategyId,setEditingStrategyId]=useState<string|null>(null); const [editingBroker,setEditingBroker]=useState(initialBroker); const [search,setSearch]=useState(""); const [name,setName]=useState("NIFTY EMA RSI Trend"); const [description,setDescription]=useState("Buy CE when EMA(9) crosses above EMA(21) and RSI > 50. Exit on reverse crossover or stop loss."); const [underlying,setUnderlying]=useState("NIFTY"); const [timeframe,setTimeframe]=useState("5m"); const [expiry,setExpiry]=useState("Current weekly"); const [risk,setRisk]=useState(1); const [capital,setCapital]=useState(100000); const [quantity,setQuantity]=useState(1); const [feePct,setFeePct]=useState(0.03); const [rules,setRules]=useState<Rule[]>([{...makeRule(1)},{id:2,left:"RSI",period:14,operator:"is above",rightType:"value",right:"value",rightPeriod:14,value:50,join:"AND"}]); const [exit,setExit]=useState("EMA(9) crosses below EMA(21) or stop-loss"); const [legs,setLegs]=useState<Leg[]>([makeLeg(1),{...makeLeg(2),id:2,optionType:"PE",side:"SELL",strikeType:"OTM"}]); const [collapsedGroups,setCollapsedGroups]=useState<string[]>(()=>indicatorGroups.map(g=>g.group)); const [query,setQuery]=useState(""); const [favoriteIndicators,setFavoriteIndicators]=useState<string[]>(()=>{try{const raw=localStorage.getItem("ajalgohomes.strategy-builder.indicator-favorites.v1");return raw?JSON.parse(raw) as string[]:[];}catch{return [];}}); const [,setNotice]=useState(""); const [validation,setValidation]=useState<string[]>([]); const [backtest,setBacktest]=useState<Backtest|null>(null); const [loading,setLoading]=useState(false); const [broker,setBroker]=useState(initialBroker); const [symbol,setSymbol]=useState("NSE:NIFTY50-INDEX"); const [from,setFrom]=useState(()=>{const d=new Date();d.setDate(d.getDate()-90);return d.toISOString().slice(0,10)}); const [to,setTo]=useState(()=>new Date().toISOString().slice(0,10)); const [chartTab,setChartTab]=useState("Chart & Signals"); const [settingsTab,setSettingsTab]=useState("Strategy Settings");
   type LiveIndexQuote = { symbol?: string; name?: string; available?: boolean; ltp?: number | null; change?: number | null; changePercent?: number | null; previousClose?: number | null; source?: string; retrievedAt?: string };
   const [marketQuotes,setMarketQuotes]=useState<LiveIndexQuote[]>([]);
 
@@ -165,6 +165,25 @@ export default function StrategiesBuilderPage() {
     const timer=window.setInterval(()=>void refreshMarketQuotes(),10000);
     return()=>{active=false;controller.abort();window.clearInterval(timer);};
   },[feed]);
+
+  useEffect(()=>{
+    const onBrokerChange=() => {
+      const parsed = new URLSearchParams(window.location.search).get("feed");
+      if (!parsed || parsed.toLowerCase() === broker.toLowerCase()) return;
+      setBroker(parsed.toLowerCase());
+    };
+    window.addEventListener("aj:broker-change", onBrokerChange);
+    // Also react to programmatic history navigation (back/forward) that changes the feed param.
+    const onPopState=() => {
+      const parsed = new URLSearchParams(window.location.search).get("feed");
+      if (parsed && parsed.toLowerCase() !== broker.toLowerCase()) setBroker(parsed.toLowerCase());
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("aj:broker-change", onBrokerChange);
+      window.removeEventListener("popstate", onPopState);
+    };
+  },[broker]);
   const findIndexQuote=(key:"nifty"|"banknifty"|"sensex")=>{
     const matches=(q:LiveIndexQuote)=>{
       const value=`${q.name||""} ${q.symbol||""}`.toUpperCase().replace(/[^A-Z0-9]/g,"");
