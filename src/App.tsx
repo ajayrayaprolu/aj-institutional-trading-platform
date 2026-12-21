@@ -27,6 +27,8 @@ const AJPageLoading = () => (
 );
 import { UserRound, LogOut } from "lucide-react";
 import AJInstitutionalMasterHeader, { type AJBrokerState, type AJWorkspacePage } from "./components/AJInstitutionalMasterHeader";
+// AJ_HEADER_FOLLOWS_CHART_V1: Live Charts page highlights the broker of the selected chart
+import AJChartAwareHeader from "./components/AJChartAwareHeader";
 import { useTheme } from "./theme/ThemeContext";
 
 type AuthState = "checking" | "signed-out" | "signed-in";
@@ -1089,7 +1091,7 @@ function App() {
 
   return (
     <div className="aj-workspace-shell">
-      <AJInstitutionalMasterHeader
+      <AJChartAwareHeader
         activePage={activePage}
         brokers={brokerCards}
         onNavigate={navigateWorkspace}

@@ -4137,7 +4137,7 @@ chart.current.subscribeCrosshairMove((param) => {
                             const label = m
                                 ? `${m[1].trim()} ${m[2]} ${m[3][0].toUpperCase()}${m[3].slice(1).toLowerCase()} ${m[4]} ${m[5].toUpperCase()}`
                                 : String(symbol || "");
-                            const lot = Number((quickTrade as any)?.lotSize);
+                            const lot = Number(quickTrade?.lotSize);
                             const qty = Number.isInteger(lot) && lot > 0 ? `${lot} ` : "";
                             const px = fmtAlertPrice(priceActionMenu.price);
                             const off = !quickTrade || quickTrade.tradable === false;

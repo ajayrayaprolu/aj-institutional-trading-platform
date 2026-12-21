@@ -1,0 +1,2 @@
+TaskName,TaskPath,State,Author,Description
+UnifiedConsentSyncTask,\Microsoft\Windows\ConsentUX\UnifiedConsent\,Ready,$(@%systemRoot%\system32\unifiedconsent.dll,-102),$(@%systemRoot%\system32\unifiedconsent.dll,-101)

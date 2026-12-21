@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 
 import { ScannerEngine } from "../scanner/ScannerEngine";
-import { SYMBOL_MASTER } from "../data/SymbolMaster";
+import { SYMBOL_MASTER } from "../scanner/SymbolMaster";
 
 import type {
   ScanResult

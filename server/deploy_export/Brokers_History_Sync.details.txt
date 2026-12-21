@@ -1,0 +1,1 @@
+TaskName: Brokers History SyncTaskPath: \State: ReadyAuthor: INDHYDAJAY01\Ajay RayaproluDescription: All Brokers History Sync after market closedTRIGGERS:  Type: ACTIONS:  Executeable:   Arguments: -NoProfile -ExecutionPolicy Bypass -File "C:\AI-Institutional\server\utils\Sync-CandleHistory-Daily.ps1" -Root "C:\AI-Institutional"

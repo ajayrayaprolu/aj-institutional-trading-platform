@@ -1,0 +1,2 @@
+TaskName,TaskPath,State,Author,Description
+BitLocker Reduced PCR Profile Cleanup Task,\Microsoft\Windows\PCRPF\,Disabled,Microsoft Corporation,

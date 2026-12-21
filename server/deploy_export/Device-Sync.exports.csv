@@ -1,0 +1,2 @@
+TaskName,TaskPath,State,Author,Description
+Device-Sync,\Microsoft\Windows\Workplace Join\,Disabled,Microsoft Corporation,Sync device attributes to Microsoft Entra ID.

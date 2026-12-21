@@ -1,0 +1,1 @@
+TaskName: UnifiedConsentSyncTaskTaskPath: \Microsoft\Windows\ConsentUX\UnifiedConsent\State: ReadyAuthor: $(@%systemRoot%\system32\unifiedconsent.dll,-102)Description: $(@%systemRoot%\system32\unifiedconsent.dll,-101)TRIGGERS:  Type:   Type: ACTIONS:  Executeable:   Arguments: 

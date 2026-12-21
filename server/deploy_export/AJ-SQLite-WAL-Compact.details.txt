@@ -1,0 +1,1 @@
+TaskName: AJ-SQLite-WAL-CompactTaskPath: \State: ReadyAuthor: Description: Truncates SQLite write-ahead logs of AI-Institutional databases (backend may keep running).TRIGGERS:  Type:   Type:   Type:   Type: ACTIONS:  Executeable:   Arguments: -NoProfile -ExecutionPolicy Bypass -File "C:\AI-Institutional\server\utils\Compact-AJ-SQLite-WAL-Online.ps1" -Root "C:\AI-Institutional"

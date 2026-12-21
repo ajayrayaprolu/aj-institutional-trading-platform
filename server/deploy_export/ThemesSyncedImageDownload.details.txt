@@ -1,0 +1,1 @@
+TaskName: ThemesSyncedImageDownloadTaskPath: \Microsoft\Windows\Shell\State: ReadyAuthor: Microsoft CorporationDescription: Downloads a backup of your synced theme imagesTRIGGERS:  NO_TRIGGERSACTIONS:  Executeable:   Arguments: 

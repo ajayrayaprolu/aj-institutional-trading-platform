@@ -1,0 +1,2 @@
+TaskName,TaskPath,State,Author,Description
+appuriverifierinstall,\Microsoft\Windows\ApplicationData\,Ready,Microsoft Corporation,Verifies AppUriHandler host registrations.

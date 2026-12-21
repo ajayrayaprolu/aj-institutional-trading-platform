@@ -1,5 +1,5 @@
 //============================
-// src\data\SymbolMaster.ts
+// src\scanner\SymbolMaster.ts
 //=============================
 
 export interface SymbolInfo {

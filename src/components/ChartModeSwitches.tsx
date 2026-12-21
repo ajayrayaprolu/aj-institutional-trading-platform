@@ -1,17 +1,13 @@
+//=================================================================================================================
 // src/components/ChartModeSwitches.tsx
 // AJ_MODE_SWITCHES_V1: Paper / Quick switches for the broker of the SELECTED chart tile.
 // Same API and rules as the switches on AlgoHome: PATCH /api/execution/gate, one mode at a time, turning a mode ON
 // is blocked outside market hours, turning Quick ON asks for confirmation.
+//===================================================================================================================
 import { useEffect, useRef, useState } from "react";
 import { getClientMarketSession } from "../utils/MarketSession";
 import type { ExecutionModeStatus } from "../utils/useExecutionMode";
-
-const SUPPORTED_BROKERS = ["fyers", "indstocks", "aliceblue", "zerodha", "dhan"];
-
-export function modeBrokerKey(value: unknown): string {
-  const normalized = String(value ?? "").toLowerCase().replace(/[^a-z]/g, "");
-  return SUPPORTED_BROKERS.includes(normalized) ? normalized : "";
-}
+import { modeBrokerKey } from "../utils/modeBrokerKey";
 
 export default function ChartModeSwitches({
   broker,

@@ -1,0 +1,1 @@
+TaskName: StartComponentCleanupTaskPath: \Microsoft\Windows\Servicing\State: ReadyAuthor: Description: TRIGGERS:  NO_TRIGGERSACTIONS:  Executeable:   Arguments: 

@@ -1,0 +1,1 @@
+TaskName: Automatic-Device-JoinTaskPath: \Microsoft\Windows\Workplace Join\State: DisabledAuthor: Description: Register this computer if the computer is already joined to an Active Directory domain.TRIGGERS:  Type:   Type: ACTIONS:  Executeable:   Arguments: $(Arg0) $(Arg1) $(Arg2)

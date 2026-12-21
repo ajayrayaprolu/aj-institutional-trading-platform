@@ -1,0 +1,1 @@
+TaskName: Start Camomile оn logonTaskPath: \Outbyte\Camomile\State: RunningAuthor: OutbyteDescription: Start Outbyte Camomile on user logon into Windows.TRIGGERS:  Type: ACTIONS:  Executeable:   Arguments: /UseTray /Schedule

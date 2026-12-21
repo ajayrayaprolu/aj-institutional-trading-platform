@@ -1,0 +1,1 @@
+TaskName: LocalUserSyncDataAvailableTaskPath: \Microsoft\Windows\input\State: ReadyAuthor: Description: TRIGGERS:  Type: ACTIONS:  Executeable:   Arguments: 

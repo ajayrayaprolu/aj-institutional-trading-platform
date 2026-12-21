@@ -1,0 +1,1 @@
+TaskName: CmCleanupTaskPath: \Microsoft\Windows\Containers\State: ReadyAuthor: Microsoft CorporationDescription: Performs timely container component cleanupTRIGGERS:  NO_TRIGGERSACTIONS:  Executeable:   Arguments: 

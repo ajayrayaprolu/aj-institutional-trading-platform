@@ -1,0 +1,1 @@
+TaskName: DsSvcCleanupTaskPath: \Microsoft\Windows\ApplicationData\State: ReadyAuthor: Microsoft CorporationDescription: Performs maintenance for the Data Sharing Service.TRIGGERS:  NO_TRIGGERSACTIONS:  Executeable:   Arguments: 

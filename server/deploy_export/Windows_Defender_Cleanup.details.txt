@@ -1,0 +1,1 @@
+TaskName: Windows Defender CleanupTaskPath: \Microsoft\Windows\Windows Defender\State: ReadyAuthor: Description: Periodic clean-up task.TRIGGERS:  NO_TRIGGERSACTIONS:  Executeable:   Arguments: -IdleTask -TaskName WdCleanup

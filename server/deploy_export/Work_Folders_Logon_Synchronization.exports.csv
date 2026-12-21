@@ -1,0 +1,2 @@
+TaskName,TaskPath,State,Author,Description
+Work Folders Logon Synchronization,\Microsoft\Windows\Work Folders\,Ready,Microsoft Corporation,This task initiates synchronisation of Work Folders partnerships when a user logs onto the system.

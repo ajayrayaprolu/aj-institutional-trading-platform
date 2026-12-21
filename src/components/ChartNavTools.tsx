@@ -1,14 +1,18 @@
+//=================================================================================================================================
 // src/components/ChartNavTools.tsx
 // AJ_NAV_TOOLS_V1 / AJ_MODE_SWITCHES_V1: wallet + positions/orders icons and the Paper / Quick switches for the Live Charts toolbar.
 // Rendered (via a portal) into the master header's sub-navigation bar, right after the Indicators tab,
 // using the master header icon look. If that bar is not on the page (or is hidden), everything stays inline
 // in the chart toolbar exactly where this component is placed.
 // `broker` is the broker of the SELECTED chart tile, so the switches and the wallet follow the chart.
+//================================================================================================================
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import ChartWalletMenu from "./ChartWalletMenu";
-import ChartModeSwitches, { modeBrokerKey } from "./ChartModeSwitches";
+import ChartModeSwitches from "./ChartModeSwitches";
+import { modeBrokerKey } from "../utils/modeBrokerKey";
 import { useExecutionModeStatus } from "../utils/useExecutionMode";
+import { setActiveChartBroker } from "../utils/activeChartBroker";
 
 const SLOT_ID = "aj-nav-tools-slot";
 
@@ -53,6 +57,12 @@ export default function ChartNavTools({
   const inNav = slot !== null;
   const modeBroker = modeBrokerKey(broker);
   const modeStatus = useExecutionModeStatus(modeBroker);
+
+  // AJ_HEADER_FOLLOWS_CHART_V1: tell the master header which broker the selected chart uses
+  useEffect(() => {
+    setActiveChartBroker(modeBroker);
+    return () => setActiveChartBroker("");
+  }, [modeBroker]);
   const positionsTitle = positionsOpen ? "Close positions, orders, and history" : "Open positions, orders, and history";
 
   useEffect(() => {

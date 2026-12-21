@@ -1,0 +1,1 @@
+TaskName: ForceSynchronizeTimeTaskPath: \Microsoft\Windows\Time Synchronization\State: ReadyAuthor: Microsoft CorporationDescription: This task performs time synchronization.TRIGGERS:  Type:   Type: ACTIONS:  Executeable:   Arguments: 

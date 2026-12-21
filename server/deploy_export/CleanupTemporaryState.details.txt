@@ -1,0 +1,1 @@
+TaskName: CleanupTemporaryStateTaskPath: \Microsoft\Windows\ApplicationData\State: ReadyAuthor: Microsoft CorporationDescription: Cleans up each package's unused temporary files.TRIGGERS:  NO_TRIGGERSACTIONS:  Executeable:   Arguments: Windows.Storage.ApplicationData.dll,CleanupTemporaryState

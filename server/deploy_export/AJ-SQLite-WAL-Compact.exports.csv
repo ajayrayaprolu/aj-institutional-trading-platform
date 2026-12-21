@@ -1,0 +1,2 @@
+TaskName,TaskPath,State,Author,Description
+AJ-SQLite-WAL-Compact,\,Ready,,Truncates SQLite write-ahead logs of AI-Institutional databases (backend may keep running).

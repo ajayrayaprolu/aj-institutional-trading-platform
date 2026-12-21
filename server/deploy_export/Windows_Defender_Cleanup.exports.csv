@@ -1,0 +1,2 @@
+TaskName,TaskPath,State,Author,Description
+Windows Defender Cleanup,\Microsoft\Windows\Windows Defender\,Ready,,Periodic clean-up task.

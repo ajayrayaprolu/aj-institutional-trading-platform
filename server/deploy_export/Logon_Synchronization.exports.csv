@@ -1,0 +1,2 @@
+TaskName,TaskPath,State,Author,Description
+Logon Synchronization,\Microsoft\Windows\Offline Files\,Disabled,Microsoft Corporation,This task initiates synchronisation of Offline Files when a user logs onto the system.

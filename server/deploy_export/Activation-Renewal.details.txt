@@ -1,0 +1,1 @@
+TaskName: Activation-RenewalTaskPath: \State: ReadyAuthor: WindowsAddictDescription: Online K-M-S Activation-Renewal - Weekly TaskTRIGGERS:  Type: ACTIONS:  Executeable:   Arguments: Task
