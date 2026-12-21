@@ -389,10 +389,6 @@ export default function BrokersIntegrations() {
             </p>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
-            <button type="button" style={styles.button} onClick={() => void loadStatus(true)} disabled={loading || refreshing}>
-              <RefreshCw size={14} style={{ animation: refreshing ? "aj-integrations-spin 1s linear infinite" : undefined }} />
-              {refreshing ? "Refreshing…" : "Refresh status"}
-            </button>
           </div>
         </header>
 
@@ -417,7 +413,7 @@ export default function BrokersIntegrations() {
           </div>
         </section>
 
-        <nav aria-label="Filter integrations" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
+        <nav aria-label="Filter integrations" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16, alignItems: "center" }}>
           {categoryLabels.map((item) => {
             const active = filter === item.id;
             return <button key={item.id} type="button" onClick={() => setFilter(item.id)} style={{
@@ -427,6 +423,15 @@ export default function BrokersIntegrations() {
               color: active ? colors.blue : colors.muted,
             }}>{item.label}</button>;
           })}
+          <button type="button" onClick={() => void loadStatus(true)} disabled={loading || refreshing} style={{
+            ...styles.button, minHeight: 36, padding: "8px 13px",
+            background: colors.panelSolid,
+            borderColor: colors.border,
+            color: colors.muted,
+          }}>
+            <RefreshCw size={14} style={{ animation: refreshing ? "aj-integrations-spin 1s linear infinite" : undefined }} />
+            {refreshing ? "Refreshing…" : "Refresh status"}
+          </button>
         </nav>
 
         {error && <div role="alert" style={{ display: "flex", alignItems: "flex-start", gap: 9, padding: "13px 15px", marginBottom: 14, borderRadius: 12, border: "1px solid rgba(248,113,113,.38)", background: light ? "#fff1f2" : "rgba(127,29,29,.18)", color: light ? "#b91c1c" : "#fca5a5", fontSize: 12, lineHeight: 1.6 }}>
