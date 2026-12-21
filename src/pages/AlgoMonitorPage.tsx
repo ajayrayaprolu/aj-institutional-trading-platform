@@ -172,30 +172,13 @@ export default function AlgoMonitorPage() {
 
   return (
     <main style={root}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 22 }}>
+      <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 20 }}>
         <div>
           <div style={{ color: "#60a5fa", fontSize: 11, fontWeight: 850, letterSpacing: ".14em" }}>AJ INSTITUTIONAL · MONITORING WORKSPACE</div>
-          <h1 style={{ margin: "9px 0 6px", fontSize: "clamp(28px, 3vw, 38px)", letterSpacing: "-.035em" }}>◉ Algo Monitor</h1>
-          <p style={{ color: muted, margin: 0, lineHeight: 1.6, maxWidth: 780 }}>
-            Analytical tools for options trading and market analysis, with a dedicated space for monitoring, diagnostics and risk configuration.
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <h1 style={{ margin: "8px 0", fontSize: 32 }}>Algo Monitor</h1>
+          <p style={{ color: muted, margin: 0 }}>Analytical tools for options trading and market analysis, with a dedicated space for monitoring, diagnostics and risk configuration.</p>
         </div>
       </header>
-
-      <div style={{
-        padding: "13px 15px",
-        marginBottom: 22,
-        borderRadius: 11,
-        border: `1px solid ${light ? "#bfdbfe" : "rgba(96,165,250,.25)"}`,
-        background: light ? "#eff6ff" : "rgba(30,58,138,.18)",
-        color: light ? "#1e40af" : "#bfdbfe",
-        fontSize: 13,
-        lineHeight: 1.65,
-      }}>
-        <strong>Monitoring status:</strong> Execution Logs reads sanitized messages from the current backend run. Other monitoring panels still require their respective verified data sources.
-      </div>
 
       {selectedTool && (
         <section style={{ ...panel, marginBottom: 22 }}>
