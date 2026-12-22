@@ -51,10 +51,11 @@ export class AliceBlueExecutionAdapter extends BrokerExecutionAdapter {
     if(!payload || payload.stat==="Not_Ok" || payload.status==="error" || payload.success===false) throw new BrokerAdapterError(`AliceBlue rejected the ${resource} request${payload?.message||payload?.emsg?`: ${String(payload.message||payload.emsg).replace(/\s+/g," ").slice(0,200)}`:""}.`,{broker:"aliceblue",resource,code:"BROKER_REPORTED_ERROR",httpStatus:payload&&resource==="order submission"?422:502}); /* AJ_BROKER_REJECT_DETAIL_V1 */
     return payload;
   }
-  _ack(resource, raw, orderIdHint = null) {
+  _ack(resource, raw, orderIdHint = null) { /* AJ_ALICEBLUE_ACK_REAL_STATUS_V1 */
     const status = String(raw?.status ?? raw?.stat ?? "").toLowerCase();
     if (!raw || raw.success === false || status === "error" || status === "not_ok" || status === "not ok" || status === "failed") {
-      throw new BrokerAdapterError(`AliceBlue rejected ${resource}.`, {broker:"aliceblue",resource,code:String(raw?.errorCode ?? raw?.code ?? "BROKER_API_REJECTED"),httpStatus:422});
+      const ackStatus = (raw && typeof raw === "object" && (raw.httpStatus || raw.statusCode)) ? Number(raw.httpStatus ?? raw.statusCode) : 422;
+      throw new BrokerAdapterError(`AliceBlue rejected ${resource}.`, {broker:"aliceblue",resource,code:String(raw?.errorCode ?? raw?.code ?? "BROKER_API_REJECTED"),httpStatus:ackStatus});
     }
     const rows = Array.isArray(raw?.result) ? raw.result : (raw?.result && typeof raw.result === "object" ? [raw.result] : []);
     const id = first(rows[0]?.brokerOrderId, rows[0]?.orderId, raw?.brokerOrderId, raw?.orderId, orderIdHint);
@@ -123,14 +124,14 @@ export class AliceBlueExecutionAdapter extends BrokerExecutionAdapter {
   async getQuote(instrumentId, exchange = "NSE", { allowStale = false } = {}) {
     const token=String(instrumentId ?? "").trim();
     const ex=String(exchange ?? "NSE").toUpperCase();
-    if(!/^\\d+$/.test(token)) throw new BrokerAdapterError("AliceBlue market pricing requires the numeric instrument token from the selected contract.",{broker:"aliceblue",resource:"quotes",code:"ALICEBLUE_INSTRUMENT_ID_REQUIRED",httpStatus:400});
+    if(!/^\d+$/.test(token)) throw new BrokerAdapterError("AliceBlue market pricing requires the numeric instrument token from the selected contract.",{broker:"aliceblue",resource:"quotes",code:"ALICEBLUE_INSTRUMENT_ID_REQUIRED",httpStatus:400});
     const apiSuffix="/open-api/od/v1";
     const url=this.baseUrl.endsWith(apiSuffix) ? `${this.baseUrl.slice(0,-apiSuffix.length)}/open-api/od/ChartAPIService/chart/get/multi/ohlc` : `${this.baseUrl}/ChartAPIService/chart/get/multi/ohlc`;
     const payload=await this.request("quotes",url,{method:"POST",body:[{exchange:ex,token}]});
     const row=Array.isArray(payload?.result)?payload.result[0]:null;
     const price=Number(row?.ltp);
     const feedTime=String(row?.ft ?? "").trim();
-    if(!row || !Number.isFinite(price) || price<=0 || !/^\\d{1,2}:\\d{2}$/.test(feedTime)) throw new BrokerAdapterError("AliceBlue quote response is missing a valid price or feed time.",{broker:"aliceblue",resource:"quotes",code:"INVALID_OR_STALE_QUOTE",httpStatus:502});
+    if(!row || !Number.isFinite(price) || price<=0 || !/^\d{1,2}:\d{2}$/.test(feedTime)) throw new BrokerAdapterError("AliceBlue quote response is missing a valid price or feed time.",{broker:"aliceblue",resource:"quotes",code:"INVALID_OR_STALE_QUOTE",httpStatus:502});
     const parts=feedTime.split(":").map(Number);
     const nowParts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
     const date=Object.fromEntries(nowParts.map(p=>[p.type,p.value]));

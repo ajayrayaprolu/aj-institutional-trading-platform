@@ -33,9 +33,10 @@ function timestamp(...values) {
 function unwrapList(payload, resource) {
   if (Array.isArray(payload)) return payload;
   if (Array.isArray(payload?.data)) return payload.data;
-  if (payload && typeof payload === "object" && (payload.errorCode || payload.status === "failure")) {
+  if (payload && typeof payload === "object" && (payload.errorCode || payload.status === "failure")) { /* AJ_DHAN_UNWRAP_REAL_STATUS_V1 */
+    const unwrapStatus = (payload.httpStatus || payload.statusCode) ? Number(payload.httpStatus ?? payload.statusCode) : 502;
     throw new BrokerAdapterError(`Dhan rejected the ${resource} request${payload.errorCode ? ` (${payload.errorCode})` : ""}.`, {
-      broker: "dhan", resource, code: String(payload.errorCode ?? "BROKER_API_REJECTED"), httpStatus: 502,
+      broker: "dhan", resource, code: String(payload.errorCode ?? "BROKER_API_REJECTED"), httpStatus: unwrapStatus,
     });
   }
   throw new BrokerAdapterError(`Dhan ${resource} response did not contain a list.`, {
@@ -123,6 +124,20 @@ export class DhanExecutionAdapter extends BrokerExecutionAdapter {
     this.timeoutMs = timeoutMs;
   }
 
+  unwrapList(payload, resource) {
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (payload && typeof payload === "object" && (payload.errorCode || payload.status === "failure")) {
+      const unwrapStatus = (payload.httpStatus || payload.statusCode) ? Number(payload.httpStatus ?? payload.statusCode) : 502;
+      throw new BrokerAdapterError(`Dhan rejected the ${resource} request${payload.errorCode ? ` (${payload.errorCode})` : ""}.`, {
+        broker: "dhan", resource, code: String(payload.errorCode ?? "BROKER_API_REJECTED"), httpStatus: unwrapStatus,
+      });
+    }
+    throw new BrokerAdapterError(`Dhan ${resource} response did not contain a list.`, {
+      broker: "dhan", resource, code: "MALFORMED_BROKER_RESPONSE", httpStatus: 502,
+    });
+  }
+
   async request(resource, path, { method = "GET", body = undefined } = {}) {
     let token;
     try { token = await this.tokenProvider(); } catch { token = ""; }
@@ -189,8 +204,13 @@ export class DhanExecutionAdapter extends BrokerExecutionAdapter {
     return { brokerOrderId: String(id), orderId: String(id), status: "OPEN", rawStatus: raw?.orderStatus ?? null, raw };
   }
 
-  async cancelOrder(orderId) {
+  async cancelOrder(orderId) { /* AJ_DHAN_CANCEL_REJECT_CHECK_V1 */
     const raw = await this.request("order cancellation", `/orders/${encodeURIComponent(String(orderId))}`, { method: "DELETE" });
+    if (raw && typeof raw === "object" && (raw.errorCode || raw.status === "failure" || raw.status === "rejected")) {
+      throw new BrokerAdapterError(`Dhan rejected order cancellation${raw.errorCode ? ` (${raw.errorCode})` : ""}.`, {
+        broker: "dhan", resource: "order cancellation", code: String(raw.errorCode ?? "BROKER_CANCEL_REJECTED"), httpStatus: (raw.httpStatus || raw.statusCode) ? Number(raw.httpStatus ?? raw.statusCode) : 502,
+      });
+    }
     return { brokerOrderId: String(orderId), status: "CANCEL_PENDING", raw };
   }
 

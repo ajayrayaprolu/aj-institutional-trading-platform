@@ -1,5 +1,5 @@
-// File : src/strategyBots/templates.ts
-import type { StrategyBotConfig } from './types';
+// File : src/strategyBots/strategyBotTemplates.ts
+import type { StrategyBotConfig } from './strategyBotTypes';
 
 const base = {
   direction: 'both' as const,

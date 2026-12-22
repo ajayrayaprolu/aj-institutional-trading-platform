@@ -1,4 +1,4 @@
-// File : src/builder/RuleBuilder.ts
+// File : src/strategyBuilder/RuleBuilder.ts
 export class RuleBuilder {
 
   static build(

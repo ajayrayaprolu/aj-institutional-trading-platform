@@ -1,8 +1,8 @@
 // File : src/components/strategyBots/StrategyBotBuilder.tsx
 import React, { useEffect, useState } from 'react';
-import { BOT_TEMPLATES, cloneTemplate } from '../../strategyBots/templates';
-import { saveBot, startBot } from '../../strategyBots/api';
-import type { BrokerId, StrategyBotConfig } from '../../strategyBots/types';
+import { BOT_TEMPLATES, cloneTemplate } from '../../strategyBots/strategyBotTemplates';
+import { saveBot, startBot } from '../../strategyBots/strategyBotApi';
+import type { BrokerId, StrategyBotConfig } from '../../strategyBots/strategyBotTypes';
 import { getClientMarketSession } from '../../utils/MarketSession';
 import { loadStrategyBotStrikeGuidance, type StrategyBotStrikeGuidance } from '../../utils/strategyBotStrikeGuidance';
 

@@ -1,9 +1,9 @@
 // File : src/components/strategyBots/StrategyLibrary.tsx
 import React, { useCallback, useEffect, useState } from 'react';
 import StrategyBotBuilder from './StrategyBotBuilder';
-import { listBots, startBot, stopBot, exitAll, deleteBot, botState } from '../../strategyBots/api';
-import type { StrategyBotConfig, BotState } from '../../strategyBots/types';
-import { BOT_TEMPLATES } from '../../strategyBots/templates';
+import { listBots, startBot, stopBot, exitAll, deleteBot, botState } from '../../strategyBots/strategyBotApi';
+import type { StrategyBotConfig, BotState } from '../../strategyBots/strategyBotTypes';
+import { BOT_TEMPLATES } from '../../strategyBots/strategyBotTemplates';
 
 const C = { card: '#0f172a', line: '#1e293b', txt: '#e2e8f0', mut: '#94a3b8', acc: '#3b82f6', ok: '#22c55e', bad: '#ef4444' };
 const b = (c = C.line): React.CSSProperties => ({ background: 'transparent', color: C.txt, border: `1px solid ${c}`, borderRadius: 8, padding: '7px 11px', cursor: 'pointer', fontSize: 12 });

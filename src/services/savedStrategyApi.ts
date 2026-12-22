@@ -1,5 +1,5 @@
 //==============================================================================================================
-// File : src/services/strategyApi.ts
+// File : src/services/savedStrategyApi.ts
 /** AJTrade strategy persistence API. All operations are scoped by authenticated account and selected broker. */
 //===============================================================================================================
 export type StrategyApiRecord = {
@@ -16,16 +16,34 @@ export type StrategyApiRecord = {
   description?: string;
 };
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
+interface RequestConfig {
+  method?: "GET" | "POST" | "DELETE";
+  endpoint?: string;
+  query?: Record<string, string>;
+  body?: unknown;
+  headers?: Record<string, string>;
+}
+
+async function request<T>(endpoint: string, config?: RequestConfig): Promise<T> {
+  const { method = "GET", query, body, headers: extraHeaders } = config ?? {};
+  // If endpoint looks like an API path (starts with /), use it as base; otherwise use window.location.origin
+  const base = endpoint.startsWith("/") ? new URL(endpoint, window.location.origin) : new URL(endpoint, window.location.origin);
+  if (query) {
+    Object.entries(query).forEach(([key, value]) => base.searchParams.append(key, value));
+  }
+  const response = await fetch(base.toString(), {
     credentials: "include",
     cache: "no-store",
-    ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      ...extraHeaders,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  const body = await response.json().catch(() => ({})) as { error?: string; message?: string } & T;
-  if (!response.ok) throw new Error(`${response.status}: ${body.error || body.message || "Strategy API request failed"}`);
-  return body;
+  const bodyData = await response.json().catch(() => ({})) as { error?: string; message?: string } & T;
+  if (!response.ok) throw new Error(`${response.status}: ${bodyData.error || bodyData.message || "Strategy API request failed"}`);
+  return bodyData;
 }
 
 const validBroker = (broker: string) => {
@@ -34,12 +52,14 @@ const validBroker = (broker: string) => {
   return value;
 };
 
-export const strategyApi = {
+export const savedStrategyApi = {
   list: (broker: string) => request<{ success: true; broker: string; strategies: StrategyApiRecord[] }>(`/api/strategies?broker=${encodeURIComponent(validBroker(broker))}`),
   save: (strategy: StrategyApiRecord, broker: string) => request<{ success: true; broker: string; strategy: StrategyApiRecord }>("/api/strategies", {
-    method: "POST", body: JSON.stringify({ ...strategy, broker: validBroker(broker) }),
+    method: "POST",
+    body: { ...strategy, broker: validBroker(broker) },
   }),
   remove: (id: string, broker: string) => request<{ success: true; id: string; broker: string }>(`/api/strategies/${encodeURIComponent(id)}?broker=${encodeURIComponent(validBroker(broker))}`, {
     method: "DELETE",
   }),
+  request: <T>(config: RequestConfig): Promise<T> => request<T>(config.endpoint ?? "", config as any),
 };

@@ -414,6 +414,29 @@ body,
     var(--text-primary);
 }
 
+/* Small notice display for secondary save notice */
+.aj-saved-notice-display-small {
+  color: var(--success);
+  font-size: 0.75rem;
+  margin-left: 0.5rem;
+  white-space: nowrap;
+}
+
+/* Main save success notice */
+.aj-saved-notice {
+  color: var(--success);
+  background-color: rgba(76, 175, 80, 0.12);
+  border: 1px solid var(--success-border);
+  padding: 0.75rem 1rem;
+  margin: 0.5rem 0;
+  border-radius: 4px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 80%;
+}
+
 
 /*========================================================
   GLOBAL FORM CONTROLS

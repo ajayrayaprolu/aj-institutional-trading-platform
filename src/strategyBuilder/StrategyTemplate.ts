@@ -1,4 +1,4 @@
-// File : src/builder/StrategyTemplate.ts
+// File : src/strategyBuilder/StrategyTemplate.ts
 export interface StrategyTemplate {
 
   name: string;
