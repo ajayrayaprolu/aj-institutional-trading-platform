@@ -53,8 +53,13 @@ class StrategyBotRunner {
   async runBot(bot, { allowEntries = Boolean(bot.enabled) } = {}) {
     const now = this.clock();
     const gate = timeGate(bot, now, this.d.isHoliday);
-    if (gate === 'weekend' || gate === 'closed') return;
+    if (gate === 'weekend' || gate === 'closed') {
+      const idle = await this.loadState(bot, now);
+      if (this.noteGate(idle, gate, 'Market is closed (weekend, holiday or outside 09:15-15:30 IST).')) await this.d.store.saveState(bot.id, idle);
+      return;
+    }
     const st = await this.loadState(bot, now);
+    if (gate === 'manage_only' && allowEntries) this.noteGate(st, gate, `Outside the entry window ${bot.time.start}-${bot.time.end} IST. No new entries now.`);
     const scope = { ...bot.scope, strategyBroker: bot.brokers?.[0] };
     await this.reconcilePending(bot, st, scope);
 
@@ -82,6 +87,14 @@ class StrategyBotRunner {
     await this.d.store.saveState(bot.id, st);
   }
 
+  noteGate(st, gate, msg) {
+    const key = `${st.day}:${gate}`;
+    if (st.gateNote === key) return false;
+    st.gateNote = key;
+    this.log(st, msg, 'warn');
+    return true;
+  }
+
   remainingQuantity(pos) { return Math.max(0, Math.trunc(Number(pos.quantityRemaining ?? (pos.lotsRemaining * pos.lotSize)) || 0)); }
 
   async scanEntries(bot, st, now, scope) {
@@ -97,8 +110,10 @@ class StrategyBotRunner {
       if (open().some((p) => p.underlying === sym)) continue;
       if (st.pendingOrders.some((pending) => pending.kind === 'entry' && pending.underlying === sym)) continue;
       try {
-        const candles = await this.d.getCandles(scope, sym, bot.timeframe, 150);
-        if (!candles || !candles.length) continue;
+        let candles;
+        try { candles = await this.d.getCandles(scope, sym, bot.timeframe, 150); }
+        catch (e) { this.logOnce(st, `${sym}:nodata`, `Could not load ${bot.timeframe} candles for ${sym}: ${e.message}`, now); continue; }
+        if (!candles || !candles.length) { this.logOnce(st, `${sym}:nodata`, `No closed ${bot.timeframe} candles received for ${sym}.`, now); continue; }
         const last = candles[candles.length - 1];
         if (now.getTime() - last.t > tfMinutes(bot.timeframe) * 60000 * 3) {
           const statusKey = `${sym}:stale`;

@@ -76,7 +76,7 @@ export default async function mountStrategyBots(app) {
         return toClosedCandles(result, timeframe, count);
       } catch (e) {
         console.error('[strategy-bots] getCandles error:', e.message);
-        return [];
+        throw e; // runner records it in Bot Status
       }
     },
 
@@ -195,7 +195,7 @@ export default async function mountStrategyBots(app) {
 
     // Holiday check
     isHoliday(dateStr) {
-      const status = getExchangeSessionStatus('NSE', new Date(dateStr));
+      const status = getExchangeSessionStatus('NSE', new Date(`${dateStr}T12:00:00+05:30`)); // noon IST, inside market hours
       return !status.isOpen;
     },
   });

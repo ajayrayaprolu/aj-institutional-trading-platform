@@ -826,6 +826,22 @@ export default function AJInstitutionalMasterHeader({
                     <div style={profileLabelStyle}>ROLE</div>
                     <div style={profileValueStyle}>{role}</div>
                   </div>
+                  {(role === "SuperAdmin" || role === "Admin") && (
+                    <div style={{ marginBottom: 16, marginTop: 8 }}>
+                      <a
+                        href="/admin/manage-users"
+                        style={{
+                          ...profileValueStyle,
+                          color: "#cbd5e1",
+                          textDecoration: "none",
+                          fontWeight: 500,
+                        }}
+                        title="Manage Users & Access"
+                      >
+                        Manage Users & Access
+                      </a>
+                    </div>
+                  )}
                 </>
               )}
             </section>

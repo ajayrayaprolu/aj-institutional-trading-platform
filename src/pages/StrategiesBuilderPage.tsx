@@ -17,6 +17,9 @@ import {
 
 import { runAJSniperStrategy } from "../strategyBuilder/customstrategies/AJSniperStrategyEngine";
 import type { SniperResult } from "../indicators/AJSpotSniper/AJSpotSniperTypes";
+import { runAJIndicatorReplay } from "../strategyBuilder/strategyproviders/ajIndicatorReplayProvider";
+import AJIndicatorReplayPanels from "../strategyBuilder/customstrategies/AJIndicatorReplayPanels";
+import type { AJReplayResult } from "../strategyBuilder/customstrategies/AJIndicatorReplayTypes";
 
 type Tab = "strategies" | "builder" | "options" | "templates";
 type Rule = { id: number; left: string; period: number; operator: string; rightType: "value" | "indicator"; right: string; rightPeriod: number; value: number; join: "AND" | "OR" };
@@ -26,7 +29,7 @@ type Candle = { time: number; open: number; high: number; low: number; close: nu
 type Trade = { entryTime: number; exitTime: number; entryPrice: number; exitPrice: number; pnl: number; barsHeld: number };
 type Backtest = { candles: Candle[]; trades: Trade[]; pnl: number; winRate: number; profitFactor: number; maxDrawdown: number; equity: number[]; source: string };
 
-type BacktestMode = "RULES" | "AJ_SPOT_SNIPER";
+type BacktestMode = "RULES" | "AJ_SPOT_SNIPER" | "AJ_INDICATOR";
 
 type SniperBacktest = {
     candles: Candle[];
@@ -244,6 +247,7 @@ export default function StrategiesBuilderPage() {
 
   const [backtestMode, setBacktestMode] = useState<BacktestMode>("RULES");
   const [sniperBacktest, setSniperBacktest] = useState<SniperBacktest | null>(null);
+  const [ajReplay, setAjReplay] = useState<AJReplayResult | null>(null);
 
   const dark=theme!=="light";
   useEffect(()=>{try{localStorage.setItem(storageKeyForBroker(broker),JSON.stringify(saved));}catch{/* local storage may be unavailable */}},[saved,broker]);
@@ -396,6 +400,10 @@ export default function StrategiesBuilderPage() {
             setNotice(errors.join(" "));
             return;
         }
+    } else if (backtestMode === "AJ_INDICATOR") {
+        const valid = symbol.trim() !== "" && Date.parse(`${from}T00:00:00`) <= Date.parse(`${to}T23:59:59`);
+        setValidation(valid ? [] : ["Enter a historical symbol and a valid date range."]);
+        if (!valid) return;
     } else if (!validate()) {
         return;
     }
@@ -412,7 +420,16 @@ export default function StrategiesBuilderPage() {
   const candles=normalizeCandles(await res.json()).filter(c=>c.time>=Date.parse(`${from}T00:00:00`)&&c.time<=Date.parse(`${to}T23:59:59`));
   if(candles.length<30)throw new Error(`Only ${candles.length} usable candles found in this date range. Select a wider range or verify the symbol.`);
   
-if (backtestMode === "AJ_SPOT_SNIPER") {
+if (backtestMode === "AJ_INDICATOR") {
+    setAjReplay(null);
+    const result = await runAJIndicatorReplay(
+        { candles, symbol: requestSymbol, underlying, timeframe, broker: feed, capital, quantity, feePct },
+        (done, total) => setNotice(`AJ Indicator replay: ${done.toLocaleString()} of ${total.toLocaleString()} candles…`)
+    );
+    setAjReplay(result);
+    setChartTab("Chart & Signals");
+    setNotice(`AJ Indicator replay completed: ${result.trades.length} trades from ${result.candles.length.toLocaleString()} historical candles (${feed}).`);
+} else if (backtestMode === "AJ_SPOT_SNIPER") {
     const output = runAJSniperStrategy({
         candles,
         index: underlying
@@ -491,7 +508,9 @@ return <main className="aj-work"><style>{css}</style>
                 setValidation([]);
         
                 setNotice(
-                    next === "AJ_SPOT_SNIPER"
+                    next === "AJ_INDICATOR"
+                        ? "AJ Indicator replays historical candles through the AJ decision engine in an isolated worker."
+                        : next === "AJ_SPOT_SNIPER"
                         ? "AJ Spot Sniper requires historical option-premium candles. Set the historical symbol to the actual option contract."
                         : "Rule Strategy evaluates the configured numeric indicator conditions."
                 );
@@ -499,6 +518,7 @@ return <main className="aj-work"><style>{css}</style>
         >
             <option value="RULES">Rule Strategy</option>
             <option value="AJ_SPOT_SNIPER">AJ Spot Sniper</option>
+            <option value="AJ_INDICATOR">AJ Indicator</option>
         </select>
 		<select className="aj-field" aria-label="Timeframe" value={timeframe} onChange={e=>setTimeframe(e.target.value)}>{["1m","5m","15m","30m","1h","1d"].map(x=><option key={x}>{x}</option>)}</select><select className="aj-field" aria-label="Underlying" value={underlying} onChange={e=>{setUnderlying(e.target.value);setSymbol(e.target.value==="NIFTY"?"NSE:NIFTY50-INDEX":e.target.value==="BANKNIFTY"?"NSE:NIFTYBANK-INDEX":"NSE:FINNIFTY-INDEX")}}>{["NIFTY","BANKNIFTY","FINNIFTY","SENSEX","RELIANCE","SBIN"].map(x=><option key={x}>{x}</option>)}</select><select className="aj-field" aria-label="Expiry" value={expiry} onChange={e=>setExpiry(e.target.value)}>{["Current weekly","Next weekly","Current monthly","Next monthly"].map(x=><option key={x}>{x}</option>)}</select><button className="aj-btn" onClick={()=>{setRules([]);setNotice("Entry conditions cleared.")}}>Clear All</button></div></div>
           <div className="aj-flow"><section className="aj-flow-card"><div className="aj-flow-label">▣ Entry Conditions <span>⌄</span></div>{rules.map((r,i)=><div key={r.id}><div className="aj-rule-row"><select className="aj-field" value={r.left} onChange={e=>setRule(r.id,{left:e.target.value})}>{indicatorNames.map(x=><option key={x}>{x}</option>)}</select><input className="aj-field" aria-label="Indicator period" type="number" min="1" value={r.period} onChange={e=>setRule(r.id,{period:Math.max(1,Number(e.target.value))})}/><select className="aj-field" value={r.operator} onChange={e=>setRule(r.id,{operator:e.target.value})}>{["crosses above","crosses below","is above","is below","equals","is rising","is falling"].map(x=><option key={x}>{x}</option>)}</select><select className="aj-field" value={r.rightType==="indicator"?r.right:"Fixed value"} onChange={e=>setRule(r.id,e.target.value==="Fixed value"?{rightType:"value",right:"value"}:{rightType:"indicator",right:e.target.value})}><option>Fixed value</option>{indicatorNames.map(x=><option key={x}>{x}</option>)}</select>{r.rightType==="indicator"?<input className="aj-field" aria-label="Comparison period" type="number" min="1" value={r.rightPeriod} onChange={e=>setRule(r.id,{rightPeriod:Math.max(1,Number(e.target.value))})}/>:<input className="aj-field" aria-label="Comparison value" type="number" value={r.value} onChange={e=>setRule(r.id,{value:Number(e.target.value)})}/>}<button className="aj-btn aj-delete" style={{padding:"5px",color:"#fb5366"}} title="Remove condition" onClick={()=>setRules(curr=>curr.filter(x=>x.id!==r.id))}>♜</button></div>{i>0&&<select className="aj-field aj-rule-join" value={r.join} onChange={e=>setRule(r.id,{join:e.target.value as Rule["join"]})}><option>AND</option><option>OR</option></select>}</div>)}<button className="aj-add-row" onClick={()=>setRules(curr=>[...curr,makeRule(nextStrategyItemId())])}>＋ Add Condition</button></section>
@@ -528,6 +548,9 @@ return <main className="aj-work"><style>{css}</style>
           <div className="aj-save-row"><div className="aj-tabs" style={{margin:0}}><button type="button" className="aj-btn" onClick={validate}>✓ Validate</button><button type="button" className="aj-btn primary" onClick={saveStrategy}>▣ Save Strategy</button></div>{notice&&<div className="aj-save-feedback" role="status" aria-live="polite">{notice}</div>}</div><button className="aj-btn" style={{width:"100%",marginTop:7}} disabled={loading} onClick={runBacktest}>{loading?"Loading historical data…":"▶ Run Backtest"}</button><div className="aj-status" style={{marginTop:8}}>No live order is sent by Save or Run Backtest.</div>
         </div></aside>
       </div>
+{backtestMode === "AJ_INDICATOR" ? (
+    <AJIndicatorReplayPanels result={ajReplay} tab={chartTab} onTab={setChartTab} dark={dark} capital={capital} />
+) : (
 <div className="aj-bottom">
     <section className="aj-panel">
 
@@ -982,6 +1005,7 @@ return <main className="aj-work"><style>{css}</style>
         </div>
     </section>
 </div>
+)}
     <div className="aj-footer">
         AjAlgoHomes: Historical testing uses the selected provider endpoint and simplified candle-close fills. Live quotes, options Greeks/payoff/margin, server-side persistence, and live order execution are not connected by this page.
     </div>
