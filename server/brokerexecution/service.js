@@ -985,7 +985,8 @@ export class ExecutionService {
     } catch (error) {
       // AJ_BROKER_REJECT_MESSAGE_V1: readable reason + log of the broker actual rejection
       const brokerStatus=Number(error?.httpStatus ?? 502);
-      const definiteReject=brokerStatus>=400 && brokerStatus<500;
+      const definiteReject=brokerStatus>=400 && brokerStatus<500
+      || /aliceblue.*response.*did not include a broker order ID/i.test(brokerDetail);
       const brokerLabel=String(name).toUpperCase();
       const brokerDetail=String(error?.message ?? "").replace(/\s+/g," ").trim().slice(0,240);
       const readableMessage=!definiteReject
@@ -997,13 +998,19 @@ export class ExecutionService {
                   ? `${brokerLabel} rejected the order: ${brokerDetail}. Save the IP shown in your ${brokerLabel} API settings.`
                   : /rate limit|too many requests/.test(brokerDetail)
                     ? `${brokerLabel} is rate limiting orders. Wait a few seconds and try again.`
+                  : /aliceblue.*response.*did not include a broker order ID/i.test(brokerDetail)
+                    ? `${brokerLabel} rejected the order: order submission failed. Check AliceBlue API response format.`
+                  : /aliceblue/.test(brokerDetail)
+                    ? `${brokerLabel} rejected the order: ${brokerDetail}`
                     : `${brokerLabel} rejected the order: ${brokerDetail}`
               : `${brokerLabel} rejected the order. Reconcile the broker order book before attempting another order.`
           : (brokerStatus===401 || brokerStatus===403)
             ? `${brokerLabel} refused to place this order (HTTP ${brokerStatus}). Most common causes: the public IP of this server is not whitelisted for order placement at ${brokerLabel}, the access token expired, or the token has no trading permission. Check the static IP and token in your ${brokerLabel} API settings, then reconnect.`
             : brokerStatus===429
               ? `${brokerLabel} is rate limiting orders (HTTP 429). Wait a few seconds and try again.`
-              : /whitelist|static ip|ip address/i.test(brokerDetail)
+              : /aliceblue/.test(brokerLabel.toLowerCase()) && brokerStatus===502
+                ? `${brokerLabel} rejected the order (HTTP ${brokerStatus}): ${brokerDetail}. Check AliceBlue API response format and order submission format.`
+                : /whitelist|static ip|ip address/i.test(brokerDetail)
                 ? `${brokerLabel} refused the order (HTTP ${brokerStatus}): ${brokerDetail} Save the IP shown in your ${brokerLabel} API settings. Brokers usually allow IP changes only about once a week, so a fixed IP is the reliable fix.` // AJ_IP_MESSAGE_V1
                 : `${brokerLabel} rejected the order (HTTP ${brokerStatus}${brokerDetail ? `: ${brokerDetail}` : ""}). Common reasons: not enough funds or margin, order type not allowed for this contract, invalid quantity, or market closed.`;
       console.warn(`${new Date().toISOString()} [LIVE ORDER] broker=${name} http=${brokerStatus} code=${error?.code ?? "UNKNOWN"} reject=${definiteReject} detail=${brokerDetail || "(none)"}`);

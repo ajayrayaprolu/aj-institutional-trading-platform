@@ -308,6 +308,35 @@ export function createExecutionRouter({ service = null } = {}) {
       return res.json({ success: true, ...modes, marketSession: getExchangeSessionStatus(req.query?.exchange || "NSE"), mode: "SCOPED_PERSISTED_TRADE_MODE" });
     } catch (error) { return handleError(res, error); }
   });
+  // AJ_SUBMISSION_UNKNOWN_TO_REJECTED_V1: convert uncertain submission status to REJECTED
+  // so users can cancel/modify orders that were submitted with uncertain status
+  router.patch("/orders/:orderId/status", async (req, res) => {
+    try {
+      requireFeatureForMode(req, "trade");
+      const orderId = String(req.params.orderId);
+      const broker = String(req.body?.broker ?? "fyers").trim().toLowerCase();
+      if (!SUPPORTED_EXECUTION_BROKERS.has(broker)) return res.status(400).json({ success: false, code: "BROKER_NOT_SUPPORTED", message: "A supported broker name is required." });
+      const scope = req.executionScope;
+      const accountKey = String(req.body?.accountKey ?? "primary");
+      requireGate(req.executionScope, broker, "trade", accountKey);
+      const service = await resolveService();
+      // Read the current order using service.readOrder
+      const order = service.readOrder.get(broker, accountKey, orderId);
+      if (!order) return res.status(404).json({ success: false, code: "ORDER_NOT_FOUND", message: "Order not found in this scope." });
+      // Only allow conversion from SUBMISSION_UNKNOWN to REJECTED
+      if (String(order.status).toUpperCase() !== "SUBMISSION_UNKNOWN") {
+        return res.status(400).json({ success: false, code: "INVALID_STATUS_TRANSITION", message: `Order status is "${order.status}", not SUBMISSION_UNKNOWN. Only SUBMISSION_UNKNOWN orders can be converted to REJECTED.` });
+      }
+      const now = new Date().toISOString();
+      // Update status to REJECTED - use the same pattern as recordLiveSubmissionError in store.js
+      const statusMessage = "Submission result uncertain; reconcile broker order book before retrying.";
+      service.db.prepare(`UPDATE execution_orders SET status=?, status_message=?, raw_json=?, updated_at=? WHERE broker=? AND account_key=? AND record_key=?`)
+        .run("REJECTED", statusMessage, JSON.stringify({code: "BROKER_SUBMISSION_UNCERTAIN", message: "Converted from SUBMISSION_UNKNOWN to REJECTED"}), now, broker, accountKey, orderId);
+      // Log the status change
+      service.insertEvent.run(randomUUID(), broker, accountKey, orderId, order.broker_order_id, "LIVE_SUBMISSION_CONVERTED", String(order.status), "REJECTED", "BROKER_API", now, JSON.stringify({code: "BROKER_SUBMISSION_UNCERTAIN", message: "Converted from SUBMISSION_UNKNOWN to REJECTED"}));
+      return res.json({ success: true, orderId, broker, previousStatus: "SUBMISSION_UNKNOWN", newStatus: "REJECTED", message: "Order status converted from SUBMISSION_UNKNOWN to REJECTED. Order can now be cancelled or modified." });
+    } catch (error) { return handleError(res, error); }
+  });
   router.get("/market-session", (req, res) => {
     try {
       const exchange = String(req.query?.exchange || "NSE").toUpperCase();

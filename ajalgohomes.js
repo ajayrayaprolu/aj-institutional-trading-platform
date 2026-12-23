@@ -205,7 +205,7 @@ function parseArgs(argv) {
 }
 function usage() {
   say("");
-  say("AJ AlgoHomes");
+  say("AjAlgoHomes");
   say("  node ajalgohomes -start production");
   say("  node ajalgohomes -start development");
   say("  node ajalgohomes -start backend");
@@ -391,7 +391,7 @@ async function proxyStatus(manifest, port) {
   const proxyHealthy = anyLive && await httpsResponds(port);
 
   say("==============================================");
-  say(" AJ ALGOHOMES SHARED PROXY STATUS");
+  say(" AjAlgoHomes SHARED PROXY STATUS");
   say("==============================================");
   printTable(
     ["SERVICE", "PORT", "STATUS", "LISTENER PID(S)", "MANAGED ROOT PID"],
@@ -740,9 +740,9 @@ function findManagedBackend(port, manifest = null) {
     /(?:^|[\s"'])ajalgohomes\.js(?:[\s"']|$)/i.test(String(parent.commandLine || "")) &&
     /--internal-backend-supervisor/.test(String(parent.commandLine || ""));
   if (!absoluteParent && !legacyAbsoluteParent && !legacyRelativeParent && !relativeParent) {
-    return { listener, supervisor: parent, verified: false, reason: "Backend parent is not a verified AJ AlgoHomes supervisor for this project." };
+    return { listener, supervisor: parent, verified: false, reason: "Backend parent is not a verified AjAlgoHomes supervisor for this project." };
   }
-  return { listener, supervisor: parent, verified: true, reason: "Verified backend listener and its AJ AlgoHomes supervisor." };
+  return { listener, supervisor: parent, verified: true, reason: "Verified backend listener and its AjAlgoHomes supervisor." };
 }
 
 function processMatches(pid, expected) {
@@ -860,15 +860,15 @@ async function stopMode() {
   }
   const supervisorPid = Number(managed.supervisor.pid);
   const backendPid = Number(managed.listener.pid);
-  say(`[INFO] Verified AJ AlgoHomes supervisor PID: ${supervisorPid}`);
+  say(`[INFO] Verified AjAlgoHomes supervisor PID: ${supervisorPid}`);
   say(`[INFO] Verified backend listener PID: ${backendPid}`);
-  say("[STOP] Stopping the verified AJ AlgoHomes backend process tree.");
+  say("[STOP] Stopping the verified AjAlgoHomes backend process tree.");
   if (IS_WIN) {
     const result = spawnSync("taskkill.exe", ["/PID", String(supervisorPid), "/T", "/F"], {
       encoding: "utf8", windowsHide: true
     });
     if (result.status !== 0 && processInfo(supervisorPid)) {
-      throw new Error(`Could not stop verified AJ AlgoHomes supervisor PID ${supervisorPid}: ${result.stderr || result.stdout || result.error?.message || "taskkill failed"}`);
+      throw new Error(`Could not stop verified AjAlgoHomes supervisor PID ${supervisorPid}: ${result.stderr || result.stdout || result.error?.message || "taskkill failed"}`);
     }
   } else {
     try { process.kill(-supervisorPid, "SIGTERM"); }
@@ -889,12 +889,12 @@ async function stopMode() {
   if (backendStillListening) {
     const remaining = getListener(backendPort);
     throw new Error(
-      `Stop was requested for verified AJ AlgoHomes supervisor PID ${supervisorPid}, but TCP ${backendPort} is still listening${remaining?.pid ? ` (PID ${remaining.pid})` : ""}. ` +
+      `Stop was requested for verified AjAlgoHomes supervisor PID ${supervisorPid}, but TCP ${backendPort} is still listening${remaining?.pid ? ` (PID ${remaining.pid})` : ""}. ` +
       "The process receipt was retained; no success is reported."
     );
   }
   try { if (fs.existsSync(MANIFEST)) fs.unlinkSync(MANIFEST); } catch {}
-  say(`[PASS] AJ AlgoHomes backend process tree stopped (supervisor PID ${supervisorPid}; backend PID ${backendPid}).`);
+  say(`[PASS] AjAlgoHomes backend process tree stopped (supervisor PID ${supervisorPid}; backend PID ${backendPid}).`);
   say(`[PASS] TCP ${backendPort} is no longer listening.`);
   await reportProxyStateUntouched(httpsPort);
   say("[PASS] Other independent applications and proxy routes remain untouched.");
@@ -906,7 +906,7 @@ async function statusBackend() {
   const backendLive = await tcpConnect(backendPort);
   const managed = backendLive ? findManagedBackend(backendPort, manifest) : null;
   say("==============================================");
-  say(" AJ ALGOHOMES BACKEND STATUS");
+  say(" AjAlgoHomes BACKEND STATUS");
   say("==============================================");
   printTable(
     ["SERVICE", "PORT", "STATUS", "LISTENER PID", "SUPERVISOR PID", "OWNERSHIP"],
@@ -1145,12 +1145,12 @@ async function startMode(mode, options) {
   if (backendListener) {
     const existingManaged = findManagedBackend(backendPort, previous);
     if (!existingManaged.verified) {
-      throw new Error(`Backend port ${backendPort} is occupied by PID ${backendListener.pid || "unknown"}, but that listener is not verified as this AJ AlgoHomes project. Refusing to reuse or stop another Node.js project.`);
+      throw new Error(`Backend port ${backendPort} is occupied by PID ${backendListener.pid || "unknown"}, but that listener is not verified as this AjAlgoHomes project. Refusing to reuse or stop another Node.js project.`);
     }
     if (!backendReady) {
-      throw new Error(`AJ AlgoHomes owns backend port ${backendPort}, but HTTPS /health failed. No process was stopped.`);
+      throw new Error(`AjAlgoHomes owns backend port ${backendPort}, but HTTPS /health failed. No process was stopped.`);
     }
-    say(`[REUSE] This AJ AlgoHomes backend is already healthy on TCP ${backendPort}.`);
+    say(`[REUSE] This AjAlgoHomes backend is already healthy on TCP ${backendPort}.`);
   }
 
   let proxyStartedPid = 0;
@@ -1289,7 +1289,7 @@ async function startMode(mode, options) {
 
   if (backendOnly) {
     say("");
-    say(" AJ ALGOHOMES BACKEND READY");
+    say(" AjAlgoHomes BACKEND READY");
     printTable(
       ["ITEM", "VALUE"],
       [
@@ -1304,7 +1304,7 @@ async function startMode(mode, options) {
   }
 
   say("");
-  say("AJ ALGOHOMES PRODUCTION SERVICES READY");
+  say("AjAlgoHomes PRODUCTION SERVICES READY");
   printTable(
     ["ITEM", "VALUE"],
     [
