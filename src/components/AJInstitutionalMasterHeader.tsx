@@ -42,7 +42,8 @@ export type AJWorkspacePage =
   | "monitor"
   | "brokers"
   | "watchlist"
-  | "indicators";
+  | "indicators"
+  | "admin";
 
 export type AJBrokerId = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 
@@ -106,6 +107,8 @@ type Props = {
   onProfile?: () => void;
   onSignOut?: () => void;
   profileLabel?: string;
+  showProfileControls?: boolean;
+  canManageUsers?: boolean;
 };
 
 /**
@@ -122,6 +125,8 @@ export default function AJInstitutionalMasterHeader({
   onProfile,
   onSignOut,
   profileLabel = "Profile",
+  showProfileControls = true,
+  canManageUsers = false,
 }: Props) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -199,6 +204,7 @@ export default function AJInstitutionalMasterHeader({
     { id: "brokers", label: "Integrations & Settings", Icon: ArrowLeftRight },
     { id: "watchlist", label: "Messaging & Notifications", Icon: Star },
     { id: "indicators", label: "Indicators", Icon: Waves },
+    { id: "admin", label: "Admin Access", Icon: Settings2 },
   ] as const;
 
   const order: AJBrokerId[] = [
@@ -652,30 +658,34 @@ export default function AJInstitutionalMasterHeader({
             {theme === "light" ? <Sun size={18} /> : <Moon size={18} />}
           </button>
 
-          <button
-            className="aj-master-icon aj-master-avatar"
-            type="button"
-            onClick={() => {
-              setProfileOpen((open) => !open);
-              onProfile?.();
-            }}
-            title={profileLabel}
-            aria-label={profileLabel}
-            aria-expanded={profileOpen}
-            aria-haspopup="dialog"
-          >
-            <CircleUserRound size={19} />
-          </button>
+          {showProfileControls && (
+            <>
+              <button
+                className="aj-master-icon aj-master-avatar"
+                type="button"
+                onClick={() => {
+                  setProfileOpen((open) => !open);
+                  onProfile?.();
+                }}
+                title={profileLabel}
+                aria-label={profileLabel}
+                aria-expanded={profileOpen}
+                aria-haspopup="dialog"
+              >
+                <CircleUserRound size={19} />
+              </button>
 
-          <button
-            className="aj-master-icon"
-            type="button"
-            onClick={onSignOut}
-            title="Sign out"
-            aria-label="Sign out"
-          >
-            <LogOut size={18} />
-          </button>
+              <button
+                className="aj-master-icon"
+                type="button"
+                onClick={onSignOut}
+                title="Sign out"
+                aria-label="Sign out"
+              >
+                <LogOut size={18} />
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -684,7 +694,7 @@ export default function AJInstitutionalMasterHeader({
           className="aj-master-nav"
           aria-label="AJ Institutional workspace"
         >
-          {navItems.map(({ id, label, Icon }) => (
+          {navItems.filter((item) => item.id !== "admin" || canManageUsers).map(({ id, label, Icon }) => (
             <button
               key={id}
               type="button"
@@ -703,7 +713,7 @@ export default function AJInstitutionalMasterHeader({
         </nav>
       )}
 
-      {profileOpen &&
+      {showProfileControls && profileOpen &&
         createPortal(
           <>
             <button
@@ -832,9 +842,10 @@ export default function AJInstitutionalMasterHeader({
                         href="/admin/manage-users"
                         style={{
                           ...profileValueStyle,
+                          fontSize: 16,
+                          fontWeight: 750,
                           color: "#cbd5e1",
                           textDecoration: "none",
-                          fontWeight: 500,
                         }}
                         title="Manage Users & Access"
                       >
@@ -864,3 +875,4 @@ const profileValueStyle: React.CSSProperties = {
   lineHeight: 1.5,
   fontWeight: 550,
 };
+

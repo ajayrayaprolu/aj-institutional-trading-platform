@@ -219,39 +219,6 @@ function App() {
     );
   }
 
-  // AJ_ADMIN_ACCESS_ROUTE_V1 — actual account-management UI; adminaccess.html remains documentation.
-  const adminPath = window.location.pathname.replace(/\/+$/, "") || "/";
-  if (adminPath === "/admin" || adminPath === "/admin/manage") {
-    if (authRole !== "admin" && authTenantRole !== "tenant_admin" && authPlatformRole !== "aiops_user") {
-      return (
-        <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24 }}>
-          <section>
-            <h1>Administrator access required</h1>
-            <p>Sign in with a platform administrator or an active Tenant Admin account to manage tenant users.</p>
-            <a href="/">Return to AJ sign in</a>
-          </section>
-        </main>
-      );
-    }
-    return <Suspense fallback={<AJPageLoading />}><AdminAccessPage isPlatformAdmin={authRole === "admin"} isAIOpsUser={authPlatformRole === "aiops_user"} /></Suspense>;
-  }
-
-  const openAlgoTestParams = new URLSearchParams(window.location.search);
-  if (openAlgoTestParams.get("page") === "openalgo-test") {
-    if (authRole !== "admin") {
-      return (
-        <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24 }}>
-          <section>
-            <h1>Administrator access required</h1>
-            <p>The OpenAlgo evaluation page is restricted to platform administrators.</p>
-            <a href="/">Return to AJ Institutional</a>
-          </section>
-        </main>
-      );
-    }
-    return <Suspense fallback={<AJPageLoading />}><OpenAlgoChartTestPage /></Suspense>;
-  }
-
   const params = new URLSearchParams(window.location.search);
   const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
   if (currentPath === "/admin") { window.location.replace("/"); return null; }
@@ -333,7 +300,11 @@ function App() {
   function navigateWorkspace(nextPage: Exclude<AJWorkspacePage, "home">) {
     const url = new URL(window.location.href);
     url.searchParams.set("feed", feed);
-    if (nextPage === "charts") {
+    if (nextPage === "admin") {
+      url.pathname = "/admin/manage-users";
+      url.searchParams.delete("page");
+      url.searchParams.delete("terminal");
+    } else if (nextPage === "charts") {
       url.searchParams.delete("page");
       url.searchParams.set("terminal", "1");
     } else {
@@ -801,6 +772,42 @@ function App() {
     onSelect: () => selectBroker(broker.id),
     onReconnect: () => reconnectBroker(broker.id),
   }));
+  // AJ_ADMIN_ACCESS_ROUTE_V1 — use the same live broker cards as the workspace.
+// AJ_ADMIN_ACCESS_ROUTE_V1 — actual account-management UI; adminaccess.html remains documentation.
+  const adminPath = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (adminPath === "/admin" || adminPath === "/admin/manage" || adminPath === "/admin/manage-users") {
+    if (authRole !== "admin" && authTenantRole !== "tenant_admin" && authPlatformRole !== "aiops_user") {
+      return (
+        <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24 }}>
+          <section>
+            <h1>Administrator access required</h1>
+            <p>Sign in with a platform administrator or an active Tenant Admin account to manage tenant users.</p>
+            <a href="/">Return to AJ sign in</a>
+          </section>
+        </main>
+      );
+    }
+    if (adminPath === "/admin/manage-users") {
+      return <Suspense fallback={<AJPageLoading />}><AdminAccessPage isPlatformAdmin={authRole === "admin"} isAIOpsUser={authPlatformRole === "aiops_user"} brokerCards={brokerCards} /></Suspense>;
+    }
+    return <Suspense fallback={<AJPageLoading />}><AdminAccessPage isPlatformAdmin={authRole === "admin"} isAIOpsUser={authPlatformRole === "aiops_user"} brokerCards={brokerCards} /></Suspense>;
+  }
+  const openAlgoTestParams = new URLSearchParams(window.location.search);
+  if (openAlgoTestParams.get("page") === "openalgo-test") {
+    if (authRole !== "admin") {
+      return (
+        <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24 }}>
+          <section>
+            <h1>Administrator access required</h1>
+            <p>The OpenAlgo evaluation page is restricted to platform administrators.</p>
+            <a href="/">Return to AJ Institutional</a>
+          </section>
+        </main>
+      );
+    }
+    return <Suspense fallback={<AJPageLoading />}><OpenAlgoChartTestPage /></Suspense>;
+  }
+
 
   // AlgoHome uses the same shared master header in both themes.
   // Preserve existing AlgoHome content while hiding its legacy header.
@@ -810,6 +817,7 @@ function App() {
         <AJInstitutionalMasterHeader
           activePage="home"
           brokers={brokerCards}
+          canManageUsers={authRole === "admin" || authTenantRole === "tenant_admin" || authPlatformRole === "aiops_user"}
           onNavigate={navigateWorkspace}
           onHome={navigateHome}
           onToggleTheme={toggleTheme}
@@ -828,6 +836,7 @@ function App() {
       <AJChartAwareHeader
         activePage={activePage}
         brokers={brokerCards}
+        canManageUsers={authRole === "admin" || authTenantRole === "tenant_admin" || authPlatformRole === "aiops_user"}
         onNavigate={navigateWorkspace}
         onHome={navigateHome}
         onToggleTheme={toggleTheme}
@@ -849,5 +858,6 @@ function App() {
 }
 
 export default App;
+
 
 

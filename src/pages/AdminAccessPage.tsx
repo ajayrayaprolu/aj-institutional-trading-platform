@@ -3,7 +3,8 @@
 //======================================
 
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
-import { LogOut, UserRound } from "lucide-react";
+import { useTheme } from "../theme/useTheme";
+import AJInstitutionalMasterHeader, { type AJBrokerState } from "../components/AJInstitutionalMasterHeader";
 type Role = "admin" | "user" | "aiops_user"; // Server-backed platform roles are required before mapping Primary/Admin.
 type MembershipRole = "tenant_admin" | "tenant_user";
 type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
@@ -14,7 +15,7 @@ type Account = {
 };
 const brokers: { id: Broker; label: string }[] = [
   { id: "fyers", label: "FYERS" }, { id: "indstocks", label: "INDSTOCKS" },
-  { id: "aliceblue", label: "AliceBlue" }, { id: "zerodha", label: "Zerodha" }
+  { id: "aliceblue", label: "AliceBlue" }, { id: "zerodha", label: "Zerodha" }, { id: "dhan", label: "Dhan" }
 ];
 const features: { id: Feature; label: string }[] = [
   { id: "algohome", label: "AlgoHome" },
@@ -48,7 +49,7 @@ async function api(url: string, init: RequestInit = {}) {
   if (!response.ok) throw new Error(data.message || `Request failed (${response.status})`);
   return data;
 }
-export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser = false }: { isPlatformAdmin?: boolean; isAIOpsUser?: boolean }) {
+export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser = false, brokerCards }: { isPlatformAdmin?: boolean; isAIOpsUser?: boolean; brokerCards: AJBrokerState[] }) {
   const [users, setUsers] = useState<Account[]>([]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -200,126 +201,163 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
   useEffect(() => {
     void loadTenants();
   }, []);
-  const adminStyle: CSSProperties = { background: "#0b1020", color: "#e5e7eb", minHeight: "100vh", padding: 24, fontFamily: "Inter,system-ui,sans-serif" };
-  const panel: CSSProperties = { maxWidth: 1050, margin: "0 auto 18px", padding: 22, border: "1px solid #334155", borderRadius: 14, background: "#111827" };
-  const label: CSSProperties = { display: "flex", gap: 9, alignItems: "center", padding: "8px 0" };
-  const field: CSSProperties = { display: "block", width: "100%", padding: 10, margin: "6px 0 12px", background: "#0b1220", color: "inherit", border: "1px solid #334155", borderRadius: 8 };
-  const button: CSSProperties = { padding: "10px 14px", margin: "6px 8px 6px 0", border: 0, borderRadius: 8, background: "#4059c7", color: "white", cursor: "pointer" };
-  return <main style={adminStyle}>
-    <section style={panel}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-        <h1 style={{ margin: 0 }}>AJ User & Broker Access</h1>
+  const { theme, toggleTheme } = useTheme();
+  const light = theme === "light";
+  const dark = !light;
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span
-            title={loginEmail || "Signed-in profile"}
-            aria-label={loginEmail || "Signed-in profile"}
-            style={{
-              width: 46,
-              height: 46,
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              border: "1px solid #293449",
-              borderRadius: 12,
-              background: "#0b1020",
-              color: "#94a3b8",
-              flexShrink: 0,
-            }}
-          >
-            <UserRound size={19} />
-          </span>
+  const palette = {
+    bg: dark ? "#050b16" : "#eef3f9",
+    panel: dark ? "#0b1423" : "#ffffff",
+    panel2: dark ? "#101c2e" : "#f8fafc",
+    line: dark ? "#243247" : "#d7e1ed",
+    text: dark ? "#eaf2ff" : "#15243a",
+    muted: dark ? "#91a3bc" : "#61728a"
+  };
+  const muted = palette.muted;
 
-          <span
-            title={loginEmail || "Signed-in profile"}
-            style={{ color: "#94a3b8", fontSize: 13 }}
-          >
-            {loginEmail || "Signed-in user"}
-          </span>
+  const panel: CSSProperties = {
+    maxWidth: 1050,
+    margin: "0 auto 18px",
+    padding: 22,
+    border: `1px solid ${palette.line}`,
+    borderRadius: 14,
+    background: palette.panel,
+    color: palette.text
+  };
 
-          <button
-            /* AJ_ADMIN_EXIT_ICON_V1 */
-            type="button"
-            title="Sign out"
-            aria-label="Sign out"
-            onClick={async () => {
-              try {
-                await fetch("/api/auth/logout", {
-                  method: "POST",
-                  credentials: "include",
-                  headers: { "Content-Type": "application/json" },
-                  body: "{}"
-                });
-              } finally {
-                window.location.assign("/");
-              }
-            }}
-            style={{
-              width: 46, height: 46, display: "inline-flex", alignItems: "center", justifyContent: "center",
-              border: "1px solid #293449", borderRadius: 12, background: "#0b1020",
-              color: "#94a3b8", cursor: "pointer", flexShrink: 0
-            }}
-          >
-            <LogOut size={17} />
-          </button>
-        </div>
-      </div>
+  const label: CSSProperties = {
+    display: "flex",
+    gap: 9,
+    alignItems: "center",
+    padding: "8px 0"
+  };
+
+  const field: CSSProperties = {
+    display: "block",
+    width: "100%",
+    padding: 10,
+    margin: "6px 0 12px",
+    background: palette.panel2,
+    color: palette.text,
+    border: `1px solid ${palette.line}`,
+    borderRadius: 8
+  };
+
+  const button: CSSProperties = {
+    padding: "10px 14px",
+    margin: "6px 8px 6px 0",
+    border: 0,
+    borderRadius: 8,
+    background: light ? "#4059c7" : "#1d4ed8",
+    color: "#ffffff",
+    cursor: "pointer"
+  };
+  
+return (
+    <div className="aj-workspace-shell aj-workspace-shared-header">
+      <AJInstitutionalMasterHeader
+        activePage="admin"
+        brokers={brokerCards}
+        canManageUsers={true}
+        onNavigate={(page) => {
+          if (page === "admin") {
+            window.location.assign("/admin/manage-users");
+          } else if (page === "charts") {
+            window.location.assign("/?terminal=1");
+          } else {
+            window.location.assign(`/?page=${page}`);
+          }
+        }}
+        onHome={() => window.location.assign("/")}
+        onToggleTheme={toggleTheme}
+        theme={theme}
+        onSignOut={() => {
+          void fetch("/api/auth/logout", {
+            method: "POST",
+            credentials: "include"
+          }).finally(() => window.location.assign("/"));
+        }}
+        profileLabel={loginEmail || "Account"}
+        showProfileControls={false}
+      />
+      <main style={{
+        minHeight: "100vh",
+        boxSizing: "border-box",
+        padding: "0 22px 36px",
+        color: palette.text,
+        background: palette.bg,
+        fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+      }}>
+    <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 12 }}>
+      <div><h1 style={{ margin: "0 0 8px", fontSize: "clamp(27px, 3vw, 38px)", letterSpacing: "-.045em", lineHeight: 1.12, fontWeight: 850 }}>AJ User & Broker Access</h1><p style={{ margin: 0, maxWidth: 800, color: muted, fontSize: 13, lineHeight: 1.7 }}>Platform administrators manage tenants, platform accounts, and tenant access.</p></div>
+    </header>
+
+      <section style={{ ...panel, maxWidth: 1500, width: "100%" }}>
       <p>{isAIOpsUser ? "Manage normal Tenant Users across tenant groups. AIOpsUsers cannot manage tenant records or platform accounts." : isPlatformAdmin ? "Platform administrators manage tenants, platform accounts, and tenant access." : "Manage users and permissions only within your assigned tenant."}</p>
       {message && <p role="status">{message}</p>}
       <form onSubmit={submit}>
         <h2>{editing ? "Update Access" : "Create Account"}</h2>
-        <label>Email address<input style={field} type="email" required disabled={!!editing && !((editing.platform_role === "secondary_admin" && isPrimaryAdmin) || (editing.platform_role === "aiops_user" && isPlatformAdmin))} value={email} onChange={e => setEmail(e.target.value)} /></label>
-        {!editing && <><label>Password (minimum 12 characters)<input style={field} type="password" minLength={12} required value={password} onChange={e => setPassword(e.target.value)} /></label><label>Confirm password<input style={field} type="password" minLength={12} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label>
-          {isPlatformAdmin ? (
-			<label>
-				Role
-				<select
-				style={field}
-				value={role}
-				onChange={e => {
-					setRole(e.target.value as Role);
-					setSelectedTenantId("");
-				}}
-				>
-				<option value="user">Tenant Admin</option>
-				<option value="admin" disabled={!isPrimaryAdmin}>Admin</option>
-				<option value="aiops_user">AIOpsUser</option>
-				</select>
-			</label>
-			) : (
-			<p>New accounts will be normal users in your assigned tenant.</p>
-			)}</>}        
-		{editing && !editing.platform_role && !isAIOpsUser && <label>
-          Account role
-          <select
-            style={field}
-            value={membershipRole}
-            onChange={e => setMembershipRole(e.target.value as MembershipRole)}
-          >
-            <option value="tenant_user">Tenant User</option>
-            <option value="tenant_admin" disabled={!isPlatformAdmin && editing.membership_role === "tenant_admin"}>Tenant Admin</option>
-          </select>
-          <small style={{ color: "#94a3b8" }}>
-            {isPlatformAdmin
-              ? "Platform administrators may assign either tenant role, subject to server authorization."
-              : "Tenant Admins may promote a Tenant User to Tenant Admin or demote them to Tenant User within their own tenant."}
-          </small>
-        </label>}
-        {/* AJ_TENANT_ASSIGNMENT_UI_V1 */}
-        {(isPlatformAdmin || isAIOpsUser) &&
-          ((role !== "admin" && editing?.platform_role !== "secondary_admin" && editing?.platform_role !== "aiops_user") ||
-            (editing?.platform_role === "primary_admin" && isPrimaryAdmin)) && <label>
-          Tenant / company
-          <select
-            style={field}
-            value={selectedTenantId}
-            onChange={e => setSelectedTenantId(e.target.value)}
-            required={editing?.platform_role !== "primary_admin"}
-          >
-            <option value="">{editing?.platform_role === "primary_admin" ? "No tenant group" : "Select tenant"}</option>
-            {tenants.map(tenant => <option key={tenant.id} value={tenant.id}>{tenant.name}</option>)}
-          </select>
-        </label>}
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+          gap: 12,
+          alignItems: "start"
+        }}>
+          <label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>Email address<input style={field} type="email" required disabled={!!editing && !((editing.platform_role === "secondary_admin" && isPrimaryAdmin) || (editing.platform_role === "aiops_user" && isPlatformAdmin))} value={email} onChange={e => setEmail(e.target.value)} /></label>
+          {!editing && <>
+            <label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>Password (minimum 12 characters)<input style={field} type="password" minLength={12} required value={password} onChange={e => setPassword(e.target.value)} /></label>
+            <label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>Confirm password<input style={field} type="password" minLength={12} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label>
+            {isPlatformAdmin ? (
+              <label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>Role
+                <select
+                  style={field}
+                  value={role}
+                  onChange={e => {
+                    setRole(e.target.value as Role);
+                    setSelectedTenantId("");
+                  }}
+                >
+                  <option value="user">Tenant Admin</option>
+                  <option value="admin" disabled={!isPrimaryAdmin}>Admin</option>
+                  <option value="aiops_user">AIOpsUser</option>
+                </select>
+              </label>
+            ) : (
+              <p>New accounts will be normal users in your assigned tenant.</p>
+            )}
+          </>}
+          {editing && !editing.platform_role && !isAIOpsUser && <label>
+            Account role
+            <select
+              style={field}
+              value={membershipRole}
+              onChange={e => setMembershipRole(e.target.value as MembershipRole)}
+            >
+              <option value="tenant_user">Tenant User</option>
+              <option value="tenant_admin" disabled={!isPlatformAdmin && editing.membership_role === "tenant_admin"}>Tenant Admin</option>
+            </select>
+            <small style={{ color: "#94a3b8" }}>
+              {isPlatformAdmin
+                ? "Platform administrators may assign either tenant role, subject to server authorization."
+                : "Tenant Admins may promote a Tenant User to Tenant Admin or demote them to Tenant User within their own tenant."}
+            </small>
+          </label>}
+          {/* AJ_TENANT_ASSIGNMENT_UI_V1 */}
+          {(isPlatformAdmin || isAIOpsUser) &&
+            ((role !== "admin" && editing?.platform_role !== "secondary_admin" && editing?.platform_role !== "aiops_user") ||
+              (editing?.platform_role === "primary_admin" && isPrimaryAdmin)) && <label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>
+            Tenant / company
+            <select
+              style={field}
+              value={selectedTenantId}
+              onChange={e => setSelectedTenantId(e.target.value)}
+              required={editing?.platform_role !== "primary_admin"}
+            >
+              <option value="">{editing?.platform_role === "primary_admin" ? "No tenant group" : "Select tenant"}</option>
+              {tenants.map(tenant => <option key={tenant.id} value={tenant.id}>{tenant.name}</option>)}
+            </select>
+          </label>}
+        </div>
         {/* AJ_ADMIN_THREE_COLUMN_LAYOUT_V2 */}
         {(role === "user" || role === "aiops_user") && editing?.platform_role !== "secondary_admin" && editing?.platform_role !== "aiops_user" && <div style={{
           display: "grid",
@@ -364,7 +402,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
         {editing && <button style={{ ...button, background: "#334155" }} type="button" onClick={resetForm}>Cancel</button>}
       </form>
     </section>
-    <section style={panel}>
+    <section style={{ ...panel, maxWidth: 1500, width: "100%" }}>
       <h2>Manage Users</h2>
       <p style={{ color: "#94a3b8" }}>Platform accounts are listed first. Expand a tenant to view its Tenant Admin and Tenant Users. Use Edit to update access; the server remains responsible for authorization.</p>
       <div style={{ display: "grid", gap: 12 }}>
@@ -460,10 +498,20 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
           </section>;
         })}
       </div>
-      <button style={{ ...button, marginTop: 12 }} type="button" onClick={() => void load()}>Refresh</button><a style={{ color: "#93c5fd", marginLeft: 12 }} href="/">Back to AlgoHome</a>
+
     </section>
-  </main>;
+      </main>
+    </div>
+  );
 }
+
+
+
+
+
+
+
+
 
 
 

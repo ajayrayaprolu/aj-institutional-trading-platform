@@ -4198,7 +4198,7 @@ results.sort((a, b) => {
           display: grid;
           grid-template-columns: 1.25fr .75fr;
           gap: 18px;
-          padding: 16px 0 10px;
+          padding: 2px 0 10px;
           /* Keep Automated Execution and Current Signal equal-height. */
           align-items: stretch;
         }
@@ -4343,7 +4343,7 @@ results.sort((a, b) => {
         }
 
         .aj-h1 {
-          margin: 9px 0 8px;
+          margin: 5px 0 8px;
           max-width: 680px;
           font-size: clamp(30px, 4vw, 48px);
           line-height: 1.02;

@@ -9,6 +9,11 @@
 .aj-algohome-shared-header,
 .aj-workspace-shared-header {min-height:100vh;padding-top:125px}
 
+/* AJ_ALGOHOME_HEADER_SPACING_FIX_V1 */
+.aj-algohome-shared-header {
+  padding-top: 74px;
+}
+
 /* AJ_MASTER_HEADER_COMPACT_HEIGHT_V1 */
 .aj-master-topline {
   min-height: 72px;
@@ -523,3 +528,5 @@
     font-size: 9px;
   }
 }
+
+
