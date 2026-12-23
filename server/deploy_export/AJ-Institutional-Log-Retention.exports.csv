@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-AJ-Institutional-Log-Retention,\,Ready,,AJ Institutional .logs cleanup: 5-day retention and 5 MB log-file cap. Daily for 7 days.

@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-CmCleanup,\Microsoft\Windows\Containers\,Ready,Microsoft Corporation,Performs timely container component cleanup

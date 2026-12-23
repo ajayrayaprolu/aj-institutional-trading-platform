@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-ForceSynchronizeTime,\Microsoft\Windows\Time Synchronization\,Ready,Microsoft Corporation,This task performs time synchronization.

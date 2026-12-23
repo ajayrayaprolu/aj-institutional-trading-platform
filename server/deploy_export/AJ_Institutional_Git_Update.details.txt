@@ -1,1 +1,0 @@
-TaskName: AJ Institutional Git UpdateTaskPath: \State: ReadyAuthor: INDHYDAJAY01\Ajay RayaproluDescription: Build, audit, commit and synchronize C:\AI-Institutional with GitHub every 4 hours.TRIGGERS:  Type: ACTIONS:  Executeable:   Arguments: Files\PowerShell\7\pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\AI-Institutional\server\utils\gitupdate.ps1"

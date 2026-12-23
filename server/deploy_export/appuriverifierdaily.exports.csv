@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-appuriverifierdaily,\Microsoft\Windows\ApplicationData\,Ready,Microsoft Corporation,Verifies AppUriHandler host registrations.

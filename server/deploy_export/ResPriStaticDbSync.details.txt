@@ -1,1 +1,0 @@
-TaskName: ResPriStaticDbSyncTaskPath: \Microsoft\Windows\Sysmain\State: ReadyAuthor: Microsoft CorporationDescription: Reserved Priority static db sync maintenance taskTRIGGERS:  NO_TRIGGERSACTIONS:  Executeable:   Arguments: 

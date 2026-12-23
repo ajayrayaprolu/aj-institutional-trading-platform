@@ -1,1 +1,0 @@
-TaskName: Office Feature Updates LogonTaskPath: \Microsoft\Office\State: ReadyAuthor: Microsoft OfficeDescription: This task ensures that your Microsoft Office installation can check for feature updates.TRIGGERS:  Type:   Type: ACTIONS:  Executeable:   Arguments: /onlogon

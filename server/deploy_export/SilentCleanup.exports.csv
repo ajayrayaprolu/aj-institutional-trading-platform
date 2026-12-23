@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-SilentCleanup,\Microsoft\Windows\DiskCleanup\,Ready,Microsoft Corporation,Maintenance task used by the system to launch a silent automatic disk clean-up when free disk space is running low.

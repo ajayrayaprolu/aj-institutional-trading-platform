@@ -1,1 +1,0 @@
-TaskName: SynchronizeTimeZoneTaskPath: \Microsoft\Windows\Time Zone\State: ReadyAuthor: Microsoft CorporationDescription: Updates timezone information. If this task is stopped, local time may not be accurate for some time zones.TRIGGERS:  NO_TRIGGERSACTIONS:  Executeable:   Arguments: 

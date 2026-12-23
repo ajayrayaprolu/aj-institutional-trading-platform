@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-Background Synchronization,\Microsoft\Windows\Offline Files\,Disabled,Microsoft Corporation,This task controls periodic background synchronisation of Offline Files when the user is working in an offline mode.

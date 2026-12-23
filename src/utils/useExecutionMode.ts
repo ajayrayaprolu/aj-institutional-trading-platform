@@ -1,4 +1,6 @@
+//========================================
 // File : src/utils/useExecutionMode.ts
+//=======================================
 import { useEffect, useState } from "react";
 
 export type ExecutionMode = "quick" | "paper" | null;

@@ -1,1 +1,0 @@
-TaskName: appuriverifierinstallTaskPath: \Microsoft\Windows\ApplicationData\State: ReadyAuthor: Microsoft CorporationDescription: Verifies AppUriHandler host registrations.TRIGGERS:  Type: ACTIONS:  Executeable:   Arguments: 

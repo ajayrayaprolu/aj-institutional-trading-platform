@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-AutomaticOfflineMemoryDiagnostic,\Microsoft\Windows\MemoryDiagnostic\,Ready,Microsoft Corporation,Schedules an offline memory diagnostic in response to system events.

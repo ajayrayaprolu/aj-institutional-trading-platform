@@ -1,1 +1,0 @@
-TaskName: CDSSyncTaskPath: \Microsoft\Windows\WlanSvc\State: ReadyAuthor: Description: TRIGGERS:  Type: ACTIONS:  Executeable:   Arguments: 

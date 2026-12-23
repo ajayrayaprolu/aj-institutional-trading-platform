@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-Automatic-Device-Join,\Microsoft\Windows\Workplace Join\,Disabled,,Register this computer if the computer is already joined to an Active Directory domain.

@@ -17,8 +17,8 @@ import type {
     SpotZone
 } from "./AJSpotSniperTypes";
 import type { TradeLevelSegment } from "./TradeLevelSegmentsPrimitive";
-import { analyzeSpot } from "./SpotMentorEngine";
-import { analyzeSniper } from "./SniperEngine";
+import { analyzeSpot } from "./AJSpotMentorEngine";
+import { analyzeSniper } from "./AJSniperEngine";
 import { istDay, normalizeCandles } from "./AJSpotSniperMath";
 
 //------------------------------------------------------

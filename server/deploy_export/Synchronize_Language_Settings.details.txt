@@ -1,1 +1,0 @@
-TaskName: Synchronize Language SettingsTaskPath: \Microsoft\Windows\International\State: ReadyAuthor: Microsoft CorporationDescription: Synchronize User Language Settings from other devices.TRIGGERS:  Type:   Type: ACTIONS:  Executeable:   Arguments: 

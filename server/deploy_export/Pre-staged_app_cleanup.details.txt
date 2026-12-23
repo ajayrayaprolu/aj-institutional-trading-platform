@@ -1,1 +1,0 @@
-TaskName: Pre-staged app cleanupTaskPath: \Microsoft\Windows\AppxDeploymentClient\State: DisabledAuthor: Description: TRIGGERS:  Type: ACTIONS:  Executeable:   Arguments: %windir%\system32\AppxDeploymentClient.dll,AppxPreStageCleanupRunTask

@@ -1,1 +1,0 @@
-TaskName: AJ-Institutional-Log-RetentionTaskPath: \State: ReadyAuthor: Description: AJ Institutional .logs cleanup: 5-day retention and 5 MB log-file cap. Daily for 7 days.TRIGGERS:  Type: ACTIONS:  Executeable:   Arguments: -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\AI-Institutional\server\utils\Manage-AJLogs.ps1" -RunCleanupOnly

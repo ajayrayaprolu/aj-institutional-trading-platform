@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-La57Cleanup,\Microsoft\Windows\Kernel\,Ready,Microsoft Corporation,This task cleans up 5-level paging binaries on systems that do not support 5-level paging.

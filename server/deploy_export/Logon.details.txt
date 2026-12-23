@@ -1,1 +1,0 @@
-TaskName: LogonTaskPath: \Microsoft\Windows\Management\Provisioning\State: ReadyAuthor: Description: TRIGGERS:  Type: ACTIONS:  Executeable:   Arguments: /turn 5 /source LogonIdleTask

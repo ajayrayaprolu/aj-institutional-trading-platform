@@ -2,8 +2,8 @@
 // src/indicators/AJSpotSniper/index.ts
 //======================================================
 export * from "./AJSpotSniperTypes";
-export { analyzeSpot } from "./SpotMentorEngine";
-export { analyzeSniper } from "./SniperEngine";
+export { analyzeSpot } from "./AJSpotMentorEngine";
+export { analyzeSniper } from "./AJSniperEngine";
 export { runAJSpotSniper, inferIndex } from "./AJSpotSniperHost";
 export type { AJSpotSniperHostResult, AJSpotSniperDashboard } from "./AJSpotSniperHost";
 export { AJSpotSniperSettingsStore } from "./AJSpotSniperSettingsStore";

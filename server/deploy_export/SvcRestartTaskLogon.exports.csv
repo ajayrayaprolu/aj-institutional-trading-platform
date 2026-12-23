@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-SvcRestartTaskLogon,\Microsoft\Windows\SoftwareProtectionPlatform\,Disabled,Microsoft Corporation,This task restarts the Software Protection Platform service when user log-on occurs

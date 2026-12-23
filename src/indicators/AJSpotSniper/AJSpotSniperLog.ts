@@ -10,7 +10,7 @@
 //======================================================
 
 import { AJLoggingGate } from "../AJIndicator/debug/AJLoggingGate";
-import { analyzeSniper, entryConfirm, sarmaSweepBar } from "./SniperEngine";
+import { analyzeSniper, entryConfirm, sarmaSweepBar } from "./AJSniperEngine";
 import { atrSeries, istMinutes, istDay, normalizeCandles } from "./AJSpotSniperMath";
 import { SNIPER_END_MIN, SNIPER_MAX_TRADES_PER_DAY, SNIPER_START_MIN } from "./AJSpotSniperTypes";
 import type { AJCandle, AJSpotSniperSettings } from "./AJSpotSniperTypes";

@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-AnalyzeSystem,\Microsoft\Windows\Power Efficiency Diagnostics\,Ready,Microsoft Corporation,This task analyzes the system looking for conditions that may cause high energy use.

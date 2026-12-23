@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-Property Definition Sync,\Microsoft\Windows\File Classification Infrastructure\,Disabled,Microsoft Corporation,Synchronizes the File Classification Infrastructure taxonomy on the computer with the resource property definitions stored in Active Directory Domain Services.

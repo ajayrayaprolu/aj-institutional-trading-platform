@@ -1,2 +1,0 @@
-TaskName,TaskPath,State,Author,Description
-CleanupTemporaryState,\Microsoft\Windows\ApplicationData\,Ready,Microsoft Corporation,Cleans up each package's unused temporary files.

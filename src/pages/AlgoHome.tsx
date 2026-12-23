@@ -19,12 +19,12 @@ import { createPortal } from "react-dom";
 import { useTheme } from "../theme/ThemeContext";
 import ChartStyleSelector, { type ChartStyle } from "../components/ChartStyleSelector";
 import { useAJSpotMentorEntries } from "../indicators/AJSpotSniper/AJSpotMentorStore";
-import { mentorOptionStrikes } from "../indicators/AJSpotSniper/SpotMentorEngine";
+import { mentorOptionStrikes } from "../indicators/AJSpotSniper/AJSpotMentorEngine";
 import type { ChartIndicators } from "../types/ChartConfig";
 import { puterChat } from "../services/puterAI";
 import { getClientMarketSession } from "../utils/MarketSession";
 import { canonicalizeOptionInstrument, filterOptionResults, parseDerivativeSearchQuery as parseOptionSearchQuery } from "../utils/optionSearch";
-import StrategyLibrary from "../components/strategyBots/StrategyLibrary";
+import StrategyLibrary from "../strategyBots/StrategyBotLibrary";
 
 // AJ_LAZY_COMPONENTS_V1 — defer chart/workspace/settings code until rendered.
 const LazyChartWindow = lazy(() => import("../components/ChartWindow"));

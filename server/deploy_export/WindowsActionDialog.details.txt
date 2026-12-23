@@ -1,1 +1,0 @@
-TaskName: WindowsActionDialogTaskPath: \Microsoft\Windows\Location\State: ReadyAuthor: Description: Location NotificationTRIGGERS:  Type: ACTIONS:  Executeable:   Arguments: 
