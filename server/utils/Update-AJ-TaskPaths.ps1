@@ -111,4 +111,4 @@ if (Test-Path -LiteralPath $reg) {
 }
 
 Write-Host ''
-Write-Host 'AJ-Institutional-MorningHealthCheck was not touched.' -ForegroundColor Yellow
+Write-Host 'AJ-Institutional-MorningHealthCheck updated.' -ForegroundColor Yellow
