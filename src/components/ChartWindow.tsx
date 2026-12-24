@@ -373,6 +373,8 @@ import type { ChartStyle } from "./ChartStyleSelector";
 import ChartEngine from "../charts/ChartEngine";
 import { ChartErrorBoundary } from "./ChartErrorBoundary";
 
+// Stable reference time for the illustrative preview candles.
+const AJ_PREVIEW_NOW_SECONDS = Math.floor(Date.now() / 1000);
 
 //======================================================
 // PROPS
@@ -1193,7 +1195,7 @@ export default function ChartWindow({
   const previewCandles = useMemo<Candle[]>(() => {
     const result: Candle[] = [];
     let previousClose = 22800;
-    const nowSeconds = Math.floor(Date.now() / 1000);
+    const nowSeconds = AJ_PREVIEW_NOW_SECONDS;
 
     for (let i = 0; i < 76; i++) {
       const wave =
@@ -1392,7 +1394,7 @@ export default function ChartWindow({
             chartSpotTimestamp: optionIdentity.isOptionChart ? null : signalTimestamp,
             isOptionChart: optionIdentity.isOptionChart,
         });
-    }, [onIndicatorSnapshot, indicators.ajindicator, indicators.ajspotsniper, hostResult, ajSpotSniperResult, candles, runtimeSymbol, optionIdentity.isOptionChart]);
+    }, [isDemoPreview, onIndicatorSnapshot, indicators.ajindicator, indicators.ajspotsniper, hostResult, ajSpotSniperResult, candles, runtimeSymbol, optionIdentity.isOptionChart]);
 
     const combinedIndicatorHost = useMemo(() => {
         if (isDemoPreview) return null;
@@ -4752,17 +4754,11 @@ if (event.data?.status !== "success") {
     );
 
 }
-
-
-
-
-
-
-
-
-function sameCandles(a: any[], b: any[]) {
+function sameCandles(a: object[], b: object[]) {
   return a.length === b.length && a.every((x, i) => {
-    const keys = Object.keys(b[i]);
-    return keys.length === Object.keys(x).length && keys.every((k) => x[k] === b[i][k]);
+    const left = x as Record<string, unknown>;
+    const right = b[i] as Record<string, unknown>;
+    const keys = Object.keys(right);
+    return keys.length === Object.keys(left).length && keys.every((k) => left[k] === right[k]);
   });
 }

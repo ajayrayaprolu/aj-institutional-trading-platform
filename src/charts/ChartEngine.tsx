@@ -630,7 +630,7 @@ export default function ChartEngine({
                     wickDownColor: "#ef5350"
                 }
         ),
-        [candleColors]
+        [candleColors, chartId]
     );
 
     const resolvedChartTimezone =
@@ -3626,7 +3626,7 @@ chart.current.subscribeCrosshairMove((param) => {
 
         });
 
-    }, [theme, themeOverride, resolvedChartBackground]);
+    }, [theme, themeOverride, resolvedChartBackground, chartId]);
 
     // AJ_ALGOHOME_CANVAS_FILL_SYNC_V3
     // The embedded AlgoHome chart can keep a stale canvas size after its panel is
