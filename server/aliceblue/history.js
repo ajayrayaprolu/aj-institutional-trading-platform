@@ -723,32 +723,7 @@ if (!forceRefresh && (ajIndexVerdict === "fresh" || ajIndexVerdict === "stale-re
         return dedupeCandlesByTime(cached);
     }
     // For index: fall through to live fetch below
-	
-		cached = readCache(
-				exch,
-				instrumentToken,
-				resolution
-			);
-	
-		if (
-			cached &&
-			cached.length > 0
-		) {
-	
-//			console.log(
-//				"[ALICEBLUE HISTORY] Served from SQLite store:",
-//				key,
-//				cached.length,
-//				"candles"
-//			);
-	
-			return dedupeCandlesByTime(
-				cached
-			);
-	
-		}
-	
-	}
+    }
 
     //--------------------------------------------------
     // UNKNOWN KEY (or explicit forceRefresh) -> ONE LIVE
@@ -827,7 +802,7 @@ if (!forceRefresh && (ajIndexVerdict === "fresh" || ajIndexVerdict === "stale-re
     // failed live -> fall back to whatever's still on
     // disk rather than blanking the chart.
     //--------------------------------------------------
-	if (forceRefresh) {
+	if (forceRefresh || (finalIsIndex && ajAliceBlueIndexVerdict(readCache(exch, instrumentToken, resolution), resolution, key) === "fresh")) {
 	
 		const stale =
 			readCache(

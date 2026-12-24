@@ -110,7 +110,7 @@ function ajIndstocksIndexScripCode(exchange, securityId) {
 }
 async function ajFetchIndexCandles({ resolution, fromMs, toMs, scope }, code) {
     const token = await getAccessToken(scope);
-    const url = "https://api.indstocks.com/market/historical/" + resolution +
+    const url = "https://api.indstocks.com/market/historical/" + (resolution === "day" ? "1day" : resolution) +
         "?scrip-codes=" + encodeURIComponent(code) +
         "&start_time=" + fromMs + "&end_time=" + toMs;
     console.log("[INDSTOCKS HISTORY] LIVE REQUEST (index segment)", { code, resolution, fromMs, toMs });
@@ -165,7 +165,7 @@ async function ajFetchLiveCandlesOriginal({ exchange, securityId, resolution, fr
     }
 
     const url =
-        `${INDSTOCKS_BASE}/market/historical/${resolution}` +
+        `${INDSTOCKS_BASE}/market/historical/${resolution === "day" ? "1day" : resolution}` +
         `?scrip-codes=${scripCodes.join(",")}` +
         `&start_time=${fromMs}&end_time=${toMs}`;
 

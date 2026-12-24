@@ -596,9 +596,11 @@ export default function ChartEngine({
     // Background state is owned by this ChartWindow/ChartConfig, never page-global.
     const activeChartTheme = themeOverride ?? theme;
     const defaultChartBackground =
-        activeChartTheme === "dark"
-            ? (administrativeTerminal ? "#040426" : "#040428")
-            : "#ffffff";
+        chartId === "aj-algo-home-chart" && activeChartTheme === "dark"
+            ? "#071120"
+            : activeChartTheme === "dark"
+                ? (administrativeTerminal ? "#040426" : "#040428")
+                : "#ffffff";
     const resolvedChartBackground =
         typeof backgroundColor === "string" && /^#[0-9a-f]{6}$/i.test(backgroundColor)
             ? backgroundColor.toUpperCase()
@@ -609,14 +611,25 @@ export default function ChartEngine({
         onBackgroundColorChange?.(nextColor.toUpperCase());
     };
     const resolvedCandleColors = useMemo(
-        () => candleColors ?? {
-            upColor: "#26a69a",
-            downColor: "#ef5350",
-            borderUpColor: "#26a69a",
-            borderDownColor: "#ef5350",
-            wickUpColor: "#26a69a",
-            wickDownColor: "#ef5350"
-        },
+        () => candleColors ?? (
+            chartId === "aj-algo-home-chart"
+                ? {
+                    upColor: "#10b981",
+                    downColor: "#fb5366",
+                    borderUpColor: "#10b981",
+                    borderDownColor: "#fb5366",
+                    wickUpColor: "#10b981",
+                    wickDownColor: "#fb5366"
+                }
+                : {
+                    upColor: "#26a69a",
+                    downColor: "#ef5350",
+                    borderUpColor: "#26a69a",
+                    borderDownColor: "#ef5350",
+                    wickUpColor: "#26a69a",
+                    wickDownColor: "#ef5350"
+                }
+        ),
         [candleColors]
     );
 
@@ -1600,10 +1613,17 @@ export default function ChartEngine({
         const chartColors =
             CHART_THEME_COLORS[themeOverride ?? theme];
 
+        const isAlgoHomeChart = chartId === "aj-algo-home-chart";
         const chartBg = resolvedChartBackground;
-        const chartText = chartColors.text;
-        const chartGrid = chartColors.grid;
-        const chartBorder = chartColors.border;
+        const chartText = isAlgoHomeChart && (themeOverride ?? theme) === "dark"
+            ? "#8393ac"
+            : chartColors.text;
+        const chartGrid = isAlgoHomeChart && (themeOverride ?? theme) === "dark"
+            ? "#243247"
+            : chartColors.grid;
+        const chartBorder = isAlgoHomeChart && (themeOverride ?? theme) === "dark"
+            ? "#243247"
+            : chartColors.border;
 
         chart.current =
             createChart(
@@ -3572,10 +3592,17 @@ chart.current.subscribeCrosshairMove((param) => {
         const chartColors =
             CHART_THEME_COLORS[themeOverride ?? theme];
 
+        const isAlgoHomeChart = chartId === "aj-algo-home-chart";
         const chartBg = resolvedChartBackground;
-        const chartText = chartColors.text;
-        const chartGrid = chartColors.grid;
-        const chartBorder = chartColors.border;
+        const chartText = isAlgoHomeChart && (themeOverride ?? theme) === "dark"
+            ? "#8393ac"
+            : chartColors.text;
+        const chartGrid = isAlgoHomeChart && (themeOverride ?? theme) === "dark"
+            ? "#243247"
+            : chartColors.grid;
+        const chartBorder = isAlgoHomeChart && (themeOverride ?? theme) === "dark"
+            ? "#243247"
+            : chartColors.border;
 
         chart.current.applyOptions({
 
@@ -3826,9 +3853,11 @@ chart.current.subscribeCrosshairMove((param) => {
                     overflow:"hidden",
                     cursor:"crosshair",
                     border:
-                        isActive
-                            ? "2px solid #00ff88"
-                            : "2px solid transparent",
+                        chartId === "aj-algo-home-chart"
+                            ? "2px solid transparent"
+                            : isActive
+                                ? "2px solid #00ff88"
+                                : "2px solid transparent",
                     borderRadius:4,
                     transition:"border .15s",
                     /* AJ_ALGOHOME_LEFT_GUTTER_VISUAL_SHIFT_V1 */
@@ -4451,3 +4480,4 @@ chart.current.subscribeCrosshairMove((param) => {
     );
 
 }
+

@@ -14,7 +14,7 @@
 // ============================================================
 
 import { openBrokerLoginWithRelay } from "../utils/brokerCallbackRelay";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "../theme/ThemeContext";
 import ChartStyleSelector, { type ChartStyle } from "../components/ChartStyleSelector";
@@ -421,6 +421,16 @@ const FEED_OPTION_EXPIRY_ENDPOINTS: Record<Feed, string> = {
 };
 
 const fallbackInstruments: Instrument[] = [];
+
+const DEFAULT_NIFTY_CHART_INSTRUMENT: Instrument = {
+  symbol: "NIFTY",
+  tradingSymbol: "NIFTY 50",
+  displayName: "NIFTY 50",
+  underlying: "NIFTY",
+  exchange: "NSE",
+  instrumentType: "INDEX",
+  feedSource: "DEFAULT_PREVIEW",
+};
 
 
 function money(value: number) {
@@ -2064,39 +2074,9 @@ export default function AlgoHome() {
 
 
   const { theme: algoHomeTheme, toggleTheme: toggleAlgoHomeTheme } = useTheme();
-  const params = useMemo(
-    () =>
-      new URLSearchParams(
-        window.location.search,
-      ),
-    [],
-  );
+  const [feed, setFeed] = useState<Feed>("aliceblue");
 
-  const requestedFeed = params.get("feed");
-
-  const initialFeed: Feed =
-    requestedFeed === "fyers" ||
-    requestedFeed === "indstocks" ||
-    requestedFeed === "aliceblue" ||
-    requestedFeed === "zerodha" || requestedFeed === "dhan"
-      ? requestedFeed
-      : "fyers";
-
-  const [feed, setFeed] =
-    useState<Feed>(initialFeed);
-
-  useEffect(() => {
-    const syncFeedFromUrl = () => {
-      const value = new URLSearchParams(window.location.search).get("feed")?.toLowerCase();
-      if (value === "fyers" || value === "indstocks" || value === "aliceblue" || value === "zerodha" || value === "dhan") {
-        setFeed(value as Feed);
-      }
-    };
-    window.addEventListener("popstate", syncFeedFromUrl);
-    return () => window.removeEventListener("popstate", syncFeedFromUrl);
-  }, []);
-
-  // AJ_ASSIGNED_BROKER_TABS_V2 — render only brokers granted by the authenticated session.
+// AJ_ASSIGNED_BROKER_TABS_V2 — render only brokers granted by the authenticated session.
   
   const [ajAuthProfile, setAjAuthProfile] = useState<{
   id?: string;
@@ -2160,31 +2140,61 @@ export default function AlgoHome() {
       ["primary_admin", "secondary_admin"].includes(ajAuthProfile.platform_role)),
   );
 
-  const visibleBrokerTabs: Feed[] = (["fyers", "indstocks", "aliceblue", "zerodha", "dhan"] as Feed[])
+  const visibleBrokerTabs: Feed[] = (["aliceblue", "dhan", "fyers", "indstocks", "zerodha"] as Feed[])
     .filter((item) => {
       if (ajProfileLoading) return false;
       if (isPlatformAdmin) return true;
       return ajAuthProfile?.access?.brokers?.includes(item) === true;
     });
 
+  // Select the first alphabetically assigned broker once the AJ profile loads.
+  // URL query parameters must not override this initial selection.
+  const brokerInitializationRef = useRef(false);
+
   useEffect(() => {
-    let cancelled = false;
-    if (ajProfileLoading || isPlatformAdmin) return;
-    const permitted = ajAuthProfile?.access?.brokers ?? [];
-    if (!permitted.includes(feed)) {
-      const fallback = (["fyers", "indstocks", "aliceblue", "zerodha", "dhan"] as Feed[])
-        .find(item => permitted.includes(item));
-      if (fallback) {
-        queueMicrotask(() => {
-          if (!cancelled) setFeed(fallback);
-        });
-        const url = new URL(window.location.href);
-        url.searchParams.set("feed", fallback);
-        window.history.replaceState({}, "", url.toString());
+    if (ajProfileLoading || brokerInitializationRef.current) return;
+    if (visibleBrokerTabs.length === 0) return;
+
+    brokerInitializationRef.current = true;
+
+    const firstBroker = visibleBrokerTabs[0];
+    setFeed(firstBroker);
+
+    const url = new URL(window.location.href);
+    url.searchParams.set("feed", firstBroker);
+
+    window.history.replaceState(
+      {
+        ...(window.history.state ?? {}),
+        selectedBroker: firstBroker,
+      },
+      "",
+      url.toString(),
+    );
+
+    window.dispatchEvent(new CustomEvent("aj:broker-change", {
+      detail: { broker: firstBroker, feed: firstBroker },
+    }));
+  }, [ajProfileLoading, visibleBrokerTabs.join("|")]);
+
+  // Browser Back/Forward may restore only a broker assigned to this user.
+  useEffect(() => {
+    const syncFeedFromUrl = () => {
+      const value = new URLSearchParams(window.location.search)
+        .get("feed")
+        ?.toLowerCase();
+
+      if (
+        value &&
+        visibleBrokerTabs.includes(value as Feed)
+      ) {
+        setFeed(value as Feed);
       }
-    }
-    return () => { cancelled = true; };
-  }, [ajProfileLoading, ajAuthProfile, feed, isPlatformAdmin]);
+    };
+
+    window.addEventListener("popstate", syncFeedFromUrl);
+    return () => window.removeEventListener("popstate", syncFeedFromUrl);
+  }, [visibleBrokerTabs.join("|")]);
 
   const [showEmbeddedTerminal, setShowEmbeddedTerminal] =
     useState(false);
@@ -2208,7 +2218,7 @@ export default function AlgoHome() {
   const mentorEntries = useAJSpotMentorEntries();
   const [showIndicatorSettings, setShowIndicatorSettings] = useState<keyof ChartIndicators | null>(null);
   const [quantityLots, setQuantityLots] = useState(1);
-  const [chartTimeframe, setChartTimeframe] = useState("5");
+  const [chartTimeframe, setChartTimeframe] = useState("1m");
   const [chartStyle, setChartStyle] = useState<ChartStyle>(() => {
     const supportedStyles: ChartStyle[] = [
       "bars", "candles", "hollow-candles", "line", "line-with-markers",
@@ -2343,7 +2353,7 @@ export default function AlgoHome() {
     useState<Instrument[]>(fallbackInstruments);
 
   const [selectedInstrument, setSelectedInstrument] =
-    useState<Instrument | null>(null);
+    useState<Instrument | null>(DEFAULT_NIFTY_CHART_INSTRUMENT);
 
   const [brokerNextExpiry, setBrokerNextExpiry] = useState<string | null>(null);
   const [niftyNearestExpiry, setNiftyNearestExpiry] = useState<string | null>(null);
@@ -3900,7 +3910,7 @@ results.sort((a, b) => {
     setSearchText("");
     setSearchCategory("ALL");
     setSearchResults([]);
-    setSelectedInstrument(null);
+
     setGenerateSetupResult(null);
     setGenerateSetupError("");
     selectFeed(nextFeed);
@@ -8674,13 +8684,14 @@ results.sort((a, b) => {
                   onChange={(event) => setChartTimeframe(event.target.value)}
                   aria-label="Chart timeframe"
                 >
-                  <option value="1">1m</option>
-                  <option value="3">3m</option>
-                  <option value="5">5m</option>
-                  <option value="10">10m</option>
-                  <option value="15">15m</option>
-                  <option value="30">30m</option>
-                  <option value="60">1h</option>
+                  <option value="1m">1m</option>
+                  <option value="3m">3m</option>
+                  <option value="5m">5m</option>
+                  <option value="10m">10m</option>
+                  <option value="15m">15m</option>
+                  <option value="30m">30m</option>
+                  <option value="1h">1h</option>
+                  <option value="1D">1D</option>
                 </select>
               </label>
               <ChartStyleSelector
@@ -8843,11 +8854,12 @@ results.sort((a, b) => {
               className="aj-home-chart aj-live-signals-embedded-chart"
               style={{
                 marginTop: 0, marginBottom: 18,
-                padding: "0 12px 12px",
-                borderRadius: 13,
+                padding: 0,
+                borderRadius: 12,
                 border: "1px solid var(--border-primary)",
                 background: "var(--bg-panel)",
                 minWidth: 0,
+                overflow: "hidden",
               }}
             >
 
@@ -8857,7 +8869,7 @@ results.sort((a, b) => {
                     height: 520, minHeight: 520, maxHeight: 520, flex: "0 0 520px", display: "flex", flexDirection: "column", width: "100%",
                     minWidth: 0,
                     overflow: "hidden",
-                    borderRadius: 9,
+                    borderRadius: 0,
                   }}
                 >
                   <Suspense fallback={<div role="status" style={{ width: "100%", height: 520, display: "grid", placeItems: "center" }}>Loading chart…</div>}>
@@ -10278,3 +10290,7 @@ results.sort((a, b) => {
     </main>
   );
 }
+
+
+
+

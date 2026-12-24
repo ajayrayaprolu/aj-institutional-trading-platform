@@ -22,7 +22,7 @@ function ReplayChart({ result, view, dark }: { result: AJReplayResult; view: "pr
         const grid = dark ? "#1b2940" : "#e6edf5";
         const chart = createChart(host.current, {
             autoSize: true,
-            layout: { background: { color: "transparent" }, textColor: dark ? "#91a3bc" : "#61728a" },
+            layout: { attributionLogo: false, background: { color: "transparent" }, textColor: dark ? "#91a3bc" : "#61728a" },
             grid: { vertLines: { color: grid }, horzLines: { color: grid } },
             timeScale: { timeVisible: true, secondsVisible: false }
         });
@@ -147,3 +147,4 @@ export default function AJIndicatorReplayPanels({ result, tab, onTab, dark, capi
         </div>
     );
 }
+

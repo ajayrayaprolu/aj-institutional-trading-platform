@@ -4,6 +4,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTheme } from "../theme/useTheme";
+import ChartEngine from "../charts/ChartEngine";
+import type { ChartIndicators } from "../types/ChartConfig";
 import { useExecutionModeStatus } from "../utils/useExecutionMode";
 import { savedStrategyApi } from "../services/savedStrategyApi.ts";
 import StrategyAiAssistant from "./StrategyAiAssistant";
@@ -25,6 +27,15 @@ type Tab = "strategies" | "builder" | "options" | "templates";
 type Rule = { id: number; left: string; period: number; operator: string; rightType: "value" | "indicator"; right: string; rightPeriod: number; value: number; join: "AND" | "OR" };
 type Leg = { id: number; segment: "Options" | "Futures"; expiry: string; strikeType: string; strike: number; optionType: "CE" | "PE"; side: "BUY" | "SELL"; lots: number };
 type Strategy = { id: string; name: string; underlying: string; timeframe: string; risk: number; rules: Rule[]; exit: string; legs: Leg[]; updatedAt: string; description?: string };
+const STRATEGY_CHART_INDICATORS: ChartIndicators = {
+    ema: false,
+    vwap: false,
+    rsi: false,
+    atr: false,
+    adx: false,
+    ajindicator: false,
+    ajspotsniper: false,
+};
 type Candle = { time: number; open: number; high: number; low: number; close: number; volume?: number };
 type Trade = { entryTime: number; exitTime: number; entryPrice: number; exitPrice: number; pnl: number; barsHeld: number };
 type Backtest = { candles: Candle[]; trades: Trade[]; pnl: number; winRate: number; profitFactor: number; maxDrawdown: number; equity: number[]; source: string };
@@ -161,50 +172,6 @@ for (const rule of rules) {
   if(entry&&candles.length>entry.i+1){ const i=candles.length-1; const pnl=(close[i]-entry.p)*qty-(entry.p+close[i])*qty*feePct/100; trades.push({entryTime:candles[entry.i].time,exitTime:candles[i].time,entryPrice:entry.p,exitPrice:close[i],pnl,barsHeld:i-entry.i}); }
   let balance=capital, peak=capital, maxDrawdown=0; const equity=[capital]; for(const t of trades){balance+=t.pnl;equity.push(balance);peak=Math.max(peak,balance);maxDrawdown=Math.max(maxDrawdown,peak-balance);} const wins=trades.filter(t=>t.pnl>0), losses=trades.filter(t=>t.pnl<0); const grossWin=wins.reduce((s,t)=>s+t.pnl,0),grossLoss=Math.abs(losses.reduce((s,t)=>s+t.pnl,0));
   return {candles,trades,pnl:trades.reduce((s,t)=>s+t.pnl,0),winRate:trades.length?wins.length/trades.length*100:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,maxDrawdown,equity,source:"Historical candles returned by the selected broker API endpoint"};
-}
-function PreviewChart({
-    candles,
-    trades,
-    sniperEntries = []
-}: {
-    candles: Candle[];
-    trades?: Trade[];
-    sniperEntries?: { time: number; price: number }[];
-}) {
-  const data = candles.slice(-72); if (!data.length) return <div className="aj-empty-chart">Run a backtest to load historical candles and trade signals.</div>;
-  const min=Math.min(...data.map(c=>c.low)), max=Math.max(...data.map(c=>c.high)), range=max-min||1; 
-  const x=(i:number)=>24+i*(690/Math.max(1,data.length-1)); 
-  const y=(v:number)=>18+(max-v)/range*205; 
-  const closes=data.map(c=>c.close); 
-  const e9=ema(closes,9),e21=ema(closes,21);
-  const marks=trades??[];
-  return <svg viewBox="0 0 740 280" className="aj-chart-svg" role="img" aria-label="Candlestick chart with EMA overlays and trade markers"><defs><linearGradient id="ajChartFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0ea5e9" stopOpacity=".10"/><stop offset="1" stopColor="#0ea5e9" stopOpacity="0"/></linearGradient></defs>{[0,1,2,3,4].map(i=><g key={i}><line x1="20" x2="720" y1={20+i*50} y2={20+i*50} stroke="#243247" strokeDasharray="3 4"/><text x="724" y={24+i*50} fill="#8393ac" fontSize="10">{(max-(range*i/4)).toFixed(0)}</text></g>)}<path d={`M ${data.map((c,i)=>`${x(i)},${y(c.close)}`).join(" L ")} L ${x(data.length-1)},245 L ${x(0)},245 Z`} fill="url(#ajChartFade)"/>{data.map((c,i)=>{const up=c.close>=c.open;const yy=y(Math.max(c.open,c.close)),hh=Math.max(2,Math.abs(y(c.open)-y(c.close)));return <g key={c.time}><line x1={x(i)} x2={x(i)} y1={y(c.high)} y2={y(c.low)} stroke={up?"#10b981":"#fb5366"} strokeWidth="1.2"/><rect x={x(i)-3} y={yy} width="6" height={hh} rx="1" fill={up?"#10b981":"#fb5366"}/></g>;})}<path d={`M ${e9.map((v,i)=>`${x(i)},${y(v)}`).join(" L ")}`} fill="none" stroke="#36a3ff" strokeWidth="1.8"/><path d={`M ${e21.map((v,i)=>`${x(i)},${y(v)}`).join(" L ")}`} fill="none" stroke="#c084fc" strokeWidth="1.8"/>
-  {marks.slice(-20).map((t,i)=>{const ix=data.findIndex(c=>c.time===t.entryTime);return ix>=0?<g key={i}><circle cx={x(ix)} cy={y(t.entryPrice)-9} r="7" fill="#059669"/><text x={x(ix)} y={y(t.entryPrice)-6} textAnchor="middle" fontSize="8" fontWeight="800" fill="#fff">B</text></g>:null;})}
-  {sniperEntries.slice(-20).map((t, i) => {
-    const ix = data.findIndex(c => c.time === t.time);
-
-    return ix >= 0 ? (
-        <g key={`sniper-entry-${i}`}>
-            <circle
-                cx={x(ix)}
-                cy={y(t.price) - 10}
-                r="8"
-                fill="#d97706"
-            />
-            <text
-                x={x(ix)}
-                y={y(t.price) - 7}
-                textAnchor="middle"
-                fontSize="8"
-                fontWeight="800"
-                fill="#fff"
-            >
-                S
-            </text>
-        </g>
-    ) : null;
-})}
-  <text x="22" y="269" fill="#8192aa" fontSize="10">Historical candles · last {data.length} bars</text></svg>;
 }
 function EquityChart({ equity }: { equity: number[] }) { if (!equity.length) return <div className="aj-empty-chart">Equity curve appears after a successful backtest.</div>; const lo=Math.min(...equity),hi=Math.max(...equity),range=hi-lo||1; const pts=equity.map((v,i)=>`${20+i*460/Math.max(1,equity.length-1)},${120-(v-lo)/range*90}`).join(" "); return <svg viewBox="0 0 500 150" className="aj-equity-svg"><defs><linearGradient id="ajEquityFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#00d6a0" stopOpacity=".22"/><stop offset="1" stopColor="#00d6a0" stopOpacity="0"/></linearGradient></defs>{[0,1,2,3].map(i=><line key={i} x1="18" x2="485" y1={20+i*34} y2={20+i*34} stroke="#243247" strokeDasharray="3 4"/>)}<polygon points={`20,130 ${pts} ${20+(equity.length-1)*460/Math.max(1,equity.length-1)},130`} fill="url(#ajEquityFade)"/><polyline points={pts} fill="none" stroke="#00d6a0" strokeWidth="2.2" strokeLinejoin="round"/></svg>; }
 
@@ -669,22 +636,18 @@ return <main className="aj-work"><style>{css}</style>
                 </div>
 
                 {chartCandles.length > 0 ? (
-                    <PreviewChart
-                        candles={chartCandles}
-                        trades={
-                            backtestMode === "RULES"
-                                ? backtest?.trades ?? []
-                                : []
-                        }
-                        sniperEntries={
-                            backtestMode === "AJ_SPOT_SNIPER"
-                                ? (sniperBacktest?.result.trades ?? []).map(t => ({
-                                    time: t.time * 1000,
-                                    price: t.entry
-                                }))
-                                : []
-                        }
-                    />
+                    <div style={{ width: "100%", height: 320, minHeight: 280, position: "relative" }}>
+                        <ChartEngine
+                            chartId="aj-strategies-builder-chart"
+                            chartStyle="candles"
+                            themeOverride={dark ? "dark" : "light"}
+                            candles={chartCandles}
+                            symbol={symbol}
+                            timeframe={timeframe}
+                            indicators={STRATEGY_CHART_INDICATORS}
+                            hostResult={null}
+                        />
+                    </div>
                 ) : (
                     <div className="aj-notice">
                         No historical chart data loaded. Configure the broker,
@@ -1057,4 +1020,5 @@ return <main className="aj-work"><style>{css}</style>
   {aiOpen && <StrategyAiAssistant onClose={()=>setAiOpen(false)} onApply={applyAiDraft} />}
   </main>;
 }
+
 

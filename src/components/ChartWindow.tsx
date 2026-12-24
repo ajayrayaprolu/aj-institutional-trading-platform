@@ -1187,6 +1187,37 @@ export default function ChartWindow({
 		feedError,
 		setFeedError
 	] = useState<string | null>(null);
+  // AlgoHome NIFTY 50 illustrative preview.
+  // Synthetic candles are display-only and never enter live signal state.
+  const previewCandles = useMemo<Candle[]>(() => {
+    const result: Candle[] = [];
+    let previousClose = 22800;
+    const nowSeconds = Math.floor(Date.now() / 1000);
+
+    for (let i = 0; i < 76; i++) {
+      const wave =
+        Math.sin(i * 0.27) * 13 +
+        Math.sin(i * 0.071) * 18 +
+        (i > 38 ? (i - 38) * 0.65 : 0);
+
+      const open = previousClose;
+      const close = 22800 + wave + Math.sin(i * 1.31) * 5;
+
+      result.push({
+        time: nowSeconds - (76 - i) * 86400,
+        open,
+        close,
+        high: Math.max(open, close) + 4 + Math.abs(Math.sin(i)) * 5,
+        low: Math.min(open, close) - 4 - Math.abs(Math.cos(i)) * 4,
+        volume: 1000 + i * 12,
+      });
+
+      previousClose = close;
+    }
+
+    return result;
+  }, []);
+
 
 	//--------------------------------------------------
 	// ALICE BLUE STORE FRESHNESS
@@ -1258,7 +1289,22 @@ export default function ChartWindow({
 		zerodhaStatus,
 		setZerodhaStatus
 	] = useState("checking");
-	
+
+  const previewBroker = String(datasource ?? "").toLowerCase();
+  const needsBrokerLogin =
+    (previewBroker === "aliceblue" && !aliceBlueLoggedIn && aliceBlueStatus !== "checking") ||
+    (previewBroker === "zerodha" && !zerodhaLoggedIn && zerodhaStatus !== "checking") ||
+    (previewBroker === "fyers" && !fyersLoggedIn);
+  const hasLoginStep = ["aliceblue", "zerodha", "fyers"].includes(previewBroker);
+
+  // Sample chart: AlgoHome, plain NIFTY 50 only (not BANKNIFTY or FINNIFTY)
+  const isDemoPreview =
+    chartId === "aj-algo-home-chart" &&
+    /^NIFTY( ?50)?$/i.test(String(symbol ?? "").trim()) &&
+    candles.length === 0 &&
+    (!hasLoginStep || needsBrokerLogin);
+
+  const displayCandles = isDemoPreview ? previewCandles : candles;	
 	const [
 		zerodhaMessage,
 		setZerodhaMessage
@@ -1301,7 +1347,7 @@ export default function ChartWindow({
     // AJ SPOT SMC + SNIPER (separate toggle, own host)
     //--------------------------------------------------
     const ajSpotSniperResult = useAJSpotSniper({
-        enabled: Boolean(indicators.ajspotsniper),
+        enabled: Boolean(indicators.ajspotsniper) && !isDemoPreview,
         chartId,
         candles,
         datasource: String(datasource ?? ""),
@@ -1316,6 +1362,19 @@ export default function ChartWindow({
     });
 
     useEffect(() => {
+        if (isDemoPreview) {
+            onIndicatorSnapshot?.({
+                ajIndicator: null,
+                ajSpotSniper: null,
+                signalTimestamp: null,
+                chartSymbol: runtimeSymbol,
+                chartSpotPrice: null,
+                chartSpotTimestamp: null,
+                isOptionChart: optionIdentity.isOptionChart,
+            });
+            return;
+        }
+
         const rawTime = candles[candles.length - 1]?.time;
         const numericTime = Number(rawTime);
         const signalTimestamp = Number.isFinite(numericTime) && numericTime > 0
@@ -1335,6 +1394,8 @@ export default function ChartWindow({
     }, [onIndicatorSnapshot, indicators.ajindicator, indicators.ajspotsniper, hostResult, ajSpotSniperResult, candles, runtimeSymbol, optionIdentity.isOptionChart]);
 
     const combinedIndicatorHost = useMemo(() => {
+        if (isDemoPreview) return null;
+
         const aj = indicators.ajindicator ? hostResult : null;
         const sniper = indicators.ajspotsniper ? ajSpotSniperResult : null;
         if (!aj) return sniper as unknown as ChartHostResult | null;
@@ -1368,7 +1429,7 @@ export default function ChartWindow({
             sniper: sniperPayload.sniper ?? ajPayload.sniper,
             spot: sniperPayload.spot ?? ajPayload.spot,
         } as unknown as ChartHostResult;
-    }, [indicators.ajindicator, indicators.ajspotsniper, hostResult, ajSpotSniperResult]);
+    }, [indicators.ajindicator, indicators.ajspotsniper, hostResult, ajSpotSniperResult, isDemoPreview]);
 
     const chartTradePanel = combinedIndicatorHost?.runtimePanel as Record<string, unknown> | null | undefined;
     const latestSignalCandleTime = candles[candles.length - 1]?.time;
@@ -4242,8 +4303,8 @@ if (event.data?.status !== "success") {
                 display: "flex",
                 flexDirection: "column",
                 background: "var(--bg-panel)",
-                border: isActive ? "1px solid var(--success)" : "1px solid var(--border-primary)",
-                boxShadow: isActive ? "inset 0 0 0 1px rgba(76,175,80,0.18)" : "none",
+                border: chartId === "aj-algo-home-chart" ? "none" : isActive ? "1px solid var(--success)" : "1px solid var(--border-primary)",
+                boxShadow: chartId === "aj-algo-home-chart" ? "none" : isActive ? "inset 0 0 0 1px rgba(76,175,80,0.18)" : "none",
                 overflow: "hidden",
                 cursor: "default"
             }}
@@ -4330,7 +4391,7 @@ if (event.data?.status !== "success") {
 					(
 						datasource === "zerodha" ||
 						datasource === "Zerodha"
-					) && !zerodhaLoggedIn && (
+					) && !zerodhaLoggedIn && !isDemoPreview && (
 						<div
 							style={{
 								padding: 20,
@@ -4418,7 +4479,7 @@ if (event.data?.status !== "success") {
 				
 				{
 					datasource === "Fyers" &&
-					!fyersLoggedIn && (
+					!fyersLoggedIn && !isDemoPreview && (
 						<div
 							style={{
 								padding: 20,
@@ -4500,7 +4561,7 @@ if (event.data?.status !== "success") {
 						datasource === "AliceBlue" ||
 						datasource === "aliceblue"
 					) &&
-					!aliceBlueLoggedIn && (
+					!aliceBlueLoggedIn && !isDemoPreview && (
 						<div
 							style={{
 								padding: 20,
@@ -4592,7 +4653,8 @@ if (event.data?.status !== "success") {
 				
 				{
 					(
-						(
+						isDemoPreview ||
+(
 							datasource !== "zerodha" &&
 							datasource !== "Zerodha" &&
 							datasource !== "Fyers" &&
@@ -4622,13 +4684,20 @@ if (event.data?.status !== "success") {
 						)
 					) && (
 						<ChartErrorBoundary key={`${chartId}:${chartSymbol}:${datasource}`}>{/* AJ-CHART-REMOUNT-V1 */}
-							<ChartEngine
+<div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", minHeight: 0 }}>
+    {isDemoPreview && (
+        <div style={{ flex: "0 0 auto", padding: "3px 8px 5px", color: "#d6a84b", fontSize: 9, fontWeight: 600, letterSpacing: "0.35px", lineHeight: "13px" }}>
+            DEMO · SAMPLE DATA · NOT LIVE MARKET DATA{" "}<a href={`?page=brokers&feed=${previewBroker}`} style={{ color: "#60a5fa", marginLeft: 8 }}>Connect your broker</a>
+        </div>
+    )}
+    <div style={{ position: "relative", width: "100%", flex: 1, minHeight: 0 }}>
+<ChartEngine
 								key={`${chartId}:${chartStyle}`}
 								chartId={chartId}
 								chartStyle={chartStyle}
 								administrativeTerminal={administrativeTerminal}
 							    themeOverride={themeOverride}
-								candles={candles}
+								candles={displayCandles}
 								symbol={chartSymbol}
 								marketSymbol={runtimeSymbol}
 								marketExchange={exchange}
@@ -4657,7 +4726,7 @@ if (event.data?.status !== "success") {
                         accountKey: signalPublisher?.accountKey || "primary",
                         tradeMode: signalPublisher?.tradeMode ?? null,
                         product: signalPublisher?.product || "MIS",
-                        tradable: signalPublisher?.tradable !== false && !isPlainIndexChart,
+                        tradable: !isDemoPreview && signalPublisher?.tradable !== false && !isPlainIndexChart,
                         underlying: optionIdentity.underlying || underlying,
                         expiry: optionIdentity.expiry || expiry,
                         strike: optionIdentity.strike || strike,
@@ -4667,6 +4736,8 @@ if (event.data?.status !== "success") {
                         signalPlan: chartSignalPlan,
                     }}
 />
+            </div>
+            </div>
 						</ChartErrorBoundary>
 					)
 				}
@@ -4680,3 +4751,10 @@ if (event.data?.status !== "success") {
     );
 
 }
+
+
+
+
+
+
+
