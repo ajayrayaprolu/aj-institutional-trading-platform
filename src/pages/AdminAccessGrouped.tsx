@@ -1,8 +1,6 @@
-// File : src/pages/AdminAccessPage-grouped-preview.tsx
+//=====================================
+// File : src\pages\AdminAccessGrouped.tsx
 //======================================
-// src/pages/AdminAccessPage.tsx
-//======================================
-
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { LogOut, UserRound } from "lucide-react";
 type Role = "admin" | "user"; // Server-backed platform roles are required before mapping Primary/Secondary Admin.
