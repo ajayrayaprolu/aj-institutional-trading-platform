@@ -30,6 +30,40 @@ function rowsFromHistory(result) {
   return [];
 }
 
+import { getAllIndstocksSymbols } from '../indstocks/symbolMaster.js';
+import { scopeForHistoryFallback } from '../utils/historyFallbackScope.js';
+
+const INDEX_NAMES = { NIFTY: ['NIFTY', 'NIFTY50'], BANKNIFTY: ['BANKNIFTY', 'NIFTYBANK'] };
+
+function indstocksIndexId(symbol) {
+  const name = String(symbol ?? '').toUpperCase().replace(/\s+/g, '');
+  const names = INDEX_NAMES[name] || [name];
+  const match = getAllIndstocksSymbols().find((item) =>
+    String(item?.type ?? item?.instrumentType ?? '').toUpperCase().includes('INDEX') &&
+    names.includes(String(item?.tradingSymbol ?? item?.displayName ?? item?.symbol ?? '').toUpperCase().replace(/\s+/g, '')));
+  return match?.exchange && match?.securityId ? `${match.exchange}_${match.securityId}` : symbol;
+}
+
+// AliceBlue has no BSE chart data, so SENSEX and BANKEX go straight to IndStocks
+async function getAliceBlueBotCandles(symbol, timeframe, scope) {
+  let failure = null;
+  if (!/^(SENSEX|BANKEX)$/i.test(symbol)) {
+    try {
+      const result = await aliceBlueFeed.getHistory(symbol, timeframe, scope);
+      if (rowsFromHistory(result).length) return result;
+    } catch (error) { failure = error; }
+  }
+  try {
+    const result = await indstocksFeed.getHistory(indstocksIndexId(symbol), timeframe, scopeForHistoryFallback('indstocks', () => scope));
+    if (rowsFromHistory(result).length) return result;
+  } catch (error) {
+    console.warn('[strategy-bots] IndStocks fallback failed:', error.message);
+    failure = failure || error;
+  }
+  if (failure) throw failure;
+  return [];
+}
+
 function toClosedCandles(result, timeframe, count) {
   const intervalMs = ({ '1m': 60_000, '3m': 180_000, '5m': 300_000, '15m': 900_000 }[timeframe] || 300_000);
   const now = Date.now();
@@ -70,7 +104,7 @@ export default async function mountStrategyBots(app) {
         let result;
         if (scope.strategyBroker === 'fyers') result = await getFyersHistory(resolveFyersSymbol(symbol), timeframe, { scope });
         else if (scope.strategyBroker === 'indstocks') result = await indstocksFeed.getHistory(symbol, timeframe, scope); else if (scope.strategyBroker === 'dhan') result = await dhanFeed.getHistory(symbol, timeframe, scope);
-        else if (scope.strategyBroker === 'aliceblue') result = await aliceBlueFeed.getHistory(symbol, timeframe, scope);
+        else if (scope.strategyBroker === 'aliceblue') result = await getAliceBlueBotCandles(symbol, timeframe, scope);
         else if (scope.strategyBroker === 'zerodha') result = await getZerodhaHistory(zerodhaUnderlying(symbol), timeframe, scope);
         else throw new Error('Choose one supported broker before starting this paper bot.');
         return toClosedCandles(result, timeframe, count);

@@ -1187,6 +1187,7 @@ export default function ChartWindow({
 		feedError,
 		setFeedError
 	] = useState<string | null>(null);
+	
   // AlgoHome NIFTY 50 illustrative preview.
   // Synthetic candles are display-only and never enter live signal state.
   const previewCandles = useMemo<Candle[]>(() => {
@@ -2281,7 +2282,7 @@ useEffect(() => {
 
         }
 
-        setCandles(history);
+        setCandles((previous) => (sameCandles(previous, history) ? previous : history));
 
         setFeedError(null);
 
@@ -2546,7 +2547,7 @@ useEffect(() => {
                 return;
             }
 
-            setCandles(history);
+            setCandles((previous) => (sameCandles(previous, history) ? previous : history));
 
             setAliceBlueFreshness(freshness);
 
@@ -2683,7 +2684,7 @@ useEffect(() => {
                 return;
             }
 
-            setCandles(history);
+            setCandles((previous) => (sameCandles(previous, history) ? previous : history));
 
             setFeedError(
                 history.length > 0
@@ -3303,7 +3304,7 @@ useEffect(() => {
                 return;
             }
 
-            setCandles(history);
+            setCandles((previous) => (sameCandles(previous, history) ? previous : history));
 
             setFeedError(
                 history.length > 0
@@ -4758,3 +4759,10 @@ if (event.data?.status !== "success") {
 
 
 
+
+function sameCandles(a: any[], b: any[]) {
+  return a.length === b.length && a.every((x, i) => {
+    const keys = Object.keys(b[i]);
+    return keys.length === Object.keys(x).length && keys.every((k) => x[k] === b[i][k]);
+  });
+}

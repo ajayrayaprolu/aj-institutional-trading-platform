@@ -62,6 +62,7 @@ import { startEventLoopWatch } from "./utils/eventLoopWatch.js"; // AJ-EVENT-LOO
 startEventLoopWatch();
 import { scopeForHistoryFallback } from "./utils/historyFallbackScope.js";
 import express from "express";
+import compression from "compression";
 import createExecutionRouter from "./brokerexecution/routes.js";
 import authRoutes from "./uiauth/authRoutes.js";
 import brokerReadonlyRouter, { invalidateBrokerReadonlyCache } from "./brokerexecution/readonlyBrokerRoutes.js";
@@ -3173,6 +3174,7 @@ const PRODUCTION_DIST_DIR = path.resolve(process.cwd(), "dist");
 if (!fs.existsSync(path.join(PRODUCTION_DIST_DIR, "index.html"))) {
     throw new Error(`[PRODUCTION] dist/index.html not found. Run npm run build first.`);
 }
+app.use("/assets", compression());
 app.use(express.static(PRODUCTION_DIST_DIR, {
     index: false,
     fallthrough: true,

@@ -61,5 +61,8 @@ export const savedStrategyApi = {
   remove: (id: string, broker: string) => request<{ success: true; id: string; broker: string }>(`/api/strategies/${encodeURIComponent(id)}?broker=${encodeURIComponent(validBroker(broker))}`, {
     method: "DELETE",
   }),
-  request: <T>(config: RequestConfig): Promise<T> => request<T>(config.endpoint ?? "", config as any),
+    request: <T>(config: RequestConfig & { endpoint?: string }): Promise<T> => {
+    const { endpoint = "", ...requestConfig } = config;
+    return request<T>(endpoint, requestConfig);
+  },
 };

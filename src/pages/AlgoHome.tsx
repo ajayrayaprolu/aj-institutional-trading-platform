@@ -2147,18 +2147,25 @@ export default function AlgoHome() {
       return ajAuthProfile?.access?.brokers?.includes(item) === true;
     });
 
+  const firstVisibleBroker = visibleBrokerTabs[0];
+  const visibleBrokerTabsKey = visibleBrokerTabs.join("|");
+
   // Select the first alphabetically assigned broker once the AJ profile loads.
   // URL query parameters must not override this initial selection.
   const brokerInitializationRef = useRef(false);
 
   useEffect(() => {
     if (ajProfileLoading || brokerInitializationRef.current) return;
-    if (visibleBrokerTabs.length === 0) return;
+    if (!firstVisibleBroker) return;
 
     brokerInitializationRef.current = true;
 
-    const firstBroker = visibleBrokerTabs[0];
-    setFeed(firstBroker);
+    const firstBroker = firstVisibleBroker;
+
+    // Defer the React state update outside the synchronous effect body.
+    queueMicrotask(() => {
+      setFeed(firstBroker);
+    });
 
     const url = new URL(window.location.href);
     url.searchParams.set("feed", firstBroker);
@@ -2175,7 +2182,7 @@ export default function AlgoHome() {
     window.dispatchEvent(new CustomEvent("aj:broker-change", {
       detail: { broker: firstBroker, feed: firstBroker },
     }));
-  }, [ajProfileLoading, visibleBrokerTabs.join("|")]);
+  }, [ajProfileLoading, firstVisibleBroker]);
 
   // Browser Back/Forward may restore only a broker assigned to this user.
   useEffect(() => {
@@ -2184,17 +2191,18 @@ export default function AlgoHome() {
         .get("feed")
         ?.toLowerCase();
 
-      if (
-        value &&
-        visibleBrokerTabs.includes(value as Feed)
-      ) {
+      const allowedBrokers = visibleBrokerTabsKey
+        ? visibleBrokerTabsKey.split("|")
+        : [];
+
+      if (value && allowedBrokers.includes(value)) {
         setFeed(value as Feed);
       }
     };
 
     window.addEventListener("popstate", syncFeedFromUrl);
     return () => window.removeEventListener("popstate", syncFeedFromUrl);
-  }, [visibleBrokerTabs.join("|")]);
+  }, [visibleBrokerTabsKey]);
 
   const [showEmbeddedTerminal, setShowEmbeddedTerminal] =
     useState(false);
@@ -2204,6 +2212,7 @@ export default function AlgoHome() {
 
   const [activityTab, setActivityTab] =
     useState<ActivityTab>("positions");
+	
   // Shared date and mode filters for Orders, Trade Book and Order History.
   // Positions are a current-state snapshot, so only the mode filter applies there.
   const [historyDays, setHistoryDays] = useState(7);
