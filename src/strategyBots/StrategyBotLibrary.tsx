@@ -8,7 +8,7 @@ import { listBots, startBot, stopBot, exitAll, deleteBot, botState } from '../st
 import type { StrategyBotConfig, BotState } from '../strategyBots/strategyBotTypes';
 import { BOT_TEMPLATES } from '../strategyBots/strategyBotTemplates';
 
-const C = { card: '#0f172a', line: '#1e293b', txt: '#e2e8f0', mut: '#94a3b8', acc: '#3b82f6', ok: '#22c55e', bad: '#ef4444' };
+const C = { card: 'var(--bg-panel)', line: 'var(--chart-border)', txt: 'var(--text-primary)', mut: 'var(--text-muted)', acc: '#3b82f6', ok: '#22c55e', bad: '#ef4444' };
 const b = (c = C.line): React.CSSProperties => ({ background: 'transparent', color: C.txt, border: `1px solid ${c}`, borderRadius: 8, padding: '7px 11px', cursor: 'pointer', fontSize: 12 });
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);
 const KIND: Record<string, string> = { ma_cross: 'MA Crossover', momentum: 'Momentum', breakout: 'Breakout', stock_option: 'Signal driven' };

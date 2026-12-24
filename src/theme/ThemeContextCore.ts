@@ -1,3 +1,6 @@
+//=========================================
+// File : src\theme\ThemeContextCore.ts
+//==========================================
 import { createContext } from "react";
 
 export type ThemeMode = "dark" | "light";

@@ -470,7 +470,7 @@ export default function PositionsOrdersPage() {
         ["Active Orders", orders.filter((o) => !terminal(o.status)).length, "Working + paper intents"],
         ["Executed Trades", trades.length, "Returned trade-book rows"],
         ["Broker P&L", money(pnl.brokerReportedPnlTotal), "Only where reported"],
-      ].map(([label, value, note]) => <article key={String(label)} style={panel}><div style={{ color: muted, fontSize: 12 }}>{label}</div><div style={{ fontSize: 25, fontWeight: 850, margin: "10px 0 4px", color: "#60a5fa" }}>{value}</div><div style={{ color: muted, fontSize: 11 }}>{note}</div></article>)}
+      ].map(([label, value, note]) => <article key={String(label)} style={panel}><div style={{ color: muted, fontSize: 12 }}>{label}</div><div style={{ fontSize: 25, fontWeight: 850, margin: "10px 0 4px", color: light ? "var(--text-heading)" : "#60a5fa" }}>{value}</div><div style={{ color: muted, fontSize: 11 }}>{note}</div></article>)}
     </section>
 
     {paperMode && <form onSubmit={createPaperOrder} style={{ ...panel, marginBottom: 16 }}>

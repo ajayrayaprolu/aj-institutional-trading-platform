@@ -1347,9 +1347,42 @@ app.get("/api/aliceblue/history", async (req, res) => {
 // INDSTOCKS  Token status and historical data
 // ===========================================================================
 
+// AJ_IND_MASTER_AUTO_V1 BEGIN
+let ajIndMasterScope = null;
+let ajIndMasterBusy = false;
+let ajIndMasterLastTry = 0;
+
+async function ajEnsureIndstocksMaster(scope) {
+    try {
+        if (!scope || ajIndMasterBusy) return;
+        const token = getIndstocksTokenStatus(scope);
+        if (!token?.hasToken || Number(token.minutesRemaining || 0) <= 0) return;
+        ajIndMasterScope = scope;
+
+        const now = new Date();
+        let due = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 3, 0); // 08:30 IST
+        if (due > now.getTime()) due -= 86400000;
+        const last = Date.parse(getIndstocksSymbolStatus()?.lastRefresh ?? "") || 0;
+        if (last >= due || now.getTime() - ajIndMasterLastTry < 600000) return;
+
+        ajIndMasterBusy = true;
+        ajIndMasterLastTry = now.getTime();
+        try {
+            await downloadContractMaster(scope);
+        } finally {
+            ajIndMasterBusy = false;
+        }
+    } catch (error) {
+        console.warn("[INDSTOCKS SYMBOLS] Auto refresh failed:", error?.message ?? error);
+    }
+}
+
+setInterval(() => ajEnsureIndstocksMaster(ajIndMasterScope), 300000).unref();
+// AJ_IND_MASTER_AUTO_V1 END
+
 app.get("/api/indstocks/status", (req, res) => authRoutes.requireAuth(req, res, () => {
     try {
-        const status = getIndstocksTokenStatus(fyersSessionScope(req,"indstocks"));
+        const scope = fyersSessionScope(req,"indstocks"); const status = getIndstocksTokenStatus(scope); void ajEnsureIndstocksMaster(scope);
         return res.json({ provider:"indstocks", configured:Boolean(status.configured), loggedIn:Boolean(status.hasToken && status.minutesRemaining>0),
             status:status.configured ? (status.hasToken ? "connected" : "login_required") : "credentials_not_configured",
             expiresAt:status.expiresAt ?? null, minutesRemaining:status.minutesRemaining ?? 0,
@@ -1363,7 +1396,7 @@ app.get("/api/indstocks/status", (req, res) => authRoutes.requireAuth(req, res, 
 app.post("/api/indstocks/connect", (req,res) => authRoutes.requireAuth(req,res,async () => {
     try {
         const scope=fyersSessionScope(req,"indstocks");
-        await getIndstocksAccessToken(scope);
+        await getIndstocksAccessToken(scope); void ajEnsureIndstocksMaster(scope);
         invalidateBrokerReadonlyCache(scope, "indstocks");
         const status=getIndstocksTokenStatus(scope);
         return res.set("Cache-Control", "no-store").json({success:true,provider:"indstocks",configured:Boolean(status.configured),loggedIn:true,expiresAt:status.expiresAt ?? null,minutesRemaining:status.minutesRemaining ?? 0});
@@ -1375,7 +1408,7 @@ app.post("/api/indstocks/connect", (req,res) => authRoutes.requireAuth(req,res,a
 
 app.post("/api/indstocks/refresh", (req,res) => authRoutes.requireAuth(req,res,async () => {
     try {
-        const scope=fyersSessionScope(req,"indstocks"); await refreshIndstocksToken(scope); invalidateBrokerReadonlyCache(scope, "indstocks");
+        const scope=fyersSessionScope(req,"indstocks"); await refreshIndstocksToken(scope); invalidateBrokerReadonlyCache(scope, "indstocks"); void ajEnsureIndstocksMaster(scope);
         const status=getIndstocksTokenStatus(scope);
         return res.json({success:true,provider:"indstocks",loggedIn:Boolean(status.hasToken),expiresAt:status.expiresAt ?? null,minutesRemaining:status.minutesRemaining ?? 0});
     } catch(error) {

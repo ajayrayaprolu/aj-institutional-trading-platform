@@ -535,10 +535,10 @@ export default function AJInstitutionalMasterHeader({
                       maxHeight: 480,
                       boxSizing: "border-box",
                       padding: 0,
-                      border: "1px solid #263b58",
+                      border: "1px solid var(--chart-border)",
                       borderRadius: 14,
-                      background: "#0b1424",
-                      color: "#e8eef9",
+                      background: "var(--bg-dropdown)",
+                      color: "var(--text-heading)",
                       boxShadow: "0 18px 55px #0009",
                       fontFamily: "inherit",
                       overflowWrap: "anywhere",
@@ -546,7 +546,7 @@ export default function AJInstitutionalMasterHeader({
                       flexDirection: "column",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "16px 20px", borderBottom: "1px solid #263b58" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "16px 20px", borderBottom: "1px solid var(--chart-border)" }}>
                       <div style={{ fontSize: 16, fontWeight: 750 }}>Notifications</div>
                       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                         <button
@@ -558,9 +558,9 @@ export default function AJInstitutionalMasterHeader({
                           style={{
                             padding: "6px 12px",
                             borderRadius: 8,
-                            border: "1px solid #34445d",
-                            background: "#101e32",
-                            color: "#cbd5e1",
+                            border: "1px solid var(--chart-border)",
+                            background: "var(--bg-panel)",
+                            color: "var(--text-heading)",
                             fontSize: 12,
                             cursor: "pointer",
                             whiteSpace: "nowrap"
@@ -581,7 +581,7 @@ export default function AJInstitutionalMasterHeader({
                               setNotifications(prev => prev.map(n => ({ ...n, read: true })));
                             } catch { /* Best-effort notification refresh; keep the current UI state. */ }
                           }}
-                          style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #34445d", background: "#101e32", color: "#cbd5e1", fontSize: 12, cursor: "pointer" }}
+                          style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid var(--chart-border)", background: "var(--bg-panel)", color: "var(--text-heading)", fontSize: 12, cursor: "pointer" }}
                         >
                           Mark all read
                         </button>
@@ -589,7 +589,7 @@ export default function AJInstitutionalMasterHeader({
                           type="button"
                           onClick={() => setNotificationsOpen(false)}
                           aria-label="Close notifications"
-                          style={{ display: "grid", placeItems: "center", width: 32, height: 32, flexShrink: 0, border: "1px solid #263b58", borderRadius: 8, background: "#101e32", color: "#cbd5e1", cursor: "pointer" }}
+                          style={{ display: "grid", placeItems: "center", width: 32, height: 32, flexShrink: 0, border: "1px solid var(--chart-border)", borderRadius: 8, background: "var(--bg-panel)", color: "var(--text-heading)", cursor: "pointer" }}
                         >
                           <X size={16} />
                         </button>
@@ -598,7 +598,7 @@ export default function AJInstitutionalMasterHeader({
                     <div style={{ flex: 1, overflow: "auto", padding: 8 }}>
                       <MasterDataAlertSection alerts={masterData.alerts} />
                       {notifications.length === 0 && masterData.alerts.length > 0 ? null : notifications.length === 0 ? (
-                        <div style={{ padding: 32, textAlign: "center", color: "#91a8c7", fontSize: 13 }}>
+                        <div style={{ padding: 32, textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>
                           No notifications yet
                         </div>
                       ) : (
@@ -608,20 +608,20 @@ export default function AJInstitutionalMasterHeader({
                               key={n.id}
                               style={{
                                 padding: 12,
-                                border: n.read ? "1px solid rgba(123,151,190,.15)" : "1px solid #3b82f6",
+                                border: n.read ? "1px solid var(--chart-border)" : "1px solid #3b82f6",
                                 borderRadius: 10,
-                                background: n.read ? "rgba(12,22,40,.7)" : "rgba(14,30,56,.9)",
+                                background: n.read ? "var(--bg-panel)" : (theme === "light" ? "#eef5ff" : "rgba(14,30,56,.9)"),
                                 display: "grid",
                                 gap: 6,
                               }}
                             >
                               <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                                 <strong style={{ fontSize: 13 }}>{n.title}</strong>
-                                <span style={{ fontSize: 10, color: "#91a8c7", whiteSpace: "nowrap" }}>
+                                <span style={{ fontSize: 10, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
                                   {new Date(n.createdAt).toLocaleString()}
                                 </span>
                               </div>
-                              <p style={{ margin: 0, fontSize: 12, color: "#cbd5e1", lineHeight: 1.5 }}>{n.message}</p>
+                              <p style={{ margin: 0, fontSize: 12, color: "var(--text-heading)", lineHeight: 1.5 }}>{n.message}</p>
                               {!n.read && (
                                 <button
                                   type="button"
@@ -632,7 +632,7 @@ export default function AJInstitutionalMasterHeader({
                                       setUnreadNotificationsCount(prev => Math.max(0, prev - 1));
                                     } catch { /* Best-effort notification refresh; keep the current UI state. */ }
                                   }}
-                                  style={{ alignSelf: "flex-start", padding: "4px 10px", borderRadius: 6, border: 0, background: "#1e3a5f", color: "#93c5fd", fontSize: 11, cursor: "pointer" }}
+                                  style={{ alignSelf: "flex-start", padding: "4px 10px", borderRadius: 6, border: 0, background: theme === "light" ? "#dbeafe" : "#1e3a5f", color: theme === "light" ? "#1d4ed8" : "#93c5fd", fontSize: 11, cursor: "pointer" }}
                                 >
                                   Mark as read
                                 </button>
@@ -745,10 +745,10 @@ export default function AJInstitutionalMasterHeader({
                 maxWidth: "calc(100vw - 24px)",
                 boxSizing: "border-box",
                 padding: 20,
-                border: "1px solid #263b58",
+                border: "1px solid var(--chart-border)",
                 borderRadius: 14,
-                background: "#0b1424",
-                color: "#e8eef9",
+                background: "var(--bg-dropdown)",
+                color: "var(--text-heading)",
                 boxShadow: "0 18px 55px #0009",
                 fontFamily: "inherit",
                 overflowWrap: "anywhere",
@@ -771,7 +771,7 @@ export default function AJInstitutionalMasterHeader({
                     style={{
                       marginTop: 4,
                       fontSize: 12,
-                      color: "#91a8c7",
+                      color: "var(--text-muted)",
                     }}
                   >
                     Your account details
@@ -788,10 +788,10 @@ export default function AJInstitutionalMasterHeader({
                     width: 32,
                     height: 32,
                     flexShrink: 0,
-                    border: "1px solid #263b58",
+                    border: "1px solid var(--chart-border)",
                     borderRadius: 8,
-                    background: "#101e32",
-                    color: "#cbd5e1",
+                    background: "var(--bg-panel)",
+                    color: "var(--text-heading)",
                     cursor: "pointer",
                   }}
                 >
@@ -800,14 +800,14 @@ export default function AJInstitutionalMasterHeader({
               </div>
 
               {profileLoading ? (
-                <div style={{ color: "#91a8c7", fontSize: 13 }}>
+                <div style={{ color: "var(--text-muted)", fontSize: 13 }}>
                   Loading account details…
                 </div>
               ) : profileError ? (
                 <div
                   role="status"
                   style={{
-                    color: "#fca5a5",
+                    color: "#b91c1c",
                     fontSize: 13,
                     lineHeight: 1.6,
                   }}
@@ -844,7 +844,7 @@ export default function AJInstitutionalMasterHeader({
                           ...profileValueStyle,
                           fontSize: 16,
                           fontWeight: 750,
-                          color: "#cbd5e1",
+                          color: "var(--text-heading)",
                           textDecoration: "none",
                         }}
                         title="Manage Users & Access"
@@ -865,7 +865,7 @@ export default function AJInstitutionalMasterHeader({
 
 const profileLabelStyle: React.CSSProperties = {
   fontSize: 11,
-  color: "#91a8c7",
+  color: "var(--text-muted)",
   marginBottom: 5,
   letterSpacing: "0.06em",
 };

@@ -278,7 +278,7 @@ return (
           }).finally(() => window.location.assign("/"));
         }}
         profileLabel={loginEmail || "Account"}
-        showProfileControls={false}
+        showProfileControls={true}
       />
       <main style={{
         minHeight: "100vh",
@@ -336,7 +336,7 @@ return (
               <option value="tenant_user">Tenant User</option>
               <option value="tenant_admin" disabled={!isPlatformAdmin && editing.membership_role === "tenant_admin"}>Tenant Admin</option>
             </select>
-            <small style={{ color: "#94a3b8" }}>
+            <small style={{ color: palette.muted }}>
               {isPlatformAdmin
                 ? "Platform administrators may assign either tenant role, subject to server authorization."
                 : "Tenant Admins may promote a Tenant User to Tenant Admin or demote them to Tenant User within their own tenant."}
@@ -383,15 +383,15 @@ return (
           {isPlatformAdmin && !isAIOpsUser && !editing && <section style={{
             minWidth: 0,
             padding: 14,
-            border: "1px solid #334155",
+            border: `1px solid ${palette.line}`,
             borderRadius: 10,
-            background: "#0b1220"
+            background: palette.panel
           }}>
             <h3 style={{ marginTop: 0 }}>Manage Tenants</h3>
             <button style={button} type="button" disabled={tenantBusy} onClick={() => void createTenant()}>Create Tenant</button>
             <h4 style={{ marginBottom: 8 }}>Existing tenants</h4>
             <button style={button} type="button" disabled={tenantBusy} onClick={() => void loadTenants()}>Refresh Tenants</button>
-            {tenants.length === 0 ? <p style={{ color: "#94a3b8", marginBottom: 0 }}>No tenants created yet.</p> :
+            {tenants.length === 0 ? <p style={{ color: palette.muted, marginBottom: 0 }}>No tenants created yet.</p> :
               <ul style={{ margin: "8px 0 0", paddingLeft: 20 }}>
                 {tenants.map(tenant => <li key={tenant.id} style={{ padding: "5px 0" }}>{tenant.name}</li>)}
               </ul>}
@@ -399,15 +399,15 @@ return (
         </div>}
         {(role === "admin" || editing?.platform_role === "secondary_admin") && <p>{editing?.platform_role === "secondary_admin" ? "Update the Admin profile email. Platform access is managed by the server." : "Administrator accounts receive all brokers and features automatically."}</p>}
         <button style={button} disabled={busy} type="submit">{busy ? "Saving…" : editing ? "Save Access" : "Create Account"}</button>
-        {editing && <button style={{ ...button, background: "#334155" }} type="button" onClick={resetForm}>Cancel</button>}
+        {editing && <button style={{ ...button, background: palette.line }} type="button" onClick={resetForm}>Cancel</button>}
       </form>
     </section>
     <section style={{ ...panel, maxWidth: 1500, width: "100%" }}>
       <h2>Manage Users</h2>
-      <p style={{ color: "#94a3b8" }}>Platform accounts are listed first. Expand a tenant to view its Tenant Admin and Tenant Users. Use Edit to update access; the server remains responsible for authorization.</p>
+      <p style={{ color: palette.muted }}>Platform accounts are listed first. Expand a tenant to view its Tenant Admin and Tenant Users. Use Edit to update access; the server remains responsible for authorization.</p>
       <div style={{ display: "grid", gap: 12 }}>
-        <section style={{ border: "1px solid #334155", borderRadius: 10, overflow: "hidden" }}>
-          <h3 style={{ margin: 0, padding: "12px 14px", background: "#0b1220" }}>Platform accounts</h3>
+        <section style={{ border: `1px solid ${palette.line}`, borderRadius: 10, overflow: "hidden" }}>
+          <h3 style={{ margin: 0, padding: "12px 14px", background: palette.panel }}>Platform accounts</h3>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", minWidth: 0, tableLayout: "fixed", borderCollapse: "collapse" }}>
               <colgroup>
@@ -419,13 +419,13 @@ return (
                 <col style={{ width: "7%" }} />
                 <col style={{ width: "26%" }} />
               </colgroup>
-              <thead><tr>{["Email", "Role", "Tenant", "Brokers", "Features", "Status", "Actions"].map(x => <th key={x} style={{ textAlign: "left", padding: "6px 4px", borderBottom: "1px solid #334155", whiteSpace: "normal", overflowWrap: "anywhere" }}>{x}</th>)}</tr></thead>
+              <thead><tr>{["Email", "Role", "Tenant", "Brokers", "Features", "Status", "Actions"].map(x => <th key={x} style={{ textAlign: "left", padding: "6px 4px", borderBottom: `1px solid ${palette.line}`, whiteSpace: "normal", overflowWrap: "anywhere" }}>{x}</th>)}</tr></thead>
               <tbody>{users.filter(u => !!u.platform_role).map(u => <tr key={u.id}>
                 <td style={{ padding: "6px 4px", whiteSpace: "normal", overflowWrap: "anywhere", wordBreak: "normal" }}>
                   <span>{u.email.split("@")[0]}</span><br />
-                  <span style={{ color: "#94a3b8" }}>@{u.email.split("@")[1] || ""}</span>
+                  <span style={{ color: palette.muted }}>@{u.email.split("@")[1] || ""}</span>
                 </td>
-                <td style={{ padding: "6px 4px", verticalAlign: "middle", fontWeight: 700, color: "#f87171", overflowWrap: "anywhere" }}>{u.platform_role === "primary_admin" ? "SuperAdmin" : u.platform_role === "secondary_admin" ? "Admin" : "AIOpsUser"}</td>
+                <td style={{ padding: "6px 4px", verticalAlign: "middle", fontWeight: 700, color: light ? "#b91c1c" : "#f87171", overflowWrap: "anywhere" }}>{u.platform_role === "primary_admin" ? "SuperAdmin" : u.platform_role === "secondary_admin" ? "Admin" : "AIOpsUser"}</td>
                 <td style={{ padding: "6px 4px", overflowWrap: "anywhere" }}>{u.tenant_name || "—"}</td><td style={{ padding: "6px 4px", verticalAlign: "middle", whiteSpace: "normal", overflowWrap: "anywhere" }}>
                   {u.platform_role === "aiops_user" ? (
                     <div style={{ display: "grid", gap: 4 }}>
@@ -462,9 +462,9 @@ return (
           return groups;
         }, new Map<string, { key: string; name: string; users: Account[] }>()).values()).sort((a, b) => a.name.localeCompare(b.name)).map(group => {
           const expanded = expandedTenants[group.key] ?? false;
-          return <section key={group.key} style={{ border: "1px solid #334155", borderRadius: 10, overflow: "hidden" }}>
-            <button type="button" aria-expanded={expanded} onClick={() => setExpandedTenants(prev => ({ ...prev, [group.key]: !expanded }))} style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, textAlign: "left", padding: "13px 14px", background: "#0b1220", color: "#e5e7eb", border: 0, cursor: "pointer", fontWeight: 700 }}>
-              <span aria-hidden="true" style={{ width: 20, fontSize: 20 }}>{expanded ? "−" : "+"}</span><span>{group.name}</span><span style={{ marginLeft: "auto", color: "#94a3b8", fontWeight: 400 }}>{group.users.length} account{group.users.length === 1 ? "" : "s"}</span>
+          return <section key={group.key} style={{ border: `1px solid ${palette.line}`, borderRadius: 10, overflow: "hidden" }}>
+            <button type="button" aria-expanded={expanded} onClick={() => setExpandedTenants(prev => ({ ...prev, [group.key]: !expanded }))} style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, textAlign: "left", padding: "13px 14px", background: palette.panel, color: palette.text, border: 0, cursor: "pointer", fontWeight: 700 }}>
+              <span aria-hidden="true" style={{ width: 20, fontSize: 20 }}>{expanded ? "−" : "+"}</span><span>{group.name}</span><span style={{ marginLeft: "auto", color: palette.muted, fontWeight: 400 }}>{group.users.length} account{group.users.length === 1 ? "" : "s"}</span>
             </button>
             {expanded && <div style={{ overflowX: "auto" }}><table style={{ width: "100%", minWidth: 0, tableLayout: "fixed", borderCollapse: "collapse" }}>
               <colgroup>
@@ -476,11 +476,11 @@ return (
                 <col style={{ width: "7%" }} />
                 <col style={{ width: "26%" }} />
               </colgroup>
-              <thead><tr>{["Email", "Role", "Tenant", "Brokers", "Features", "Status", "Actions"].map(x => <th key={x} style={{ textAlign: "left", padding: "6px 4px", borderBottom: "1px solid #334155", background: "#111827", whiteSpace: "normal", overflowWrap: "anywhere" }}>{x}</th>)}</tr></thead>
+              <thead><tr>{["Email", "Role", "Tenant", "Brokers", "Features", "Status", "Actions"].map(x => <th key={x} style={{ textAlign: "left", padding: "6px 4px", borderBottom: `1px solid ${palette.line}`, background: palette.panel2, whiteSpace: "normal", overflowWrap: "anywhere" }}>{x}</th>)}</tr></thead>
               <tbody>{group.users.slice().sort((a, b) => (a.membership_role === "tenant_admin" ? 0 : 1) - (b.membership_role === "tenant_admin" ? 0 : 1) || a.email.localeCompare(b.email)).map(u => <tr key={u.id}>
                 <td style={{ padding: "6px 4px", whiteSpace: "normal", overflowWrap: "anywhere", wordBreak: "normal" }}>
                   <span>{u.email.split("@")[0]}</span><br />
-                  <span style={{ color: "#94a3b8" }}>@{u.email.split("@")[1] || ""}</span>
+                  <span style={{ color: palette.muted }}>@{u.email.split("@")[1] || ""}</span>
                 </td><td style={{ padding: "6px 4px", verticalAlign: "middle", fontWeight: 600 }}>{u.membership_role === "tenant_admin" ? "Tenant Admin" : "Tenant User"}</td><td style={{ padding: "6px 4px", overflowWrap: "anywhere" }}>{u.tenant_name || "—"}</td><td style={{ padding: "6px 4px", verticalAlign: "middle", whiteSpace: "normal", overflowWrap: "anywhere" }}>
                   {(u.access?.brokers || []).length ? <div style={{ display: "grid", gap: 4 }}>{(u.access?.brokers || []).map(broker => <div key={broker}>• {broker}</div>)}</div> : "—"}
                 </td><td style={{ padding: "6px 4px", verticalAlign: "middle", whiteSpace: "normal", overflowWrap: "anywhere" }}>
@@ -504,6 +504,8 @@ return (
     </div>
   );
 }
+
+
 
 
 

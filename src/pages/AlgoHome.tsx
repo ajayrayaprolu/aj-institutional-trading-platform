@@ -8941,7 +8941,7 @@ results.sort((a, b) => {
 
                     onCandleColorsChange={handleAlgoCandleColorsChange}
 
-                    backgroundColor={algoChartBackgroundColor}
+                    backgroundColor={algoHomeTheme === "light" ? "#ffffff" : algoChartBackgroundColor}
 
                     onBackgroundColorChange={handleAlgoChartBackgroundChange}
                     onIndicatorSnapshot={setIndicatorSnapshots}

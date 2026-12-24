@@ -322,7 +322,7 @@
     CHART
   --------------------------------------*/
 
-  --chart-background: var(--dark-surface-color);
+  --chart-background: #ffffff;
 
   --chart-grid: #e4e8ec;
 
