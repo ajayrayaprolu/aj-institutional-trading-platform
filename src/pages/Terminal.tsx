@@ -154,7 +154,7 @@ export default function Terminal() {
           overflow: "hidden",
         }}
       >
-        <Workspace8 executionBroker={feed} executionMode={executionModeStatus.mode} executionModeStatus={executionModeStatus} themeOverride={theme} settingsOverlayTop={126} />
+        <Workspace8 executionBroker={feed} executionMode={executionModeStatus.mode} executionModeStatus={executionModeStatus} themeOverride={theme} settingsOverlayTop={126} showToolbarThemeToggle={false} />
       </div>
     </div>
   );

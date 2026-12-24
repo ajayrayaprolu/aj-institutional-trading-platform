@@ -310,6 +310,7 @@ interface Workspace8Props {
   executionAccountKey?: string;
   themeOverride?: "dark" | "light";
   settingsOverlayTop?: number;
+  showToolbarThemeToggle?: boolean;
 }
 
 export default function Workspace8({
@@ -319,7 +320,8 @@ export default function Workspace8({
   executionModeStatus,
   executionAccountKey = "primary",
   themeOverride,
-  settingsOverlayTop
+  settingsOverlayTop,
+  showToolbarThemeToggle = true
 }: Workspace8Props = {}) {
   const savedWorkspace = WorkspaceStore.load();
 
@@ -1318,10 +1320,10 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
 				}}
 				/>
 				
-				<ThemeToggle />
-				
+				{showToolbarThemeToggle && <ThemeToggle />}
+				<div style={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
 				{/*===================
-						EXPAND CHART
+                                                EXPAND CHART
 				======================*/}
 				
 				<button
@@ -1358,7 +1360,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
 						borderRadius: 4,
 		
 						color:
-							"#f2f2f2",
+							"var(--text-primary)",
 		
 						cursor:
 							"pointer",
@@ -1397,6 +1399,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
                 }
               </button>
 			  <AIActionsMenu />
+			  </div>
             </>
           )}
         </div>

@@ -22,7 +22,7 @@ export default function LiveChartsSignals({ feed = "fyers" }: { feed?: string })
         padding: 0,
       }}
     >
-      <Workspace8 executionBroker={feed} executionMode={executionModeStatus.mode} executionModeStatus={executionModeStatus} themeOverride={theme} />
+      <Workspace8 executionBroker={feed} executionMode={executionModeStatus.mode} executionModeStatus={executionModeStatus} themeOverride={theme} showToolbarThemeToggle={false} />
     </main>
   );
 }

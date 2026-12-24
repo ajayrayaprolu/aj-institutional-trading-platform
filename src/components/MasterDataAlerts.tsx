@@ -283,7 +283,7 @@ export function MasterDataAlertSection({ alerts }: { alerts: MasterDataAlert[] }
           fontWeight: 800,
           letterSpacing: ".08em",
           textTransform: "uppercase",
-          color: "#91a8c7",
+          color: "var(--text-muted)",
         }}
       >
         Master contract data
@@ -297,10 +297,10 @@ export function MasterDataAlertSection({ alerts }: { alerts: MasterDataAlert[] }
             key={alert.id}
             style={{
               padding: 12,
-              border: unread ? "1px solid rgba(23,217,154,.45)" : "1px solid #263b58",
+              border: unread ? "1px solid rgba(23,217,154,.65)" : "1px solid var(--chart-border)",
               borderRadius: 10,
-              background: unread ? "rgba(10,32,40,.7)" : "rgba(16,30,50,.5)",
-              opacity: unread ? 1 : 0.7,
+              background: "var(--bg-panel)",
+              opacity: 1,
               display: "grid",
               gap: 6,
             }}
@@ -310,12 +310,12 @@ export function MasterDataAlertSection({ alerts }: { alerts: MasterDataAlert[] }
                 <CheckCircle2 size={14} color={unread ? "#17d99a" : "#91a8c7"} />
                 {alert.message}
               </strong>
-              <span style={{ fontSize: 10, color: "#91a8c7", whiteSpace: "nowrap" }}>
+              <span style={{ fontSize: 10, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
                 {Number.isFinite(ms) ? istFull(ms) : ""}
               </span>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 12, color: "#cbd5e1" }}>{detail ?? ""}</span>
+              <span style={{ fontSize: 12, color: "var(--text-heading)" }}>{detail ?? ""}</span>
               {unread ? (
                 <button
                   type="button"
@@ -323,9 +323,9 @@ export function MasterDataAlertSection({ alerts }: { alerts: MasterDataAlert[] }
                   style={{
                     padding: "4px 10px",
                     borderRadius: 6,
-                    border: "1px solid #34445d",
-                    background: "#101e32",
-                    color: "#cbd5e1",
+                    border: "1px solid var(--chart-border)",
+                    background: "var(--bg-dropdown)",
+                    color: "var(--text-heading)",
                     fontSize: 11,
                     cursor: "pointer",
                     whiteSpace: "nowrap",
@@ -334,7 +334,7 @@ export function MasterDataAlertSection({ alerts }: { alerts: MasterDataAlert[] }
                   Mark as read
                 </button>
               ) : (
-                <span style={{ fontSize: 11, color: "#91a8c7" }}>Read</span>
+                <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Read</span>
               )}
             </div>
           </article>
@@ -452,3 +452,4 @@ export function MasterDataAlertToasts({
     document.body
   );
 }
+
