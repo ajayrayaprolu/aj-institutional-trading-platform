@@ -484,7 +484,9 @@ function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }:
             const events = Array.isArray(row.targetEvents) ? row.targetEvents as Row[] : [];
             const exitEvents = Array.isArray(row.exitEvents) ? row.exitEvents as Row[] : [];
             const exitEvent = aggregateExecutionEvents(exitEvents);
-            const contract = show(row.tradingSymbol ?? row.brokerSymbol ?? row.symbol).replace(/[-_]+/g, " ").trim();
+            // AJ_READABLE_CONTRACT_V1: show the readable contract name (SENSEX 24DEC 82200 PE), not a broker code (BSE_825162, NFO|58630)
+            const contractNames = [row.symbol, row.tradingSymbol, row.brokerSymbol].map((value) => String(value ?? "").trim());
+            const contract = show(contractNames.find((name) => /^\S+ .*(CE|PE|FUT)$/i.test(name)) ?? row.tradingSymbol ?? row.brokerSymbol ?? row.symbol).replace(/[-_]+/g, " ").trim();
             const contractParts = contract.split(/\s+/);
             const contractLast = contractParts.at(-1) ?? "";
             const contractStrike = contractParts.at(-2) ?? "";
