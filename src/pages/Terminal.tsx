@@ -6,7 +6,7 @@ import AJInstitutionalMasterHeader, {
   type AJWorkspacePage,
 } from "../components/AJInstitutionalMasterHeader";
 import { useTheme } from "../theme/useTheme";
-import { useExecutionModeStatus } from "../utils/useExecutionMode";
+import { useExecutionModeStatus } from "../core/useExecutionMode";
 import {
   clearNavigationState,
   getSelectedFeed,

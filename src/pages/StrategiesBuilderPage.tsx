@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTheme } from "../theme/useTheme";
 import ChartEngine from "../charts/ChartEngine";
 import type { ChartIndicators } from "../types/ChartConfig";
-import { useExecutionModeStatus } from "../utils/useExecutionMode";
+import { useExecutionModeStatus } from "../core/useExecutionMode";
 import { savedStrategyApi } from "../services/savedStrategyApi.ts";
 import StrategyAiAssistant from "./StrategyAiAssistant";
 import ChartWalletMenu from "../components/ChartWalletMenu";

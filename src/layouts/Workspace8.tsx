@@ -114,7 +114,7 @@ import AIActionsMenu from "../components/AIActionsMenu";
 import ThemeToggle from "../components/ThemeToggle";
 import ChartWindow from "../components/ChartWindow";
 import ChartExecutionPanel from "../components/ChartExecutionPanel";
-import type { ExecutionModeStatus } from "../utils/useExecutionMode";
+import type { ExecutionModeStatus } from "../core/useExecutionMode";
 import OptionChainPanel from "../components/OptionChainPanel";
 import ScannerPanel from "../components/ScannerPanel";
 import WatchlistPanel from "../components/WatchlistPanel";

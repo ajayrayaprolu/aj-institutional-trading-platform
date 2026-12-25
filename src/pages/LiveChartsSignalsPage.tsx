@@ -1,6 +1,6 @@
 import Workspace8 from "../layouts/Workspace8";
 import { useTheme } from "../theme/useTheme";
-import { useExecutionModeStatus } from "../utils/useExecutionMode";
+import { useExecutionModeStatus } from "../core/useExecutionMode";
 
 export default function LiveChartsSignalsPage({ feed = "fyers" }: { feed?: string; }) {
   const { theme } = useTheme();

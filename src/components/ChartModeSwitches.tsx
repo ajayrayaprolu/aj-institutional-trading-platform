@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getClientMarketSession } from "../core/MarketSession";
-import type { ExecutionModeStatus } from "../utils/useExecutionMode";
+import type { ExecutionModeStatus } from "../core/useExecutionMode";
 import { modeBrokerKey } from "../utils/modeBrokerKey";
 
 export default function ChartModeSwitches({

@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import ChartWalletMenu from "./ChartWalletMenu";
 import ChartModeSwitches from "./ChartModeSwitches";
 import { modeBrokerKey } from "../utils/modeBrokerKey";
-import { useExecutionModeStatus } from "../utils/useExecutionMode";
+import { useExecutionModeStatus } from "../core/useExecutionMode";
 import { setActiveChartBroker } from "../utils/activeChartBroker";
 
 const SLOT_ID = "aj-nav-tools-slot";

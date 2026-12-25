@@ -3,7 +3,7 @@
 //=======================================
 import { useEffect, useState, type CSSProperties } from "react";
 import { getClientMarketSession } from "../core/MarketSession";
-import { useExecutionModeStatus } from "../utils/useExecutionMode";
+import { useExecutionModeStatus } from "../core/useExecutionMode";
 
 export type ChartPosition = {
   positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; stopLoss?: number | null; tp1?: number | null; tp2?: number | null; tp3?: number | null; stopLossArmed?: boolean; tp1Armed?: boolean; tp2Armed?: boolean; tp3Armed?: boolean; trailingDistance?: number | null;

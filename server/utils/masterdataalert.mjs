@@ -364,8 +364,7 @@ export function startMasterDataAlertWatcher(options = {}) {
   timer.unref?.();
 
   console.log(
-    `[MASTER DATA ALERT] Watching ${path.relative(process.cwd(), config.backendLog) || config.backendLog} ` +
-    `-> ${path.relative(process.cwd(), config.updateLog) || config.updateLog}`
+    "[MASTER DATA ALERT] : Watching Master Contract Data Downloaded and Updated"
   );
 
   return stopMasterDataAlertWatcher;
