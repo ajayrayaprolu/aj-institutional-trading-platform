@@ -139,7 +139,7 @@ async function ajFetchIndexCandles({ resolution, fromMs, toMs, scope }, code) {
         .map(row => {
             const rawTs = Number(row.ts);
             const time = Number.isFinite(rawTs) ? (rawTs > 1e12 ? Math.floor(rawTs / 1000) : Math.floor(rawTs)) : NaN;
-            return { time, open: Number(row.o), high: Number(row.h), low: Number(row.l), close: Number(row.c), volume: Number(row.v) || 0 };
+            return { time, open: Number(row.o), high: Math.max(Number(row.o), Number(row.h), Number(row.c)), low: Math.min(Number(row.o), Number(row.l), Number(row.c)), close: Number(row.c), volume: Number(row.v) || 0 };
         })
         .filter(c => Number.isFinite(c.time) && Number.isFinite(c.open) && Number.isFinite(c.high) && Number.isFinite(c.low) && Number.isFinite(c.close))
         .sort((a, b) => a.time - b.time);
@@ -255,8 +255,8 @@ async function ajFetchLiveCandlesOriginal({ exchange, securityId, resolution, fr
             return {
                 time,
                 open: Number(row.o),
-                high: Number(row.h),
-                low: Number(row.l),
+                high: Math.max(Number(row.o), Number(row.h), Number(row.c)),
+                low: Math.min(Number(row.o), Number(row.l), Number(row.c)),
                 close: Number(row.c),
                 volume: Number(row.v) || 0
             };

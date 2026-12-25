@@ -763,7 +763,7 @@ app.get("/api/yahoo/:symbol", async (req, res) => {
 
 app.get("/api/fyers/history", async (req, res) => {
     try {
-        const symbol = String(req.query.symbol ?? "").trim();
+        const symbol = fyersIndexSymbol(String(req.query.symbol ?? "").trim());
         const timeframe = String(req.query.timeframe ?? "1m").trim();
 
         if (!symbol) {
@@ -850,6 +850,33 @@ app.get("/api/fyers/history", async (req, res) => {
 // Resolve exchange/token contracts, retrieve candles, and use IndStocks as
 // a fallback when Alice Blue returns no candles or the request fails.
 // ===========================================================================
+
+function indexNameFromId(value) {
+    const match = String(value ?? "").trim().match(/^(?:(?:NSE|BSE):)?(NSE|BSE)_(4000\d{4})(?:-EQ)?$/i);
+    if (!match) return null;
+    const item = getAllIndstocksSymbols().find((entry) =>
+        String(entry?.securityId) === match[2] &&
+        String(entry?.exchange).toUpperCase() === match[1].toUpperCase());
+    const name = String(item?.tradingSymbol ?? item?.displayName ?? item?.symbol ?? "")
+        .toUpperCase().replace(/\s+/g, "");
+    if (!name) return null;
+    return { NIFTY50: "NIFTY", NIFTYBANK: "BANKNIFTY" }[name] || name;
+}
+
+function fyersIndexSymbol(value) {
+    const known = { SENSEX: "BSE:SENSEX-INDEX", NIFTY: "NSE:NIFTY50-INDEX", BANKNIFTY: "NSE:NIFTYBANK-INDEX" };
+    return known[indexNameFromId(value)] || value;
+}
+
+function plainIndexSymbol(value) {
+    const text = String(value ?? "").trim();
+    const byId = indexNameFromId(text);
+    if (byId) return byId;
+    const match = text.match(/^(?:NSE|BSE):(.+)-INDEX$/i);
+    if (!match) return text;
+    const name = match[1].toUpperCase();
+    return { NIFTY50: "NIFTY", NIFTYBANK: "BANKNIFTY" }[name] || name;
+}
 
 app.get("/api/aliceblue/history", async (req, res) => {
     // Try IndStocks when Alice Blue has no usable historical data.
@@ -984,9 +1011,7 @@ app.get("/api/aliceblue/history", async (req, res) => {
 
     try {
         const aliceBlueScope = resolveBrokerSessionScope(req, "aliceblue");
-        const symbol = decodeURIComponent(
-            String(req.query.symbol ?? "")
-        ).trim();
+        const symbol = plainIndexSymbol(decodeURIComponent(String(req.query.symbol ?? "")));
 
         const timeframe = String(req.query.timeframe ?? "1m");
 
@@ -1303,7 +1328,7 @@ app.get("/api/aliceblue/history", async (req, res) => {
         return res.json({ candles, freshness });
     } catch (error) {
         const fallbackCandles = await tryIndstocksFallback(
-            req.query.symbol,
+            plainIndexSymbol(req.query.symbol),
             req.query.timeframe ?? "1m"
         );
 
@@ -1905,9 +1930,7 @@ app.get("/api/zerodha/history/:symbol", async (req, res) => {
     }
 
     try {
-        const symbol = decodeURIComponent(
-            req.params.symbol
-        ).toUpperCase();
+        const symbol = plainIndexSymbol(decodeURIComponent(req.params.symbol)).toUpperCase();
 
         const timeframe = req.query.timeframe || "1minute";
 
@@ -1944,9 +1967,7 @@ app.get("/api/zerodha/history/:symbol", async (req, res) => {
                 reason: statusCode === 403 ? "ZERODHA_AUTH_FORBIDDEN" : "ZERODHA_AUTH_REQUIRED"
             });
         }
-        const fallbackSymbol = decodeURIComponent(
-            req.params.symbol ?? ""
-        ).toUpperCase();
+        const fallbackSymbol = plainIndexSymbol(decodeURIComponent(req.params.symbol ?? "")).toUpperCase();
 
         const fallbackTimeframe =
             req.query.timeframe || "1minute";

@@ -241,8 +241,8 @@ export function getCandles(exchange, securityId, resolution, fromSeconds, toSeco
     return rows.map(row => ({
         time: Number(row.timestamp),
         open: Number(row.open),
-        high: Number(row.high),
-        low: Number(row.low),
+        high: Math.max(Number(row.open), Number(row.high), Number(row.close)),
+        low: Math.min(Number(row.open), Number(row.low), Number(row.close)),
         close: Number(row.close),
         volume: Number(row.volume ?? 0)
     }));
