@@ -118,8 +118,8 @@ bootstrapRuntime();
     /?feed=indstocks
       → Algo Home / INDSTOCKS
 
-    /?terminal=1
-      → Existing AJTrade Terminal
+    /?page=livecharts
+      → Live Charts & Signals
 
   The existing Terminal / ChartWindow /
   broker-feed implementation is not changed

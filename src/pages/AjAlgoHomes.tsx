@@ -1,5 +1,5 @@
 // ============================================================
-// src/pages/AlgoHome.tsx
+// src/pages/AjAlgoHomes.tsx
 // AJ Institutional — Algo Home Dashboard
 //
 // Phase 2:
@@ -2035,7 +2035,7 @@ function BrokerStatusIndicator({ broker, compact = false }: {
   );
 }
 
-export default function AlgoHome() {
+export default function AjAlgoHomes() {
   // AJ_ALGOHOME_INSTITUTIONAL_DASHBOARD_TOGGLE_V1
   const [
     algoInstitutionalDashboardEnabled,
@@ -8381,7 +8381,7 @@ results.sort((a, b) => {
 
 		  <a
 		  className="aj-side-nav-item"
-		  href={`/?terminal=1&feed=${encodeURIComponent(feed)}`}
+		  href={`/?page=livecharts&feed=${encodeURIComponent(feed)}`}
 		  style={{ textDecoration: "none" }}
 		  >
 		  <span className="aj-side-nav-icon"><ChartNoAxesCombined size={18} aria-hidden="true" /></span>

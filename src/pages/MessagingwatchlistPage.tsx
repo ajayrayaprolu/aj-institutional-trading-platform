@@ -1,4 +1,4 @@
-// File : src/pages/Messagingwatchlist.tsx
+// File : src/pages/MessagingwatchlistPage.tsx
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { BellRing, Bot, Eye, EyeOff, MessageCircle, RefreshCw, Save, ShieldCheck, Trash2, Users, Activity } from "lucide-react";
 import { useTheme } from "../theme/useTheme";
@@ -213,7 +213,7 @@ function BroadcastPanel() {
   </div>;
 }
 
-export default function Messagingwatchlist() {
+export default function MessagingwatchlistPage() {
   const { theme } = useTheme();
   const light = theme === "light";
   const [statuses, setStatuses] = useState<Record<string, KeyStatus>>({});

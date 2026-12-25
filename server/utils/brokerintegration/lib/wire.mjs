@@ -171,7 +171,7 @@ export function buildPlan({ vfs, root, spec, tplDir, base, log }) {
     return { text: out, count };
   }, "broker mark labels");
 
-  edit("src/pages/BrokersIntegrations.tsx", (t) => {
+  edit("src/pages/BrokersIntegrationsPage.tsx", (t) => {
     if (new RegExp(`id:\\s*"${id}"`).test(t)) return { text: t, count: 0, reason: "card already present" };
     const at = t.search(/id:\s*"indstocks"/); if (at < 0) return { text: t, count: 0, reason: "reference card not found" };
     const open = t.lastIndexOf("{", at), close = R.matchClose(t, open); if (close < 0) return { text: t, count: 0, reason: "unbalanced reference card" };
@@ -190,7 +190,7 @@ export function buildPlan({ vfs, root, spec, tplDir, base, log }) {
   }, "settings utility credential group");
 
   const markCss = `content:"${spec.markText}"; color:${spec.accent}; background:${spec.markBg}`;
-  edit("src/pages/AlgoHome.tsx", (t) => {
+  edit("src/pages/AjAlgoHomes.tsx", (t) => {
     let count = 0;
     const out = t.replace(/^([ \t]*)\.aj-topbar \.aj-feed-tab\[data-broker="indstocks"\]::before \{[^\n]*\}[ \t]*$/gm, (m, ws) => {
       if (t.includes(`[data-broker="${id}"]::before`)) return m;

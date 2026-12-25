@@ -4,14 +4,14 @@
 
 import { offerBrokerCallbackRelay } from "./utils/brokerCallbackRelay";
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
-import AlgoHome from "./pages/AlgoHome";
+import AjAlgoHomes from "./pages/AjAlgoHomes";
 
 // AJ_LAZY_ROUTES_V1 — keep the default AlgoHome route eager; defer other pages.
 const Terminal = lazy(() => import("./pages/Terminal"));
-const LiveChartsSignals = lazy(() => import("./pages/LiveChartsSignals"));
+const LiveChartsSignalsPage = lazy(() => import("./pages/LiveChartsSignalsPage"));
 const AlgoUtilityPages = lazy(() => import("./pages/AlgoUtilityPages"));
-const BrokersIntegrations = lazy(() => import("./pages/BrokersIntegrations"));
-const Messagingwatchlist = lazy(() => import("./pages/Messagingwatchlist"));
+const BrokersIntegrationsPage = lazy(() => import("./pages/BrokersIntegrationsPage"));
+const MessagingwatchlistPage = lazy(() => import("./pages/MessagingwatchlistPage"));
 const AlgoMonitorPage = lazy(() => import("./pages/AlgoMonitorPage"));
 const PositionsOrdersPage = lazy(() => import("./pages/PositionsOrdersPage"));
 const StrategiesBuilderPage = lazy(() => import("./pages/StrategiesBuilderPage"));
@@ -257,15 +257,15 @@ function App() {
     return <Suspense fallback={<AJPageLoading />}><Terminal /></Suspense>;
   }
 
-  let page: ReactNode = <AlgoHome />;
-  const requiredFeatureByPage: Record<string, string> = { backtest: "strategies", strategies: "strategies", positions: "positions", monitor: "monitor", brokers: "broker-config", watchlist: "messaging-config" };
+  let page: ReactNode = <AjAlgoHomes />;
+  const requiredFeatureByPage: Record<string, string> = { livecharts: "terminal", backtest: "strategies", strategies: "strategies", positions: "positions", monitor: "monitor", brokers: "broker-config", watchlist: "messaging-config" };
   const requestedPage = params.get("page") || "";
-  const requiredFeature = params.get("terminal") === "1" ? "terminal" : requiredFeatureByPage[requestedPage];
+  const requiredFeature = requiredFeatureByPage[requestedPage];
   if (authRole !== "admin" && requiredFeature && !allowedFeatures.includes(requiredFeature)) {
     return <main style={{ padding: 32 }}><h1>Access restricted</h1><p>This feature has not been assigned to your account.</p><a href="/">Return to AlgoHome</a></main>;
   }
-  if (params.get("terminal") === "1") {
-    page = <LiveChartsSignals feed={feed} />;
+  if (requestedPage === "livecharts") {
+    page = <LiveChartsSignalsPage feed={feed} />;
   } else if (params.get("page") === "backtest") {
     page = <BacktestLabPage />;
   } else if (params.get("page") === "strategies") {
@@ -281,7 +281,7 @@ function App() {
       utilityPage === "watchlist" ||
       utilityPage === "indicators"
     ) {
-      page = utilityPage === "brokers" ? <BrokersIntegrations /> : utilityPage === "watchlist" ? <Messagingwatchlist /> : <AlgoUtilityPages page={utilityPage} />;
+      page = utilityPage === "brokers" ? <BrokersIntegrationsPage /> : utilityPage === "watchlist" ? <MessagingwatchlistPage /> : <AlgoUtilityPages page={utilityPage} />;
     }
   }
 
@@ -289,7 +289,7 @@ function App() {
   // working header, broker indicators, profile actions and navigation.
   const activeParam = params.get("page") || "";
   const activePage: AJWorkspacePage | null =
-    params.get("terminal") === "1" ? "charts" :
+    activeParam === "livecharts" ? "charts" :
     activeParam === "backtest" || activeParam === "strategies" ? "strategies" :
     activeParam === "positions" ? "positions" :
     activeParam === "monitor" ? "monitor" :
@@ -306,7 +306,7 @@ function App() {
       url.searchParams.delete("terminal");
     } else if (nextPage === "charts") {
       url.searchParams.delete("page");
-      url.searchParams.set("terminal", "1");
+      url.searchParams.set("page", "livecharts");
     } else {
       url.searchParams.delete("terminal");
       url.searchParams.set("page", nextPage);

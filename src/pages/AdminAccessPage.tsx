@@ -263,7 +263,7 @@ return (
           if (page === "admin") {
             window.location.assign("/admin/manage-users");
           } else if (page === "charts") {
-            window.location.assign("/?terminal=1");
+            window.location.assign("/?page=livecharts");
           } else {
             window.location.assign(`/?page=${page}`);
           }

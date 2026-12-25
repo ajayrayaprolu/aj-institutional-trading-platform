@@ -25,8 +25,7 @@ function navigateTo(page: Exclude<AJWorkspacePage, "home">) {
   url.searchParams.set("feed", url.searchParams.get("feed") || "fyers");
 
   if (page === "charts") {
-    url.searchParams.set("terminal", "1");
-    url.searchParams.delete("page");
+    url.searchParams.set("page", "livecharts");
   } else {
     url.searchParams.set("page", page);
     url.searchParams.delete("terminal");

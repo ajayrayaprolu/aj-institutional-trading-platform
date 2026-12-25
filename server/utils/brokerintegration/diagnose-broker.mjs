@@ -45,7 +45,7 @@ const checks = [
   ["server/uiauth/authRoutes.js", new RegExp(`["']${id}["']`), `authRoutes broker lists (access control)`],
   ["server/oiProfile/providers.js", new RegExp(`${id}\\s*:`), `OI profile provider registered`],
   ["src/components/AJInstitutionalMasterHeader.tsx", new RegExp(`["']${id}["']`), `master header knows "${id}"`],
-  ["src/pages/BrokersIntegrations.tsx", new RegExp(`id:\\s*"${id}"`), `Integrations & Settings card`],
+  ["src/pages/BrokersIntegrationsPage.tsx", new RegExp(`id:\\s*"${id}"`), `Integrations & Settings card`],
   ["src/App.tsx", new RegExp(`${id}\\s*:\\s*["']/api/${id}/status`), `App.tsx status endpoint map`],
 ];
 for (const [file, re, label] of checks) {
@@ -55,7 +55,7 @@ for (const [file, re, label] of checks) {
 }
 const bcr = read("server/brokerexecution/brokerConfigRoutes.js") ?? "";
 const brokerKeysBlock = (bcr.match(/const brokerKeys = \[([\s\S]*?)\];/) || [, ""])[1];
-const fieldKeys = [...(read("src/pages/BrokersIntegrations.tsx") ?? "").matchAll(new RegExp(`key:\\s*"(${UPPER}_[A-Z_]+)"`, "g"))].map((m) => m[1]);
+const fieldKeys = [...(read("src/pages/BrokersIntegrationsPage.tsx") ?? "").matchAll(new RegExp(`key:\\s*"(${UPPER}_[A-Z_]+)"`, "g"))].map((m) => m[1]);
 const notWhitelisted = fieldKeys.filter((k) => !brokerKeysBlock.includes(`"${k}"`));
 fieldKeys.length ? (notWhitelisted.length ? bad(`UI sends keys the server does not accept (would be rejected): ${notWhitelisted.join(", ")}`) : ok(`UI field keys == server whitelist (${fieldKeys.join(", ")})`)) : warn("no UI field keys found for this broker");
 

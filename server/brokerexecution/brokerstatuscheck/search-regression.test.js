@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
 
-const algo = read("src/pages/AlgoHome.tsx");
+const algo = read("src/pages/AjAlgoHomes.tsx");
 const master = read("server/fyers/equityMaster.js");
 const equityRoute = read("server/fyers/equitySearchRoute.js");
 const optionsRoute = read("server/fyers/optionsRoute.js");

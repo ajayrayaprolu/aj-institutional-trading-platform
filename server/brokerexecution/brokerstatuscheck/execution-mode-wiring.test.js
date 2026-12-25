@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "../../..");
-const frontend = fs.readFileSync(path.join(root, "src", "pages", "AlgoHome.tsx"), "utf8");
+const frontend = fs.readFileSync(path.join(root, "src", "pages", "AjAlgoHomes.tsx"), "utf8");
 const routes = fs.readFileSync(path.join(root, "server", "brokerexecution", "routes.js"), "utf8");
 const gateStore = fs.readFileSync(path.join(root, "server", "brokerexecution", "executionGateStore.js"), "utf8");
 

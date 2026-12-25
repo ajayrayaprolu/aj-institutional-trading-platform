@@ -62,7 +62,7 @@ Accent colour [#22d3ee]:
   edit    src/App.tsx  - object entries mirror x1
   edit    src/App.tsx  - array element / union mirror x1
   edit    src/indicators/AJSpotSniper/useAJSpotSniper.ts  - array element / union mirror x1
-  edit    src/pages/AlgoHome.tsx  - object entries mirror x5
+  edit    src/pages/AjAlgoHomes.tsx  - object entries mirror x5
   edit    src/pages/BacktestLabPage.tsx  - object entries mirror x1
   edit    src/pages/Terminal.tsx  - array element / union mirror x1
   edit    server/feeds/OptionContractResolver.ts  - union / chain mirror x2
@@ -101,7 +101,7 @@ Accent colour [#22d3ee]:
   edit    src/layouts/Workspace8.tsx  - broker enumerations x2
   edit    src/pages/AdminAccessPage-grouped-preview.tsx  - broker enumerations x1
   edit    src/pages/AdminAccessPage.tsx  - broker enumerations x1
-  edit    src/pages/AlgoHome.tsx  - broker enumerations x5
+  edit    src/pages/AjAlgoHomes.tsx  - broker enumerations x5
   edit    src/pages/BacktestLabPage.tsx  - broker enumerations x2
   edit    src/pages/PositionsOrdersPage.tsx  - broker enumerations x2
   edit    src/pages/PositionsOrdersPage_BrokerGrouped.tsx  - broker enumerations x2
@@ -110,9 +110,9 @@ Accent colour [#22d3ee]:
   edit    src/strategyBots/types.ts  - broker enumerations x1
   edit    src/utils/strategyBotStrikeGuidance.ts  - broker enumerations x1
   edit    src/components/AJInstitutionalMasterHeader.tsx  - broker mark labels x2
-  edit    src/pages/BrokersIntegrations.tsx  - Integrations & Settings card x1
+  edit    src/pages/BrokersIntegrationsPage.tsx  - Integrations & Settings card x1
   edit    src/pages/AlgoUtilityPages.tsx  - settings utility credential group x1
-  edit    src/pages/AlgoHome.tsx  - feed tab mark + 5-broker compaction css x1
+  edit    src/pages/AjAlgoHomes.tsx  - feed tab mark + 5-broker compaction css x1
   edit    src/theme/aj-institutional-master-header.css  - mark colours + 5-broker css x1
   (2874 checks found nothing to change - see --verbose)
 
@@ -303,7 +303,7 @@ Accent colour [#22d3ee]:
   edit    src/App.tsx  - object entries mirror x1
   edit    src/App.tsx  - array element / union mirror x1
   edit    src/indicators/AJSpotSniper/useAJSpotSniper.ts  - array element / union mirror x1
-  edit    src/pages/AlgoHome.tsx  - object entries mirror x5
+  edit    src/pages/AjAlgoHomes.tsx  - object entries mirror x5
   edit    src/pages/BacktestLabPage.tsx  - object entries mirror x1
   edit    src/pages/Terminal.tsx  - array element / union mirror x1
   edit    server/feeds/OptionContractResolver.ts  - union / chain mirror x2
@@ -342,7 +342,7 @@ Accent colour [#22d3ee]:
   edit    src/layouts/Workspace8.tsx  - broker enumerations x2
   edit    src/pages/AdminAccessPage-grouped-preview.tsx  - broker enumerations x1
   edit    src/pages/AdminAccessPage.tsx  - broker enumerations x1
-  edit    src/pages/AlgoHome.tsx  - broker enumerations x5
+  edit    src/pages/AjAlgoHomes.tsx  - broker enumerations x5
   edit    src/pages/BacktestLabPage.tsx  - broker enumerations x2
   edit    src/pages/PositionsOrdersPage.tsx  - broker enumerations x2
   edit    src/pages/PositionsOrdersPage_BrokerGrouped.tsx  - broker enumerations x2
@@ -351,9 +351,9 @@ Accent colour [#22d3ee]:
   edit    src/strategyBots/types.ts  - broker enumerations x1
   edit    src/utils/strategyBotStrikeGuidance.ts  - broker enumerations x1
   edit    src/components/AJInstitutionalMasterHeader.tsx  - broker mark labels x2
-  edit    src/pages/BrokersIntegrations.tsx  - Integrations & Settings card x1
+  edit    src/pages/BrokersIntegrationsPage.tsx  - Integrations & Settings card x1
   edit    src/pages/AlgoUtilityPages.tsx  - settings utility credential group x1
-  edit    src/pages/AlgoHome.tsx  - feed tab mark + 5-broker compaction css x1
+  edit    src/pages/AjAlgoHomes.tsx  - feed tab mark + 5-broker compaction css x1
   edit    src/theme/aj-institutional-master-header.css  - mark colours + 5-broker css x1
   (2874 checks found nothing to change - see --verbose)
 

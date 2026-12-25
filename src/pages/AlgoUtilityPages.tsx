@@ -764,7 +764,7 @@ export default function AlgoUtilityPages({ page }: { page: string }) {
 
   function openCharts() {
     const feed = new URLSearchParams(window.location.search).get("feed") || "fyers";
-    window.open(`${window.location.pathname}?terminal=1&feed=${encodeURIComponent(feed)}`, "_blank", "noopener,noreferrer");
+    window.open(`${window.location.pathname}?page=livecharts&feed=${encodeURIComponent(feed)}`, "_blank", "noopener,noreferrer");
   }
 
   return (

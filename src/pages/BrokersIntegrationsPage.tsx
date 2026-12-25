@@ -1,5 +1,5 @@
 //================================
-// src/pages/BrokersIntegrations.tsx
+// src/pages/BrokersIntegrationsPage.tsx
 //===================================
 import { callbackPlaceholder, loadCallbackDefaults } from "../utils/brokerCallbackRelay";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
@@ -130,7 +130,7 @@ const categoryLabels = [
   { id: "ai", label: "AI providers" },
 ] as const;
 
-export default function BrokersIntegrations() {
+export default function BrokersIntegrationsPage() {
   const [providerRoutingConnections, setProviderRoutingConnections] = useState<
     Array<{
       id: string;

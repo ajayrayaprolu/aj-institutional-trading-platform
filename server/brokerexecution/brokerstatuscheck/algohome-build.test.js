@@ -5,7 +5,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = fileURLToPath(new URL("../../../", import.meta.url));
-const algoHomePath = fileURLToPath(new URL("../../../src/pages/AlgoHome.tsx", import.meta.url));
+const algoHomePath = fileURLToPath(new URL("../../../src/pages/AjAlgoHomes.tsx", import.meta.url));
 
 test("AlgoHome declares filtered results before explicit contract filtering", () => {
   const source = fs.readFileSync(algoHomePath, "utf8");
