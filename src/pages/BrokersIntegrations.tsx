@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../theme/ThemeContext";
 import { connectPuterAccount, getPuterAuthStatus, signOutPuterAccount } from "../services/puterAI";
+import CustomAIProvidersPanel from "../components/CustomAIProvidersPanel";
 
 type ConfigKeyStatus = { configured?: boolean; saved?: boolean; source?: string };
 type ConfigResponse = {
@@ -130,6 +131,125 @@ const categoryLabels = [
 ] as const;
 
 export default function BrokersIntegrations() {
+  const [providerRoutingConnections, setProviderRoutingConnections] = useState<
+    Array<{
+      id: string;
+      name: string;
+      enabled: boolean;
+      models: Array<{ id: string; name?: string; enabled?: boolean }>;
+    }>
+  >([]);
+  const [providerSources, setProviderSources] = useState<
+    Partial<Record<"openai" | "anthropic" | "gemini", { sourceId: string; model: string }>>
+  >({});
+  const [providerRoutingBusy, setProviderRoutingBusy] = useState(false);
+  const [providerRoutingStatus, setProviderRoutingStatus] = useState("");
+  const [defaultSource, setDefaultSource] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    fetch("/api/ai-providers", {
+      credentials: "include",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data?.error || "Unable to load AI provider routing.");
+        }
+        return data;
+      })
+      .then((data) => {
+        if (!active) return;
+
+        const connections = Array.isArray(data.connections)
+          ? data.connections.filter(
+              (item: unknown): item is Record<string, unknown> & { enabled: true } =>
+                typeof item === "object" &&
+                item !== null &&
+                "enabled" in item &&
+                item.enabled === true
+            )
+          : [];
+
+        setProviderRoutingConnections(connections);
+        setProviderSources(
+          data.providerSources &&
+          typeof data.providerSources === "object" &&
+          !Array.isArray(data.providerSources)
+            ? data.providerSources
+            : {}
+        );
+        setDefaultSource(
+          typeof data.defaultSource === "string" ? data.defaultSource : ""
+        );
+      })
+      .catch((error) => {
+        if (active) {
+          setProviderRoutingStatus(
+            error instanceof Error ? error.message : "Unable to load provider routing."
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function updateProviderMapping(
+    providerId: "openai" | "anthropic" | "gemini",
+    mapping: { sourceId: string; model: string } | null
+  ) {
+    setProviderSources((current) => {
+      const next = { ...current };
+      if (mapping) next[providerId] = mapping;
+      else delete next[providerId];
+      return next;
+    });
+  }
+
+  async function saveProviderRouting() {
+    setProviderRoutingBusy(true);
+    setProviderRoutingStatus("");
+
+    try {
+      const response = await fetch("/api/ai-providers/settings", {
+        method: "PUT",
+        credentials: "include",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          defaultSource,
+          providerSources,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          typeof data?.error === "string"
+            ? data.error
+            : `Unable to save provider routing (HTTP ${response.status}).`
+        );
+      }
+
+      setProviderRoutingStatus("Provider-specific AI gateway routing saved.");
+    } catch (error) {
+      setProviderRoutingStatus(
+        error instanceof Error ? error.message : "Unable to save provider routing."
+      );
+    } finally {
+      setProviderRoutingBusy(false);
+    }
+  }
+
   const [, setCallbackHintTick] = useState(0);
   useEffect(() => { void loadCallbackDefaults().then(() => setCallbackHintTick((n) => n + 1)); }, []);
   const { theme } = useTheme();
@@ -143,8 +263,18 @@ export default function BrokersIntegrations() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!savedId) return;
+
+    const timeout = window.setTimeout(() => {
+      setSavedId(null);
+    }, 2200);
+
+    return () => window.clearTimeout(timeout);
+  }, [savedId]);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+
   const [puterConnected, setPuterConnected] = useState(false);
   const [puterChecking, setPuterChecking] = useState(true);
   const [puterConnecting, setPuterConnecting] = useState(false);
@@ -219,14 +349,14 @@ export default function BrokersIntegrations() {
     if (puterConnecting || puterDisconnecting) return;
     setPuterConnecting(true);
     setError("");
-    setNotice("");
+    
     try {
       await connectPuterAccount();
       // The SDK status is the source of truth; do not OR it with the sign-in result.
       const signedIn = await getPuterAuthStatus();
       setPuterConnected(signedIn);
       if (!signedIn) throw new Error("Puter sign-in window completed, but this AJ Institutional origin still reports signed out. Check the popup result and browser privacy settings, then retry.");
-      setNotice("Puter sign-in verified for this AJ Institutional origin.");
+      
     } catch (e) {
       setPuterConnected(false);
       setError(e instanceof Error ? e.message : "Unable to connect the Puter account.");
@@ -240,13 +370,13 @@ export default function BrokersIntegrations() {
     if (puterDisconnecting || puterConnecting) return;
     setPuterDisconnecting(true);
     setError("");
-    setNotice("");
+    
     try {
       await signOutPuterAccount();
       const signedIn = await getPuterAuthStatus();
       setPuterConnected(signedIn);
       if (signedIn) throw new Error("Puter sign-out was called, but the SDK still reports signed in.");
-      setNotice("Signed out of Puter for this AJ Institutional origin.");
+      
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to sign out of Puter.");
       // Re-read state on error so the badge never pretends sign-out succeeded.
@@ -263,7 +393,6 @@ export default function BrokersIntegrations() {
     try {
       const signedIn = await getPuterAuthStatus();
       setPuterConnected(signedIn);
-      setNotice(signedIn ? "Puter sign-in verified for this AJ Institutional origin." : "Puter is not signed in for this AJ Institutional origin.");
     } catch (e) {
       setPuterConnected(false);
       setError(e instanceof Error ? e.message : "Unable to refresh Puter account status.");
@@ -281,13 +410,13 @@ export default function BrokersIntegrations() {
     );
     if (!Object.keys(values).length) {
       setError("Enter at least one value in this integration before saving. Blank fields keep existing credentials.");
-      setNotice("");
+      
       return;
     }
 
     setSavingId(integration.id);
     setError("");
-    setNotice("");
+    
     try {
       const response = await fetch("/api/config/brokers", {
         method: "PUT", credentials: "include",
@@ -302,8 +431,7 @@ export default function BrokersIntegrations() {
         return next;
       });
       setStatuses(data.keys || {});
-      setNotice(`${integration.name} configuration saved and verified by the server.`);
-      setExpandedId(null);
+      setSavedId(integration.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : `Unable to save ${integration.name} configuration.`);
     } finally {
@@ -316,14 +444,14 @@ export default function BrokersIntegrations() {
     if (savingId) return;
     const configured = integration.fields.some((field) => statuses[field.key]?.configured);
     if (!configured) {
-      setNotice(`${integration.name} has no saved credentials to clear.`);
+      
       setError("");
       return;
     }
     if (!window.confirm(`Delete saved credentials for ${integration.name}? This only clears this account's saved configuration.`)) return;
     setSavingId(integration.id);
     setError("");
-    setNotice("");
+    
     try {
       const response = await fetch("/api/config/brokers", {
         method: "DELETE",
@@ -340,7 +468,7 @@ export default function BrokersIntegrations() {
         return next;
       });
       setExpandedId(null);
-      setNotice(`${integration.name} saved credentials cleared. Environment variables are not modified.`);
+      
     } catch (e) {
       setError(e instanceof Error ? e.message : `Unable to clear ${integration.name} credentials.`);
     } finally {
@@ -431,9 +559,6 @@ export default function BrokersIntegrations() {
         {error && <div role="alert" style={{ display: "flex", alignItems: "flex-start", gap: 9, padding: "13px 15px", marginBottom: 14, borderRadius: 12, border: "1px solid rgba(248,113,113,.38)", background: light ? "#fff1f2" : "rgba(127,29,29,.18)", color: light ? "#b91c1c" : "#fca5a5", fontSize: 12, lineHeight: 1.6 }}>
           <CircleAlert size={17} style={{ flex: "0 0 auto", marginTop: 1 }} /><span>{error}</span><button type="button" aria-label="Dismiss error" onClick={() => setError("")} style={{ marginLeft: "auto", border: 0, background: "transparent", color: "inherit", cursor: "pointer" }}><X size={15} /></button>
         </div>}
-        {notice && <div role="status" style={{ display: "flex", alignItems: "center", gap: 9, padding: "12px 15px", marginBottom: 14, borderRadius: 12, border: "1px solid rgba(52,211,153,.28)", background: light ? "#ecfdf5" : "rgba(6,78,59,.22)", color: light ? "#047857" : "#a7f3d0", fontSize: 12 }}>
-          <CheckCircle2 size={16} /><span>{notice}</span><button type="button" aria-label="Dismiss notice" onClick={() => setNotice("")} style={{ marginLeft: "auto", border: 0, background: "transparent", color: "inherit", cursor: "pointer" }}><X size={15} /></button>
-        </div>}
 
         {filter === "ai" && <section aria-labelledby="ai-account-connections-title" style={{ ...styles.panel, padding: 20, marginBottom: 18 }}>
           <div style={{ margin: "0 0 18px", padding: "0 4px" }}>
@@ -461,7 +586,7 @@ export default function BrokersIntegrations() {
                   const popup = window.open(url, name, "popup=yes,width=520,height=760,resizable=yes,scrollbars=yes");
                   if (!popup) { setError("The login popup was blocked. Allow popups for this site and try again."); return; }
                   setWebsiteLoginBusy(id);
-                  setNotice(`${account.name} login opened. Finish sign-in in the popup; this page will remain open.`);
+                  
                   const poll = window.setInterval(() => {
                     if (popup.closed) {
                       window.clearInterval(poll);
@@ -469,10 +594,10 @@ export default function BrokersIntegrations() {
                       const confirmed = window.confirm(`Did you successfully sign in to ${account.name} in the popup?`);
                       if (confirmed) {
                         setWebsiteLoginStatus(previous => ({ ...previous, [id]: true }));
-                        setNotice(`${account.name}: Connected (website sign-in confirmed). This does not enable subscription-based AI requests inside AJ; configure an API key for in-app AI.`);
+                        
                       } else {
                         setWebsiteLoginStatus(previous => ({ ...previous, [id]: false }));
-                        setNotice(`${account.name} remains Not connected.`);
+                        
                       }
                     }
                   }, 500);
@@ -499,6 +624,127 @@ export default function BrokersIntegrations() {
           <footer style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 18, padding: "14px 16px", borderRadius: 13, border: `1px solid ${colors.border}`, background: light ? "rgba(255,255,255,.7)" : "rgba(15,23,42,.35)", color: colors.muted, fontSize: 12, lineHeight: 1.7 }}><ShieldCheck size={19} color={colors.blue} style={{ flex: "0 0 auto", marginTop: 1 }} /><span><strong style={{ color: colors.text }}>Security note:</strong> AJ Institutional does not collect or store account passwords. Manage account sign-in here and configure API credentials separately.</span></footer>
         </section>}
 
+        {filter !== "broker" && <section style={{ margin: "16px 0", padding: 16, border: "1px solid var(--border, #29415f)", borderRadius: 12 }}>
+  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+    <div>
+      <h3 style={{ margin: "0 0 5px" }}>Provider-specific AI gateway routing</h3>
+      <p style={{ margin: 0, fontSize: 12, opacity: 0.75 }}>
+        Select Native API Key or an enabled custom gateway independently for each provider.
+      </p>
+    </div>
+    <button type="button" onClick={() => void saveProviderRouting()} disabled={providerRoutingBusy}
+      style={{ padding: "9px 14px", borderRadius: 8, cursor: providerRoutingBusy ? "wait" : "pointer" }}>
+      {providerRoutingBusy ? "Saving…" : "Save provider routing"}
+    </button>
+  </div>
+
+  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12, marginTop: 14 }}>
+    {(["openai", "anthropic", "gemini"] as const).map((providerId) => {
+      const mapping = providerSources[providerId];
+      const connection = providerRoutingConnections.find((item) => item.id === mapping?.sourceId);
+      const enabledModels = (connection?.models || []).filter((item) => item.enabled !== false);
+      const mode = mapping ? "gateway" : "native";
+
+      return (
+        <div key={providerId} style={{ border: "1px solid var(--border, #29415f)", borderRadius: 9, padding: 12, minWidth: 0 }}>
+          <strong style={{ display: "block", marginBottom: 9 }}>
+            {providerId === "openai" ? "OpenAI" : providerId === "anthropic" ? "Anthropic" : "Gemini"}
+          </strong>
+
+          <label style={{ display: "block", fontSize: 12, marginBottom: 5 }}>Connection mode</label>
+          <select
+            value={mode}
+            onChange={(event) => {
+              if (event.target.value === "native") {
+                updateProviderMapping(providerId, null);
+                return;
+              }
+
+              const firstConnection = providerRoutingConnections[0];
+              const firstModel = firstConnection?.models?.find((item) => item.enabled !== false);
+              if (!firstConnection || !firstModel) {
+                setProviderRoutingStatus("Enable a custom gateway and discover at least one enabled model first.");
+                return;
+              }
+
+              updateProviderMapping(providerId, {
+                sourceId: firstConnection.id,
+                model: firstModel.id,
+              });
+            }}
+            style={{ width: "100%", padding: 8, marginBottom: 9 }}
+          >
+            <option value="native">Native API Key</option>
+            <option value="gateway">Custom AI Gateway</option>
+          </select>
+
+          {mode === "gateway" && (
+            <>
+              <label style={{ display: "block", fontSize: 12, marginBottom: 5 }}>Gateway connection</label>
+              <select
+                value={mapping?.sourceId || ""}
+                onChange={(event) => {
+                  const selected = providerRoutingConnections.find((item) => item.id === event.target.value);
+                  const firstModel = selected?.models?.find((item) => item.enabled !== false);
+                  updateProviderMapping(providerId, selected && firstModel
+                    ? { sourceId: selected.id, model: firstModel.id }
+                    : null);
+                }}
+                style={{ width: "100%", padding: 8, marginBottom: 9 }}
+              >
+                {providerRoutingConnections.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+
+              <label style={{ display: "block", fontSize: 12, marginBottom: 5 }}>Enabled model</label>
+              <select
+                value={mapping?.model || ""}
+                onChange={(event) => {
+                  if (mapping) updateProviderMapping(providerId, { ...mapping, model: event.target.value });
+                }}
+                style={{ width: "100%", padding: 8 }}
+                disabled={!connection || enabledModels.length === 0}
+              >
+                {enabledModels.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name || item.id}</option>
+                ))}
+              </select>
+
+              {(!connection || enabledModels.length === 0) && (
+                <p style={{ fontSize: 11, color: "#d97706" }}>
+                  Select an enabled connection with at least one enabled discovered model.
+                </p>
+              )}
+            </>
+          )}
+
+          <p style={{ fontSize: 11, opacity: 0.7, marginBottom: 0 }}>
+            {mode === "native" ? "Uses the existing provider API-key configuration." : "Uses the selected gateway credential stored server-side."}
+          </p>
+        </div>
+      );
+    })}
+  </div>
+
+  {providerRoutingStatus && (
+    <p
+      role="status"
+      style={{
+        marginBottom: 0,
+        marginTop: 10,
+        fontSize: 12,
+        color: providerRoutingStatus === "Provider-specific AI gateway routing saved."
+          ? (light ? "#000000" : "#54e0b3")
+          : undefined,
+        fontWeight: 400
+      }}
+    >
+      {providerRoutingStatus}
+    </p>
+  )}
+</section>}
+        <CustomAIProvidersPanel />
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 315px), 1fr))", gap: 15, alignItems: "start" }}>
           {visible.map((item) => {
             const status = statusFor(item);
@@ -530,7 +776,7 @@ export default function BrokersIntegrations() {
                       background: expanded ? (light ? "#f1f5f9" : "rgba(148,163,184,.1)") : colors.blueSoft,
                       borderColor: expanded ? colors.border : (light ? "#bfdbfe" : "rgba(96,165,250,.32)"),
                       color: expanded ? colors.text : colors.blue,
-                    }} onClick={() => { setError(""); setNotice(""); setExpandedId(expanded ? null : item.id); }}>
+                    }} onClick={() => { setError("");  setExpandedId(expanded ? null : item.id); }}>
                       {expanded ? "Close" : "Configure"} <ChevronDown size={14} style={{ transform: expanded ? "rotate(180deg)" : undefined, transition: "transform .18s ease" }} />
                     </button>
                   </div>
@@ -568,9 +814,36 @@ export default function BrokersIntegrations() {
                         return next;
                       });
                     }} disabled={savingId === item.id}>Clear draft</button>
-                    <button type="button" style={{ ...styles.button, background: item.accent, color: "#07111f", borderColor: item.accent, opacity: savingId === item.id ? .7 : 1 }} onClick={() => void saveIntegration(item)} disabled={savingId !== null || loading}>
-                      <Save size={14} /> {savingId === item.id ? "Saving…" : "Save configuration"}
-                    </button>
+                    <button
+  type="button"
+  style={{
+    ...styles.button,
+    background: item.accent,
+    color: "#07111f",
+    borderColor: item.accent,
+    opacity: savingId === item.id ? .7 : 1,
+  }}
+  onClick={() => void saveIntegration(item)}
+  disabled={savingId !== null || loading}
+>
+  <Save size={14} /> {savingId === item.id ? "Saving…" : "Save configuration"}
+</button>
+{savedId === item.id && (
+  <span
+    role="status"
+    style={{
+      display: "inline-flex",
+      alignItems: "center",
+      gap: 5,
+      color: light ? "#047857" : "#6ee7b7",
+      fontSize: 11,
+      fontWeight: 800,
+      whiteSpace: "nowrap",
+    }}
+  >
+    <CheckCircle2 size={14} /> Saved
+  </span>
+)}
                     <button type="button" style={{ ...styles.button, color: light ? "#b91c1c" : "#fca5a5" }} onClick={() => void deleteIntegration(item)} disabled={savingId !== null || loading || !item.fields.some((field) => statuses[field.key]?.configured)}>
                       <X size={14} /> Clear saved keys
                     </button>
@@ -592,3 +865,4 @@ export default function BrokersIntegrations() {
     </main>
   );
 }
+

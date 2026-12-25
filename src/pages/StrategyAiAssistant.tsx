@@ -2,10 +2,33 @@
 // File : src/pages/StrategyAiAssistant.tsx
 //=================================================================
 
-import { useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { puterChat, PUTER_AI_MODELS } from "../services/puterAI";
 
-type Provider = "auto" | "chatgpt-account" | "claude-account" | "openai" | "anthropic" | "gemini" | "puter";
+type Provider = string;
+
+type CustomConnection = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  defaultModel?: string;
+  models?: Array<{ id: string; name: string; enabled?: boolean }>;
+  protocol?: string;
+  credentialConfigured?: boolean;
+};
+
+function isCustomConnection(value: unknown): value is CustomConnection {
+  if (value === null || typeof value !== "object") return false;
+
+  const item = value as Record<string, unknown>;
+
+  return (
+    typeof item.id === "string" &&
+    typeof item.name === "string" &&
+    item.enabled === true
+  );
+}
+
 type Draft = {
   name: string; description: string; underlying: string; timeframe: string;
   market: string; direction: "long" | "short" | "both";
@@ -15,7 +38,9 @@ type Draft = {
   risk: { stopLossPercent: number; targetPercent: number; riskPerTradePercent: number; leverage: number };
   positionSizing: string; assumptions: string[]; validationWarnings: string[];
 };
+
 type ChatMessage = { role: "user" | "assistant"; content: string };
+
 type Mode = "chat" | "strategy";
 
 const STRATEGY_INSTRUCTIONS = `You are the AJ Institutional strategy-specification agent. Convert the user's natural-language trading idea into a reviewable strategy specification. Do not claim live data was checked. Do not place orders, call brokers, deploy, or backtest. Return ONLY valid JSON matching this schema: {"name":string,"description":string,"underlying":string,"timeframe":string,"market":string,"direction":"long"|"short"|"both","indicators":[{"name":string,"parameters":object}],"entryConditions":[{"indicator":string,"operator":string,"value":string|number,"rationale":string}],"exitConditions":[{"condition":string,"rationale":string}],"risk":{"stopLossPercent":number,"targetPercent":number,"riskPerTradePercent":number,"leverage":number},"positionSizing":string,"assumptions":string[],"validationWarnings":string[]}. Include practical defaults when omitted and list them in assumptions. Never invent instrument metadata, live prices, or performance statistics. Unsupported conditions must be described and flagged. This is a draft requiring human review.`;
@@ -44,8 +69,160 @@ export default function StrategyAiAssistant({ onClose, onApply }: { onClose: () 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [customConnections, setCustomConnections] = useState<CustomConnection[]>([]);
+  const [defaultSource, setDefaultSource] = useState("");
+  const [providerSources, setProviderSources] = useState<
+    Partial<Record<"openai" | "anthropic" | "gemini", { sourceId: string; model: string }>>
+  >({});
 
+  useEffect(() => {
+    let active = true;
+
+    fetch("/api/ai-providers", {
+      credentials: "include",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    })
+      .then(async (response) => {
+        const data: unknown = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          const errorMessage =
+            data !== null &&
+            typeof data === "object" &&
+            typeof (data as Record<string, unknown>).error === "string"
+              ? String((data as Record<string, unknown>).error)
+              : "Unable to load AI providers.";
+
+          throw new Error(errorMessage);
+        }
+
+        return data;
+      })
+      .then((data: unknown) => {
+        if (!active) return;
+
+        const dataRecord =
+          data !== null && typeof data === "object"
+            ? (data as Record<string, unknown>)
+            : {};
+
+        const connections = Array.isArray(dataRecord.connections)
+          ? dataRecord.connections
+          : [];
+
+        setCustomConnections(connections.filter(isCustomConnection));
+
+        setDefaultSource(
+          typeof dataRecord.defaultSource === "string"
+            ? dataRecord.defaultSource
+            : ""
+        );
+
+        const mappings = dataRecord.providerSources;
+        setProviderSources(
+          mappings !== null &&
+          typeof mappings === "object" &&
+          !Array.isArray(mappings)
+            ? mappings as Partial<Record<
+                "openai" | "anthropic" | "gemini",
+                { sourceId: string; model: string }
+              >>
+            : {}
+        );
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setStatus(
+            error instanceof Error
+              ? error.message
+              : "Unable to load custom AI providers."
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
   async function requestOneProvider(candidate: Exclude<Provider, "auto">, promptText: string): Promise<string> {
+    const customConnection = customConnections.find(connection => connection.id === candidate);
+
+    if (customConnection) {
+      const model = customConnection.defaultModel
+        || customConnection.models?.find(item => item.enabled !== false)?.id
+        || "";
+
+      if (!model) {
+        throw new Error(`No model is configured for ${customConnection.name}. Set a default model or discover models in Integrations & Settings.`);
+      }
+
+      const response = await fetch("/api/ai-providers/request", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          sourceId: customConnection.id,
+          model,
+          messages: [{ role: "user", content: promptText }],
+        }),
+      });
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok || typeof data?.text !== "string") {
+        throw new Error(
+          typeof data?.error === "string"
+            ? data.error
+            : typeof data?.message === "string"
+              ? data.message
+              : `Custom provider request failed (HTTP ${response.status}).`
+        );
+      }
+
+      return data.text;
+    }
+
+
+    if (
+      candidate === "openai" ||
+      candidate === "anthropic" ||
+      candidate === "gemini"
+    ) {
+      const mappedSource = providerSources[candidate];
+
+      if (mappedSource) {
+        const response = await fetch("/api/ai-providers/request", {
+          method: "POST",
+          credentials: "include",
+          cache: "no-store",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            sourceId: mappedSource.sourceId,
+            model: mappedSource.model,
+            messages: [{ role: "user", content: promptText }],
+          }),
+        });
+
+        const data = await response.json().catch(() => null);
+
+        if (!response.ok || typeof data?.text !== "string") {
+          throw new Error(
+            typeof data?.error === "string"
+              ? data.error
+              : `Mapped ${candidate} gateway request failed (HTTP ${response.status}).`
+          );
+        }
+
+        return data.text;
+      }
+    }
     // A normal chatgpt.com / claude.ai website session is not an API authorization
     // grant. Keep these entries visible but fail safely until a provider-approved
     // OAuth/backend integration is configured; never scrape cookies or browser sessions.
@@ -68,14 +245,23 @@ export default function StrategyAiAssistant({ onClose, onApply }: { onClose: () 
   }
 
   async function requestAI(promptText: string): Promise<string> {
+    const preferredCustom = customConnections.some(connection => connection.id === defaultSource)
+      ? [defaultSource]
+      : [];
+
     const candidates: Exclude<Provider, "auto">[] = provider === "auto"
-      ? ["chatgpt-account", "claude-account", "openai", "anthropic", "gemini", "puter"]
+      ? [...preferredCustom, "openai", "anthropic", "gemini", "puter"]
       : [provider];
     const failures: string[] = [];
     for (const candidate of candidates) {
       try {
         const result = await requestOneProvider(candidate, promptText);
-        if (provider === "auto") setStatus(`Auto provider selected ${candidate === "puter" ? "Puter" : candidate === "anthropic" ? "Claude API" : candidate === "openai" ? "OpenAI API" : candidate === "gemini" ? "Gemini API" : candidate === "chatgpt-account" ? "ChatGPT account" : "Claude account"}${failures.length ? ` after ${failures.length} fallback attempt(s)` : ""}.`);
+        if (provider === "auto") {
+          const selectedCustom = customConnections.find(connection => connection.id === candidate);
+          const selectedName = selectedCustom?.name
+            || (candidate === "puter" ? "Puter" : candidate === "anthropic" ? "Claude API" : candidate === "openai" ? "OpenAI API" : candidate === "gemini" ? "Gemini API" : candidate);
+          setStatus(`Auto provider selected ${selectedName}${failures.length ? ` after ${failures.length} fallback attempt(s)` : ""}.`);
+        }
         return result;
       } catch (error) {
         const message = error instanceof Error ? error.message : "Request failed.";
@@ -129,7 +315,7 @@ export default function StrategyAiAssistant({ onClose, onApply }: { onClose: () 
       <header style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "start", marginBottom: 10, flexShrink: 0 }}><div><div style={{ color: "#3da0ff", fontSize: 11, fontWeight: 900, letterSpacing: 1.2 }}>AJ INSTITUTIONAL · CONVERSATIONAL AI</div><h2 id="aj-ai-title" style={{ margin: "5px 0", fontSize: 22 }}>AI Assistant</h2><p style={{ margin: 0, color: "#9fb2cc", lineHeight: 1.4, fontSize: 12 }}>Ask anything, or switch to Build Strategy to create an editable specification.</p></div><button style={button} onClick={onClose}>Close ✕</button></header>
       <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", marginBottom: 10, flexShrink: 0 }}>
         <div style={{ display: "flex", gap: 8 }}><button style={tab(mode === "chat")} onClick={() => { setMode("chat"); setError(""); }}>Chat</button><button style={tab(mode === "strategy")} onClick={() => { setMode("strategy"); setError(""); }}>Build Strategy</button></div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><label style={{ ...label, margin: 0 }}>AI provider<select aria-label="AI provider" value={provider} onChange={e => setProvider(e.target.value as Provider)} style={{ ...field, width: "auto", minWidth: 210, marginLeft: 8, padding: "7px 9px" }}><option value="auto">Auto — ChatGPT account → Claude account → OpenAI API → Claude API → Gemini API → Puter</option><option value="chatgpt-account">ChatGPT account · Connected</option><option value="claude-account">Claude account · Connected</option><option value="openai">OpenAI API · configured key</option><option value="anthropic">Claude API · configured key</option><option value="gemini">Gemini API · configured key</option><option value="puter">Puter · browser account</option></select></label>{provider === "puter" && <label style={{ ...label, margin: 0 }}>Model<select value={puterModel} onChange={e => setPuterModel(e.target.value)} style={{ ...field, width: "auto", marginLeft: 8, padding: "7px 9px" }}>{PUTER_AI_MODELS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select></label>}</div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><label style={{ ...label, margin: 0 }}>AI provider<select aria-label="AI provider" value={provider} onChange={e => setProvider(e.target.value as Provider)} style={{ ...field, width: "auto", minWidth: 210, marginLeft: 8, padding: "7px 9px" }}><option value="auto">Auto — ChatGPT account → Claude account → OpenAI API → Claude API → Gemini API → Puter</option><option value="chatgpt-account">ChatGPT account · Connected</option><option value="claude-account">Claude account · Connected</option><option value="openai">OpenAI API · configured key</option><option value="anthropic">Claude API · configured key</option><option value="gemini">Gemini API · configured key</option><option value="puter">Puter · browser account</option>{customConnections.map(connection => <option key={connection.id} value={connection.id}>{connection.name} · Custom API</option>)}</select></label>{provider === "puter" && <label style={{ ...label, margin: 0 }}>Model<select value={puterModel} onChange={e => setPuterModel(e.target.value)} style={{ ...field, width: "auto", marginLeft: 8, padding: "7px 9px" }}>{PUTER_AI_MODELS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select></label>}</div>
       </div>
       {mode === "chat" ? <div style={{ minHeight: 0, flex: 1, display: "flex", flexDirection: "column", border: "1px solid #203650", borderRadius: 12, overflow: "hidden" }}>
         <div aria-live="polite" style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
@@ -146,3 +332,4 @@ export default function StrategyAiAssistant({ onClose, onApply }: { onClose: () 
     </section>
   </div>;
 }
+

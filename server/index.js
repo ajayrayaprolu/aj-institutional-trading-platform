@@ -77,6 +77,7 @@ const executionRouter = createExecutionRouter();
 import marketDiagnosticRoutes from "./utils/marketDiagnosticRoutes.js";
 import { startCandleHistorySyncScheduler } from "./utils/candleHistorySyncScheduler.js";
 import { startGiftNiftyQuotePolling } from "./brokerexecution/giftNiftyQuote.js";
+import aiProviderRoutes from "./brokerexecution/aiProviderRoutes.js"; // AJ_CustomAIProviders
 import strategyRoutes from "./strategystore/strategyRoutes.js";
 import https from "https";
 import http from "node:http";
@@ -304,8 +305,6 @@ import telegramRoute from "./telegram/telegramRoute.js";
 // ---------------------------------------------------------------------------
 // Application configuration
 // ---------------------------------------------------------------------------
-
-
 const app = express();
 // AJ_PO_TRACE_V1 BEGIN -- opt-in diagnostics; disabled unless AJ_PO_TRACE=1.
 const __poTraceEnabled = process.env.AJ_PO_TRACE === "1";
@@ -346,6 +345,7 @@ if (__poTraceEnabled) {
     next();
   });
 }
+
 // AJ_PO_TRACE_V1 END
 
 // AJ_TELEGRAM_USER_SCOPE_V1: Telegram is mounted further down (after cors/json), behind requireAuth,
@@ -353,17 +353,21 @@ if (__poTraceEnabled) {
 
 app.use(cors());
 app.use(express.json());
+
 //import { registerAJSpotSniperLog } from "./utils/ajSpotSniperLog.js";
 //registerAJSpotSniperLog(app);
 
 // AJ_APP_AUTH_V1  authenticate application users before exposing account resources.
 app.use("/api/auth", authRoutes);
+
 // AJ_DIAG_20261104 -- authenticated market diagnostics sink.
 app.use("/api/market-diag", marketDiagnosticRoutes);
+
 // AJ_MASTER_DATA_ALERT_V1 BEGIN -- broker master-contract update alerts (tails .logs/backend.log; bell + header badges)
 startMasterDataAlertWatcher();
 app.use("/api/master-data-alerts", authRoutes.requireAuth, createMasterDataAlertRouter());
 app.use("/api/telegram", authRoutes.requireAuth, telegramRoute);
+
 // AJ_MASTER_DATA_ALERT_V1 END
 app.use(
     "/api/broker-readonly",
@@ -371,6 +375,7 @@ app.use(
     authRoutes.requireBrokerFromPath,
     brokerReadonlyRouter
 );
+
 // AJ_LIVE_PORTFOLIO_V1 BEGIN -- per-user live portfolio route on the same middleware chain as /api/broker-readonly
 app.use("/api/live-portfolio",
   (req, _res, next) => {
@@ -458,6 +463,14 @@ app.use((req, res, next) => {
     authRoutes.requireBroker(requested)(req, res, next)
   );
 });
+
+// CustomAIProviders ROUTE
+app.use(
+  "/api/ai-providers",
+  authRoutes.requireAuth,
+  aiProviderRoutes
+);
+
 // AJ_MARKET_ANALYSIS_ROUTE_MOUNT_V1  application-authenticated AI analysis.
 app.use("/api/market-analysis", authRoutes.requireAuth, authRoutes.requireFeature("algohome"), marketAnalysisRouter);
 app.use("/api/monitoring", authRoutes.requireAuth, authRoutes.requirePlatformAdmin, backendLogRouter);
@@ -495,12 +508,14 @@ if (__poTraceEnabled) {
     next();
   });
 }
+
 // AJ_PO_TRACE_TIMING_V1 END
 // AJ_PO_TRACE_EXECUTION_MOUNT_V1 BEGIN -- preserve the execution route; stage markers only when tracing.
 const __poMark = (req, stage) => {
   if (!__poTraceEnabled) return;
   __poTraceWrite("MARK " + stage + " " + req.method + " " + String(req.originalUrl || "").split("?")[0]);
 };
+
 app.use("/api/execution",
   (req, res, next) => { __poMark(req, "MOUNT_ENTER"); authRoutes.requireAuth(req, res, () => { __poMark(req, "AUTH_PASSED"); req.user = req.ajUser; next(); }); },
   (req, res, next) => { __poMark(req, "ROUTER_ENTER"); next(); },
@@ -547,6 +562,7 @@ app.get(
         resolveScope: (req, broker) => resolveBrokerSessionScope(req, broker)
     })
 );
+
 // OI-PROFILE-CHECK-V1 - one URL that checks all four brokers' OI for the logged-in user:
 //   /api/oi-profile/check?underlying=NIFTY   (add &format=json for the raw numbers)
 app.get(

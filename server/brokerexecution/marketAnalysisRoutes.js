@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { getGiftNiftyQuote, refreshGiftNiftyQuote } from "./giftNiftyQuote.js";
+import { runMappedProvider, getMappedProviderSources } from "./aiProviderRoutes.js";
 import { scopeForRequest, getSettings, setSettings, importSettingsIfAbsent } from "../uiauth/sqliteUserSettings.js";
 
 const router = express.Router();
@@ -1007,10 +1008,23 @@ router.post("/strategy-draft", async (req, res) => {
   }
   if (!prompt.trim() || prompt.length > 24000) return res.status(400).json({ success: false, error: "Prompt must contain 1–24,000 characters." });
   try {
-    const keys = readProviderKeys();
-    const key = keys[provider];
-    if (!key) return res.status(409).json({ success: false, code: "PROVIDER_NOT_CONFIGURED", error: `${providerLabels[provider]} API key is not configured in the existing AJ integration settings.` });
-    const result = await requestProvider(provider, key, prompt, 3500);
+    const mappedResult = await runMappedProvider(req, provider, prompt, 3500);
+    let result = mappedResult;
+
+    if (!result) {
+      const keys = readProviderKeys();
+      const key = keys[provider];
+
+      if (!key) {
+        return res.status(409).json({
+          success: false,
+          code: "PROVIDER_NOT_CONFIGURED",
+          error: `${providerLabels[provider]} API key is not configured in the existing AJ integration settings.`
+        });
+      }
+
+      result = await requestProvider(provider, key, prompt, 3500);
+    }
     if (!result.text || result.text.length > 60000) return res.status(502).json({ success: false, error: "Provider returned an empty or oversized strategy draft." });
     return res.json({ success: true, provider, model: result.model, text: result.text });
   } catch (error) {
@@ -1311,15 +1325,19 @@ router.post("/run", async (req, res) => {
     const settings = readSettings(req);
     const keys = readProviderKeys();
     const configured = providerStatus(keys);
+    const mappedProviderSources = await getMappedProviderSources(req);
     const preferred = providerIds.includes(settings.provider) || settings.provider === "puter" ? settings.provider : "auto";
 
+    const isProviderConfigured = (provider) =>
+      Boolean(keys[provider]) || Boolean(mappedProviderSources[provider]);
+
     const candidates = preferred === "auto"
-      ? providerIds.filter((provider) => Boolean(keys[provider]))
-      : preferred === "puter" ? [] : [preferred].filter((provider) => Boolean(keys[provider]));
+      ? providerIds.filter(isProviderConfigured)
+      : preferred === "puter" ? [] : [preferred].filter(isProviderConfigured);
 
     record("info", "provider.configuration_checked", "AI provider configuration checked.", {
       preferredProvider: preferred,
-      configuredProviders: providerIds.filter((provider) => Boolean(keys[provider])),
+      configuredProviders: providerIds.filter(isProviderConfigured),
       candidateProviders: candidates,
     });
 
@@ -1411,7 +1429,8 @@ router.post("/run", async (req, res) => {
       });
 
       try {
-        const response = await requestProvider(provider, keys[provider], prompt);
+        const mappedResponse = await runMappedProvider(req, provider, prompt, 800);
+        const response = mappedResponse || await requestProvider(provider, keys[provider], prompt);
         const validation = validateSentimentOutput(response.text);
 
         record("info", "provider.response_received", "Provider returned a text response.", {
@@ -1560,3 +1579,4 @@ router.post("/run", async (req, res) => {
 });
 
 export default router;
+
