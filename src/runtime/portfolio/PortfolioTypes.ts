@@ -1,16 +1,11 @@
 /****************************************************************************************
- * File:
- * PortfolioTypes.ts
  *
- * Path:
- * src/runtime/portfolio/PortfolioTypes.ts
  *
- * AJ v2 - Portfolio Context Contract
+ * AJ Institutional - Portfolio Context Contract
  *
  * Purpose
- * -------
  * PortfolioTypes defines the canonical portfolio contracts used throughout
- * the AJ v2 Institutional Trading Framework.
+ * the AJ Institutional Institutional Trading Framework.
  *
  * This file centralizes the portfolio context exchanged between the runtime,
  * portfolio management, capital allocation and risk management layers.
@@ -21,7 +16,6 @@
  * calculations.
  *
  * Responsibilities
- * ----------------
  * • Define portfolio market context.
  * • Define account capital contracts.
  * • Define portfolio exposure contracts.
@@ -31,7 +25,6 @@
  * • Provide immutable portfolio context definitions.
  *
  * Functional Areas
- * ----------------
  *
  * Market Context
  * • Trading symbol.
@@ -71,14 +64,12 @@
  * • Sector weight distribution.
  *
  * Inputs
- * ------
  * PortfolioTypes does not consume runtime or market data.
  *
  * It defines the shared portfolio contracts populated by the runtime,
  * portfolio and capital management components.
  *
  * Outputs
- * -------
  * PortfolioTypes exports:
  *
  * Shared Portfolio Contract
@@ -118,7 +109,6 @@
  * • Sector allocation
  *
  * Upstream Dependencies
- * ---------------------
  * PortfolioContext is populated from outputs produced by:
  *
  * • RuntimeEngine
@@ -129,7 +119,6 @@
  * • MarketStateEngine
  *
  * Downstream Consumers
- * --------------------
  * PortfolioContext is consumed by:
  *
  * • RuntimeExecutionEngine
@@ -143,7 +132,6 @@
  * • Reporting Services
  *
  * Design Principles
- * -----------------
  * • Single Responsibility Principle.
  * • Contract-only implementation.
  * • Immutable portfolio context.
@@ -157,7 +145,7 @@
  * • Strongly typed portfolio contracts.
  * • Backward-compatible shared interfaces.
  *
- * AJ v2 Portfolio Pipeline
+ * AJ Institutional Portfolio Pipeline
  *
  * Account Services
  *        │
@@ -186,7 +174,6 @@
  * Portfolio Analytics
  *
  * Notes
- * -----
  * • PortfolioTypes defines portfolio contracts only.
  * • It performs no portfolio calculations.
  * • It performs no capital allocation.
@@ -196,69 +183,55 @@
  * • It performs no portfolio optimization.
  * • It performs no account management.
  * • PortfolioContext is the canonical portfolio transport contract used
- *   throughout the AJ v2 Institutional Trading Framework.
+ *   throughout the AJ Institutional Institutional Trading Framework.
  ****************************************************************************************/
 
 import type { MarketRegime } from "../RuntimeTypes";
 
-//======================================================
 // PORTFOLIO CONTEXT
-//======================================================
 
 export interface PortfolioContext {
 
-    //--------------------------------------------------
-    // MARKET
-    //--------------------------------------------------
+  // MARKET
 
-    symbol: string;
-    marketRegime: MarketRegime;
+  symbol: string;
+  marketRegime: MarketRegime;
 
-    //--------------------------------------------------
-    // ACCOUNT
-    //--------------------------------------------------
+  // ACCOUNT
 
-    accountEquity: number;
-    availableCapital: number;
-    buyingPower: number;
+  accountEquity: number;
+  availableCapital: number;
+  buyingPower: number;
 
-    //--------------------------------------------------
-    // CURRENT PORTFOLIO
-    //--------------------------------------------------
+  // CURRENT PORTFOLIO
 
-    openPositions: number;
-    portfolioExposure: number;
-    sectorExposure: number;
-    correlationExposure: number;
+  openPositions: number;
+  portfolioExposure: number;
+  sectorExposure: number;
+  correlationExposure: number;
 
-    //--------------------------------------------------
-    // RISK
-    //--------------------------------------------------
+  // RISK
 
-    maxPortfolioRisk: number;
-    maxPositionRisk: number;
-    dailyRiskUsed: number;
-    currentDrawdown: number;
-    maxDrawdown: number;
-	maxDrawdownLimit?: number;
+  maxPortfolioRisk: number;
+  maxPositionRisk: number;
+  dailyRiskUsed: number;
+  currentDrawdown: number;
+  maxDrawdown: number;
+  maxDrawdownLimit?: number;
 
-    //--------------------------------------------------
-    // PERFORMANCE
-    //--------------------------------------------------
+  // PERFORMANCE
 
-    winRate: number;
-    profitFactor: number;
+  winRate: number;
+  profitFactor: number;
 
-    //--------------------------------------------------
-    // Phase 12 Compatibility Fields
-    //--------------------------------------------------
+  // Phase 12 Compatibility Fields
 
-    totalCapital?: number;
-    deployedCapital?: number;
-    leverage?: number;
-    atr?: number;
-    exposure?: number;
-    maxExposureLimit?: number;
-    maxAtrLimit?: number;
-    sectorWeights?: Record<string, number>;
+  totalCapital?: number;
+  deployedCapital?: number;
+  leverage?: number;
+  atr?: number;
+  exposure?: number;
+  maxExposureLimit?: number;
+  maxAtrLimit?: number;
+  sectorWeights?: Record<string, number>;
 }

@@ -1,7 +1,3 @@
-//===================================
-// src/pages/Terminal.tsx
-//==================================
-
 import { useCallback, useEffect, useState } from "react";
 import Workspace8 from "../layouts/Workspace8";
 import AJInstitutionalMasterHeader, {
@@ -11,8 +7,16 @@ import AJInstitutionalMasterHeader, {
 } from "../components/AJInstitutionalMasterHeader";
 import { useTheme } from "../theme/useTheme";
 import { useExecutionModeStatus } from "../utils/useExecutionMode";
+import {
+  clearNavigationState,
+  getSelectedFeed,
+  navigateToPage,
+  navigateToWorkspacePage,
+  setNavigationUser,
+  setSelectedFeed,
+} from "../core/navigation/navigationController";
 
-const BROKERS: Array<{ id: AJBrokerId; label: string }> = [
+const BROKERS: Array<{ id: AJBrokerId; label: string; }> = [
   { id: "fyers", label: "FYERS" },
   { id: "indstocks", label: "INDSTOCKS" },
   { id: "dhan", label: "DHAN" },
@@ -21,26 +25,14 @@ const BROKERS: Array<{ id: AJBrokerId; label: string }> = [
 ];
 
 function navigateTo(page: Exclude<AJWorkspacePage, "home">) {
-  const url = new URL(window.location.href);
-  url.searchParams.set("feed", url.searchParams.get("feed") || "fyers");
-
-  if (page === "charts") {
-    url.searchParams.set("page", "livecharts");
-  } else {
-    url.searchParams.set("page", page);
-    url.searchParams.delete("terminal");
-  }
-
-  window.location.assign(url.toString());
+  navigateToWorkspacePage(page);
 }
 
 export default function Terminal() {
   const { theme, toggleTheme } = useTheme();
   const [brokerStatus, setBrokerStatus] = useState<Partial<Record<AJBrokerId, boolean | undefined>>>({});
 
-  const feed = (
-    new URLSearchParams(window.location.search).get("feed") || "fyers"
-  ).toLowerCase() as AJBrokerId;
+  const feed = getSelectedFeed("fyers") as AJBrokerId;
   const executionModeStatus = useExecutionModeStatus(feed);
 
   useEffect(() => {
@@ -75,9 +67,10 @@ export default function Terminal() {
   }, []);
 
   const selectFeed = useCallback((id: AJBrokerId) => {
-    const url = new URL(window.location.href);
-    url.searchParams.set("feed", id);
-    window.location.assign(url.toString());
+    setSelectedFeed(id);
+    window.dispatchEvent(new CustomEvent("aj:broker-change", {
+      detail: { broker: id, feed: id },
+    }));
   }, []);
 
   const brokers: AJBrokerState[] = BROKERS.map((broker) => ({
@@ -90,13 +83,7 @@ export default function Terminal() {
   }));
 
   const goHome = () => {
-    const url = new URL(window.location.href);
-    url.pathname = "/";
-    url.searchParams.delete("page");
-    url.searchParams.delete("terminal");
-    url.searchParams.delete("terminals");
-    url.searchParams.set("feed", url.searchParams.get("feed") || "fyers");
-    window.location.assign(url.toString());
+    navigateToPage("home");
   };
 
   const signOut = async () => {
@@ -108,9 +95,9 @@ export default function Terminal() {
         body: "{}",
       });
     } finally {
-      const url = new URL(window.location.href);
-      url.search = "";
-      window.location.assign(url.toString());
+      clearNavigationState();
+      setNavigationUser(null);
+      window.location.assign("/");
     }
   };
 

@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * EntryRiskResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/RiskQualification/EntryRiskResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Institutional Entry Risk Engine.
+ * Canonical output contract for the AJ Institutional Institutional Entry Risk Engine.
  *
  * Responsibilities:
- * -----------------
  * • Defines the institutional entry plan.
  * • Contains initial risk parameters.
  * • Contains target planning.
@@ -36,117 +31,93 @@
  *          └── Diagnostics
  ****************************************************************************************/
 
-//======================================================
 // ENTRY RISK RESULT
-//======================================================
 
 export interface EntryRiskResult {
 
-    //--------------------------------------------------
-    // ENTRY
-    //--------------------------------------------------
+  // ENTRY
 
-    entryPrice: number | null;
+  entryPrice: number | null;
 
-    tradeDirection:
-        | 1
-        | -1
-        | 0;
+  tradeDirection:
+  | 1
+  | -1
+  | 0;
 
-    //--------------------------------------------------
-    // INITIAL RISK
-    //--------------------------------------------------
+  // INITIAL RISK
 
-    stopLoss: number | null;
+  stopLoss: number | null;
 
-    riskDistance: number;
+  riskDistance: number;
 
-    atrDistance: number;
+  atrDistance: number;
 
-    //--------------------------------------------------
-    // TARGETS
-    //--------------------------------------------------
+  // TARGETS
 
-    tp1: number | null;
+  tp1: number | null;
 
-    tp2: number | null;
+  tp2: number | null;
 
-    tp3: number | null;
+  tp3: number | null;
 
-    rewardRiskRatio: number;
+  rewardRiskRatio: number;
 
-    //--------------------------------------------------
-    // BREAK-EVEN
-    //--------------------------------------------------
+  // BREAK-EVEN
 
-    breakEvenTrigger: number | null;
+  breakEvenTrigger: number | null;
 
-    breakEvenEnabled: boolean;
+  breakEvenEnabled: boolean;
 
-    //--------------------------------------------------
-    // TRAILING
-    //--------------------------------------------------
+  // TRAILING
 
-    trailStart: number | null;
+  trailStart: number | null;
 
-    trailingEnabled: boolean;
+  trailingEnabled: boolean;
 
-    //--------------------------------------------------
-    // EXECUTION
-    //--------------------------------------------------
+  // EXECUTION
 
-    executionAllowed: boolean;
+  executionAllowed: boolean;
 
-    //--------------------------------------------------
-    // VOLATILITY
-    //--------------------------------------------------
+  // VOLATILITY
 
-    atrMultiplier: number;
+  atrMultiplier: number;
 
-    volatilityAdjusted: boolean;
+  volatilityAdjusted: boolean;
 
-    //--------------------------------------------------
-    // QUALITY
-    //--------------------------------------------------
+  // QUALITY
 
-    confidence: number;
+  confidence: number;
 
-    riskScore: number;
+  riskScore: number;
 
-    //--------------------------------------------------
-    // PLAN
-    //--------------------------------------------------
+  // PLAN
 
-    planType:
-        | "STANDARD"
-        | "SCALPING"
-        | "OPTIONS"
-        | "SWING";
+  planType:
+  | "STANDARD"
+  | "SCALPING"
+  | "OPTIONS"
+  | "SWING";
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  // DIAGNOSTICS
 
-    diagnostics: {
+  diagnostics: {
 
-        authorityApproved: boolean;
+    authorityApproved: boolean;
 
-        riskQualified: boolean;
+    riskQualified: boolean;
 
-        trendAligned: boolean;
+    trendAligned: boolean;
 
-        momentumAligned: boolean;
+    momentumAligned: boolean;
 
-        volatilityAccepted: boolean;
+    volatilityAccepted: boolean;
 
-        mtfAligned: boolean;
+    mtfAligned: boolean;
 
-    };
+  };
 
-    //--------------------------------------------------
-    // METADATA
-    //--------------------------------------------------
+  // METADATA
 
-    notes: string[];
+  notes: string[];
 
 }

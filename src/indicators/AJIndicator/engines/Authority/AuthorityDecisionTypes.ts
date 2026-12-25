@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * AuthorityDecisionTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Authority/AuthorityDecisionTypes.ts
  *
  * Purpose:
- * Canonical input contracts and reusable types for the AJ v2
+ * Canonical input contracts and reusable types for the AJ Institutional
  * Authority Decision Engine.
  *
  * The Authority Engine is the final decision layer before
@@ -31,155 +27,127 @@
  * No execution logic belongs here.
  ****************************************************************************************/
 
-//======================================================
 // FINAL ACTION
-//======================================================
 
 export type AuthorityAction =
-    | "BUY"
-    | "SELL"
-    | "WAIT";
+  | "BUY"
+  | "SELL"
+  | "WAIT";
 
-//======================================================
 // TRADE DIRECTION
-//======================================================
 
 export type TradeDirection =
-    | -1
-    | 0
-    | 1;
+  | -1
+  | 0
+  | 1;
 
-//======================================================
 // DECISION GRADE
-//======================================================
 
 export type AuthorityGrade =
-    | "A+"
-    | "A"
-    | "B"
-    | "C"
-    | "REJECT";
+  | "A+"
+  | "A"
+  | "B"
+  | "C"
+  | "REJECT";
 
-//======================================================
 // DECISION INPUT
-//======================================================
 
 export interface AuthorityDecisionInput {
 
-    //--------------------------------------------------
-    // CONFIDENCE
-    //--------------------------------------------------
+  // CONFIDENCE
 
-    confidence: number;
+  confidence: number;
 
-    minimumConfidence: number;
+  minimumConfidence: number;
 
-    //--------------------------------------------------
-    // RISK QUALIFICATION
-    //--------------------------------------------------
+  // RISK QUALIFICATION
 
-    riskApproved: boolean;
+  riskApproved: boolean;
 
-    riskScore: number;
+  riskScore: number;
 
-    //--------------------------------------------------
-    // MULTI-TIMEFRAME
-    //--------------------------------------------------
+  // MULTI-TIMEFRAME
 
-    mtfAgreement: boolean;
+  mtfAgreement: boolean;
 
-    alignmentPercent?: number;
+  alignmentPercent?: number;
 
-    //--------------------------------------------------
-    // STATE MACHINE
-    //--------------------------------------------------
+  // STATE MACHINE
 
-    stateReady: boolean;
+  stateReady: boolean;
 
-    //--------------------------------------------------
-    // TRADE
-    //--------------------------------------------------
+  // TRADE
 
-    tradeDirection: TradeDirection;
+  tradeDirection: TradeDirection;
 
-    //--------------------------------------------------
-    // MARKET CONTEXT
-    //--------------------------------------------------
+  // MARKET CONTEXT
 
-    trendBull?: boolean;
+  trendBull?: boolean;
 
-    trendBear?: boolean;
+  trendBear?: boolean;
 
-    momentumBull?: boolean;
+  momentumBull?: boolean;
 
-    momentumBear?: boolean;
+  momentumBear?: boolean;
 
-    liquidityBull?: boolean;
+  liquidityBull?: boolean;
 
-    liquidityBear?: boolean;
+  liquidityBear?: boolean;
 
-    orderBlockBull?: boolean;
+  orderBlockBull?: boolean;
 
-    orderBlockBear?: boolean;
+  orderBlockBear?: boolean;
 
-    marketTrending?: boolean;
+  marketTrending?: boolean;
 
-    //--------------------------------------------------
-    // OPTIONAL
-    //--------------------------------------------------
+  // OPTIONAL
 
-    metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
 
 }
 
-//======================================================
 // AUTHORITY SUMMARY
-//======================================================
 
 export interface AuthoritySummary {
 
-    action: AuthorityAction;
+  action: AuthorityAction;
 
-    approved: boolean;
+  approved: boolean;
 
-    confidenceReady: boolean;
+  confidenceReady: boolean;
 
-    riskReady: boolean;
+  riskReady: boolean;
 
-    mtfReady: boolean;
+  mtfReady: boolean;
 
-    stateReady: boolean;
+  stateReady: boolean;
 
 }
 
-//======================================================
 // ENGINE CONFIGURATION
-//======================================================
 
 export interface AuthorityConfiguration {
 
-    minimumConfidence: number;
+  minimumConfidence: number;
 
-    requireRiskApproval: boolean;
+  requireRiskApproval: boolean;
 
-    requireMTFAgreement: boolean;
+  requireMTFAgreement: boolean;
 
-    requireStateReady: boolean;
+  requireStateReady: boolean;
 
 }
 
-//======================================================
 // DEFAULT CONFIGURATION
-//======================================================
 
 export const DefaultAuthorityConfiguration: AuthorityConfiguration = {
 
-    minimumConfidence: 75,
+  minimumConfidence: 75,
 
-    requireRiskApproval: true,
+  requireRiskApproval: true,
 
-    requireMTFAgreement: true,
+  requireMTFAgreement: true,
 
-    requireStateReady: true
+  requireStateReady: true
 
 };

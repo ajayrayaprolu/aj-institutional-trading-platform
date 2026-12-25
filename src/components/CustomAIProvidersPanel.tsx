@@ -1,6 +1,3 @@
-//==================================================
-// File : src\components\CustomAIProvidersPanel.tsx
-//===================================================
 import { useEffect, useState, type FormEvent } from "react";
 import { useTheme } from "../theme/ThemeContext";
 
@@ -36,7 +33,7 @@ type Connection = {
   lastTestStatus?: string;
 };
 
-const protocols: Array<{ value: Protocol; label: string }> = [
+const protocols: Array<{ value: Protocol; label: string; }> = [
   { value: "openai-chat", label: "OpenAI-compatible Chat Completions" },
   { value: "openai-responses", label: "OpenAI Responses API" },
   { value: "anthropic-messages", label: "Anthropic Messages API" },
@@ -44,7 +41,7 @@ const protocols: Array<{ value: Protocol; label: string }> = [
   { value: "ollama-chat", label: "Ollama Chat API" },
 ];
 
-const authTypes: Array<{ value: AuthType; label: string }> = [
+const authTypes: Array<{ value: AuthType; label: string; }> = [
   { value: "none", label: "No authentication" },
   { value: "bearer", label: "Bearer token" },
   { value: "api-key", label: "API key (provider header)" },
@@ -54,39 +51,39 @@ const authTypes: Array<{ value: AuthType; label: string }> = [
 function getPanelStyles(light: boolean) {
   const palette = light
     ? {
-        panel: "#ffffff",
-        card: "#ffffff",
-        field: "#f8fafc",
-        border: "#dbe4f0",
-        text: "#14233b",
-        muted: "#52647d",
-        button: "#f1f5f9",
-        accent: "#0878f9",
-        badge: "#eff6ff",
-        badgeText: "#1d4ed8",
-        success: "#047857",
-        warning: "#b45309",
-        danger: "#b91c1c",
-        error: "#b91c1c",
-        notice: "#047857",
-      }
+      panel: "#ffffff",
+      card: "#ffffff",
+      field: "#f8fafc",
+      border: "#dbe4f0",
+      text: "#14233b",
+      muted: "#52647d",
+      button: "#f1f5f9",
+      accent: "#0878f9",
+      badge: "#eff6ff",
+      badgeText: "#1d4ed8",
+      success: "#047857",
+      warning: "#b45309",
+      danger: "#b91c1c",
+      error: "#b91c1c",
+      notice: "#047857",
+    }
     : {
-        panel: "var(--aj-panel, #0b1426)",
-        card: "#0b1426",
-        field: "#071426",
-        border: "#29415f",
-        text: "#e6f0ff",
-        muted: "#9fb2cc",
-        button: "#10243c",
-        accent: "#60a5fa",
-        badge: "#172f4d",
-        badgeText: "#bfdbfe",
-        success: "#6ee7b7",
-        warning: "#fbbf24",
-        danger: "#fca5a5",
-        error: "#ff8993",
-        notice: "#54e0b3",
-      };
+      panel: "var(--aj-panel, #0b1426)",
+      card: "#0b1426",
+      field: "#071426",
+      border: "#29415f",
+      text: "#e6f0ff",
+      muted: "#9fb2cc",
+      button: "#10243c",
+      accent: "#60a5fa",
+      badge: "#172f4d",
+      badgeText: "#bfdbfe",
+      success: "#6ee7b7",
+      warning: "#fbbf24",
+      danger: "#fca5a5",
+      error: "#ff8993",
+      notice: "#54e0b3",
+    };
 
   return {
     palette,
@@ -180,7 +177,7 @@ export default function CustomAIProvidersPanel() {
   const load = async () => {
     setLoading(true);
     try {
-      const data = await api<{ connections?: Connection[] }>("/api/ai-providers");
+      const data = await api<{ connections?: Connection[]; }>("/api/ai-providers");
       setConnections(Array.isArray(data.connections) ? data.connections : []);
       setError("");
     } catch (e) {
@@ -191,17 +188,17 @@ export default function CustomAIProvidersPanel() {
   };
 
   useEffect(() => {
-  let active = true;
+    let active = true;
 
-  void Promise.resolve().then(async () => {
-    if (!active) return;
-    await load();
-  });
+    void Promise.resolve().then(async () => {
+      if (!active) return;
+      await load();
+    });
 
-  return () => {
-    active = false;
-  };
-}, []);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function edit(connection: Connection) {
     setEditingId(connection.id);
@@ -255,22 +252,22 @@ export default function CustomAIProvidersPanel() {
         },
       );
 
-	  const savedRecord =
-	  saved !== null && typeof saved === "object"
-		  ? saved as Record<string, unknown>
-		  : {};
-	  
-	  const nestedConnection =
-	  savedRecord.connection !== null && typeof savedRecord.connection === "object"
-		  ? savedRecord.connection as Record<string, unknown>
-		  : savedRecord.data !== null && typeof savedRecord.data === "object"
-		  ? savedRecord.data as Record<string, unknown>
-		  : savedRecord;
-	  
-	  const id =
-	  typeof nestedConnection.id === "string"
-		  ? nestedConnection.id
-		  : editingId || "";
+      const savedRecord =
+        saved !== null && typeof saved === "object"
+          ? saved as Record<string, unknown>
+          : {};
+
+      const nestedConnection =
+        savedRecord.connection !== null && typeof savedRecord.connection === "object"
+          ? savedRecord.connection as Record<string, unknown>
+          : savedRecord.data !== null && typeof savedRecord.data === "object"
+            ? savedRecord.data as Record<string, unknown>
+            : savedRecord;
+
+      const id =
+        typeof nestedConnection.id === "string"
+          ? nestedConnection.id
+          : editingId || "";
 
       if (!id) {
         throw new Error("The server saved the connection but did not return its connection ID.");
@@ -299,7 +296,7 @@ export default function CustomAIProvidersPanel() {
     setError("");
     setNotice("");
     try {
-      const result = await api<{ success?: boolean; message?: string }>(
+      const result = await api<{ success?: boolean; message?: string; }>(
         `/api/ai-providers/connections/${encodeURIComponent(connection.id)}/test`,
         { method: "POST", body: "{}" },
       );
@@ -317,7 +314,7 @@ export default function CustomAIProvidersPanel() {
     setError("");
     setNotice("");
     try {
-      const result = await api<{ models?: Model[] }>(
+      const result = await api<{ models?: Model[]; }>(
         `/api/ai-providers/connections/${encodeURIComponent(connection.id)}/models`,
         { method: "POST", body: "{}" },
       );
@@ -473,4 +470,3 @@ export default function CustomAIProvidersPanel() {
     </section>
   );
 }
-

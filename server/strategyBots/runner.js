@@ -1,4 +1,3 @@
-// File : server/strategyBots/runner.js
 'use strict';
 import { ist, tfMinutes, timeGate, evaluateSignal, buildEntry, managePosition } from './engine.js';
 
@@ -143,16 +142,20 @@ class StrategyBotRunner {
         const tag = `${tradeId}:entry`;
         const res = await this.send(bot, scope, inst, 'BUY', requestedQuantity, tag);
         const filledQuantity = Math.min(requestedQuantity, res.filledQuantity);
-        const entrySpec = { id: tradeId, underlying: sym, side: sig.side, instrument: inst, reason: sig.reason,
-          sl: e.sl, R: e.R, lotSize: e.lotSize, openedAt: Date.now(), mode: bot.mode };
+        const entrySpec = {
+          id: tradeId, underlying: sym, side: sig.side, instrument: inst, reason: sig.reason,
+          sl: e.sl, R: e.R, lotSize: e.lotSize, openedAt: Date.now(), mode: bot.mode
+        };
         if (filledQuantity > 0) {
           this.recordEntryFill(st, entrySpec, filledQuantity, res.fill, res.orderId);
           await this.notify(bot, `BUY ${inst.symbol}`, `${filledQuantity} units @ ${res.fill}, SL ${e.sl} - ${sig.reason}`);
         }
         if (res.pending) {
-          st.pendingOrders.push({ kind: 'entry', ...entrySpec, requestedQuantity, appliedFilledQuantity: filledQuantity,
+          st.pendingOrders.push({
+            kind: 'entry', ...entrySpec, requestedQuantity, appliedFilledQuantity: filledQuantity,
             appliedFillValue: filledQuantity * (res.fill || 0), orderId: res.orderId, brokerOrderId: res.brokerOrderId,
-            clientRequestId: tag, orderIds: [res.orderId], tradeCounted: filledQuantity > 0, mode: bot.mode });
+            clientRequestId: tag, orderIds: [res.orderId], tradeCounted: filledQuantity > 0, mode: bot.mode
+          });
           if (filledQuantity > 0) st.tradesToday += 1;
           this.log(st, `ENTRY ${inst.symbol} order submitted; waiting for broker fill confirmation (${res.orderId}).`);
         } else if (filledQuantity > 0) {
@@ -214,9 +217,11 @@ class StrategyBotRunner {
     const filledQuantity = Math.min(quantity, res.filledQuantity);
     if (filledQuantity > 0) await this.applyExitFill(bot, st, pos, filledQuantity, res.fill, reason, res.orderId);
     pos.exitNumber = (pos.exitNumber || 0) + 1;
-    if (res.pending) st.pendingOrders.push({ kind: 'exit', positionId: pos.id, instrument: pos.instrument, reason,
+    if (res.pending) st.pendingOrders.push({
+      kind: 'exit', positionId: pos.id, instrument: pos.instrument, reason,
       requestedQuantity: quantity, appliedFilledQuantity: filledQuantity, appliedFillValue: filledQuantity * (res.fill || 0),
-      orderId: res.orderId, brokerOrderId: res.brokerOrderId, clientRequestId: tag, mode: bot.mode });
+      orderId: res.orderId, brokerOrderId: res.brokerOrderId, clientRequestId: tag, mode: bot.mode
+    });
     else if (filledQuantity <= 0) throw new Error('Exit order returned without a confirmed fill or pending broker status.');
   }
 

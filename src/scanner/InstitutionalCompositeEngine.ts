@@ -1,13 +1,12 @@
-// File : src/scanner/InstitutionalCompositeEngine.ts
 import type {
   ScanResult
 }
-from "./ScannerTypes";
+  from "./ScannerTypes";
 
 import {
   InstitutionalScoring
 }
-from "./InstitutionalScoring";
+  from "./InstitutionalScoring";
 
 export class InstitutionalCompositeEngine {
 

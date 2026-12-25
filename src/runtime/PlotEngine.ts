@@ -1,9 +1,5 @@
-//==================================
-// src/runtime/PlotEngine.ts
-//==================================
-
-import type {Candle} from "../types/Candle";
-import {IndicatorRuntime} from "./IndicatorRuntime";
+import type { Candle } from "../types/Candle";
+import { IndicatorRuntime } from "./IndicatorRuntime";
 
 export interface PlotSeries {
   name: string;
@@ -26,30 +22,30 @@ export class PlotEngine {
 
     if (!result)
       return null;
-  
+
     // Candle input selects the legacy runtime path. Validate its untyped
     // output before treating it as numeric plot data.
     const values: number[] =
-        result.type === "legacy" &&
+      result.type === "legacy" &&
         Array.isArray(result.values) &&
         result.values.every(
           (value: unknown): value is number => typeof value === "number"
         )
-          ? result.values
-          : [];
-    
+        ? result.values
+        : [];
+
     const offset =
-        candles.length -
-        values.length;
+      candles.length -
+      values.length;
 
     return {
       name: indicatorName,
-        points:
-            values.map(
-            (
-                value: number,
-                index: number
-            ) => ({
+      points:
+        values.map(
+          (
+            value: number,
+            index: number
+          ) => ({
             time:
               candles[
                 index + offset
@@ -60,5 +56,3 @@ export class PlotEngine {
     };
   }
 }
-
-

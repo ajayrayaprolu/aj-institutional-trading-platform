@@ -1,19 +1,15 @@
 /****************************************************************************************
- * File:
- * MarketStateTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/MarketState/MarketStateTypes.ts
  *
  * Purpose:
- * Defines the canonical input contract for the AJ v2 MarketStateEngine.
+ * Defines the canonical input contract for the AJ Institutional MarketStateEngine.
  *
  * Responsibility:
  * Supplies only raw market data and derived indicator values required
  * to classify the current market regime. This file contains no business
  * logic or calculations.
  *
- * AJ v2 Architecture
+ * AJ Institutional Architecture
  *
  * Raw Market Data
  *      │
@@ -23,130 +19,108 @@
  * OrderFlowEngine
  ****************************************************************************************/
 
-//======================================================
 // MARKET STATE INPUT
-//======================================================
 
 export interface MarketStateInput {
 
-    //--------------------------------------------------
-    // SYMBOL
-    //--------------------------------------------------
+  // SYMBOL
 
-    symbol: string;
+  symbol: string;
 
-    exchange: string;
+  exchange: string;
 
-    timeframe: string;
+  timeframe: string;
 
-    //--------------------------------------------------
-    // TIME
-    //--------------------------------------------------
+  // TIME
 
-    currentTime: number;
+  currentTime: number;
 
-    sessionOpen: number;
+  sessionOpen: number;
 
-    sessionClose: number;
+  sessionClose: number;
 
-    sessionName: string;
+  sessionName: string;
 
-    //--------------------------------------------------
-    // PRICE
-    //--------------------------------------------------
+  // PRICE
 
-    open: number;
+  open: number;
 
-    high: number;
+  high: number;
 
-    low: number;
+  low: number;
 
-    close: number;
+  close: number;
 
-    previousClose: number;
+  previousClose: number;
 
-    previousHigh: number;
+  previousHigh: number;
 
-    previousLow: number;
+  previousLow: number;
 
-    dayHigh: number;
+  dayHigh: number;
 
-    dayLow: number;
+  dayLow: number;
 
-    //--------------------------------------------------
-    // VOLUME
-    //--------------------------------------------------
+  // VOLUME
 
-    currentVolume: number;
+  currentVolume: number;
 
-    averageVolume: number;
+  averageVolume: number;
 
-    //--------------------------------------------------
-    // TREND INDICATORS
-    //--------------------------------------------------
+  // TREND INDICATORS
 
-    ema20: number;
+  ema20: number;
 
-    ema50: number;
+  ema50: number;
 
-    ema200: number;
+  ema200: number;
 
-    ema20Slope: number;
+  ema20Slope: number;
 
-    ema50Slope: number;
+  ema50Slope: number;
 
-    ema200Slope: number;
+  ema200Slope: number;
 
-    //--------------------------------------------------
-    // MOMENTUM
-    //--------------------------------------------------
+  // MOMENTUM
 
-    adx: number;
+  adx: number;
 
-    rsi: number;
+  rsi: number;
 
-    //--------------------------------------------------
-    // VOLATILITY
-    //--------------------------------------------------
+  // VOLATILITY
 
-    atr: number;
+  atr: number;
 
-    averageATR: number;
+  averageATR: number;
 
-    //--------------------------------------------------
-    // MARKET CONTEXT
-    //--------------------------------------------------
+  // MARKET CONTEXT
 
-    gapUp: boolean;
+  gapUp: boolean;
 
-    gapDown: boolean;
+  gapDown: boolean;
 
-    insideBar: boolean;
+  insideBar: boolean;
 
-    outsideBar: boolean;
+  outsideBar: boolean;
 
-    //--------------------------------------------------
-    // OPTIONAL MARKET INFORMATION
-    //--------------------------------------------------
+  // OPTIONAL MARKET INFORMATION
 
-    vix?: number;
+  vix?: number;
 
-    indiaVix?: number;
+  indiaVix?: number;
 
-    newsEvent?: boolean;
+  newsEvent?: boolean;
 
-    economicEvent?: boolean;
+  economicEvent?: boolean;
 
-    //--------------------------------------------------
-    // FUTURE EXTENSIONS
-    //--------------------------------------------------
+  // FUTURE EXTENSIONS
 
-    marketOpen?: boolean;
+  marketOpen?: boolean;
 
-    marketClose?: boolean;
+  marketClose?: boolean;
 
-    broker?: string;
+  broker?: string;
 
-    datasource?: string;
+  datasource?: string;
 
 }

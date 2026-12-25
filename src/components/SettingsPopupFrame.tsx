@@ -1,10 +1,7 @@
-//======================================
-// src/components/SettingsPopupFrame.tsx
 // Shared frame for indicator settings popups.
 //  - opens just below the chart toolbar (top = px from the top of the window)
 //  - header and footer stay fixed, only the body scrolls, so the OK button is
 //    always visible, whatever the window height
-//======================================
 
 import { createPortal } from "react-dom";
 import type { ReactNode } from "react";

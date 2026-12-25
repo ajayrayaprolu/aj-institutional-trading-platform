@@ -1,7 +1,5 @@
 #!/usr/bin/env node
-// File : server/utils/brokerintegration/diagnose-settings.mjs
 // Run:   node server\utils\brokerintegration\diagnose-settings.mjs
-//
 // Finds out WHY "Configuration save failed. The SQLite transaction failed" happens when saving broker keys
 // (Dhan or any other). Nothing is modified: the one write test runs inside a transaction that is always rolled back.
 // Secrets are never printed: only key NAMES, counts, ids shortened to 8 characters and a short key fingerprint.

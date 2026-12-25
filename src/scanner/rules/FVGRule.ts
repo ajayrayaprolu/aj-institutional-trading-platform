@@ -1,6 +1,5 @@
-// File : src/scanner/rules/FVGRule.ts
 import type { Candle }
-from "../../types/Candle";
+  from "../../types/Candle";
 
 export function FVGRule(
   candles: Candle[]
@@ -14,12 +13,12 @@ export function FVGRule(
 
   const c1 =
     candles[
-      candles.length - 3
+    candles.length - 3
     ];
 
   const c3 =
     candles[
-      candles.length - 1
+    candles.length - 1
     ];
 
   if (

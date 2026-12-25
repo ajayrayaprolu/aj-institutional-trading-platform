@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * TrailingEngine.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Execution/TrailingEngine.ts
  *
  * Purpose:
- * Canonical institutional trailing-stop engine for AJ v2.
+ * Canonical institutional trailing-stop engine for AJ Institutional.
  *
  * Responsibilities:
- * -----------------
  * • Break-even trailing
  * • ATR trailing
  * • Swing trailing
@@ -34,330 +29,298 @@
  *
  ****************************************************************************************/
 
-import type {ExecutionContext} from "./ExecutionTypes";
-import type {TradeManagementResult} from "./TradeManagementResult";
+import type { ExecutionContext } from "./ExecutionTypes";
+import type { TradeManagementResult } from "./TradeManagementResult";
 
-//======================================================
 // RESULT
-//======================================================
 
 export interface TrailingResult {
 
-    //--------------------------------------------------
-    // STATUS
-    //--------------------------------------------------
+  // STATUS
 
-    trailingActive:boolean;
+  trailingActive: boolean;
 
-    trailingMode:
-        | "NONE"
-        | "BREAKEVEN"
-        | "ATR"
-        | "SWING"
-        | "STRUCTURE";
+  trailingMode:
+  | "NONE"
+  | "BREAKEVEN"
+  | "ATR"
+  | "SWING"
+  | "STRUCTURE";
 
-    //--------------------------------------------------
-    // LEVELS
-    //--------------------------------------------------
+  // LEVELS
 
-    trailingStop:number;
+  trailingStop: number;
 
-    trailDistance:number;
+  trailDistance: number;
 
-    breakEvenPrice?:number;
+  breakEvenPrice?: number;
 
-    //--------------------------------------------------
-    // QUALITY
-    //--------------------------------------------------
+  // QUALITY
 
-    trailQuality:number;
+  trailQuality: number;
 
-    tighteningFactor:number;
+  tighteningFactor: number;
 
 }
 
-//======================================================
 // ENGINE
-//======================================================
 
 export class TrailingEngine {
 
-    //--------------------------------------------------
-    // DEFAULT PARAMETERS
-    //--------------------------------------------------
+  // DEFAULT PARAMETERS
 
-    private static readonly ATR_FACTOR = 1.50;
+  private static readonly ATR_FACTOR = 1.50;
 
-    private static readonly TIGHTEN_FACTOR = 0.75;
+  private static readonly TIGHTEN_FACTOR = 0.75;
 
-    //--------------------------------------------------
-    // EVALUATE
-    //--------------------------------------------------
+  // EVALUATE
 
-    static evaluate(
+  static evaluate(
 
-        ctx:ExecutionContext,
+    ctx: ExecutionContext,
 
-        trade:TradeManagementResult
+    trade: TradeManagementResult
 
-    ):TrailingResult {
+  ): TrailingResult {
 
-        //--------------------------------------------------
-        // DEFAULT
-        //--------------------------------------------------
+    // DEFAULT
 
-        if(
+    if (
 
-            !trade.trailingAllowed
+      !trade.trailingAllowed
 
-        ){
+    ) {
 
-            return{
+      return {
 
-                trailingActive:false,
+        trailingActive: false,
 
-                trailingMode:"NONE",
+        trailingMode: "NONE",
 
-                trailingStop:ctx.slPrice,
+        trailingStop: ctx.slPrice,
 
-                trailDistance:0,
+        trailDistance: 0,
 
-                breakEvenPrice:ctx.entryPrice,
+        breakEvenPrice: ctx.entryPrice,
 
-                trailQuality:0,
+        trailQuality: 0,
 
-                tighteningFactor:1
+        tighteningFactor: 1
 
-            };
+      };
 
-        }
+    }
 
-        //--------------------------------------------------
-        // ATR
-        //--------------------------------------------------
+    // ATR
 
-        const atr =
+    const atr =
 
-            Math.max(
+      Math.max(
 
-                ctx.atr,
+        ctx.atr,
 
-                0.000001
+        0.000001
 
-            );
+      );
 
-        //--------------------------------------------------
-        // INITIAL VALUES
-        //--------------------------------------------------
+    // INITIAL VALUES
 
-        let trailingStop =
+    let trailingStop =
 
-            ctx.slPrice;
+      ctx.slPrice;
 
-        let trailingMode:
+    let trailingMode:
 
-            TrailingResult["trailingMode"] =
+      TrailingResult["trailingMode"] =
 
-            "BREAKEVEN";
+      "BREAKEVEN";
 
-        let tighteningFactor =
+    let tighteningFactor =
 
-            1;
+      1;
 
-        //--------------------------------------------------
-        // BREAK EVEN
-        //--------------------------------------------------
+    // BREAK EVEN
 
-        if(
+    if (
 
-            trade.tp1Hit
+      trade.tp1Hit
 
-        ){
+    ) {
 
-            trailingStop =
+      trailingStop =
 
-                trade.breakEvenPrice;
+        trade.breakEvenPrice;
 
-        }
+    }
 
-        //--------------------------------------------------
-        // ATR TRAILING
-        //--------------------------------------------------
+    // ATR TRAILING
 
-        if(
+    if (
 
-            trade.tp2Hit
+      trade.tp2Hit
 
-        ){
+    ) {
 
-            tighteningFactor =
+      tighteningFactor =
 
-                this.TIGHTEN_FACTOR;
+        this.TIGHTEN_FACTOR;
 
-            if(
+      if (
 
-                ctx.tradeDir>0
+        ctx.tradeDir > 0
 
-            ){
+      ) {
 
-                trailingStop =
+        trailingStop =
 
-                    Math.max(
-
-                        trailingStop,
-
-                        ctx.high -
-
-                        atr *
-
-                        this.ATR_FACTOR *
-
-                        tighteningFactor
-
-                    );
-
-            }
-
-            else if(
-
-                ctx.tradeDir<0
-
-            ){
-
-                trailingStop =
-
-                    Math.min(
-
-                        trailingStop,
-
-                        ctx.low +
-
-                        atr *
-
-                        this.ATR_FACTOR *
-
-                        tighteningFactor
-
-                    );
-
-            }
-
-            trailingMode =
-
-                "ATR";
-
-        }
-
-        //--------------------------------------------------
-        // STRUCTURE TRAILING
-        //--------------------------------------------------
-
-        if(
-
-            trade.tp3Hit
-
-        ){
-
-            trailingMode =
-
-                "STRUCTURE";
-
-        }
-
-        //--------------------------------------------------
-        // NEVER LOOSEN STOP
-        //--------------------------------------------------
-
-        if(
-
-            ctx.tradeDir>0
-
-        ){
-
-            trailingStop =
-
-                Math.max(
-
-                    trailingStop,
-
-                    ctx.slPrice
-
-                );
-
-        }
-
-        else if(
-
-            ctx.tradeDir<0
-
-        ){
-
-            trailingStop =
-
-                Math.min(
-
-                    trailingStop,
-
-                    ctx.slPrice
-
-                );
-
-        }
-
-        //--------------------------------------------------
-        // QUALITY
-        //--------------------------------------------------
-
-        const trailDistance =
-
-            Math.abs(
-
-                ctx.entryPrice -
-
-                trailingStop
-
-            );
-
-        const trailQuality =
-
-            trade.tp3Hit
-
-                ?100
-
-                :trade.tp2Hit
-
-                    ?85
-
-                    :trade.tp1Hit
-
-                        ?70
-
-                        :50;
-
-        //--------------------------------------------------
-        // RESULT
-        //--------------------------------------------------
-
-        return{
-
-            trailingActive:true,
-
-            trailingMode,
+          Math.max(
 
             trailingStop,
 
-            trailDistance,
+            ctx.high -
 
-            breakEvenPrice:
+            atr *
 
-                trade.breakEvenPrice,
-
-            trailQuality,
+            this.ATR_FACTOR *
 
             tighteningFactor
 
-        };
+          );
+
+      }
+
+      else if (
+
+        ctx.tradeDir < 0
+
+      ) {
+
+        trailingStop =
+
+          Math.min(
+
+            trailingStop,
+
+            ctx.low +
+
+            atr *
+
+            this.ATR_FACTOR *
+
+            tighteningFactor
+
+          );
+
+      }
+
+      trailingMode =
+
+        "ATR";
 
     }
+
+    // STRUCTURE TRAILING
+
+    if (
+
+      trade.tp3Hit
+
+    ) {
+
+      trailingMode =
+
+        "STRUCTURE";
+
+    }
+
+    // NEVER LOOSEN STOP
+
+    if (
+
+      ctx.tradeDir > 0
+
+    ) {
+
+      trailingStop =
+
+        Math.max(
+
+          trailingStop,
+
+          ctx.slPrice
+
+        );
+
+    }
+
+    else if (
+
+      ctx.tradeDir < 0
+
+    ) {
+
+      trailingStop =
+
+        Math.min(
+
+          trailingStop,
+
+          ctx.slPrice
+
+        );
+
+    }
+
+    // QUALITY
+
+    const trailDistance =
+
+      Math.abs(
+
+        ctx.entryPrice -
+
+        trailingStop
+
+      );
+
+    const trailQuality =
+
+      trade.tp3Hit
+
+        ? 100
+
+        : trade.tp2Hit
+
+          ? 85
+
+          : trade.tp1Hit
+
+            ? 70
+
+            : 50;
+
+    // RESULT
+
+    return {
+
+      trailingActive: true,
+
+      trailingMode,
+
+      trailingStop,
+
+      trailDistance,
+
+      breakEvenPrice:
+
+        trade.breakEvenPrice,
+
+      trailQuality,
+
+      tighteningFactor
+
+    };
+
+  }
 
 }

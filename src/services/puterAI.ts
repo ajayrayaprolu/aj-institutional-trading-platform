@@ -1,5 +1,3 @@
-// File : src/services/puterAI.ts
-// AJ_PUTER_BROWSER_AI_SERVICE_V2
 // Browser-only Puter auth. Never exports or stores Puter auth tokens.
 export const PUTER_AI_MODELS = [
   { value: "gpt-6-luna", label: "GPT-6 Luna (tested)" },
@@ -15,13 +13,13 @@ export type PuterModelId = typeof PUTER_AI_MODELS[number]["value"];
 
 type PuterRuntime = {
   auth?: {
-    signIn?: (options?: { request_auth?: boolean; attempt_temp_user_creation?: boolean }) => Promise<unknown>;
+    signIn?: (options?: { request_auth?: boolean; attempt_temp_user_creation?: boolean; }) => Promise<unknown>;
     isSignedIn?: () => boolean | Promise<boolean>;
-    getUser?: () => Promise<{ username?: string; uuid?: string; email?: string; [key: string]: unknown }>;
+    getUser?: () => Promise<{ username?: string; uuid?: string; email?: string;[key: string]: unknown; }>;
     signOut?: () => void | Promise<void>;
   };
   ai?: {
-    chat?: (prompt: string, options: { model: string }) => Promise<unknown>;
+    chat?: (prompt: string, options: { model: string; }) => Promise<unknown>;
   };
 };
 
@@ -104,13 +102,13 @@ export async function connectPuterAccount(): Promise<boolean> {
 function extractPuterText(result: unknown): string {
   if (typeof result === "string") return result.trim();
   if (!result || typeof result !== "object") return "";
-  const object = result as { message?: { content?: unknown }; content?: unknown; text?: unknown };
+  const object = result as { message?: { content?: unknown; }; content?: unknown; text?: unknown; };
   const candidate = object.message?.content ?? object.content ?? object.text;
   if (typeof candidate === "string") return candidate.trim();
   if (Array.isArray(candidate)) {
     return candidate.map((part) => {
       if (typeof part === "string") return part;
-      if (part && typeof part === "object" && "text" in part && typeof (part as { text?: unknown }).text === "string") return (part as { text: string }).text;
+      if (part && typeof part === "object" && "text" in part && typeof (part as { text?: unknown; }).text === "string") return (part as { text: string; }).text;
       return "";
     }).join("").trim();
   }

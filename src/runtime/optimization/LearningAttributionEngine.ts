@@ -1,220 +1,199 @@
-// File : src/runtime/optimization/LearningAttributionEngine.ts
-//======================================================
 // LearningAttributionEngine.ts
 // Part 1
 // Phase 13
 // Trade Attribution Intelligence
-//======================================================
 
 import { MarketRegime } from "../RuntimeTypes";
 
-//======================================================
 // LEARNING INPUT
-//======================================================
 
 export interface LearningAttributionInput {
 
-    aiConfidence: number;
+  aiConfidence: number;
 
-    executionConfidence: number;
+  executionConfidence: number;
 
-    institutionalScore: number;
+  institutionalScore: number;
 
-    tradeScore: number;
+  tradeScore: number;
 
-    executionAllowed: boolean;
+  executionAllowed: boolean;
 
-    win: boolean;
+  win: boolean;
 
-    riskReward: number;
+  riskReward: number;
 
-    marketRegime: MarketRegime;
+  marketRegime: MarketRegime;
 
 }
 
-//======================================================
 // RESULT
-//======================================================
 
 export interface LearningAttributionResult {
 
-    overallScore: number;
+  overallScore: number;
 
-    aiContribution: number;
+  aiContribution: number;
 
-    executionContribution: number;
+  executionContribution: number;
 
-    institutionalContribution: number;
+  institutionalContribution: number;
 
-    tradeContribution: number;
+  tradeContribution: number;
 
-    regimeContribution: number;
+  regimeContribution: number;
 
-    riskContribution: number;
+  riskContribution: number;
 
-    dominantFactor: string;
+  dominantFactor: string;
 
-    improvementArea: string;
+  improvementArea: string;
 
 }
 
-//======================================================
 // ENGINE
-//======================================================
 
 export class LearningAttributionEngine {
 
-    //--------------------------------------------------
-    // CLAMP
-    //--------------------------------------------------
+  // CLAMP
 
-    private static clamp(
-        value: number,
-        min: number,
-        max: number
-    ): number {
+  private static clamp(
+    value: number,
+    min: number,
+    max: number
+  ): number {
 
-        return Math.max(
-            min,
-            Math.min(max, value)
-        );
+    return Math.max(
+      min,
+      Math.min(max, value)
+    );
 
-    }
+  }
 
-    //--------------------------------------------------
-    // REGIME SCORE
-    //--------------------------------------------------
+  // REGIME SCORE
 
-    private static regimeContribution(
-        regime: MarketRegime
-    ): number {
+  private static regimeContribution(
+    regime: MarketRegime
+  ): number {
 
-        switch (regime) {
+    switch (regime) {
 
-            case MarketRegime.TRENDING:
-                return 90;
+      case MarketRegime.TRENDING:
+        return 90;
 
-            case MarketRegime.BREAKOUT:
-                return 85;
+      case MarketRegime.BREAKOUT:
+        return 85;
 
-            case MarketRegime.REVERSAL:
-                return 65;
+      case MarketRegime.REVERSAL:
+        return 65;
 
-            case MarketRegime.RANGING:
-                return 45;
+      case MarketRegime.RANGING:
+        return 45;
 
-            default:
-                return 50;
-
-        }
+      default:
+        return 50;
 
     }
 
-    //--------------------------------------------------
-    // PART 2 CONTINUES
-    //--------------------------------------------------
-	//--------------------------------------------------
-    // DOMINANT FACTOR
-    //--------------------------------------------------
+  }
 
-    private static dominantFactor(
-        values: Record<string, number>
-    ): string {
+  // PART 2 CONTINUES
+  // DOMINANT FACTOR
 
-        return Object.entries(values)
-            .sort((a, b) => b[1] - a[1])[0][0];
+  private static dominantFactor(
+    values: Record<string, number>
+  ): string {
 
-    }
+    return Object.entries(values)
+      .sort((a, b) => b[1] - a[1])[0][0];
 
-    //--------------------------------------------------
-    // IMPROVEMENT AREA
-    //--------------------------------------------------
+  }
 
-    private static improvementArea(
-        values: Record<string, number>
-    ): string {
+  // IMPROVEMENT AREA
 
-        return Object.entries(values)
-            .sort((a, b) => a[1] - b[1])[0][0];
+  private static improvementArea(
+    values: Record<string, number>
+  ): string {
 
-    }
+    return Object.entries(values)
+      .sort((a, b) => a[1] - b[1])[0][0];
 
-    //--------------------------------------------------
-    // MAIN ENGINE
-    //--------------------------------------------------
+  }
 
-    static evaluate(
-        input: LearningAttributionInput
-    ): LearningAttributionResult {
+  // MAIN ENGINE
 
-        const aiContribution =
-            this.clamp(input.aiConfidence, 0, 100);
+  static evaluate(
+    input: LearningAttributionInput
+  ): LearningAttributionResult {
 
-        const executionContribution =
-            this.clamp(input.executionConfidence, 0, 100);
+    const aiContribution =
+      this.clamp(input.aiConfidence, 0, 100);
 
-        const institutionalContribution =
-            this.clamp(input.institutionalScore, 0, 100);
+    const executionContribution =
+      this.clamp(input.executionConfidence, 0, 100);
 
-        const tradeContribution =
-            this.clamp(input.tradeScore, 0, 100);
+    const institutionalContribution =
+      this.clamp(input.institutionalScore, 0, 100);
 
-        const regimeContribution =
-            this.regimeContribution(input.marketRegime);
+    const tradeContribution =
+      this.clamp(input.tradeScore, 0, 100);
 
-        const riskContribution =
-            this.clamp(input.riskReward * 20, 0, 100);
+    const regimeContribution =
+      this.regimeContribution(input.marketRegime);
 
-        const overallScore =
-            Math.round(
-                aiContribution * 0.20 +
-                executionContribution * 0.20 +
-                institutionalContribution * 0.20 +
-                tradeContribution * 0.20 +
-                regimeContribution * 0.10 +
-                riskContribution * 0.10
-            );
+    const riskContribution =
+      this.clamp(input.riskReward * 20, 0, 100);
 
-        const factors = {
+    const overallScore =
+      Math.round(
+        aiContribution * 0.20 +
+        executionContribution * 0.20 +
+        institutionalContribution * 0.20 +
+        tradeContribution * 0.20 +
+        regimeContribution * 0.10 +
+        riskContribution * 0.10
+      );
 
-            AI: aiContribution,
+    const factors = {
 
-            EXECUTION: executionContribution,
+      AI: aiContribution,
 
-            INSTITUTIONAL: institutionalContribution,
+      EXECUTION: executionContribution,
 
-            TRADE: tradeContribution,
+      INSTITUTIONAL: institutionalContribution,
 
-            REGIME: regimeContribution,
+      TRADE: tradeContribution,
 
-            RISK: riskContribution
+      REGIME: regimeContribution,
 
-        };
+      RISK: riskContribution
 
-        return {
+    };
 
-            overallScore,
+    return {
 
-            aiContribution,
+      overallScore,
 
-            executionContribution,
+      aiContribution,
 
-            institutionalContribution,
+      executionContribution,
 
-            tradeContribution,
+      institutionalContribution,
 
-            regimeContribution,
+      tradeContribution,
 
-            riskContribution,
+      regimeContribution,
 
-            dominantFactor:
-                this.dominantFactor(factors),
+      riskContribution,
 
-            improvementArea:
-                this.improvementArea(factors)
+      dominantFactor:
+        this.dominantFactor(factors),
 
-        };
+      improvementArea:
+        this.improvementArea(factors)
 
-    }
+    };
+
+  }
 
 }

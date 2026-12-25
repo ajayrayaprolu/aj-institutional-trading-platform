@@ -1,4 +1,3 @@
-// AJ-EVENT-LOOP-WATCH-V1
 // Prints a line whenever the server's single thread is blocked for a noticeable time.
 // Logging only: it changes no behaviour.
 const TICK_MS = 100;

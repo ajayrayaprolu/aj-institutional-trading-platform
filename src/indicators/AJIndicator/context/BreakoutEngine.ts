@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * BreakoutEngine.ts
  *
- * Path:
- * src/indicators/AJIndicator/context/BreakoutEngine.ts
  *
- * AJ v2 - Institutional Breakout Evaluation Engine
+ * AJ Institutional - Institutional Breakout Evaluation Engine
  *
  * Purpose
- * -------
- * BreakoutEngine is the canonical breakout detection engine of the AJ v2
+ * BreakoutEngine is the canonical breakout detection engine of the AJ Institutional
  * trading framework. It evaluates whether price has produced a valid,
  * institutionally qualified breakout using Inside Bar (IB) structure,
  * market range boundaries, and ATR-normalized breakout strength.
@@ -22,7 +17,6 @@
  * BreakoutResult contract for all downstream engines.
  *
  * Responsibilities
- * ----------------
  * • Detect Inside Bar (IB) breakouts.
  * • Detect market range breakouts.
  * • Calculate ATR-normalized breakout strength.
@@ -32,10 +26,9 @@
  * • Support Crypto-specific execution hierarchy.
  * • Determine breakout execution mode.
  * • Produce a normalized BreakoutResult.
- * • Preserve backward compatibility with AJ v2 runtime.
+ * • Preserve backward compatibility with AJ Institutional runtime.
  *
  * Functional Areas
- * ----------------
  *
  * Inside Bar Analysis
  * • Detect active Inside Bar structure.
@@ -63,7 +56,6 @@
  * • Weak breakout filtering.
  *
  * Market-Specific Execution Logic
- * -------------------------------
  *
  * India Market
  * • Inside Bar execution only.
@@ -83,7 +75,6 @@
  * • Allow options-specific routing logic.
  *
  * Breakout Evaluation Flow
- * ------------------------
  *
  * 1. Read market structure.
  * 2. Update active Inside Bar.
@@ -96,7 +87,6 @@
  * 9. Produce BreakoutResult.
  *
  * Inputs
- * ------
  * BreakoutInput provides:
  *
  * • OHLC values
@@ -109,7 +99,6 @@
  * • Previous IB state
  *
  * Outputs
- * -------
  * BreakoutResult provides:
  *
  * • Long breakout
@@ -122,7 +111,6 @@
  * • Inside Bar validity
  *
  * Upstream Dependencies
- * ---------------------
  * BreakoutEngine consumes normalized runtime data from:
  *
  * • Candle Engine
@@ -132,7 +120,6 @@
  * • Market Data Feed
  *
  * Downstream Consumers
- * --------------------
  * BreakoutResult is consumed by:
  *
  * • ContextEngine
@@ -145,7 +132,6 @@
  * • Execution Engine
  *
  * Design Principles
- * -----------------
  * • Single Responsibility Principle
  * • Pure evaluation engine
  * • Deterministic calculations
@@ -162,7 +148,6 @@
  * • Phase 15.5 compliant
  *
  * Institutional Improvements
- * --------------------------
  * • ATR-normalized breakout quality evaluation.
  * • Institutional breakout confirmation thresholds.
  * • Weak breakout rejection.
@@ -172,7 +157,7 @@
  * • Stable execution mode routing.
  * • Backward-compatible BreakoutResult contract.
  *
- * AJ v2 Pipeline
+ * AJ Institutional Pipeline
  *
  * Market Data
  *      │
@@ -210,7 +195,6 @@
  * Execution Engine
  *
  * Notes
- * -----
  * • BreakoutEngine evaluates breakout validity only.
  * • It does not determine trade direction or confidence.
  * • It does not generate buy/sell decisions.
@@ -220,287 +204,257 @@
  *
  ****************************************************************************************/
 
-import type {BreakoutInput} from "./BreakoutTypes";
-import type {BreakoutResult} from "./BreakoutResult";
+import type { BreakoutInput } from "./BreakoutTypes";
+import type { BreakoutResult } from "./BreakoutResult";
 
 export class BreakoutEngine {
 
-    //--------------------------------------------------
-    // HIGHEST
-    //--------------------------------------------------
+  // HIGHEST
 
-    private static highest(
-        values: number[]
-    ): number {
-        return Math.max(
-            ...values
+  private static highest(
+    values: number[]
+  ): number {
+    return Math.max(
+      ...values
+    );
+  }
+
+  // LOWEST
+
+  private static lowest(
+    values: number[]
+  ): number {
+    return Math.min(
+      ...values
+    );
+  }
+
+  // BREAKOUT STRENGTH
+
+  private static breakoutStrength(
+    close: number,
+    level: number,
+    atr: number
+  ): number {
+    if (
+      atr <= 0
+    ) {
+      return 0;
+    }
+    return Math.abs(
+      close -
+      level
+    ) / atr;
+  }
+
+  // ENGINE
+
+  static evaluate(
+    input: BreakoutInput
+  ): BreakoutResult {
+
+    // INSIDE BAR
+    let ibHigh = input.ibHigh;
+    let ibLow = input.ibLow;
+    let ibValid = input.ibValid;
+
+    if (
+      input.insideBar
+    ) {
+      ibHigh =
+        input.high;
+      ibLow =
+        input.low;
+      ibValid = true;
+    }
+
+    // MARKET RANGE
+
+    const rangeHigh =
+      BreakoutEngine.highest(
+        input.highs
+      );
+
+    const rangeLow =
+      BreakoutEngine.lowest(
+        input.lows
+      );
+
+    // BREAKOUTS
+
+    const ibLong =
+      ibValid &&
+      ibHigh !== null &&
+      input.close > ibHigh;
+
+    const ibShort =
+      ibValid &&
+      ibLow !== null &&
+      input.close < ibLow;
+
+    const rangeLong =
+      input.close >
+      rangeHigh;
+
+    const rangeShort =
+      input.close <
+      rangeLow;
+
+    // STRENGTH
+
+    const atr =
+      Math.max(
+        input.atr ??
+        1,
+        1
+      );
+
+    const ibLongStrength =
+      ibHigh === null
+        ? 0
+        : BreakoutEngine.breakoutStrength(
+          input.close,
+          ibHigh,
+          atr
         );
-    }
 
-    //--------------------------------------------------
-    // LOWEST
-    //--------------------------------------------------
-
-    private static lowest(
-        values: number[]
-    ): number {
-        return Math.min(
-            ...values
+    const ibShortStrength =
+      ibLow === null
+        ? 0
+        : BreakoutEngine.breakoutStrength(
+          input.close,
+          ibLow,
+          atr
         );
+
+    const rangeLongStrength =
+      BreakoutEngine.breakoutStrength(
+        input.close,
+        rangeHigh,
+        atr
+      );
+
+    const rangeShortStrength =
+      BreakoutEngine.breakoutStrength(
+        input.close,
+        rangeLow,
+        atr
+      );
+
+    // EXECUTION MODE
+
+    let longBreak = false;
+    let shortBreak = false;
+    let execMode:
+      BreakoutResult["execMode"]
+      = "NONE";
+
+    // INDIA
+
+    if (
+      input.isIndiaMarket
+    ) {
+      longBreak =
+        ibLong;
+      shortBreak =
+        ibShort;
+      execMode =
+        "IB-STRUCTURE";
     }
 
-    //--------------------------------------------------
-    // BREAKOUT STRENGTH
-    //--------------------------------------------------
+    // CRYPTO
 
-    private static breakoutStrength(
-        close: number,
-        level: number,
-        atr: number
-    ): number {
-        if (
-            atr <= 0
-        ) {
-            return 0;
-        }
-        return Math.abs(
-            close -
-            level
-        ) / atr;
-    }
+    else if (
+      input.isCryptoSpot
+    ) {
+      if (
+        ibLong ||
+        ibShort
+      ) {
+        longBreak =
+          ibLong;
+        shortBreak =
+          ibShort;
+        execMode =
+          "IB-RELAXED";
+      }
 
-    //--------------------------------------------------
-    // ENGINE
-    //--------------------------------------------------
+      else if (
+        rangeLong ||
+        rangeShort
+      ) {
+        longBreak =
+          rangeLong;
+        shortBreak =
+          rangeShort;
+        execMode =
+          "RANGE-FALLBACK";
+      }
 
-    static evaluate(
-        input: BreakoutInput
-    ): BreakoutResult {
-
-        //--------------------------------------------------
-        // INSIDE BAR
-        //--------------------------------------------------
-        let ibHigh = input.ibHigh;
-        let ibLow = input.ibLow;
-        let ibValid = input.ibValid;
-
-        if (
-            input.insideBar
-        ) {
-            ibHigh =
-                input.high;
-            ibLow =
-                input.low;
-            ibValid = true;
-        }
-
-        //--------------------------------------------------
-        // MARKET RANGE
-        //--------------------------------------------------
-
-        const rangeHigh =
-            BreakoutEngine.highest(
-                input.highs
-            );
-
-        const rangeLow =
-            BreakoutEngine.lowest(
-                input.lows
-            );
-
-        //--------------------------------------------------
-        // BREAKOUTS
-        //--------------------------------------------------
-
-        const ibLong =
-            ibValid &&
-            ibHigh !== null &&
-            input.close > ibHigh;
-
-        const ibShort =
-            ibValid &&
-            ibLow !== null &&
-            input.close < ibLow;
-
-        const rangeLong =
-            input.close >
-            rangeHigh;
-
-        const rangeShort =
-            input.close <
-            rangeLow;
-
-        //--------------------------------------------------
-        // STRENGTH
-        //--------------------------------------------------
-
-        const atr =
-            Math.max(
-                input.atr ??
-                1,
-                1
-            );
-
-        const ibLongStrength =
-            ibHigh === null
-                ? 0
-                : BreakoutEngine.breakoutStrength(
-                    input.close,
-                    ibHigh,
-                    atr
-                );
-
-        const ibShortStrength =
-            ibLow === null
-                ? 0
-                : BreakoutEngine.breakoutStrength(
-                    input.close,
-                    ibLow,
-                    atr
-                );
-
-        const rangeLongStrength =
-            BreakoutEngine.breakoutStrength(
-                input.close,
-                rangeHigh,
-                atr
-            );
-
-        const rangeShortStrength =
-            BreakoutEngine.breakoutStrength(
-                input.close,
-                rangeLow,
-                atr
-            );
-
-        //--------------------------------------------------
-        // EXECUTION MODE
-        //--------------------------------------------------
-
-        let longBreak = false;
-        let shortBreak = false;
-        let execMode:
-            BreakoutResult["execMode"]
-            = "NONE";
-
-        //--------------------------------------------------
-        // INDIA
-        //--------------------------------------------------
-
-        if (
-            input.isIndiaMarket
-        ) {
-            longBreak =
-                ibLong;
-            shortBreak =
-                ibShort;
-            execMode =
-                "IB-STRUCTURE";
-        }
-
-        //--------------------------------------------------
-        // CRYPTO
-        //--------------------------------------------------
-
-        else if (
-            input.isCryptoSpot
-        ) {
-            if (
-                ibLong ||
-                ibShort
-            ) {
-                longBreak =
-                    ibLong;
-                shortBreak =
-                    ibShort;
-                execMode =
-                    "IB-RELAXED";
-            }
-
-            else if (
-                rangeLong ||
-                rangeShort
-            ) {
-                longBreak =
-                    rangeLong;
-                shortBreak =
-                    rangeShort;
-                execMode =
-                    "RANGE-FALLBACK";
-            }
-
-            else {
-                execMode =
-                    "NO BREAK";
-            }
-
-        }
-
-		//--------------------------------------------------
-		// BREAKOUT QUALITY
-		//--------------------------------------------------
-		
-		const breakoutConfirmed =
-		(
-			ibLongStrength >= 0.20 ||
-			ibShortStrength >= 0.20 ||
-			rangeLongStrength >= 0.35 ||
-			rangeShortStrength >= 0.35
-		);
-		
-		//--------------------------------------------------
-		// FALSE BREAKOUT REJECTION
-		//--------------------------------------------------
-		
-		const falseBullBreakout =
-			longBreak &&
-			input.close <= Math.max(
-				ibHigh ?? Number.NEGATIVE_INFINITY,
-				rangeHigh
-			);
-		
-		const falseBearBreakout =
-			shortBreak &&
-			input.close >= Math.min(
-				ibLow ?? Number.POSITIVE_INFINITY,
-				rangeLow
-			);
-		
-		if (
-			!breakoutConfirmed ||
-			falseBullBreakout ||
-			falseBearBreakout
-		) {
-			longBreak = false;
-			shortBreak = false;
-		}
-
-        //--------------------------------------------------
-        // OPTION MODE
-        //--------------------------------------------------
-
-        if (
-            input.optionMirrorMode
-        ) {
-            longBreak = false;
-            shortBreak = false;
-        }
-
-        //--------------------------------------------------
-        // RESULT
-        //--------------------------------------------------
-
-        return {
-            longBreak,
-            shortBreak,
-            execMode,
-            rangeHigh,
-            rangeLow,
-            ibHigh,
-            ibLow,
-            ibValid
-        };
+      else {
+        execMode =
+          "NO BREAK";
+      }
 
     }
+
+    // BREAKOUT QUALITY
+
+    const breakoutConfirmed =
+      (
+        ibLongStrength >= 0.20 ||
+        ibShortStrength >= 0.20 ||
+        rangeLongStrength >= 0.35 ||
+        rangeShortStrength >= 0.35
+      );
+
+    // FALSE BREAKOUT REJECTION
+
+    const falseBullBreakout =
+      longBreak &&
+      input.close <= Math.max(
+        ibHigh ?? Number.NEGATIVE_INFINITY,
+        rangeHigh
+      );
+
+    const falseBearBreakout =
+      shortBreak &&
+      input.close >= Math.min(
+        ibLow ?? Number.POSITIVE_INFINITY,
+        rangeLow
+      );
+
+    if (
+      !breakoutConfirmed ||
+      falseBullBreakout ||
+      falseBearBreakout
+    ) {
+      longBreak = false;
+      shortBreak = false;
+    }
+
+    // OPTION MODE
+
+    if (
+      input.optionMirrorMode
+    ) {
+      longBreak = false;
+      shortBreak = false;
+    }
+
+    // RESULT
+
+    return {
+      longBreak,
+      shortBreak,
+      execMode,
+      rangeHigh,
+      rangeLow,
+      ibHigh,
+      ibLow,
+      ibValid
+    };
+
+  }
 
 }

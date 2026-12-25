@@ -1,4 +1,3 @@
-// File : server/brokerexecution/brokerstatuscheck/normalizers.test.js
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -11,7 +10,7 @@ import {
   summarizePnl,
 } from "../normalizers.js";
 
- test("normalizes FYERS orderbook and respects fill/status fields", () => {
+test("normalizes FYERS orderbook and respects fill/status fields", () => {
   const orders = normalizeFyersOrders({
     s: "ok",
     code: 200,
@@ -77,16 +76,17 @@ test("FIFO gross realized P&L handles long closes and short closes", () => {
 });
 
 test("P&L summary does not invent charges or a net-after-charges result", () => {
-  const positions = normalizeFyersPositions({ s: "ok", code: 200, netPositions: [
-    { symbol: "NSE:SBIN-EQ", exchange: "NSE", netQty: 10, netAvg: 100, ltp: 101, pl: 10 },
-  ] });
+  const positions = normalizeFyersPositions({
+    s: "ok", code: 200, netPositions: [
+      { symbol: "NSE:SBIN-EQ", exchange: "NSE", netQty: 10, netAvg: 100, ltp: 101, pl: 10 },
+    ]
+  });
   const summary = summarizePnl(positions, [], { positionSnapshotComplete: true });
   assert.equal(summary.brokerReportedPnlTotal, 10);
   assert.equal(summary.chargesAndTaxes, null);
   assert.equal(summary.netPnlAfterCharges, null);
   assert.equal(summary.dataQuality.brokerPnlComplete, true);
 });
-
 
 test("numeric normalization treats whitespace and malformed values as missing rather than zero", () => {
   assert.equal(toNumber("   "), null);

@@ -1,6 +1,5 @@
 /**************************************************************************************************
 
-// File : src/store/WorkspaceStore.ts
 - WorkspaceStore.ts
 -
 - Purpose:
@@ -31,14 +30,13 @@
 
 **************************************************************************************************/
 
-import type {ChartConfig} from "../types/ChartConfig";
-//===================================================================
+import type { ChartConfig } from "../types/ChartConfig";
 
 export interface WorkspaceState {
-    layout: number;
-    charts: ChartConfig[];
-    /** Per-layout grid track proportions; omitted in legacy workspaces. */
-    chartLayoutSizes?: Record<number, { columns: number[]; rows: number[] }>;
+  layout: number;
+  charts: ChartConfig[];
+  /** Per-layout grid track proportions; omitted in legacy workspaces. */
+  chartLayoutSizes?: Record<number, { columns: number[]; rows: number[]; }>;
 }
 
 const STORAGE_KEY = "AJ_WORKSPACE";

@@ -1,6 +1,3 @@
-// File : src/indicators/ADX/ADXEngine.ts
-// src/indicators/AJIndicator/authority/ADXEngine.ts
-
 import type { ADXInput } from "./ADXTypes";
 import type { ADXResult } from "./ADXResult";
 
@@ -113,7 +110,7 @@ export class ADXEngine {
     const finalTradeScore =
       adxValidationActive
         ? input.tradeScore +
-          adxScoreFinal
+        adxScoreFinal
         : input.tradeScore;
 
     const aiADXValidated =
@@ -125,9 +122,9 @@ export class ADXEngine {
       !adxValidationActive
         ? true
         : (
-            adxTradeValid &&
-            adxScoreFinal >= 10
-          );
+          adxTradeValid &&
+          adxScoreFinal >= 10
+        );
 
     const enhancedAIReady =
       input.commonAiCoreReady &&
@@ -139,15 +136,15 @@ export class ADXEngine {
 
     const adxStrengthText =
       adxValue >=
-      input.adxExtremeThreshold
+        input.adxExtremeThreshold
         ? "EXTREME"
         : adxValue >=
           input.adxStrongThreshold
-        ? "STRONG"
-        : adxValue >=
-          input.adxThresholdCore
-        ? "GOOD"
-        : "WEAK";
+          ? "STRONG"
+          : adxValue >=
+            input.adxThresholdCore
+            ? "GOOD"
+            : "WEAK";
 
     return {
       adxValue,
@@ -182,4 +179,3 @@ export class ADXEngine {
     };
   }
 }
-

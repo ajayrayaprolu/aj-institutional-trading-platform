@@ -1,4 +1,3 @@
-// server/brokerexecution/livePortfolioRoutes.js  (AJ_LIVE_PORTFOLIO_V4)
 // Per-user, per-broker orders / trades / positions / holdings for the Positions & Orders page.
 // Scope comes from resolveBrokerSessionScope (tenant membership + broker assignment enforced). Broker traffic is capped by a
 // per-user, per-broker refresh window (default 30 minutes) with in-flight de-duplication.
@@ -322,7 +321,6 @@ export function createLivePortfolioRouter() {
       return res.json({ success: true, broker: c.broker, supported: true, rows: v.rows, cache: cacheInfo(v.at, { cached: v.cached }) });
     } catch (error) { return fail(res, error, "positions-detail"); }
   });
-
 
   return router;
 }

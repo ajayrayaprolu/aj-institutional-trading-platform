@@ -1,6 +1,3 @@
-//=====================================
-// File : src\pages\AdminAccessGrouped.tsx
-//======================================
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { LogOut, UserRound } from "lucide-react";
 type Role = "admin" | "user"; // Server-backed platform roles are required before mapping Primary/Secondary Admin.
@@ -8,13 +5,13 @@ type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 type Feature = "algohome" | "terminal" | "strategies" | "positions" | "monitor" | "broker-config";
 type Account = {
   id: string; email: string; role: Role; platform_role?: "primary_admin" | "secondary_admin" | null; disabled: number; tenant_id?: string | null; tenant_name?: string | null; membership_role?: string | null;
-  access?: { brokers?: Broker[]; features?: Feature[] };
+  access?: { brokers?: Broker[]; features?: Feature[]; };
 };
-const brokers: { id: Broker; label: string }[] = [
+const brokers: { id: Broker; label: string; }[] = [
   { id: "fyers", label: "FYERS" }, { id: "indstocks", label: "INDSTOCKS" },
   { id: "aliceblue", label: "AliceBlue" }, { id: "zerodha", label: "Zerodha" }
 ];
-const features: { id: Feature; label: string }[] = [
+const features: { id: Feature; label: string; }[] = [
   { id: "algohome", label: "AlgoHome / charts" }, { id: "terminal", label: "Terminal" },
   { id: "strategies", label: "Strategies" }, { id: "positions", label: "Positions / orders" },
   { id: "monitor", label: "Monitor" }
@@ -28,7 +25,7 @@ async function api(url: string, init: RequestInit = {}) {
   if (!response.ok) throw new Error(data.message || `Request failed (${response.status})`);
   return data;
 }
-export default function AdminAccessPage({ isPlatformAdmin = false }: { isPlatformAdmin?: boolean }) {
+export default function AdminAccessPage({ isPlatformAdmin = false }: { isPlatformAdmin?: boolean; }) {
   const [users, setUsers] = useState<Account[]>([]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -39,8 +36,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false }: { isPlatfor
   const [editing, setEditing] = useState<Account | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  // AJ_TENANT_CREATE_LIST_UI_V1
-  const [tenants, setTenants] = useState<Array<{ id: string; name: string; status?: string }>>([]);
+  const [tenants, setTenants] = useState<Array<{ id: string; name: string; status?: string; }>>([]);
   const [tenantBusy, setTenantBusy] = useState(false);
   const [selectedTenantId, setSelectedTenantId] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
@@ -57,7 +53,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false }: { isPlatfor
           setIsPrimaryAdmin(Boolean(result.user?.isPrimaryAdmin));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       active = false;
@@ -205,7 +201,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false }: { isPlatfor
           </span>
 
           <button
-            /* AJ_ADMIN_EXIT_ICON_V1 */
+
             type="button"
             title="Sign out"
             aria-label="Sign out"
@@ -238,24 +234,24 @@ export default function AdminAccessPage({ isPlatformAdmin = false }: { isPlatfor
         <label>Email address<input style={field} type="email" required disabled={!!editing && !(editing.platform_role === "secondary_admin" && isPrimaryAdmin)} value={email} onChange={e => setEmail(e.target.value)} /></label>
         {!editing && <><label>Password (minimum 12 characters)<input style={field} type="password" minLength={12} required value={password} onChange={e => setPassword(e.target.value)} /></label><label>Confirm password<input style={field} type="password" minLength={12} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label>
           {isPlatformAdmin ? (
-			<label>
-				Role
-				<select
-				style={field}
-				value={role}
-				onChange={e => {
-					setRole(e.target.value as Role);
-					setSelectedTenantId("");
-				}}
-				>
-				<option value="user">Tenant Admin</option>
-				<option value="admin" disabled={!isPrimaryAdmin}>Secondary Admin</option>
-				</select>
-			</label>
-			) : (
-			<p>New accounts will be normal users in your assigned tenant.</p>
-			)}</>}        
-		{/* AJ_TENANT_ASSIGNMENT_UI_V1 */}
+            <label>
+              Role
+              <select
+                style={field}
+                value={role}
+                onChange={e => {
+                  setRole(e.target.value as Role);
+                  setSelectedTenantId("");
+                }}
+              >
+                <option value="user">Tenant Admin</option>
+                <option value="admin" disabled={!isPrimaryAdmin}>Secondary Admin</option>
+              </select>
+            </label>
+          ) : (
+            <p>New accounts will be normal users in your assigned tenant.</p>
+          )}</>}
+        {}
         {isPlatformAdmin && role === "user" && editing?.platform_role !== "secondary_admin" && <label>
           Tenant / company
           <select style={field} value={selectedTenantId} onChange={e => setSelectedTenantId(e.target.value)} required>
@@ -263,7 +259,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false }: { isPlatfor
             {tenants.map(tenant => <option key={tenant.id} value={tenant.id}>{tenant.name}</option>)}
           </select>
         </label>}
-        {/* AJ_ADMIN_THREE_COLUMN_LAYOUT_V2 */}
+        {}
         {role === "user" && editing?.platform_role !== "secondary_admin" && <div style={{
           display: "grid",
           gridTemplateColumns: isPlatformAdmin ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))",
@@ -337,7 +333,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false }: { isPlatfor
           if (!groups.has(key)) groups.set(key, { key, name, users: [] as Account[] });
           groups.get(key)!.users.push(u);
           return groups;
-        }, new Map<string, { key: string; name: string; users: Account[] }>()).values()).sort((a, b) => a.name.localeCompare(b.name)).map(group => {
+        }, new Map<string, { key: string; name: string; users: Account[]; }>()).values()).sort((a, b) => a.name.localeCompare(b.name)).map(group => {
           const expanded = expandedTenants[group.key] ?? false;
           return <section key={group.key} style={{ border: "1px solid #334155", borderRadius: 10, overflow: "hidden" }}>
             <button type="button" aria-expanded={expanded} onClick={() => setExpandedTenants(prev => ({ ...prev, [group.key]: !expanded }))} style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, textAlign: "left", padding: "13px 14px", background: "#0b1220", color: "#e5e7eb", border: 0, cursor: "pointer", fontWeight: 700 }}>
@@ -361,11 +357,3 @@ export default function AdminAccessPage({ isPlatformAdmin = false }: { isPlatfor
     </section>
   </main>;
 }
-
-
-
-
-
-
-
-

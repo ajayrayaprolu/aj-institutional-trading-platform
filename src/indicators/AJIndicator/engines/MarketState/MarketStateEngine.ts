@@ -1,9 +1,5 @@
 /****************************************************************************************
- * File:
- * MarketStateEngine.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/MarketState/MarketStateEngine.ts
  *
  * Purpose:
  * Determines the current market regime before any institutional analysis begins.
@@ -16,7 +12,7 @@
  * • No execution decisions
  * • Produces only raw market-state evidence
  *
- * AJ v2 Architecture
+ * AJ Institutional Architecture
  *
  * Raw Market Data
  *      │
@@ -35,261 +31,227 @@ import type { MarketStateResult } from "./MarketStateResult";
 
 export class MarketStateEngine {
 
-    //----------------------------------------------------------------------
-    // Evaluate
-    //----------------------------------------------------------------------
+  // Evaluate
 
-    evaluate(
-        input: MarketStateInput
-    ): MarketStateResult {
+  evaluate(
+    input: MarketStateInput
+  ): MarketStateResult {
 
-        const {
+    const {
 
-            close,
-            ema20,
-            ema50,
-            ema200,
+      close,
+      ema20,
+      ema50,
+      ema200,
 
-            adx,
-            atr,
+      adx,
+      atr,
 
-            sessionName,
-            currentVolume,
-            averageVolume,
+      sessionName,
+      currentVolume,
+      averageVolume,
 
-            currentTime,
+      currentTime,
 
-            previousHigh,
-            previousLow,
+      previousHigh,
+      previousLow,
 
-            dayHigh,
-            dayLow
+      dayHigh,
+      dayLow
 
-        } = input;
+    } = input;
 
-        //------------------------------------------------------------------
-        // TREND
-        //------------------------------------------------------------------
+    // TREND
 
-        const bullishTrend =
-            close > ema20 &&
-            ema20 > ema50 &&
-            ema50 > ema200;
+    const bullishTrend =
+      close > ema20 &&
+      ema20 > ema50 &&
+      ema50 > ema200;
 
-        const bearishTrend =
-            close < ema20 &&
-            ema20 < ema50 &&
-            ema50 < ema200;
+    const bearishTrend =
+      close < ema20 &&
+      ema20 < ema50 &&
+      ema50 < ema200;
 
-        //------------------------------------------------------------------
-        // RANGE
-        //------------------------------------------------------------------
+    // RANGE
 
-        const ranging =
-            !bullishTrend &&
-            !bearishTrend &&
-            adx < 20;
+    const ranging =
+      !bullishTrend &&
+      !bearishTrend &&
+      adx < 20;
 
-        //------------------------------------------------------------------
-        // EXPANSION
-        //------------------------------------------------------------------
+    // EXPANSION
 
-        const expansion =
-            atr >= input.averageATR * 1.20;
+    const expansion =
+      atr >= input.averageATR * 1.20;
 
-        //------------------------------------------------------------------
-        // COMPRESSION
-        //------------------------------------------------------------------
+    // COMPRESSION
 
-        const compression =
-            atr <= input.averageATR * 0.80;
+    const compression =
+      atr <= input.averageATR * 0.80;
 
-        //------------------------------------------------------------------
-        // ACCUMULATION
-        //------------------------------------------------------------------
+    // ACCUMULATION
 
-        const accumulation =
+    const accumulation =
 
-            ranging &&
+      ranging &&
 
-            currentVolume >
+      currentVolume >
 
-            averageVolume * 1.20 &&
+      averageVolume * 1.20 &&
 
-            close >
-            previousLow;
+      close >
+      previousLow;
 
-        //------------------------------------------------------------------
-        // DISTRIBUTION
-        //------------------------------------------------------------------
+    // DISTRIBUTION
 
-        const distribution =
+    const distribution =
 
-            ranging &&
+      ranging &&
 
-            currentVolume >
+      currentVolume >
 
-            averageVolume * 1.20 &&
+      averageVolume * 1.20 &&
 
-            close <
-            previousHigh;
+      close <
+      previousHigh;
 
-        //------------------------------------------------------------------
-        // SESSION
-        //------------------------------------------------------------------
+    // SESSION
 
-        const asianSession =
-            sessionName === "ASIA";
+    const asianSession =
+      sessionName === "ASIA";
 
-        const europeanSession =
-            sessionName === "EUROPE";
+    const europeanSession =
+      sessionName === "EUROPE";
 
-        const usSession =
-            sessionName === "US";
+    const usSession =
+      sessionName === "US";
 
-        const indianSession =
-            sessionName === "INDIA";
+    const indianSession =
+      sessionName === "INDIA";
 
-        //------------------------------------------------------------------
-        // OPENING DRIVE
-        //------------------------------------------------------------------
+    // OPENING DRIVE
 
-        const openingDrive =
-            currentTime <= input.sessionOpen + 30 * 60;
+    const openingDrive =
+      currentTime <= input.sessionOpen + 30 * 60;
 
-        //------------------------------------------------------------------
-        // CLOSING SESSION
-        //------------------------------------------------------------------
+    // CLOSING SESSION
 
-        const closingSession =
-            currentTime >= input.sessionClose - 30 * 60;
+    const closingSession =
+      currentTime >= input.sessionClose - 30 * 60;
 
-        //------------------------------------------------------------------
-        // HIGH VOLATILITY
-        //------------------------------------------------------------------
+    // HIGH VOLATILITY
 
-        const highVolatility =
-            expansion &&
-            adx >= 25;
+    const highVolatility =
+      expansion &&
+      adx >= 25;
 
-        //------------------------------------------------------------------
-        // LOW VOLATILITY
-        //------------------------------------------------------------------
+    // LOW VOLATILITY
 
-        const lowVolatility =
-            compression;
+    const lowVolatility =
+      compression;
 
-        //------------------------------------------------------------------
-        // NEWS DETECTION (Placeholder)
-        //------------------------------------------------------------------
+    // NEWS DETECTION (Placeholder)
 
-        const newsEvent = false;
+    const newsEvent = false;
 
-        //------------------------------------------------------------------
-        // MARKET STATE
-        //------------------------------------------------------------------
+    // MARKET STATE
 
-        let marketState: MarketStateResult["marketState"] = "RANGE";
+    let marketState: MarketStateResult["marketState"] = "RANGE";
 
-        if (bullishTrend)
-            marketState = "TREND_BULL";
+    if (bullishTrend)
+      marketState = "TREND_BULL";
 
-        else if (bearishTrend)
-            marketState = "TREND_BEAR";
+    else if (bearishTrend)
+      marketState = "TREND_BEAR";
 
-        else if (accumulation)
-            marketState = "ACCUMULATION";
+    else if (accumulation)
+      marketState = "ACCUMULATION";
 
-        else if (distribution)
-            marketState = "DISTRIBUTION";
+    else if (distribution)
+      marketState = "DISTRIBUTION";
 
-        else if (compression)
-            marketState = "COMPRESSION";
+    else if (compression)
+      marketState = "COMPRESSION";
 
-        else if (expansion)
-            marketState = "EXPANSION";
+    else if (expansion)
+      marketState = "EXPANSION";
 
-        //------------------------------------------------------------------
-        // MARKET QUALITY
-        //------------------------------------------------------------------
+    // MARKET QUALITY
 
-        const marketQuality =
+    const marketQuality =
 
-            bullishTrend ||
+      bullishTrend ||
 
-            bearishTrend ||
+      bearishTrend ||
 
-            accumulation ||
+      accumulation ||
 
-            distribution;
+      distribution;
 
-        //------------------------------------------------------------------
-        // CONFIDENCE
-        //------------------------------------------------------------------
+    // CONFIDENCE
 
-        let confidence = 50;
+    let confidence = 50;
 
-        if (bullishTrend || bearishTrend)
-            confidence += 20;
+    if (bullishTrend || bearishTrend)
+      confidence += 20;
 
-        if (adx >= 25)
-            confidence += 15;
+    if (adx >= 25)
+      confidence += 15;
 
-        if (expansion)
-            confidence += 10;
+    if (expansion)
+      confidence += 10;
 
-        if (compression)
-            confidence -= 10;
+    if (compression)
+      confidence -= 10;
 
-        confidence = Math.max(
-            0,
-            Math.min(100, confidence)
-        );
+    confidence = Math.max(
+      0,
+      Math.min(100, confidence)
+    );
 
-        //------------------------------------------------------------------
-        // RETURN
-        //------------------------------------------------------------------
+    // RETURN
 
-        return {
+    return {
 
-            marketState,
+      marketState,
 
-            bullishTrend,
-            bearishTrend,
+      bullishTrend,
+      bearishTrend,
 
-            ranging,
+      ranging,
 
-            expansion,
-            compression,
+      expansion,
+      compression,
 
-            accumulation,
-            distribution,
+      accumulation,
+      distribution,
 
-            highVolatility,
-            lowVolatility,
+      highVolatility,
+      lowVolatility,
 
-            asianSession,
-            europeanSession,
-            usSession,
-            indianSession,
+      asianSession,
+      europeanSession,
+      usSession,
+      indianSession,
 
-            openingDrive,
-            closingSession,
+      openingDrive,
+      closingSession,
 
-            newsEvent,
+      newsEvent,
 
-            marketQuality,
+      marketQuality,
 
-            confidence,
+      confidence,
 
-            currentDayHigh:
-                dayHigh,
+      currentDayHigh:
+        dayHigh,
 
-            currentDayLow:
-                dayLow
+      currentDayLow:
+        dayLow
 
-        };
+    };
 
-    }
+  }
 
 }

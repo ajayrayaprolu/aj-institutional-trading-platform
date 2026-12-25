@@ -1,4 +1,3 @@
-// File : src/utils/strategyBotStrikeGuidance.ts
 export type StrategyBotBroker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 
 export type StrategyBotStrikeGuidance = {
@@ -7,8 +6,8 @@ export type StrategyBotStrikeGuidance = {
   quoteRetrievedAt: string | null;
   expiry: string;
   strikes: number[];
-  calls: { itm: number | null; atm: number; otm: number | null };
-  puts: { itm: number | null; atm: number; otm: number | null };
+  calls: { itm: number | null; atm: number; otm: number | null; };
+  puts: { itm: number | null; atm: number; otm: number | null; };
 };
 
 const canonicalUnderlying = (value: unknown) => {

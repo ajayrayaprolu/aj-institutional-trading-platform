@@ -1,4 +1,3 @@
-// File : server/zerodha/token.js
 import { getScopedBrokerSession, saveScopedBrokerSession, clearScopedBrokerSession, resolveBrokerSessionScope } from "../brokerexecution/scopedBrokerSessions.js";
 import { getSettings } from "../uiauth/sqliteUserSettings.js";
 
@@ -62,9 +61,11 @@ export function getSessionInfo(scope) {
     message: session.authError || validation.reason, apiKey: getApiKey(s), userId: session.userId || "",
     loginTime: session.loginTime || "", accessToken: ""
   };
-  return { loggedIn: true, status: "connected", message: "Connected to Zerodha.",
+  return {
+    loggedIn: true, status: "connected", message: "Connected to Zerodha.",
     apiKey: getApiKey(s), userId: session.userId || "", loginTime: session.loginTime || "",
-    accessToken: session.accessToken };
+    accessToken: session.accessToken
+  };
 }
 export function validateSession(scope) {
   const s = requireScope(scope), session = loadSession(s);
@@ -77,74 +78,74 @@ export function validateSession(scope) {
 export function printSession(scope) { console.table(getSessionInfo(requireScope(scope))); }
 
 export function registerTokenRoutes(app, requireAuth, feedManager) {
-    if (typeof requireAuth !== "function") {
-        throw new TypeError("Zerodha token routes require the application auth middleware.");
-    }
+  if (typeof requireAuth !== "function") {
+    throw new TypeError("Zerodha token routes require the application auth middleware.");
+  }
 
-    if (typeof feedManager?.stopProvider !== "function") {
-        throw new TypeError("Zerodha token routes require the shared FeedManager.");
-    }
+  if (typeof feedManager?.stopProvider !== "function") {
+    throw new TypeError("Zerodha token routes require the shared FeedManager.");
+  }
 
-    const sendScopedStatus = (req, res, mode) =>
-        requireAuth(req, res, () => {
-            try {
-                const scope = resolveBrokerSessionScope(req, "zerodha");
-                const headers = res.set("Cache-Control", "no-store");
+  const sendScopedStatus = (req, res, mode) =>
+    requireAuth(req, res, () => {
+      try {
+        const scope = resolveBrokerSessionScope(req, "zerodha");
+        const headers = res.set("Cache-Control", "no-store");
 
-                if (mode === "validate") {
-                    return headers.json(validateSession(scope));
-                }
+        if (mode === "validate") {
+          return headers.json(validateSession(scope));
+        }
 
-                const info = getSessionInfo(scope);
-                const { accessToken, apiKey, ...safeInfo } = info;
-                return headers.json(safeInfo);
-            } catch (error) {
-                const statusCode = Number(error?.httpStatus || 403);
-                return res.set("Cache-Control", "no-store").status(
-                    statusCode >= 400 && statusCode <= 599 ? statusCode : 403
-                ).json({
-                    provider: "zerodha",
-                    loggedIn: false,
-                    status: "login_required",
-                    message: "Unable to read the authenticated Zerodha session."
-                });
-            }
+        const info = getSessionInfo(scope);
+        const { accessToken, apiKey, ...safeInfo } = info;
+        return headers.json(safeInfo);
+      } catch (error) {
+        const statusCode = Number(error?.httpStatus || 403);
+        return res.set("Cache-Control", "no-store").status(
+          statusCode >= 400 && statusCode <= 599 ? statusCode : 403
+        ).json({
+          provider: "zerodha",
+          loggedIn: false,
+          status: "login_required",
+          message: "Unable to read the authenticated Zerodha session."
         });
+      }
+    });
 
-    app.get("/api/zerodha/session", (req, res) =>
-        sendScopedStatus(req, res, "status")
-    );
+  app.get("/api/zerodha/session", (req, res) =>
+    sendScopedStatus(req, res, "status")
+  );
 
-    app.get("/api/zerodha/session/validate", (req, res) =>
-        sendScopedStatus(req, res, "validate")
-    );
+  app.get("/api/zerodha/session/validate", (req, res) =>
+    sendScopedStatus(req, res, "validate")
+  );
 
-    app.post("/api/zerodha/logout", (req, res) =>
-        requireAuth(req, res, async () => {
-            try {
-                const scope = resolveBrokerSessionScope(req, "zerodha");
+  app.post("/api/zerodha/logout", (req, res) =>
+    requireAuth(req, res, async () => {
+      try {
+        const scope = resolveBrokerSessionScope(req, "zerodha");
 
-                // Stop this account's market-data feed before clearing credentials.
-                await feedManager.stopProvider("zerodha", { scope });
+        // Stop this account's market-data feed before clearing credentials.
+        await feedManager.stopProvider("zerodha", { scope });
 
-                clearSession(scope);
-                return res.set("Cache-Control", "no-store").json({
-                    success: true,
-                    provider: "zerodha",
-                    loggedIn: false,
-                    message: "Scoped session cleared."
-                });
-            } catch (error) {
-                console.error("[ZERODHA LOGOUT]", error?.message || error);
-                const statusCode = Number(error?.httpStatus || 403);
-                return res.set("Cache-Control", "no-store").status(
-                    statusCode >= 400 && statusCode <= 599 ? statusCode : 403
-                ).json({
-                    success: false,
-                    provider: "zerodha",
-                    message: "Unable to clear the authenticated Zerodha session."
-                });
-            }
-        })
-    );
+        clearSession(scope);
+        return res.set("Cache-Control", "no-store").json({
+          success: true,
+          provider: "zerodha",
+          loggedIn: false,
+          message: "Scoped session cleared."
+        });
+      } catch (error) {
+        console.error("[ZERODHA LOGOUT]", error?.message || error);
+        const statusCode = Number(error?.httpStatus || 403);
+        return res.set("Cache-Control", "no-store").status(
+          statusCode >= 400 && statusCode <= 599 ? statusCode : 403
+        ).json({
+          success: false,
+          provider: "zerodha",
+          message: "Unable to clear the authenticated Zerodha session."
+        });
+      }
+    })
+  );
 }

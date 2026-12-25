@@ -58,9 +58,7 @@ function isUpToDate(latestTimestampSec, dbName, symbol) {
   };
 }
 
-// =====================
 // PROMPT FOR SUPERADMIN PASSWORD
-// =====================
 // Note: Full masked input isn't supported in this Node.js environment.
 // The password is read via readline (shows characters as typed).
 // For production use, consider using a library like 'inquirer' with
@@ -75,9 +73,7 @@ function promptForPassword() {
   });
 }
 
-// =====================
 // RUN CURL COMMAND
-// =====================
 function runCurlCommand(endpoint, password) {
   try {
     const result = execSync(
@@ -90,9 +86,7 @@ function runCurlCommand(endpoint, password) {
   }
 }
 
-// =====================
 // ALICEBLUE CHECK
-// =====================
 function checkAliceBlue(password, symbol) {
   console.log(chalk.blue('========================================'));
   console.log(chalk.blue('AliceBlue Candle Data Check'));
@@ -146,9 +140,7 @@ function checkAliceBlue(password, symbol) {
   }
 }
 
-// =====================
 // INDSTOCKS CHECK
-// =====================
 function checkIndStocks(password, symbol) {
   console.log(chalk.blue(''));
   console.log(chalk.blue('========================================'));
@@ -203,9 +195,7 @@ function checkIndStocks(password, symbol) {
   }
 }
 
-// =====================
 // MAIN
-// =====================
 async function main() {
   console.log(chalk.blue(''));
   console.log(chalk.blue('=== Nifty 50 Candle Data Freshness Check ==='));

@@ -1,14 +1,10 @@
-//======================================
-// src/components/ChartIndicatorMenu.tsx
 // TradingView Style Indicator Menu
 // AJ Institutional
 // Global Theme Aware
-//
 // Built-in indicators (EMA, VWAP, ...) keep their existing toggles and
 // settings. Indicators auto-registered from src/indicators (Volume,
 // Breakout Box, ...) are listed beside them, grouped by tab:
 // All / Custom / Trend / Momentum / Volatility / Volume / Favorites.
-//======================================
 
 import {
   useState,
@@ -40,14 +36,12 @@ import {
   type ModuleEntry
 } from "../indicators/_catalog/IndicatorCatalog";
 
-//======================================
 // TYPES
-//======================================
 
 interface Props {
 
   indicators:
-    ChartIndicators;
+  ChartIndicators;
 
   onChange: (
     indicators: ChartIndicators
@@ -66,10 +60,8 @@ interface Props {
 const MENU_WIDTH = 280;
 const MENU_HEIGHT = 380;
 
-//======================================
 // SETTINGS DIALOG FOR AUTO-REGISTERED INDICATORS
 // (generated from the indicator's meta.params)
-//======================================
 
 function CatalogSettingsDialog({
   entry,
@@ -197,9 +189,7 @@ function CatalogSettingsDialog({
 
 }
 
-//======================================
 // COMPONENT
-//======================================
 
 export default function ChartIndicatorMenu({
 
@@ -213,9 +203,7 @@ export default function ChartIndicatorMenu({
 
 }: Props) {
 
-  //====================================
   // STATE
-  //====================================
 
   const [
     open,
@@ -266,18 +254,14 @@ export default function ChartIndicatorMenu({
   const enabledIds =
     enabledAll[chartKey] ?? CatalogEnabledStore.idsFor(chartKey);
 
-  //====================================
   // BUTTON REF
-  //====================================
 
   const buttonRef =
     useRef<HTMLButtonElement | null>(
       null
     );
 
-  //====================================
   // MENU POSITION
-  //====================================
 
   const [
     menuPosition,
@@ -287,9 +271,7 @@ export default function ChartIndicatorMenu({
     left: 0
   });
 
-  //====================================
   // POSITION
-  //====================================
 
   function updateMenuPosition() {
 
@@ -314,9 +296,7 @@ export default function ChartIndicatorMenu({
             )
       );
 
-    //----------------------------------
     // NORMAL LAYOUT
-    //----------------------------------
 
     if (
       indicatorButtons.length !== 8
@@ -343,9 +323,7 @@ export default function ChartIndicatorMenu({
       return;
     }
 
-    //----------------------------------
     // 8 CHART LAYOUT
-    //----------------------------------
 
     const chartIndex =
       indicatorButtons.indexOf(
@@ -380,7 +358,7 @@ export default function ChartIndicatorMenu({
 
     const targetButton =
       indicatorButtons[
-        chartIndex
+      chartIndex
       ];
 
     const targetRect =
@@ -474,9 +452,7 @@ export default function ChartIndicatorMenu({
 
   }
 
-  //====================================
   // OPEN
-  //====================================
 
   function openMenu() {
 
@@ -486,9 +462,7 @@ export default function ChartIndicatorMenu({
 
   }
 
-  //====================================
   // CLOSE
-  //====================================
 
   function closeMenu() {
 
@@ -496,9 +470,7 @@ export default function ChartIndicatorMenu({
 
   }
 
-  //====================================
   // REALIGN
-  //====================================
 
   useEffect(() => {
 
@@ -541,9 +513,7 @@ export default function ChartIndicatorMenu({
 
   }, [open]);
 
-  //====================================
   // TOGGLE
-  //====================================
 
   function toggle(
     key: keyof ChartIndicators
@@ -560,9 +530,7 @@ export default function ChartIndicatorMenu({
 
   }
 
-  //====================================
   // ROWS (built-in + auto-registered, filtered by tab)
-  //====================================
 
   const entries =
     entriesForGroup(
@@ -636,221 +604,268 @@ export default function ChartIndicatorMenu({
 
   };
 
-  //====================================
   // DROPDOWN
-  //====================================
 
   const dropdown =
     open
       ? createPortal(
 
+        <div
+
+          style={{
+
+            position:
+              "fixed",
+
+            top:
+              menuPosition.top,
+
+            left:
+              menuPosition.left,
+
+            width:
+              MENU_WIDTH,
+
+            minWidth:
+              MENU_WIDTH,
+
+            background:
+              "var(--bg-dropdown)",
+
+            color:
+              "var(--text-primary)",
+
+            border:
+              "1px solid var(--border-primary)",
+
+            borderRadius:
+              4,
+
+            boxShadow:
+              "var(--shadow-heavy)",
+
+            zIndex:
+              2147483647,
+
+            overflow:
+              "hidden",
+
+            boxSizing:
+              "border-box"
+
+          }}
+        >
+
+          {/* GROUP TABS */}
+
           <div
 
             style={{
 
-              position:
-                "fixed",
+              display:
+                "flex",
 
-              top:
-                menuPosition.top,
+              flexWrap:
+                "wrap",
 
-              left:
-                menuPosition.left,
+              gap: 4,
 
-              width:
-                MENU_WIDTH,
+              padding: 6,
 
-              minWidth:
-                MENU_WIDTH,
-
-              background:
-                "var(--bg-dropdown)",
-
-              color:
-                "var(--text-primary)",
-
-              border:
-                "1px solid var(--border-primary)",
-
-              borderRadius:
-                4,
-
-              boxShadow:
-                "var(--shadow-heavy)",
-
-              zIndex:
-                2147483647,
-
-              overflow:
-                "hidden",
-
-              boxSizing:
-                "border-box"
+              borderBottom:
+                "1px solid var(--border-secondary)"
 
             }}
           >
 
-            {/* GROUP TABS */}
+            {
+              CATALOG_GROUPS.map(
+                name => (
 
-            <div
+                  <button
 
-              style={{
+                    key={name}
 
-                display:
-                  "flex",
+                    type="button"
 
-                flexWrap:
-                  "wrap",
+                    onClick={() =>
+                      setGroup(name)
+                    }
 
-                gap: 4,
+                    style={{
 
-                padding: 6,
+                      padding:
+                        "2px 8px",
 
-                borderBottom:
-                  "1px solid var(--border-secondary)"
+                      fontSize: 11,
 
-              }}
-            >
+                      borderRadius: 10,
 
-              {
-                CATALOG_GROUPS.map(
-                  name => (
+                      cursor:
+                        "pointer",
 
-                    <button
+                      border:
+                        "1px solid var(--border-primary)",
 
-                      key={name}
+                      background:
+                        group === name
+                          ? "var(--bg-panel-secondary)"
+                          : "transparent",
 
-                      type="button"
+                      color:
+                        group === name
+                          ? "var(--text-primary)"
+                          : "var(--text-secondary)",
 
-                      onClick={() =>
-                        setGroup(name)
+                      fontWeight:
+                        group === name
+                          ? 700
+                          : 500
+
+                    }}
+                  >
+
+                    {
+                      name === "Favorites"
+                        ? "★ Favorites"
+                        : name
+                    }
+
+                  </button>
+
+                )
+              )
+            }
+
+          </div>
+
+          {/* ROWS */}
+
+          <div
+
+            style={{
+
+              maxHeight:
+                MENU_HEIGHT - 70,
+
+              overflowY:
+                "auto"
+
+            }}
+          >
+
+            {
+              entries.length === 0 && (
+
+                <div
+                  style={{
+                    padding: 12,
+                    fontSize: 12,
+                    color: "var(--text-secondary)"
+                  }}
+                >
+                  {
+                    group === "Favorites"
+                      ? "No favorites yet. Click the star next to an indicator."
+                      : "No indicators in this group."
+                  }
+                </div>
+
+              )
+            }
+
+            {
+              entries.map(
+                entry => {
+
+                  const isLegacy =
+                    entry.kind === "legacy";
+
+                  const legacyKey =
+                    entry.id as keyof ChartIndicators;
+
+                  const checked =
+                    isLegacy
+                      ? Boolean(indicators[legacyKey])
+                      : enabledIds.includes(entry.id);
+
+                  const notice =
+                    isLegacy
+                      ? undefined
+                      : noticesAll[chartKey]?.[entry.id];
+
+                  const showGear =
+                    isLegacy
+                      ? (
+                        (
+                          entry.id !== "ajindicator" &&
+                          entry.id !== "ajspotsniper"
+                        ) ||
+                        Boolean(indicators[legacyKey])
+                      )
+                      : (entry.meta.params ?? []).length > 0;
+
+                  const isFavorite =
+                    favorites.includes(entry.id);
+
+                  return (
+
+                    <div
+
+                      key={
+                        `${entry.kind}:${entry.id}`
                       }
 
                       style={{
 
+                        display:
+                          "flex",
+
+                        alignItems:
+                          "center",
+
+                        justifyContent:
+                          "space-between",
+
+                        minHeight:
+                          32,
+
                         padding:
-                          "2px 8px",
+                          "0 8px",
 
-                        fontSize: 11,
+                        borderBottom:
+                          "1px solid var(--border-secondary)",
 
-                        borderRadius: 10,
-
-                        cursor:
-                          "pointer",
-
-                        border:
-                          "1px solid var(--border-primary)",
-
-                        background:
-                          group === name
-                            ? "var(--bg-panel-secondary)"
-                            : "transparent",
-
-                        color:
-                          group === name
-                            ? "var(--text-primary)"
-                            : "var(--text-secondary)",
-
-                        fontWeight:
-                          group === name
-                            ? 700
-                            : 500
+                        boxSizing:
+                          "border-box"
 
                       }}
                     >
 
-                      {
-                        name === "Favorites"
-                          ? "★ Favorites"
-                          : name
-                      }
-
-                    </button>
-
-                  )
-                )
-              }
-
-            </div>
-
-            {/* ROWS */}
-
-            <div
-
-              style={{
-
-                maxHeight:
-                  MENU_HEIGHT - 70,
-
-                overflowY:
-                  "auto"
-
-              }}
-            >
-
-              {
-                entries.length === 0 && (
-
-                  <div
-                    style={{
-                      padding: 12,
-                      fontSize: 12,
-                      color: "var(--text-secondary)"
-                    }}
-                  >
-                    {
-                      group === "Favorites"
-                        ? "No favorites yet. Click the star next to an indicator."
-                        : "No indicators in this group."
-                    }
-                  </div>
-
-                )
-              }
-
-              {
-                entries.map(
-                  entry => {
-
-                    const isLegacy =
-                      entry.kind === "legacy";
-
-                    const legacyKey =
-                      entry.id as keyof ChartIndicators;
-
-                    const checked =
-                      isLegacy
-                        ? Boolean(indicators[legacyKey])
-                        : enabledIds.includes(entry.id);
-
-                    const notice =
-                      isLegacy
-                        ? undefined
-                        : noticesAll[chartKey]?.[entry.id];
-
-                    const showGear =
-                      isLegacy
-                        ? (
-                            (
-                              entry.id !== "ajindicator" &&
-                              entry.id !== "ajspotsniper"
-                            ) ||
-                            Boolean(indicators[legacyKey])
-                          )
-                        : (entry.meta.params ?? []).length > 0;
-
-                    const isFavorite =
-                      favorites.includes(entry.id);
-
-                    return (
-
                       <div
 
-                        key={
-                          `${entry.kind}:${entry.id}`
-                        }
+                        onClick={() => {
+
+                          if (entry.kind === "legacy") {
+
+                            toggle(legacyKey);
+
+                          } else {
+
+                            CatalogEnabledStore.toggle(
+                              chartKey,
+                              entry.id
+                            );
+
+                          }
+
+                        }}
 
                         style={{
+
+                          flex: 1,
+
+                          minWidth: 0,
 
                           display:
                             "flex",
@@ -858,251 +873,200 @@ export default function ChartIndicatorMenu({
                           alignItems:
                             "center",
 
-                          justifyContent:
-                            "space-between",
+                          gap: 6,
 
-                          minHeight:
-                            32,
+                          cursor:
+                            "pointer",
 
-                          padding:
-                            "0 8px",
+                          userSelect:
+                            "none",
 
-                          borderBottom:
-                            "1px solid var(--border-secondary)",
-
-                          boxSizing:
-                            "border-box"
+                          overflow:
+                            "hidden"
 
                         }}
                       >
 
-                        <div
+                        <input
 
-                          onClick={() => {
+                          type="checkbox"
 
-                            if (entry.kind === "legacy") {
+                          checked={
+                            checked
+                          }
 
-                              toggle(legacyKey);
+                          readOnly
 
-                            } else {
+                        />
 
-                              CatalogEnabledStore.toggle(
-                                chartKey,
-                                entry.id
-                              );
-
-                            }
-
-                          }}
+                        <span
 
                           style={{
 
-                            flex: 1,
+                            color:
+                              "var(--text-primary)",
 
-                            minWidth: 0,
+                            fontSize:
+                              13,
 
-                            display:
-                              "flex",
+                            fontWeight:
+                              500,
 
-                            alignItems:
-                              "center",
-
-                            gap: 6,
-
-                            cursor:
-                              "pointer",
-
-                            userSelect:
-                              "none",
+                            whiteSpace:
+                              "nowrap",
 
                             overflow:
-                              "hidden"
+                              "hidden",
+
+                            textOverflow:
+                              "ellipsis"
 
                           }}
                         >
 
-                          <input
-
-                            type="checkbox"
-
-                            checked={
-                              checked
-                            }
-
-                            readOnly
-
-                          />
-
-                          <span
-
-                            style={{
-
-                              color:
-                                "var(--text-primary)",
-
-                              fontSize:
-                                13,
-
-                              fontWeight:
-                                500,
-
-                              whiteSpace:
-                                "nowrap",
-
-                              overflow:
-                                "hidden",
-
-                              textOverflow:
-                                "ellipsis"
-
-                            }}
-                          >
-
-                            {
-                              entryLabel(entry)
-                            }
-
-                          </span>
-
                           {
-                            checked && notice && (
-
-                              <span
-
-                                title={
-                                  notice
-                                }
-
-                                style={{
-
-                                  fontSize: 10,
-
-                                  color:
-                                    "#f59e0b",
-
-                                  whiteSpace:
-                                    "nowrap"
-
-                                }}
-                              >
-                                ⚠ {notice}
-                              </span>
-
-                            )
+                            entryLabel(entry)
                           }
 
-                        </div>
-
-                        <button
-
-                          type="button"
-
-                          title={
-                            isFavorite
-                              ? "Remove from favorites"
-                              : "Add to favorites"
-                          }
-
-                          onClick={(
-                            event
-                          ) => {
-
-                            event.stopPropagation();
-
-                            IndicatorFavoritesStore.toggle(
-                              entry.id
-                            );
-
-                          }}
-
-                          style={
-                            starStyle(
-                              isFavorite
-                            )
-                          }
-                        >
-
-                          {
-                            isFavorite
-                              ? "★"
-                              : "☆"
-                          }
-
-                        </button>
+                        </span>
 
                         {
-                          showGear && (
+                          checked && notice && (
 
-                            <button
+                            <span
 
-                              type="button"
+                              title={
+                                notice
+                              }
 
-                              title="Indicator Settings"
+                              style={{
 
-                              onClick={(
-                                event
-                              ) => {
+                                fontSize: 10,
 
-                                event.stopPropagation();
+                                color:
+                                  "#f59e0b",
 
-                                closeMenu();
-
-                                if (entry.kind === "legacy") {
-
-                                  onSettings?.(
-                                    legacyKey
-                                  );
-
-                                } else {
-
-                                  setSettingsTop(
-                                    (
-                                      buttonRef.current?.getBoundingClientRect().bottom ??
-                                      160
-                                    ) + 6
-                                  );
-
-                                  setSettingsFor(
-                                    entry
-                                  );
-
-                                }
+                                whiteSpace:
+                                  "nowrap"
 
                               }}
-
-                              style={
-                                gearStyle
-                              }
                             >
-
-                              ⚙
-
-                            </button>
+                              ⚠ {notice}
+                            </span>
 
                           )
                         }
 
                       </div>
 
-                    );
+                      <button
 
-                  }
-                )
-              }
+                        type="button"
 
-            </div>
+                        title={
+                          isFavorite
+                            ? "Remove from favorites"
+                            : "Add to favorites"
+                        }
 
-          </div>,
+                        onClick={(
+                          event
+                        ) => {
 
-          document.body
+                          event.stopPropagation();
 
-        )
+                          IndicatorFavoritesStore.toggle(
+                            entry.id
+                          );
+
+                        }}
+
+                        style={
+                          starStyle(
+                            isFavorite
+                          )
+                        }
+                      >
+
+                        {
+                          isFavorite
+                            ? "★"
+                            : "☆"
+                        }
+
+                      </button>
+
+                      {
+                        showGear && (
+
+                          <button
+
+                            type="button"
+
+                            title="Indicator Settings"
+
+                            onClick={(
+                              event
+                            ) => {
+
+                              event.stopPropagation();
+
+                              closeMenu();
+
+                              if (entry.kind === "legacy") {
+
+                                onSettings?.(
+                                  legacyKey
+                                );
+
+                              } else {
+
+                                setSettingsTop(
+                                  (
+                                    buttonRef.current?.getBoundingClientRect().bottom ??
+                                    160
+                                  ) + 6
+                                );
+
+                                setSettingsFor(
+                                  entry
+                                );
+
+                              }
+
+                            }}
+
+                            style={
+                              gearStyle
+                            }
+                          >
+
+                            ⚙
+
+                          </button>
+
+                        )
+                      }
+
+                    </div>
+
+                  );
+
+                }
+              )
+            }
+
+          </div>
+
+        </div>,
+
+        document.body
+
+      )
 
       : null;
 
-  //====================================
   // RENDER
-  //====================================
 
   return (
 

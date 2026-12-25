@@ -1,7 +1,3 @@
-//==================================================
-// src/components/AJInstitutionalMasterHeader.tsx
-//==================================================
-
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -24,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 
-import { MasterDataAlertSection, MasterDataAlertToasts, useMasterDataAlerts } from "./MasterDataAlerts"; // AJ_MASTER_DATA_ALERT_V2
+import { MasterDataAlertSection, MasterDataAlertToasts, useMasterDataAlerts } from "./MasterDataAlerts";
 import ajInstitutionalLogo from "../visuals/AJ_Institutional_AlgoHomes_Logo_Dark_706x91.png";
 import ajInstitutionalLogoLight from "../visuals/AJ_Institutional_AlgoHomes_Logo_Light_706x91.png";
 import fyersLogo from "../visuals/fyers.png";
@@ -134,12 +130,11 @@ export default function AJInstitutionalMasterHeader({
   const [profileError, setProfileError] = useState(false);
   const [pendingRegistrationCount, setPendingRegistrationCount] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  // AJ_MASTER_DATA_ALERT_V1 BEGIN -- broker master-contract update alerts
+  // broker master-contract update alerts
   const masterData = useMasterDataAlerts(brokers.map((broker) => broker.id));
-  // AJ_MASTER_DATA_ALERT_V2: alerts stay unread until the user presses "Mark as read" / "Mark all read"
-  // AJ_MASTER_DATA_ALERT_V1 END
+  // alerts stay unread until the user presses "Mark as read" / "Mark all read"
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
-  const [notifications, setNotifications] = useState<Array<{id: string; type: string; title: string; message: string; data: unknown; read: boolean; createdAt: number}>>([]);
+  const [notifications, setNotifications] = useState<Array<{ id: string; type: string; title: string; message: string; data: unknown; read: boolean; createdAt: number; }>>([]);
 
   useEffect(() => {
     let active = true;
@@ -248,8 +243,8 @@ export default function AJInstitutionalMasterHeader({
           : profile?.tenantMembership?.role === "tenant_user"
             ? "User"
             : profile?.platformRole === "aiops_user"
-          ? "AIOpsUser"
-          : profile?.role || profile?.platformRole || "user";
+              ? "AIOpsUser"
+              : profile?.role || profile?.platformRole || "user";
 
   useEffect(() => {
     const canReview = Boolean(profile?.platformRole === "primary_admin" ||
@@ -341,9 +336,8 @@ export default function AJInstitutionalMasterHeader({
 
   return (
     <header
-      className={`aj-master-frame ${
-        theme === "light" ? "aj-master-frame--light" : ""
-      }`}
+      className={`aj-master-frame ${theme === "light" ? "aj-master-frame--light" : ""
+        }`}
     >
       <div className="aj-master-topline">
         <button
@@ -376,22 +370,20 @@ export default function AJInstitutionalMasterHeader({
           {orderedBrokers.map((broker) => (
             <div
               key={broker.id}
-              className={`aj-master-broker ${
-                broker.selected ? "is-selected" : ""
-              }`}
+              className={`aj-master-broker ${broker.selected ? "is-selected" : ""
+                }`}
               style={{ justifyContent: "space-between", gap: 8, minWidth: 0, flex: "1 1 0" }}
             >
               <button
                 type="button"
                 onClick={broker.onSelect}
                 disabled={!broker.onSelect}
-                aria-label={`${broker.label}: ${
-                  broker.connected === true
-                    ? "connected"
-                    : broker.connected === false
-                      ? "disconnected"
-                      : "connection status unknown"
-                }`}
+                aria-label={`${broker.label}: ${broker.connected === true
+                  ? "connected"
+                  : broker.connected === false
+                    ? "disconnected"
+                    : "connection status unknown"
+                  }`}
                 title={
                   broker.onSelect
                     ? `Switch feed to ${broker.label}`
@@ -455,13 +447,12 @@ export default function AJInstitutionalMasterHeader({
                   onClick={broker.onReconnect}
                   aria-label={`Reconnect ${broker.label}`}
                   title={`Reconnect ${broker.label} using its existing login flow`}
-                  className={`aj-master-broker-refresh ${
-                    broker.connected === true
-                      ? "is-connected"
-                      : broker.connected === false
-                        ? "is-disconnected"
-                        : "is-unknown"
-                  }`}
+                  className={`aj-master-broker-refresh ${broker.connected === true
+                    ? "is-connected"
+                    : broker.connected === false
+                      ? "is-disconnected"
+                      : "is-unknown"
+                    }`}
                 >
                   <span className="aj-master-broker-refresh-glyph" aria-hidden="true">
                     <RefreshCw size={14} />
@@ -500,7 +491,7 @@ export default function AJInstitutionalMasterHeader({
               <Bell size={18} />
               {(pendingRegistrationCount + unreadNotificationsCount + masterData.unreadCount) > 0
                 ? <span aria-label={`${pendingRegistrationCount + unreadNotificationsCount + masterData.unreadCount} unread notifications`} style={{ position: "absolute", top: 2, right: 1, minWidth: 16, height: 16, padding: "0 4px", display: "grid", placeItems: "center", borderRadius: 99, background: "#dc2626", color: "#fff", fontSize: 9, fontWeight: 900, lineHeight: 1 }}>{(pendingRegistrationCount + unreadNotificationsCount + masterData.unreadCount) > 99 ? "99+" : (pendingRegistrationCount + unreadNotificationsCount + masterData.unreadCount)}</span>
-                : <i className="aj-master-notification-dot" /> }
+                : <i className="aj-master-notification-dot" />}
             </button>
 
             {notificationsOpen &&
@@ -575,7 +566,7 @@ export default function AJInstitutionalMasterHeader({
                           type="button"
                           onClick={async () => {
                             try {
-                              masterData.markAllRead(); // AJ_MASTER_DATA_ALERT_V2
+                              masterData.markAllRead();
                               await fetch("/api/auth/notifications/read-all", { method: "PATCH", credentials: "include" });
                               setUnreadNotificationsCount(0);
                               setNotifications(prev => prev.map(n => ({ ...n, read: true })));
@@ -698,9 +689,8 @@ export default function AJInstitutionalMasterHeader({
             <button
               key={id}
               type="button"
-              className={`aj-master-nav-item ${
-                activePage === id ? "is-active" : ""
-              }`}
+              className={`aj-master-nav-item ${activePage === id ? "is-active" : ""
+                }`}
               onClick={() => onNavigate(id)}
               aria-current={activePage === id ? "page" : undefined}
             >
@@ -708,7 +698,7 @@ export default function AJInstitutionalMasterHeader({
               <span>{label}</span>
             </button>
           ))}
-          {/* AJ_NAV_TOOLS_V1: Live Charts wallet + positions icons render here */}
+          {/* Live Charts wallet + positions icons render here */}
           <span id="aj-nav-tools-slot" style={{ display: "inline-flex", alignItems: "center", alignSelf: "center", flexShrink: 0 }} />
         </nav>
       )}
@@ -875,4 +865,3 @@ const profileValueStyle: React.CSSProperties = {
   lineHeight: 1.5,
   fontWeight: 550,
 };
-

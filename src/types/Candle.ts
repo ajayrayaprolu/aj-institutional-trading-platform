@@ -1,7 +1,4 @@
-// File : src/types/Candle.ts
-//=====================
 // /src/types/candles.ts
-//====================
 export interface Candle {
   time: number;
   open: number;

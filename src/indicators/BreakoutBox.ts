@@ -127,10 +127,8 @@ export function calculateBreakoutBoxSignals(
   return results;
 }
 
-//======================================================
 // Auto-registration: metadata + declarative plot
 // (adapter from the app Candle {time} to this module's Candle {timestamp})
-//======================================================
 
 export const meta: IndicatorMeta = {
   id: "BREAKOUTBOX",

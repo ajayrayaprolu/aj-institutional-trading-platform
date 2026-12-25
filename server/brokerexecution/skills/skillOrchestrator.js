@@ -1,4 +1,3 @@
-// File : server/brokerexecution/skills/skillOrchestrator.js
 import path from 'node:path';
 import { createSkillWorkspace, writeJson } from './skillWorkspace.js';
 import { normalizeSymbol } from './skillValidation.js';
@@ -15,7 +14,7 @@ function safeConfig(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw Object.assign(new Error('Approved trading budget and risk limits are required. Configure user-approved Trade Setup limits before generating a proposal.'), { httpStatus: 422, code: 'TRADE_CONFIG_REQUIRED' });
   }
-  const keys = ['budget','max_loss_per_trade_inr','cash_buffer_pct','max_position_pct','max_order_inr','min_order_inr','min_reward_risk'];
+  const keys = ['budget', 'max_loss_per_trade_inr', 'cash_buffer_pct', 'max_position_pct', 'max_order_inr', 'min_order_inr', 'min_reward_risk'];
   const c = {};
   for (const k of keys) {
     const n = Number(input[k]);
@@ -31,7 +30,7 @@ function safeConfig(input) {
   if (input.option_stop_loss_pct !== undefined && input.option_stop_loss_pct !== null && input.option_stop_loss_pct !== '') {
     c.option_stop_loss_pct = Number(input.option_stop_loss_pct);
   }
-  c.product = ['MIS','CNC'].includes(String(input.product || 'MIS').toUpperCase()) ? String(input.product || 'MIS').toUpperCase() : 'MIS';
+  c.product = ['MIS', 'CNC'].includes(String(input.product || 'MIS').toUpperCase()) ? String(input.product || 'MIS').toUpperCase() : 'MIS';
   return c;
 }
 export async function generateTradeSetup({ req, broker, accountType, selectedSymbol, exchange, marketAnalysisResult, userConfig, instrument, marketDataProvider, allowStaleOptionQuote = false, allowUnpricedOptionDraft = false }) {
@@ -41,15 +40,16 @@ export async function generateTradeSetup({ req, broker, accountType, selectedSym
   const approvedConfig = safeConfig(userConfig);
   if (type === 'OPTION') {
     const result = await generateOptionLong({ broker, accountKey: scope.accountKey, scope, instrument, config: approvedConfig, allowStaleQuote: allowStaleOptionQuote, allowUnpricedDraft: allowUnpricedOptionDraft });
-    return { setupId: workspace.id, status: result.status, tradeSetup: result,
-      scope: { tenantId: scope.tenantId, userId: scope.userId, accountKey: scope.accountKey } };
+    return {
+      setupId: workspace.id, status: result.status, tradeSetup: result,
+      scope: { tenantId: scope.tenantId, userId: scope.userId, accountKey: scope.accountKey }
+    };
   }
   if (type !== 'EQUITY') throw Object.assign(new Error('Only EQUITY or OPTION instrument types are supported'), { httpStatus: 400, code: 'INVALID_INSTRUMENT_TYPE' });
   const ex = String(exchange || 'NSE').toUpperCase();
-  if (!['NSE','BSE'].includes(ex)) throw Object.assign(new Error('Equity exchange must be NSE or BSE'), { httpStatus: 400, code: 'INVALID_EXCHANGE' });
+  if (!['NSE', 'BSE'].includes(ex)) throw Object.assign(new Error('Equity exchange must be NSE or BSE'), { httpStatus: 400, code: 'INVALID_EXCHANGE' });
   const contract = await resolveEquityContract({ broker, instrument, selectedSymbol, exchange: ex });
   const symbol = normalizeSymbol(contract.symbol);
-// AJ_INDSTOCKS_TRADESETUP_CANDLES_V1
   let bars;
   const selectedMarketDataProvider = String(marketDataProvider || broker).trim().toLowerCase();
   if (!BROKERS.has(selectedMarketDataProvider)) throw Object.assign(new Error('Select one of the supported broker market-data providers.'), { httpStatus: 400, code: 'INVALID_MARKET_DATA_PROVIDER' });
@@ -102,14 +102,14 @@ export async function generateTradeSetup({ req, broker, accountType, selectedSym
     const open = Number(candle?.open), high = Number(candle?.high), low = Number(candle?.low), close = Number(candle?.close);
     const volume = Number(candle?.volume ?? 0);
     if (!Number.isFinite(date.getTime()) || date.getTime() > now + 60000 ||
-        ![open,high,low,close,volume].every(Number.isFinite) || [open,high,low,close].some(v => v <= 0) ||
-        volume < 0 || high < Math.max(open,close,low) || low > Math.min(open,close,high)) {
+      ![open, high, low, close, volume].every(Number.isFinite) || [open, high, low, close].some(v => v <= 0) ||
+      volume < 0 || high < Math.max(open, close, low) || low > Math.min(open, close, high)) {
       throw Object.assign(new Error(`${selectedMarketDataProvider} returned invalid, stale or inconsistent OHLCV data at candle ${index}.`), { httpStatus: 422, code: 'INVALID_MARKET_DATA' });
     }
     return { date: date.toISOString(), open, high, low, close, volume };
-  }).sort((a,b) => Date.parse(a.date) - Date.parse(b.date));
+  }).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
   for (let i = 1; i < bars.length; i++) {
-    if (Date.parse(bars[i].date) <= Date.parse(bars[i-1].date)) {
+    if (Date.parse(bars[i].date) <= Date.parse(bars[i - 1].date)) {
       throw Object.assign(new Error('Market-data candle timestamps are not strictly increasing.'), { httpStatus: 422, code: 'INVALID_MARKET_DATA' });
     }
   }
@@ -131,7 +131,7 @@ export async function generateTradeSetup({ req, broker, accountType, selectedSym
     const skillQuantity = Number(suggested?.quantity);
     const priceTickSize = Number(contract.tickSize);
     if (!suggested || !Number.isInteger(skillQuantity) || skillQuantity <= 0 || !Number.isFinite(stopLoss) || !Number.isFinite(target) ||
-        !(stopLoss > 0 && target > stopLoss) || !Number.isFinite(priceTickSize) || priceTickSize <= 0) {
+      !(stopLoss > 0 && target > stopLoss) || !Number.isFinite(priceTickSize) || priceTickSize <= 0) {
       throw Object.assign(new Error('The selected broker equity master or AI Skills result is missing a valid tick, quantity, stop, or target.'), { httpStatus: 422, code: 'EQUITY_SKILL_RESULT_INVALID' });
     }
     const api = await getExecutionService();
@@ -144,11 +144,15 @@ export async function generateTradeSetup({ req, broker, accountType, selectedSym
     if (!(stopLoss < livePrice && target > livePrice)) {
       throw Object.assign(new Error('The selected broker price has moved outside the AI Skills stop/target range. Generate a fresh setup.'), { httpStatus: 409, code: 'EQUITY_PRICE_OUTSIDE_PLAN' });
     }
-    const sizing = sizeEquityRiskForLevels({ price: livePrice, stopLoss, target, tickSize: priceTickSize,
-      maxQuantity: skillQuantity, config: approvedConfig });
+    const sizing = sizeEquityRiskForLevels({
+      price: livePrice, stopLoss, target, tickSize: priceTickSize,
+      maxQuantity: skillQuantity, config: approvedConfig
+    });
     const quantity = sizing.quantity, notional = sizing.notional, risk = sizing.risk;
-    const order = { symbol, brokerSymbol: contract.brokerSymbol, instrumentId: contract.instrumentId, exchange: ex,
-      product: approvedConfig.product, side: 'BUY', orderType: 'LIMIT', quantity, limitPrice: livePrice, validity: 'DAY' };
+    const order = {
+      symbol, brokerSymbol: contract.brokerSymbol, instrumentId: contract.instrumentId, exchange: ex,
+      product: approvedConfig.product, side: 'BUY', orderType: 'LIMIT', quantity, limitPrice: livePrice, validity: 'DAY'
+    };
     result.status = 'PENDING_APPROVAL';
     result.symbol = symbol;
     result.exchange = ex;
@@ -169,5 +173,3 @@ export async function generateTradeSetup({ req, broker, accountType, selectedSym
     scope: { tenantId: scope.tenantId, userId: scope.userId, accountKey: scope.accountKey }
   };
 }
-
-

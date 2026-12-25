@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * index.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Lifecycle/index.ts
  *
  * Purpose:
- * Canonical export module for the AJ v2 Lifecycle subsystem.
+ * Canonical export module for the AJ Institutional Lifecycle subsystem.
  *
  * Responsibilities:
- * -----------------
  * • Export Lifecycle Engine
  * • Export lifecycle contracts
  * • Export lifecycle result contracts
@@ -17,7 +12,6 @@
  * • Provide a single import surface for downstream engines
  *
  * Downstream Consumers:
- * ---------------------
  * • Execution Engine
  * • Trade Management Engine
  * • Exit Engine
@@ -44,26 +38,18 @@
  *
  ****************************************************************************************/
 
-//======================================================
 // LIFECYCLE ENGINE
-//======================================================
 
 export * from "./LifecycleEngine";
 
-//======================================================
 // LIFECYCLE CONTRACTS
-//======================================================
 
 export * from "./LifecycleTypes";
 
-//======================================================
 // LIFECYCLE RESULT
-//======================================================
 
 export * from "./LifecycleResult";
 
-//======================================================
 // LIFECYCLE STATE
-//======================================================
 
 export * from "./LifecycleState";

@@ -1,9 +1,6 @@
-//==================================================================
-// src/components/ChartWalletMenu.tsx
-// AJ_WALLET_ICON_V1 / AJ_NAV_TOOLS_V1: wallet icon. Hover/focus/tap shows broker wallet balance and P&L.
+// /  wallet icon. Hover/focus/tap shows broker wallet balance and P&L.
 // Read-only: uses the existing /api/broker-readonly/:broker account route. No order APIs.
 // variant "nav" = styled like the master header icon buttons (bell/theme/profile) for the sub-navigation bar.
-//==================================================================
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type WalletState = {
@@ -67,13 +64,13 @@ export default function ChartWalletMenu({
   const ui = isNav
     ? { panelBg: "#0b1424", panelBorder: "1px solid #263b58", radius: 14, text: "#e8eef9", muted: "#91a8c7", shadow: "0 18px 55px #0009" }
     : {
-        panelBg: "var(--bg-panel-secondary, #101a2b)",
-        panelBorder: "1px solid var(--border-primary, #35445a)",
-        radius: 8,
-        text: "var(--text-primary, #e2e8f0)",
-        muted: "var(--text-secondary, #94a3b8)",
-        shadow: "0 8px 24px rgba(0,0,0,.35)",
-      };
+      panelBg: "var(--bg-panel-secondary, #101a2b)",
+      panelBorder: "1px solid var(--border-primary, #35445a)",
+      radius: 8,
+      text: "var(--text-primary, #e2e8f0)",
+      muted: "var(--text-secondary, #94a3b8)",
+      shadow: "0 8px 24px rgba(0,0,0,.35)",
+    };
 
   const pnlColor = (value: number | null): string =>
     value === null || value === 0 ? ui.text : value > 0 ? "#22c55e" : "#ef4444";
@@ -115,39 +112,39 @@ export default function ChartWalletMenu({
   }, [normalized]);
 
   useEffect(() => {
-      mounted.current = true;
-      lastFetch.current = 0;
-  
-      queueMicrotask(() => {
-          if (mounted.current) {
-              setWallet(EMPTY_STATE);
-          }
-      });
-  
-      // Run the initial refresh asynchronously, outside the effect's
-      // synchronous execution.
-      const initialRefresh = window.setTimeout(() => {
-          if (mounted.current) {
-              void refresh(true);
-          }
-      }, 0);
-  
-      const timer = window.setInterval(() => {
-          if (mounted.current) {
-              void refresh(true);
-          }
-      }, REFRESH_MS);
-  
-      return () => {
-          mounted.current = false;
-          window.clearTimeout(initialRefresh);
-          window.clearInterval(timer);
-  
-          if (closeTimer.current !== null) {
-              window.clearTimeout(closeTimer.current);
-              closeTimer.current = null;
-          }
-      };
+    mounted.current = true;
+    lastFetch.current = 0;
+
+    queueMicrotask(() => {
+      if (mounted.current) {
+        setWallet(EMPTY_STATE);
+      }
+    });
+
+    // Run the initial refresh asynchronously, outside the effect's
+    // synchronous execution.
+    const initialRefresh = window.setTimeout(() => {
+      if (mounted.current) {
+        void refresh(true);
+      }
+    }, 0);
+
+    const timer = window.setInterval(() => {
+      if (mounted.current) {
+        void refresh(true);
+      }
+    }, REFRESH_MS);
+
+    return () => {
+      mounted.current = false;
+      window.clearTimeout(initialRefresh);
+      window.clearInterval(timer);
+
+      if (closeTimer.current !== null) {
+        window.clearTimeout(closeTimer.current);
+        closeTimer.current = null;
+      }
+    };
   }, [normalized, refresh]);
 
   const cancelClose = () => {
@@ -199,28 +196,28 @@ export default function ChartWalletMenu({
         style={
           isNav
             ? {
-                width: 38,
-                height: 38,
-                padding: 0,
-                color: lightTheme ? "#102A56" : undefined,
-                borderColor: open ? "#397ce9" : undefined,
-                background: open ? navOpenBackground : undefined,
-              }
+              width: 38,
+              height: 38,
+              padding: 0,
+              color: lightTheme ? "#102A56" : undefined,
+              borderColor: open ? "#397ce9" : undefined,
+              background: open ? navOpenBackground : undefined,
+            }
             : {
-                width: 31,
-                height: 31,
-                minWidth: 31,
-                padding: 0,
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                background: "transparent",
-                border: open ? "1px solid var(--success)" : "1px solid var(--border-primary)",
-                borderRadius: 5,
-                color: lightTheme ? "#102A56" : "var(--text-secondary)",
-                cursor: "pointer",
-                flexShrink: 0,
-              }
+              width: 31,
+              height: 31,
+              minWidth: 31,
+              padding: 0,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              background: "transparent",
+              border: open ? "1px solid var(--success)" : "1px solid var(--border-primary)",
+              borderRadius: 5,
+              color: lightTheme ? "#102A56" : "var(--text-secondary)",
+              cursor: "pointer",
+              flexShrink: 0,
+            }
         }
       >
         <svg

@@ -1,6 +1,4 @@
-//====================================
 // \src\visuals\ChartOverlayManager.ts
-//=====================================
 import type {
   Overlay,
   Zone

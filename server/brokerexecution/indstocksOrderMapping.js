@@ -1,4 +1,3 @@
-// File : server/brokerexecution/indstocksOrderMapping.js
 const EXCHANGE_MAP = {
   EQUITY: { NSE: "NSE", BSE: "BSE" },
   DERIVATIVE: { NFO: "NSE", BFO: "BSE" },

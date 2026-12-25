@@ -1,18 +1,13 @@
 /****************************************************************************************
- * File:
- * TrendEngine.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Trend/TrendEngine.ts
  *
  * Purpose:
- * Canonical institutional Trend Engine for AJ v2.
+ * Canonical institutional Trend Engine for AJ Institutional.
  *
  * This engine converts raw trend-related indicators into a unified
  * trend intelligence model for downstream engines.
  *
  * Responsibilities
- * ----------------
  * • EMA alignment
  * • EMA slope analysis
  * • AlphaTrend approximation
@@ -34,281 +29,233 @@
  ****************************************************************************************/
 
 import type {
-    TrendInput,
-    TrendDirection,
-    TrendStrength,
-    TrendStage
+  TrendInput,
+  TrendDirection,
+  TrendStrength,
+  TrendStage
 } from "./TrendTypes";
 
 import type { TrendResult } from "./TrendResult";
 
 export class TrendEngine {
 
-    //==================================================
-    // ANALYZE
-    //==================================================
-
-    static analyze(
-        input: TrendInput
-    ): TrendResult {
-
-        //--------------------------------------------------
-        // EMA ALIGNMENT
-        //--------------------------------------------------
-
-        const bullishAlignment =
-            input.ema20 >
-            input.ema50 &&
-            input.ema50 >
-            input.ema200;
-
-        const bearishAlignment =
-            input.ema20 <
-            input.ema50 &&
-            input.ema50 <
-            input.ema200;
-
-        //--------------------------------------------------
-        // EMA SLOPES
-        //--------------------------------------------------
-
-        const positiveSlope =
-            input.ema20Slope > 0 &&
-            input.ema50Slope > 0 &&
-            input.ema200Slope > 0;
-
-        const negativeSlope =
-            input.ema20Slope < 0 &&
-            input.ema50Slope < 0 &&
-            input.ema200Slope < 0;
-
-        //--------------------------------------------------
-        // ALPHA TREND
-        //--------------------------------------------------
-
-        const alphaTrendBull =
-            bullishAlignment &&
-            positiveSlope &&
-            input.close > input.ema20;
-
-        const alphaTrendBear =
-            bearishAlignment &&
-            negativeSlope &&
-            input.close < input.ema20;
-
-        //--------------------------------------------------
-        // ADX
-        //--------------------------------------------------
-
-        const trendStrength: TrendStrength =
-            input.adx >= 40
-                ? "VERY_STRONG"
-                : input.adx >= 30
-                    ? "STRONG"
-                    : input.adx >= 20
-                        ? "MODERATE"
-                        : "WEAK";
-
-        //--------------------------------------------------
-        // HTF
-        //--------------------------------------------------
-
-        const htfAligned =
-            input.htfTrend === 0
-                ? true
-                : input.htfTrend === 1
-                    ? bullishAlignment
-                    : bearishAlignment;
-
-        //--------------------------------------------------
-        // DIRECTION
-        //--------------------------------------------------
-
-        let direction: TrendDirection = "NEUTRAL";
-
-        if (bullishAlignment)
-            direction = "BULLISH";
-
-        if (bearishAlignment)
-            direction = "BEARISH";
+  // ANALYZE
 
-        //--------------------------------------------------
-        // MATURITY
-        //--------------------------------------------------
+  static analyze(
+    input: TrendInput
+  ): TrendResult {
 
-        const matureTrend =
-            input.adx >= 30 &&
-            htfAligned;
+    // EMA ALIGNMENT
 
-        //--------------------------------------------------
-        // ACCELERATION
-        //--------------------------------------------------
+    const bullishAlignment =
+      input.ema20 >
+      input.ema50 &&
+      input.ema50 >
+      input.ema200;
 
-        const accelerating =
-            Math.abs(input.ema20Slope) >
-            Math.abs(input.ema50Slope);
+    const bearishAlignment =
+      input.ema20 <
+      input.ema50 &&
+      input.ema50 <
+      input.ema200;
 
-        const decelerating =
-            Math.abs(input.ema20Slope) <
-            Math.abs(input.ema50Slope);
+    // EMA SLOPES
 
-        //--------------------------------------------------
-        // PULLBACK
-        //--------------------------------------------------
+    const positiveSlope =
+      input.ema20Slope > 0 &&
+      input.ema50Slope > 0 &&
+      input.ema200Slope > 0;
 
-        const bullishPullback =
-            bullishAlignment &&
-            input.close < input.ema20;
+    const negativeSlope =
+      input.ema20Slope < 0 &&
+      input.ema50Slope < 0 &&
+      input.ema200Slope < 0;
 
-        const bearishPullback =
-            bearishAlignment &&
-            input.close > input.ema20;
+    // ALPHA TREND
 
-        //--------------------------------------------------
-        // CONTINUATION
-        //--------------------------------------------------
+    const alphaTrendBull =
+      bullishAlignment &&
+      positiveSlope &&
+      input.close > input.ema20;
 
-        const continuation =
-            matureTrend &&
-            htfAligned &&
-            !bullishPullback &&
-            !bearishPullback;
+    const alphaTrendBear =
+      bearishAlignment &&
+      negativeSlope &&
+      input.close < input.ema20;
 
-        //--------------------------------------------------
-        // EXHAUSTION
-        //--------------------------------------------------
+    // ADX
 
-        const exhausted =
-            input.adx > 55;
+    const trendStrength: TrendStrength =
+      input.adx >= 40
+        ? "VERY_STRONG"
+        : input.adx >= 30
+          ? "STRONG"
+          : input.adx >= 20
+            ? "MODERATE"
+            : "WEAK";
 
-        //--------------------------------------------------
-        // QUALITY
-        //--------------------------------------------------
+    // HTF
 
-        let quality = 0;
+    const htfAligned =
+      input.htfTrend === 0
+        ? true
+        : input.htfTrend === 1
+          ? bullishAlignment
+          : bearishAlignment;
 
-        if (bullishAlignment || bearishAlignment)
-            quality += 30;
+    // DIRECTION
 
-        if (positiveSlope || negativeSlope)
-            quality += 20;
+    let direction: TrendDirection = "NEUTRAL";
 
-        if (htfAligned)
-            quality += 20;
+    if (bullishAlignment)
+      direction = "BULLISH";
 
-        quality += Math.min(input.adx, 30);
+    if (bearishAlignment)
+      direction = "BEARISH";
 
-        quality = Math.min(100, quality);
+    // MATURITY
 
-        //--------------------------------------------------
-        // STAGE
-        //--------------------------------------------------
+    const matureTrend =
+      input.adx >= 30 &&
+      htfAligned;
 
-        let stage: TrendStage = "RANGE";
+    // ACCELERATION
 
-        if (continuation)
-            stage = "CONTINUATION";
-        else if (bullishPullback || bearishPullback)
-            stage = "PULLBACK";
-        else if (accelerating)
-            stage = "ACCELERATION";
-        else if (decelerating)
-            stage = "DECELERATION";
+    const accelerating =
+      Math.abs(input.ema20Slope) >
+      Math.abs(input.ema50Slope);
 
-        //--------------------------------------------------
-        // RETURN
-        //--------------------------------------------------
+    const decelerating =
+      Math.abs(input.ema20Slope) <
+      Math.abs(input.ema50Slope);
 
-        return {
+    // PULLBACK
 
-            //--------------------------------------------------
-            // DIRECTION
-            //--------------------------------------------------
+    const bullishPullback =
+      bullishAlignment &&
+      input.close < input.ema20;
 
-            direction,
+    const bearishPullback =
+      bearishAlignment &&
+      input.close > input.ema20;
 
-            bullishTrend: bullishAlignment,
+    // CONTINUATION
 
-            bearishTrend: bearishAlignment,
+    const continuation =
+      matureTrend &&
+      htfAligned &&
+      !bullishPullback &&
+      !bearishPullback;
 
-            neutralTrend:
-                !bullishAlignment &&
-                !bearishAlignment,
+    // EXHAUSTION
 
-            //--------------------------------------------------
-            // EMA
-            //--------------------------------------------------
+    const exhausted =
+      input.adx > 55;
 
-            emaBullishAlignment: bullishAlignment,
+    // QUALITY
 
-            emaBearishAlignment: bearishAlignment,
+    let quality = 0;
 
-            emaAligned:
-                bullishAlignment ||
-                bearishAlignment,
+    if (bullishAlignment || bearishAlignment)
+      quality += 30;
 
-            //--------------------------------------------------
-            // SLOPES
-            //--------------------------------------------------
+    if (positiveSlope || negativeSlope)
+      quality += 20;
 
-            positiveSlope,
+    if (htfAligned)
+      quality += 20;
 
-            negativeSlope,
+    quality += Math.min(input.adx, 30);
 
-            accelerating,
+    quality = Math.min(100, quality);
 
-            decelerating,
+    // STAGE
 
-            //--------------------------------------------------
-            // ALPHA TREND
-            //--------------------------------------------------
+    let stage: TrendStage = "RANGE";
 
-            alphaTrendBull,
+    if (continuation)
+      stage = "CONTINUATION";
+    else if (bullishPullback || bearishPullback)
+      stage = "PULLBACK";
+    else if (accelerating)
+      stage = "ACCELERATION";
+    else if (decelerating)
+      stage = "DECELERATION";
 
-            alphaTrendBear,
+    // RETURN
 
-            //--------------------------------------------------
-            // ADX
-            //--------------------------------------------------
+    return {
 
-            adxStrength: trendStrength,
+      // DIRECTION
 
-            trendStrengthScore: input.adx,
+      direction,
 
-            //--------------------------------------------------
-            // HTF
-            //--------------------------------------------------
+      bullishTrend: bullishAlignment,
 
-            higherTimeframeAligned: htfAligned,
+      bearishTrend: bearishAlignment,
 
-            //--------------------------------------------------
-            // MATURITY
-            //--------------------------------------------------
+      neutralTrend:
+        !bullishAlignment &&
+        !bearishAlignment,
 
-            matureTrend,
+      // EMA
 
-            continuation,
+      emaBullishAlignment: bullishAlignment,
 
-            exhausted,
+      emaBearishAlignment: bearishAlignment,
 
-            bullishPullback,
+      emaAligned:
+        bullishAlignment ||
+        bearishAlignment,
 
-            bearishPullback,
+      // SLOPES
 
-            //--------------------------------------------------
-            // QUALITY
-            //--------------------------------------------------
+      positiveSlope,
 
-            institutionalTrendQuality: quality,
+      negativeSlope,
 
-            //--------------------------------------------------
-            // STAGE
-            //--------------------------------------------------
+      accelerating,
 
-            trendStage: stage
+      decelerating,
 
-        };
+      // ALPHA TREND
 
-    }
+      alphaTrendBull,
+
+      alphaTrendBear,
+
+      // ADX
+
+      adxStrength: trendStrength,
+
+      trendStrengthScore: input.adx,
+
+      // HTF
+
+      higherTimeframeAligned: htfAligned,
+
+      // MATURITY
+
+      matureTrend,
+
+      continuation,
+
+      exhausted,
+
+      bullishPullback,
+
+      bearishPullback,
+
+      // QUALITY
+
+      institutionalTrendQuality: quality,
+
+      // STAGE
+
+      trendStage: stage
+
+    };
+
+  }
 
 }

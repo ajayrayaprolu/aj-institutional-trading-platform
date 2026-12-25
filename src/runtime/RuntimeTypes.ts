@@ -1,16 +1,11 @@
 /****************************************************************************************
- * File:
- * RuntimeTypes.ts
  *
- * Path:
- * src/runtime/RuntimeTypes.ts
  *
- * AJ v2 - Runtime Type & State Contract
+ * AJ Institutional - Runtime Type & State Contract
  *
  * Purpose
- * -------
  * RuntimeTypes defines the canonical runtime contracts shared by every
- * runtime component within the AJ v2 Institutional Trading Framework.
+ * runtime component within the AJ Institutional Institutional Trading Framework.
  *
  * This file centralizes the enums, metadata structures, execution
  * snapshots, runtime state definitions and configuration contracts used by
@@ -21,7 +16,6 @@
  * services without containing any execution logic or business rules.
  *
  * Responsibilities
- * ----------------
  * • Define runtime lifecycle states.
  * • Define runtime execution modes.
  * • Define market regime classifications.
@@ -33,7 +27,6 @@
  * • Provide immutable runtime type definitions.
  *
  * Functional Areas
- * ----------------
  *
  * Runtime Lifecycle
  * • RuntimeStatus enumeration.
@@ -97,14 +90,12 @@
  * • Debug configuration.
  *
  * Inputs
- * ------
  * RuntimeTypes does not consume runtime data.
  *
- * It provides shared contracts used throughout the AJ v2 runtime
+ * It provides shared contracts used throughout the AJ Institutional runtime
  * infrastructure.
  *
  * Outputs
- * -------
  * RuntimeTypes exports:
  *
  * Enumerations
@@ -120,7 +111,6 @@
  * • RuntimeConfig
  *
  * Upstream Dependencies
- * ---------------------
  * RuntimeTypes depends only on:
  *
  * • EngineState
@@ -128,7 +118,6 @@
  * No runtime services or business engines are referenced.
  *
  * Downstream Consumers
- * --------------------
  * RuntimeTypes is consumed by:
  *
  * • RuntimeEngine
@@ -146,7 +135,6 @@
  * • Runtime monitoring services
  *
  * Design Principles
- * -----------------
  * • Single Responsibility Principle.
  * • Contract-only implementation.
  * • No business logic.
@@ -158,7 +146,7 @@
  * • Strong typing across runtime components.
  * • Backward-compatible runtime interfaces.
  *
- * AJ v2 Runtime Pipeline
+ * AJ Institutional Runtime Pipeline
  *
  * RuntimeEngine
  *        │
@@ -184,7 +172,6 @@
  * TradeManagement
  *
  * Notes
- * -----
  * • RuntimeTypes defines runtime contracts only.
  * • It performs no calculations.
  * • It performs no runtime orchestration.
@@ -193,240 +180,221 @@
  * • It performs no trade execution.
  * • It performs no position management.
  * • It provides the canonical runtime type system used throughout the
- *   AJ v2 Institutional Trading Framework.
+ *   AJ Institutional Institutional Trading Framework.
  ****************************************************************************************/
 
 import { EngineState } from "../core/EngineState";
 
-//======================================================
 // RUNTIME STATUS
-//======================================================
 
 export const RuntimeStatus = {
-    IDLE: "IDLE",
-    READY: "READY",
-    ANALYZING: "ANALYZING",
-    EXECUTING: "EXECUTING",
-    MANAGING: "MANAGING",
-    COMPLETED: "COMPLETED",
-    FAILED: "FAILED"
+  IDLE: "IDLE",
+  READY: "READY",
+  ANALYZING: "ANALYZING",
+  EXECUTING: "EXECUTING",
+  MANAGING: "MANAGING",
+  COMPLETED: "COMPLETED",
+  FAILED: "FAILED"
 } as const;
 
 export type RuntimeStatus =
-    typeof RuntimeStatus[keyof typeof RuntimeStatus];
+  typeof RuntimeStatus[keyof typeof RuntimeStatus];
 
-//======================================================
 // MARKET REGIME
-//======================================================
 
 export const MarketRegime = {
-    TRENDING: "TRENDING",
-    RANGING: "RANGING",
-    BREAKOUT: "BREAKOUT",
-    REVERSAL: "REVERSAL",
-    ACCUMULATION: "ACCUMULATION",
-    DISTRIBUTION: "DISTRIBUTION",
-    EXPANSION: "EXPANSION",
-    CONTRACTION: "CONTRACTION",
-    VOLATILE: "VOLATILE",
-    UNKNOWN: "UNKNOWN"
+  TRENDING: "TRENDING",
+  RANGING: "RANGING",
+  BREAKOUT: "BREAKOUT",
+  REVERSAL: "REVERSAL",
+  ACCUMULATION: "ACCUMULATION",
+  DISTRIBUTION: "DISTRIBUTION",
+  EXPANSION: "EXPANSION",
+  CONTRACTION: "CONTRACTION",
+  VOLATILE: "VOLATILE",
+  UNKNOWN: "UNKNOWN"
 } as const;
 
 export type MarketRegime =
-    typeof MarketRegime[keyof typeof MarketRegime];
+  typeof MarketRegime[keyof typeof MarketRegime];
 
-//======================================================
 // EXECUTION MODE
-//======================================================
 
 export const ExecutionMode = {
-    NORMAL: "NORMAL",
-    SCALPING: "SCALPING",
-    SWING: "SWING",
-    OPTIONS: "OPTIONS",
-    CRYPTO: "CRYPTO"
+  NORMAL: "NORMAL",
+  SCALPING: "SCALPING",
+  SWING: "SWING",
+  OPTIONS: "OPTIONS",
+  CRYPTO: "CRYPTO"
 } as const;
 
 export type ExecutionMode =
-    typeof ExecutionMode[keyof typeof ExecutionMode];
+  typeof ExecutionMode[keyof typeof ExecutionMode];
 
-//======================================================
 // RUNTIME CACHE
-//======================================================
 
 export interface RuntimeCache {
 
-    symbol:
-        string;
+  symbol:
+  string;
 
-    timeframe:
-        string;
+  timeframe:
+  string;
 
-    lastBarIndex:
-        number;
+  lastBarIndex:
+  number;
 
-    lastTimestamp:
-        number;
+  lastTimestamp:
+  number;
 
-    lastClose:
-        number;
+  lastClose:
+  number;
 
-    lastPayloadHash:
-        string;
+  lastPayloadHash:
+  string;
 
 }
 
-//======================================================
 // AI RUNTIME METRICS
-//======================================================
 
 export interface RuntimeMetrics {
 
-    aiConfidence:
-        number;
+  aiConfidence:
+  number;
 
-    institutionalScore:
-        number;
+  institutionalScore:
+  number;
 
-    executionConfidence:
-        number;
+  executionConfidence:
+  number;
 
-    trendConfidence:
-        number;
+  trendConfidence:
+  number;
 
-    structureConfidence:
-        number;
+  structureConfidence:
+  number;
 
-    liquidityConfidence:
-        number;
+  liquidityConfidence:
+  number;
 
-    contextConfidence:
-        number;
+  contextConfidence:
+  number;
 
-    executionReady:
-        boolean;
+  executionReady:
+  boolean;
 
-    marketRegime:
-        MarketRegime;
+  marketRegime:
+  MarketRegime;
 
-    recommendation:
-        string;
+  recommendation:
+  string;
 
 }
-//
-//======================================================
 // RuntimeTypes.ts
 // Part 2
 // Runtime execution/state/configuration interfaces
-//======================================================
 
-//======================================================
 // EXECUTION SNAPSHOT
-//======================================================
 
 export interface RuntimeExecutionSnapshot {
 
-    direction:
-        number;
+  direction:
+  number;
 
-    entryPrice:
-        number;
+  entryPrice:
+  number;
 
-    stopLoss:
-        number;
+  stopLoss:
+  number;
 
-    tp1:
-        number;
+  tp1:
+  number;
 
-    tp2:
-        number;
+  tp2:
+  number;
 
-    tp3:
-        number;
+  tp3:
+  number;
 
-    positionOpen:
-        boolean;
+  positionOpen:
+  boolean;
 
-    tp1Hit:
-        boolean;
+  tp1Hit:
+  boolean;
 
-    tp2Hit:
-        boolean;
+  tp2Hit:
+  boolean;
 
-    tp3Hit:
-        boolean;
+  tp3Hit:
+  boolean;
 
-    slHit:
-        boolean;
+  slHit:
+  boolean;
 
-    breakEvenActive:
-        boolean;
+  breakEvenActive:
+  boolean;
 
-    trailingActive:
-        boolean;
+  trailingActive:
+  boolean;
 
-    trailingStop:
-        number;
+  trailingStop:
+  number;
 
-    reentryTriggered:
-        boolean;
+  reentryTriggered:
+  boolean;
 
-    reentryPrice:
-        number;
+  reentryPrice:
+  number;
 
-    closeTrade:
-        boolean;
+  closeTrade:
+  boolean;
 
-    exitReason:
-        string;
+  exitReason:
+  string;
 
 }
 
-//======================================================
 // RUNTIME STATE
-//======================================================
 
 export interface RuntimeState {
 
-    engineState:
-        EngineState;
+  engineState:
+  EngineState;
 
-    runtimeStatus:
-        RuntimeStatus;
+  runtimeStatus:
+  RuntimeStatus;
 
-    executionMode:
-        ExecutionMode;
+  executionMode:
+  ExecutionMode;
 
-    marketRegime:
-        MarketRegime;
+  marketRegime:
+  MarketRegime;
 
 }
 
-//======================================================
 // RUNTIME CONFIG
-//======================================================
 
 export interface RuntimeConfig {
 
-    enableCaching:
-        boolean;
+  enableCaching:
+  boolean;
 
-    enableIncrementalUpdate:
-        boolean;
+  enableIncrementalUpdate:
+  boolean;
 
-    enableAIOptimization:
-        boolean;
+  enableAIOptimization:
+  boolean;
 
-    enablePortfolioMode:
-        boolean;
+  enablePortfolioMode:
+  boolean;
 
-    enableMultiTimeframe:
-        boolean;
+  enableMultiTimeframe:
+  boolean;
 
-    enableWalkForward:
-        boolean;
+  enableWalkForward:
+  boolean;
 
-    enableDebug:
-        boolean;
+  enableDebug:
+  boolean;
 
 }

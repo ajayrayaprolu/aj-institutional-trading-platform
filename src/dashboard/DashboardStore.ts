@@ -1,8 +1,5 @@
-//======================================================
-// src/dashboard/DashboardStore.ts
 // Global Dashboard State Store : DashboardStore is your global application state (portfolio/runtime),
 // AJ Institutional + Portfolio Runtime
-//======================================================
 //DashboardStore for :                     // Tomorrow another indicator: still works
 //AJ Institutional dashboard state             AI Strategy
 //Portfolio dashboard                               ↓
@@ -33,240 +30,209 @@
 //       ├── tp3
 //       └── regime
 
-//======================================================
 // STATE MODEL
-//======================================================
 
 export interface DashboardState {
 
-    //--------------------------------------------------
-    // PORTFOLIO
-    //--------------------------------------------------
+  // PORTFOLIO
 
-    portfolioValue:number;
-    exposure:number;
-    risk:number;
-    recommendations:number;
-    activeTrades:number;
-    winRate:number;
-    pnl:number;
+  portfolioValue: number;
+  exposure: number;
+  risk: number;
+  recommendations: number;
+  activeTrades: number;
+  winRate: number;
+  pnl: number;
 
-    //--------------------------------------------------
-    // AJ INSTITUTIONAL
-    //--------------------------------------------------
+  // AJ INSTITUTIONAL
 
-    //--------------------------------------------------
-    // RUNTIME DASHBOARD
-    //--------------------------------------------------
+  // RUNTIME DASHBOARD
 
-    runtime?:{
+  runtime?: {
 
-        state:string;
-        direction:string;
-        confidence:number;
-        tradeScore:number;
-        execution:string;
-        optionSymbol:string;
-        entry:number | null;
-        stopLoss:number | null;
-        tp1:number | null;
-        tp2:number | null;
-        tp3:number | null;
-        regime:string;
-    };
+    state: string;
+    direction: string;
+    confidence: number;
+    tradeScore: number;
+    execution: string;
+    optionSymbol: string;
+    entry: number | null;
+    stopLoss: number | null;
+    tp1: number | null;
+    tp2: number | null;
+    tp3: number | null;
+    regime: string;
+  };
 }
 
-
-//======================================================
 // STORE
-//======================================================
 
 export class DashboardStore {
 
-    //--------------------------------------------------
-    // STATE
-    //--------------------------------------------------
+  // STATE
 
-    private static state:
-        DashboardState = {
+  private static state:
+    DashboardState = {
 
-        //--------------------------------------------------
-        // PORTFOLIO DEFAULT
-        //--------------------------------------------------
+      // PORTFOLIO DEFAULT
 
-        portfolioValue:0,
-        exposure:0,
-        risk:0,
-        recommendations:0,
-        activeTrades:0,
-        winRate:0,
-        pnl:0,
+      portfolioValue: 0,
+      exposure: 0,
+      risk: 0,
+      recommendations: 0,
+      activeTrades: 0,
+      winRate: 0,
+      pnl: 0,
 
-        //--------------------------------------------------
-        // RUNTIME DEFAULT
-        //--------------------------------------------------
+      // RUNTIME DEFAULT
 
-        runtime:{
-            state:"WAIT",
-            direction:"NONE",
-            confidence:0,
-            tradeScore:0,
-            execution:"WAIT",
-            optionSymbol:"-",
-            entry:null,
-            stopLoss:null,
-            tp1:null,
-            tp2:null,
-            tp3:null,
-            regime:"-"
-        }
+      runtime: {
+        state: "WAIT",
+        direction: "NONE",
+        confidence: 0,
+        tradeScore: 0,
+        execution: "WAIT",
+        optionSymbol: "-",
+        entry: null,
+        stopLoss: null,
+        tp1: null,
+        tp2: null,
+        tp3: null,
+        regime: "-"
+      }
     };
 
+  // GET
 
-    //--------------------------------------------------
-    // GET
-    //--------------------------------------------------
+  static get():
+    DashboardState {
+    return this.state;
+  }
 
-    static get():
-        DashboardState {
-        return this.state;
-    }
+  // SET
 
-    //--------------------------------------------------
-    // SET
-    //--------------------------------------------------
+  static set(
+    state:
+      DashboardState
+  ): void {
+    this.state =
+      state;
+  }
 
-    static set(
+  // UPDATE
+
+  static update(
+
+    partial:
+      Partial<DashboardState>
+  ): void {
+    this.state = {
+      ...this.state,
+      ...partial
+    };
+  }
+
+  // UPDATE RUNTIME ONLY
+
+  static updateRuntime(
+
+    runtime:
+      Partial<
+        NonNullable<
+          DashboardState["runtime"]
+        >
+      >
+
+  ): void {
+    this.state = {
+      ...this.state,
+      runtime: {
         state:
-            DashboardState
-    ):void {
-        this.state =
-            state;
-    }
+          this.state.runtime?.state
+          ??
+          "WAIT",
 
-    //--------------------------------------------------
-    // UPDATE
-    //--------------------------------------------------
+        direction:
+          this.state.runtime?.direction
+          ??
+          "NONE",
 
-    static update(
+        confidence:
+          this.state.runtime?.confidence
+          ??
+          0,
 
-        partial:
-            Partial<DashboardState>
-    ):void {
-        this.state = {
-            ...this.state,
-            ...partial
-        };
-    }
+        tradeScore:
+          this.state.runtime?.tradeScore
+          ??
+          0,
 
-    //--------------------------------------------------
-    // UPDATE RUNTIME ONLY
-    //--------------------------------------------------
+        execution:
+          this.state.runtime?.execution
+          ??
+          "WAIT",
 
-    static updateRuntime(
+        optionSymbol:
+          this.state.runtime?.optionSymbol
+          ??
+          "-",
 
-        runtime:
-            Partial<
-                NonNullable<
-                    DashboardState["runtime"]
-                >
-            >
+        entry:
+          this.state.runtime?.entry
+          ??
+          null,
 
-    ):void {
-        this.state = {
-            ...this.state,
-            runtime:{
-                state:
-                    this.state.runtime?.state
-                    ??
-                    "WAIT",
+        stopLoss:
+          this.state.runtime?.stopLoss
+          ??
+          null,
 
-                direction:
-                    this.state.runtime?.direction
-                    ??
-                    "NONE",
+        tp1:
+          this.state.runtime?.tp1
+          ??
+          null,
 
-                confidence:
-                    this.state.runtime?.confidence
-                    ??
-                    0,
+        tp2:
+          this.state.runtime?.tp2
+          ??
+          null,
 
-                tradeScore:
-                    this.state.runtime?.tradeScore
-                    ??
-                    0,
+        tp3:
+          this.state.runtime?.tp3
+          ??
+          null,
 
-                execution:
-                    this.state.runtime?.execution
-                    ??
-                    "WAIT",
+        regime:
+          this.state.runtime?.regime
+          ??
+          "-",
 
-                optionSymbol:
-                    this.state.runtime?.optionSymbol
-                    ??
-                    "-",
+        // APPLY NEW VALUES
 
-                entry:
-                    this.state.runtime?.entry
-                    ??
-                    null,
+        ...runtime
 
-                stopLoss:
-                    this.state.runtime?.stopLoss
-                    ??
-                    null,
+      }
 
-                tp1:
-                    this.state.runtime?.tp1
-                    ??
-                    null,
+    };
 
-                tp2:
-                    this.state.runtime?.tp2
-                    ??
-                    null,
+  }
 
-                tp3:
-                    this.state.runtime?.tp3
-                    ??
-                    null,
+  // CLEAR RUNTIME WHEN INDICATOR REMOVED
 
-                regime:
-                    this.state.runtime?.regime
-                    ??
-                    "-",
-
-                //--------------------------------------------------
-                // APPLY NEW VALUES
-                //--------------------------------------------------
-
-                ...runtime
-
-            }
-
-        };
-
-    }
-
-
-    //--------------------------------------------------
-    // CLEAR RUNTIME WHEN INDICATOR REMOVED
-    //--------------------------------------------------
-
-    static clearRuntime(){
-        this.state.runtime = {
-            state:"WAIT",
-            direction:"NONE",
-            confidence:0,
-            tradeScore:0,
-            execution:"WAIT",
-            optionSymbol:"-",
-            entry:null,
-            stopLoss:null,
-            tp1:null,
-            tp2:null,
-            tp3:null,
-            regime:"-"
-        };
-    }
+  static clearRuntime() {
+    this.state.runtime = {
+      state: "WAIT",
+      direction: "NONE",
+      confidence: 0,
+      tradeScore: 0,
+      execution: "WAIT",
+      optionSymbol: "-",
+      entry: null,
+      stopLoss: null,
+      tp1: null,
+      tp2: null,
+      tp3: null,
+      regime: "-"
+    };
+  }
 }

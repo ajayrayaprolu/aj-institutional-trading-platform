@@ -1,16 +1,11 @@
 /****************************************************************************************
- * File:
- * AllocationTypes.ts
  *
- * Path:
- * src/runtime/portfolio/AllocationTypes.ts
  *
- * AJ v2 - Portfolio Allocation Contract
+ * AJ Institutional - Portfolio Allocation Contract
  *
  * Purpose
- * -------
  * AllocationTypes defines the canonical portfolio allocation contracts used
- * throughout the AJ v2 Institutional Trading Framework.
+ * throughout the AJ Institutional Institutional Trading Framework.
  *
  * This file centralizes the shared contracts exchanged between the execution,
  * portfolio management, capital allocation and position sizing layers.
@@ -24,7 +19,6 @@
  * across all portfolio-related components.
  *
  * Responsibilities
- * ----------------
  * • Define allocation signal contracts.
  * • Define allocation input contracts.
  * • Define allocation result contracts.
@@ -35,7 +29,6 @@
  * • Provide immutable allocation contracts.
  *
  * Functional Areas
- * ----------------
  *
  * Allocation Signal
  * • Trade direction.
@@ -68,14 +61,12 @@
  * • Position size percentage.
  *
  * Inputs
- * ------
  * AllocationTypes does not consume runtime or market data.
  *
  * It defines shared contracts populated by execution, portfolio and
  * capital allocation components.
  *
  * Outputs
- * -------
  * AllocationTypes exports:
  *
  * Shared Contracts
@@ -102,7 +93,6 @@
  * • Portfolio recommendation.
  *
  * Upstream Dependencies
- * ---------------------
  * Allocation contracts are populated from outputs produced by:
  *
  * • AIConfidenceEngine
@@ -113,7 +103,6 @@
  * • RiskManagementEngine
  *
  * Downstream Consumers
- * --------------------
  * Allocation contracts are consumed by:
  *
  * • CapitalAllocationEngine
@@ -126,7 +115,6 @@
  * • Reporting Services
  *
  * Design Principles
- * -----------------
  * • Single Responsibility Principle.
  * • Contract-only implementation.
  * • Immutable allocation contracts.
@@ -140,7 +128,7 @@
  * • Strongly typed portfolio interfaces.
  * • Backward-compatible shared contracts.
  *
- * AJ v2 Portfolio Allocation Pipeline
+ * AJ Institutional Portfolio Allocation Pipeline
  *
  * AIConfidenceEngine
  *        │
@@ -169,7 +157,6 @@
  * TradeManagement
  *
  * Notes
- * -----
  * • AllocationTypes defines shared portfolio allocation contracts only.
  * • It performs no portfolio allocation calculations.
  * • It performs no capital allocation optimization.
@@ -180,72 +167,59 @@
  * • It performs no risk calculations.
  * • AllocationSignal, AllocationInput and AllocationResult represent the
  *   canonical portfolio allocation transport contracts used throughout the
- *   AJ v2 Institutional Trading Framework.
+ *   AJ Institutional Institutional Trading Framework.
  ****************************************************************************************/
 
 import type { MarketRegime } from "../RuntimeTypes";
 
-//======================================================
 // SIGNAL
-//======================================================
 
 export interface AllocationSignal {
-    direction: number;
-    tradeScore: number;
-    confidence: number;
-    executionAllowed: boolean;
-    entryPrice: number;
-    stopLoss: number;
-    tp1: number;
-    tp2: number;
-    tp3: number;
-	
-    //--------------------------------------------------
-    // Phase 12 Compatibility
-    //--------------------------------------------------
-    allocationStrength?: number;
-    positionSizePct?: number;
+  direction: number;
+  tradeScore: number;
+  confidence: number;
+  executionAllowed: boolean;
+  entryPrice: number;
+  stopLoss: number;
+  tp1: number;
+  tp2: number;
+  tp3: number;
+
+  // Phase 12 Compatibility
+  allocationStrength?: number;
+  positionSizePct?: number;
 }
 
-//======================================================
 // INPUT
-//======================================================
 
 export interface AllocationInput {
 
-    symbol: string;
-    marketRegime: MarketRegime;
-    confidence: number;
-    tradeScore: number;
-    accountEquity: number;
-    availableCapital: number;
-    riskPercent: number;
-	
-    //--------------------------------------------------
-    // Phase 12 Compatibility
-    //--------------------------------------------------
-    allocationStrength?: number;
-    positionSizePct?: number;
+  symbol: string;
+  marketRegime: MarketRegime;
+  confidence: number;
+  tradeScore: number;
+  accountEquity: number;
+  availableCapital: number;
+  riskPercent: number;
+
+  // Phase 12 Compatibility
+  allocationStrength?: number;
+  positionSizePct?: number;
 
 }
 
-//======================================================
 // RESULT
-//======================================================
 
 export interface AllocationResult {
-    allocationPercent: number;
-    capitalToDeploy: number;
-    positionSize: number;
-    leverage: number;
-    approved: boolean;
-    recommendation: string;
-	
-    //--------------------------------------------------
-    // Phase 12 Compatibility
-    //--------------------------------------------------
-    allocationStrength?: number;
-    positionSizePct?: number;
+  allocationPercent: number;
+  capitalToDeploy: number;
+  positionSize: number;
+  leverage: number;
+  approved: boolean;
+  recommendation: string;
+
+  // Phase 12 Compatibility
+  allocationStrength?: number;
+  positionSizePct?: number;
 
 }
-

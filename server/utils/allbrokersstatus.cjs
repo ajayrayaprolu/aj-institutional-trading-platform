@@ -429,10 +429,7 @@ function main() {
   console.log('NIFTY YES requires a matching priced tick received within 30 seconds and a verified exchange timestamp within 5 seconds. All times are UTC.');
 }
 
-
-//======================================================================
 // PART 2 - every broker x every index, market hours, live OI probe
-//======================================================================
 const http = require('node:http');
 const https = require('node:https');
 
@@ -464,9 +461,7 @@ function isIndexEvent(broker, index, event) {
   return INDEX_PATTERNS[index][broker].test(text) && !CONTRACT_TEXT.test(text);
 }
 
-//--------------------------------------------------
 // market hours (NSE/BSE cash + index: Mon-Fri 09:15-15:30 IST; exchange holidays are not known to this script)
-//--------------------------------------------------
 function marketState(now) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Kolkata', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
@@ -477,9 +472,7 @@ function marketState(now) {
   return { open, label: `${parts.weekday} ${parts.hour}:${parts.minute} IST - market ${open ? 'OPEN' : 'CLOSED'}` };
 }
 
-//--------------------------------------------------
 // feed status for one broker x one index, from the log
-//--------------------------------------------------
 function indexFeed(broker, index, events, now, marketOpen) {
   const subs = events.filter(e => SUBSCRIPTION_EVENTS.has(e.event) && isIndexEvent(broker, index, e));
   const sent = subs.some(e => e.event === 'subscribe_sent');
@@ -513,9 +506,7 @@ function indexFeed(broker, index, events, now, marketOpen) {
   return { status, level, spot, spotAgeMs };
 }
 
-//--------------------------------------------------
 // live OI probe: the server's own /api/oi-profile/check (needs a login)
-//--------------------------------------------------
 function getArg(name) {
   const i = process.argv.indexOf(name);
   return i > -1 ? process.argv[i + 1] : undefined;
@@ -574,9 +565,7 @@ async function probeOi(spots) {
   return result;
 }
 
-//--------------------------------------------------
 // offline: which index spellings the OI code accepts, and which indices each provider supports
-//--------------------------------------------------
 async function oiCodeSelfTest() {
   const out = { names: null, support: {}, note: '' };
   const common = path.join(ROOT, 'server', 'oiProfile', 'common.js');

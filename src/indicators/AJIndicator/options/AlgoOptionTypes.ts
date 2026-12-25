@@ -1,4 +1,3 @@
-// File : src/indicators/AJIndicator/options/AlgoOptionTypes.ts
 export interface AlgoOptionInput {
 
   enabled: boolean;
@@ -19,4 +18,3 @@ export interface AlgoOptionInput {
 
   symbol: string;
 }
-

@@ -1,4 +1,3 @@
-// File : server/uiauth/tenantModelMigration.js
 /**
  * AJ Institutional tenant model — schema migration foundation.
  *
@@ -100,7 +99,7 @@ export function migrateTenantSchema(db) {
         updated_by TEXT
       );
     `);
-    // AJ_AIOPS_ROLE_SCHEMA_V1: safely widen legacy platform-role CHECK constraint.
+    // safely widen legacy platform-role CHECK constraint.
     const roleSql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='aj_platform_roles'").get()?.sql || "";
     if (!roleSql.includes("aiops_user")) {
       db.exec(`

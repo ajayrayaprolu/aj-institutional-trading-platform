@@ -1,4 +1,3 @@
-// File : server/brokerexecution/skills/strategies/equityLongStrategy.js
 import path from 'node:path';
 import { writeJson, readJson } from '../skillWorkspace.js';
 import { runSkill } from '../skillRunner.js';
@@ -10,7 +9,7 @@ function assertMandatoryStage(stage, name) {
   }
   const values = [stage.status, stage.result.status, stage.result.verdict, stage.result.decision]
     .filter(v => v !== undefined && v !== null).map(v => String(v).toUpperCase());
-  if (stage.ok === false || stage.error || values.some(v => ['FAILED','FAIL','ERROR','BLOCKED','REJECTED','INVALID'].includes(v))) {
+  if (stage.ok === false || stage.error || values.some(v => ['FAILED', 'FAIL', 'ERROR', 'BLOCKED', 'REJECTED', 'INVALID'].includes(v))) {
     throw Object.assign(new Error(`Mandatory ${name} stage did not pass.`), { httpStatus: 422, code: 'MANDATORY_STAGE_FAILED', stage: name });
   }
   return stage.result;
@@ -37,4 +36,3 @@ export async function generateEquityLong({ workspace, symbol, exchange, bars, co
   const broker = await runSkill('broker', workspace, strategy); stages.push(broker); assertMandatoryStage(broker, 'broker');
   return { status: 'PENDING_APPROVAL', entry: entry.result, exit: exit.result, budget: budget.result, orders, risk: risk.result, brokerTicket: broker.result, stages };
 }
-

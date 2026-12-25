@@ -1,6 +1,3 @@
-//===============================================================
-// File: src\services\AIProviders\hooks\useAIProviders.ts
-//===============================================================
 import { useCallback, useEffect, useState } from "react";
 import type { AIProviderConfig } from "../types/aiProvidertypes";
 import { providerConfigService } from "../storage/providerConfigService";

@@ -1,87 +1,80 @@
-//==================================
-// src/components/LayoutSelector.tsx
-//==================================
-
-
 interface Props {
 
-    layout:number;
+  layout: number;
 
-    onChange:(count:number)=>void;
+  onChange: (count: number) => void;
 
 }
 
-
 export default function LayoutSelector({
 
-    layout,
+  layout,
 
-    onChange
+  onChange
 
-}:Props){
+}: Props) {
 
-    return (
+  return (
 
-        <select
-        
-            value={layout}
-        
-            onChange={(e)=>
-                onChange(
-                    Number(
-                        e.target.value
-                    )
-                )
-            }
-        
-        
-            style={{
-        
-                height:30,
-        
-                width:70,
-        
-                background:
-                    "#151515",
-        
-                color:
-                    "#ffffff",
-        
-                border:
-                    "1px solid #3b3b3b",
-        
-                borderRadius:4,
-        
-                padding:
-                    "0 10px",
-        
-                fontSize:14,
-        
-                fontWeight:700,
-        
-                cursor:"pointer"
-        
-            }}
-        
-        >
+    <select
 
-            {
-                [
-                    1,2,4,6,8
-                ].map(x=>(
+      value={layout}
 
-                    <option
-                        key={x}
-                        value={x}
-                    >
-                        {x}
-                    </option>
+      onChange={(e) =>
+        onChange(
+          Number(
+            e.target.value
+          )
+        )
+      }
 
-                ))
-            }
+      style={{
 
-        </select>
+        height: 30,
 
-    );
+        width: 70,
+
+        background:
+          "#151515",
+
+        color:
+          "#ffffff",
+
+        border:
+          "1px solid #3b3b3b",
+
+        borderRadius: 4,
+
+        padding:
+          "0 10px",
+
+        fontSize: 14,
+
+        fontWeight: 700,
+
+        cursor: "pointer"
+
+      }}
+
+    >
+
+      {
+        [
+          1, 2, 4, 6, 8
+        ].map(x => (
+
+          <option
+            key={x}
+            value={x}
+          >
+            {x}
+          </option>
+
+        ))
+      }
+
+    </select>
+
+  );
 
 }

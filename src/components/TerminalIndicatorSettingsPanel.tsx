@@ -1,7 +1,3 @@
-// File : src/components/TerminalIndicatorSettingsPanel.tsx
-//================================================
-// src/components/AJInstitutionalMasterHeader.tsx
-//================================================
 import { useSyncExternalStore } from "react";
 import type { ChartIndicators } from "../types/ChartConfig";
 import { TerminalIndicatorSettingsStore, type TerminalConfigurableIndicator } from "../store/TerminalIndicatorSettingsStore";

@@ -1,4 +1,3 @@
-// File : src/indicators/ADX/ADX.ts
 //\src\indicators\ADX.ts
 //ADX should follow the same dual-API pattern as EMA, VWAP, RSI, ATR so that AJRuntimeContextBuilder can consume:
 // ADX.calculate(...) → numeric history (number[]), ADX.calculateResult(...) → full ADXResult[], ADX.analyze(...) → latest ADXResult
@@ -9,407 +8,385 @@ import type { Candle } from "../../types/Candle";
 
 export interface ADXResult {
 
-    //--------------------------------------------------
-    // CORE VALUES
-    //--------------------------------------------------
+  // CORE VALUES
 
-    adx: number;
-    plusDI: number;
-    minusDI: number;
+  adx: number;
+  plusDI: number;
+  minusDI: number;
 
-    //--------------------------------------------------
-    // TREND DIRECTION
-    //--------------------------------------------------
+  // TREND DIRECTION
 
-    direction: number;
+  direction: number;
 
-    bullish: boolean;
-    bearish: boolean;
-    neutral: boolean;
+  bullish: boolean;
+  bearish: boolean;
+  neutral: boolean;
 
-    //--------------------------------------------------
-    // TREND STRENGTH
-    //--------------------------------------------------
+  // TREND STRENGTH
 
-    trendStrength: number;
+  trendStrength: number;
 
-    strongTrend: boolean;
-    weakTrend: boolean;
+  strongTrend: boolean;
+  weakTrend: boolean;
 
-    //--------------------------------------------------
-    // MOMENTUM
-    //--------------------------------------------------
+  // MOMENTUM
 
-    diSpread: number;
+  diSpread: number;
 
-    //--------------------------------------------------
-    // CONFIDENCE
-    //--------------------------------------------------
+  // CONFIDENCE
 
-    confidence: number;
+  confidence: number;
 
-    valid: boolean;
+  valid: boolean;
 
 }
 
 export class ADX {
 
-    //--------------------------------------------------
-    // PUBLIC NUMERIC API
-    //--------------------------------------------------
+  // PUBLIC NUMERIC API
 
-    static calculate(
-        candles: Candle[],
-        period = 14
-    ): number[] {
+  static calculate(
+    candles: Candle[],
+    period = 14
+  ): number[] {
 
-        return this
-            .calculateResult(
-                candles,
-                period
-            )
-            .map(x => x.adx);
+    return this
+      .calculateResult(
+        candles,
+        period
+      )
+      .map(x => x.adx);
 
+  }
+
+  // PUBLIC RESULT HISTORY API
+
+  static calculateResult(
+    candles: Candle[],
+    period = 14
+  ): ADXResult[] {
+
+    if (candles.length < period + 1) {
+      return [];
     }
 
-    //--------------------------------------------------
-    // PUBLIC RESULT HISTORY API
-    //--------------------------------------------------
+    const result: ADXResult[] = [];
 
-    static calculateResult(
-        candles: Candle[],
-        period = 14
-    ): ADXResult[] {
+    let trSum = 0;
 
-        if (candles.length < period + 1) {
-            return [];
-        }
+    let plusDMSum = 0;
 
-        const result: ADXResult[] = [];
+    let minusDMSum = 0;
 
-        let trSum = 0;
+    // INITIAL WINDOW
 
-        let plusDMSum = 0;
+    for (let i = 1; i <= period; i++) {
 
-        let minusDMSum = 0;
+      const highDiff =
+        candles[i].high -
+        candles[i - 1].high;
 
-        //--------------------------------------------------
-        // INITIAL WINDOW
-        //--------------------------------------------------
+      const lowDiff =
+        candles[i - 1].low -
+        candles[i].low;
 
-        for (let i = 1; i <= period; i++) {
+      const plusDM =
+        highDiff > lowDiff &&
+          highDiff > 0
+          ? highDiff
+          : 0;
 
-            const highDiff =
-                candles[i].high -
-                candles[i - 1].high;
+      const minusDM =
+        lowDiff > highDiff &&
+          lowDiff > 0
+          ? lowDiff
+          : 0;
 
-            const lowDiff =
-                candles[i - 1].low -
-                candles[i].low;
+      const tr =
+        Math.max(
 
-            const plusDM =
-                highDiff > lowDiff &&
-                highDiff > 0
-                    ? highDiff
-                    : 0;
+          candles[i].high -
+          candles[i].low,
 
-            const minusDM =
-                lowDiff > highDiff &&
-                lowDiff > 0
-                    ? lowDiff
-                    : 0;
+          Math.abs(
+            candles[i].high -
+            candles[i - 1].close
+          ),
 
-            const tr =
-                Math.max(
+          Math.abs(
+            candles[i].low -
+            candles[i - 1].close
+          )
 
-                    candles[i].high -
-                    candles[i].low,
-
-                    Math.abs(
-                        candles[i].high -
-                        candles[i - 1].close
-                    ),
-
-                    Math.abs(
-                        candles[i].low -
-                        candles[i - 1].close
-                    )
-
-                );
-
-            trSum += tr;
-
-            plusDMSum += plusDM;
-
-            minusDMSum += minusDM;
-
-        }
-
-        let atr =
-            trSum / period;
-
-        let plusDI =
-            plusDMSum / period;
-
-        let minusDI =
-            minusDMSum / period;
-
-        let dx =
-            100 *
-            Math.abs(
-                plusDI -
-                minusDI
-            ) /
-            Math.max(
-                plusDI +
-                minusDI,
-                0.0001
-            );
-
-        let adx = dx;
-
-        result.push(
-            this.build(
-                adx,
-                plusDI,
-                minusDI
-            )
         );
 
-        //--------------------------------------------------
-        // WILDER SMOOTHING
-        //--------------------------------------------------
+      trSum += tr;
 
-        for (
-            let i = period + 1;
-            i < candles.length;
-            i++
-        ) {
+      plusDMSum += plusDM;
 
-            const highDiff =
-                candles[i].high -
-                candles[i - 1].high;
-
-            const lowDiff =
-                candles[i - 1].low -
-                candles[i].low;
-
-            const plusDM =
-                highDiff > lowDiff &&
-                highDiff > 0
-                    ? highDiff
-                    : 0;
-
-            const minusDM =
-                lowDiff > highDiff &&
-                lowDiff > 0
-                    ? lowDiff
-                    : 0;
-
-            const tr =
-                Math.max(
-
-                    candles[i].high -
-                    candles[i].low,
-
-                    Math.abs(
-                        candles[i].high -
-                        candles[i - 1].close
-                    ),
-
-                    Math.abs(
-                        candles[i].low -
-                        candles[i - 1].close
-                    )
-
-                );
-
-            atr =
-                (
-                    atr *
-                    (period - 1)
-                    + tr
-                ) /
-                period;
-
-            plusDI =
-                (
-                    plusDI *
-                    (period - 1)
-                    + plusDM
-                ) /
-                period;
-
-            minusDI =
-                (
-                    minusDI *
-                    (period - 1)
-                    + minusDM
-                ) /
-                period;
-
-            dx =
-                100 *
-                Math.abs(
-                    plusDI -
-                    minusDI
-                ) /
-                Math.max(
-                    plusDI +
-                    minusDI,
-                    0.0001
-                );
-
-            adx =
-                (
-                    adx *
-                    (period - 1)
-                    + dx
-                ) /
-                period;
-
-            result.push(
-
-                this.build(
-                    adx,
-                    plusDI,
-                    minusDI
-                )
-
-            );
-
-        }
-
-        return result;
-
-    }
-	
-	//--------------------------------------------------
-    // PUBLIC ANALYSIS API
-    //--------------------------------------------------
-
-    static analyze(
-        candles: Candle[],
-        period = 14
-    ): ADXResult {
-
-        const results =
-            this.calculateResult(
-                candles,
-                period
-            );
-
-        if (!results.length) {
-
-            return {
-
-                adx: 0,
-                plusDI: 0,
-                minusDI: 0,
-
-                direction: 0,
-
-                bullish: false,
-                bearish: false,
-                neutral: true,
-
-                trendStrength: 0,
-
-                strongTrend: false,
-                weakTrend: true,
-
-                diSpread: 0,
-
-                confidence: 0,
-
-                valid: false
-
-            };
-
-        }
-
-        return results[
-            results.length - 1
-        ];
+      minusDMSum += minusDM;
 
     }
 
-    //=========================================
-    // PRIVATE RESULT ENGINE
-    //=========================================
+    let atr =
+      trSum / period;
 
-    private static build(
-        adx: number,
-        plusDI: number,
-        minusDI: number
-    ): ADXResult {
+    let plusDI =
+      plusDMSum / period;
 
-        const direction =
-            plusDI > minusDI
-                ? 1
-                : plusDI < minusDI
-                    ? -1
-                    : 0;
+    let minusDI =
+      minusDMSum / period;
 
-        const bullish =
-            direction === 1;
+    let dx =
+      100 *
+      Math.abs(
+        plusDI -
+        minusDI
+      ) /
+      Math.max(
+        plusDI +
+        minusDI,
+        0.0001
+      );
 
-        const bearish =
-            direction === -1;
+    let adx = dx;
 
-        const neutral =
-            direction === 0;
+    result.push(
+      this.build(
+        adx,
+        plusDI,
+        minusDI
+      )
+    );
 
-        const diSpread =
-            Math.abs(
-                plusDI -
-                minusDI
-            );
+    // WILDER SMOOTHING
 
-        const strongTrend =
-            adx >= 25;
+    for (
+      let i = period + 1;
+      i < candles.length;
+      i++
+    ) {
 
-        const weakTrend =
-            adx < 20;
+      const highDiff =
+        candles[i].high -
+        candles[i - 1].high;
 
-        const trendStrength =
-            Math.min(
-                100,
-                adx
-            );
+      const lowDiff =
+        candles[i - 1].low -
+        candles[i].low;
 
-        const confidence =
-            Math.min(
-                100,
-                adx +
-                diSpread
-            );
+      const plusDM =
+        highDiff > lowDiff &&
+          highDiff > 0
+          ? highDiff
+          : 0;
 
-        return {
+      const minusDM =
+        lowDiff > highDiff &&
+          lowDiff > 0
+          ? lowDiff
+          : 0;
 
-            adx,
-            plusDI,
-            minusDI,
+      const tr =
+        Math.max(
 
-            direction,
+          candles[i].high -
+          candles[i].low,
 
-            bullish,
-            bearish,
-            neutral,
+          Math.abs(
+            candles[i].high -
+            candles[i - 1].close
+          ),
 
-            trendStrength,
+          Math.abs(
+            candles[i].low -
+            candles[i - 1].close
+          )
 
-            strongTrend,
-            weakTrend,
+        );
 
-            diSpread,
+      atr =
+        (
+          atr *
+          (period - 1)
+          + tr
+        ) /
+        period;
 
-            confidence,
+      plusDI =
+        (
+          plusDI *
+          (period - 1)
+          + plusDM
+        ) /
+        period;
 
-            valid: true
+      minusDI =
+        (
+          minusDI *
+          (period - 1)
+          + minusDM
+        ) /
+        period;
 
-        };
+      dx =
+        100 *
+        Math.abs(
+          plusDI -
+          minusDI
+        ) /
+        Math.max(
+          plusDI +
+          minusDI,
+          0.0001
+        );
+
+      adx =
+        (
+          adx *
+          (period - 1)
+          + dx
+        ) /
+        period;
+
+      result.push(
+
+        this.build(
+          adx,
+          plusDI,
+          minusDI
+        )
+
+      );
 
     }
+
+    return result;
+
+  }
+
+  // PUBLIC ANALYSIS API
+
+  static analyze(
+    candles: Candle[],
+    period = 14
+  ): ADXResult {
+
+    const results =
+      this.calculateResult(
+        candles,
+        period
+      );
+
+    if (!results.length) {
+
+      return {
+
+        adx: 0,
+        plusDI: 0,
+        minusDI: 0,
+
+        direction: 0,
+
+        bullish: false,
+        bearish: false,
+        neutral: true,
+
+        trendStrength: 0,
+
+        strongTrend: false,
+        weakTrend: true,
+
+        diSpread: 0,
+
+        confidence: 0,
+
+        valid: false
+
+      };
+
+    }
+
+    return results[
+      results.length - 1
+    ];
+
+  }
+
+  // PRIVATE RESULT ENGINE
+
+  private static build(
+    adx: number,
+    plusDI: number,
+    minusDI: number
+  ): ADXResult {
+
+    const direction =
+      plusDI > minusDI
+        ? 1
+        : plusDI < minusDI
+          ? -1
+          : 0;
+
+    const bullish =
+      direction === 1;
+
+    const bearish =
+      direction === -1;
+
+    const neutral =
+      direction === 0;
+
+    const diSpread =
+      Math.abs(
+        plusDI -
+        minusDI
+      );
+
+    const strongTrend =
+      adx >= 25;
+
+    const weakTrend =
+      adx < 20;
+
+    const trendStrength =
+      Math.min(
+        100,
+        adx
+      );
+
+    const confidence =
+      Math.min(
+        100,
+        adx +
+        diSpread
+      );
+
+    return {
+
+      adx,
+      plusDI,
+      minusDI,
+
+      direction,
+
+      bullish,
+      bearish,
+      neutral,
+
+      trendStrength,
+
+      strongTrend,
+      weakTrend,
+
+      diSpread,
+
+      confidence,
+
+      valid: true
+
+    };
+
+  }
 
 }

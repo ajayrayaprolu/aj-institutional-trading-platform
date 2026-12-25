@@ -1,9 +1,5 @@
 /****************************************************************************************
- * File:
- * index.ts
  *
- * Path:
- * src/indicators/AJIndicator/hosts/index.ts
  *
  * Purpose:
  * Public barrel exports for the AJ Institutional Host layer.
@@ -13,7 +9,6 @@
  * visualization modules.
  *
  * Responsibilities:
- * -----------------
  * • Export AJHost.
  * • Provide a single import entry for host components.
  * • Isolate renderer dependencies from the decision pipeline.
@@ -35,8 +30,6 @@
  * Analytics
  ****************************************************************************************/
 
-//======================================================
 // HOST
-//======================================================
 
 export { AJHost } from "./AJHost";

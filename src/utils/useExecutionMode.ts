@@ -1,6 +1,3 @@
-//========================================
-// File : src/utils/useExecutionMode.ts
-//=======================================
 import { useEffect, useState } from "react";
 
 export type ExecutionMode = "quick" | "paper" | null;
@@ -45,7 +42,7 @@ export function useExecutionModeStatus(broker: string): ExecutionModeStatus {
 
     void refresh();
     const timer = window.setInterval(() => void refresh(), 15_000);
-    // AJ_MODE_EVENT_V1: refresh immediately when a Paper/Quick switch is changed anywhere in the app
+    // refresh immediately when a Paper/Quick switch is changed anywhere in the app
     const onModeChanged = () => void refresh();
     window.addEventListener("aj:execution-mode-changed", onModeChanged);
     return () => {

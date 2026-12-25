@@ -1,66 +1,53 @@
 /****************************************************************************************
-// File : src/indicators/AJIndicator/engines/RiskQualification/RiskQualificationInput.ts
  * RiskQualificationInput.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/RiskQualification/
  *
  * Purpose:
- * Canonical input contract for the AJ v2 Risk Qualification Engine.
+ * Canonical input contract for the AJ Institutional Risk Qualification Engine.
  ****************************************************************************************/
 
 export interface RiskQualificationInput {
 
-    //--------------------------------------------------
-    // MARKET STATE
-    //--------------------------------------------------
+  // MARKET STATE
 
-    choppyMarket: boolean;
+  choppyMarket: boolean;
 
-    nearbySupply: boolean;
+  nearbySupply: boolean;
 
-    nearbyDemand: boolean;
+  nearbyDemand: boolean;
 
-    oppositeLiquidity: boolean;
+  oppositeLiquidity: boolean;
 
-    oppositeStructure: boolean;
+  oppositeStructure: boolean;
 
-    oppositeTrend: boolean;
+  oppositeTrend: boolean;
 
-    volatilityAcceptable: boolean;
+  volatilityAcceptable: boolean;
 
-    sessionOpen: boolean;
+  sessionOpen: boolean;
 
-    highImpactNews: boolean;
+  highImpactNews: boolean;
 
-    //--------------------------------------------------
-    // TRADE
-    //--------------------------------------------------
+  // TRADE
 
-    tradeDirection: number;
+  tradeDirection: number;
 
-    riskReward: number;
+  riskReward: number;
 
-    minimumRiskReward: number;
+  minimumRiskReward: number;
 
-    //--------------------------------------------------
-    // ORDER FLOW
-    //--------------------------------------------------
+  // ORDER FLOW
 
-    orderFlowQualified: boolean;
+  orderFlowQualified: boolean;
 
-    //--------------------------------------------------
-    // CONFIDENCE
-    //--------------------------------------------------
+  // CONFIDENCE
 
-    confidence: number;
+  confidence: number;
 
-    minimumConfidence: number;
+  minimumConfidence: number;
 
-    //--------------------------------------------------
-    // RISK
-    //--------------------------------------------------
+  // RISK
 
-    maximumRiskExceeded: boolean;
+  maximumRiskExceeded: boolean;
 
 }

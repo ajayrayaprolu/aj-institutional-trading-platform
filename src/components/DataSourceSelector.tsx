@@ -1,8 +1,5 @@
-//=====================================================================
-// src/components/DataSourceSelector.tsx
 // AJ Institutional
 // Global Theme Aware Data Source Selector
-//=====================================================================
 
 interface Props {
 
@@ -15,9 +12,7 @@ interface Props {
 
 }
 
-//======================================================
 // DATASOURCE CATALOG
-//======================================================
 
 const DATA_SOURCES = [
   "Yahoo",
@@ -32,9 +27,7 @@ const DATA_SOURCES = [
   "TwelveData"
 ] as const;
 
-//======================================================
 // COMPONENT
-//======================================================
 
 export default function DataSourceSelector({
   datasource,

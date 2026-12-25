@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * ConfidenceTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Confidence/ConfidenceTypes.ts
  *
  * Purpose:
- * Canonical input contract for the AJ v2 Institutional Confidence Engine.
+ * Canonical input contract for the AJ Institutional Institutional Confidence Engine.
  *
  * Responsibilities:
- * -----------------
  * • Defines every input consumed by the Confidence Engine.
  * • Aggregates outputs from Trend, Momentum, Market Structure,
  *   Liquidity, Order Flow, Volatility, Multi-Timeframe and
@@ -33,178 +28,156 @@
  *     Confidence Engine
  ****************************************************************************************/
 
-//======================================================
 // TREND
-//======================================================
 
 export interface TrendConfidence {
 
-    direction:number;
+  direction: number;
 
-    strength:number;
+  strength: number;
 
-    quality?:number;
+  quality?: number;
 
 }
 
-//======================================================
 // MOMENTUM
-//======================================================
 
 export interface MomentumConfidence {
 
-    direction:number;
+  direction: number;
 
-    strength:number;
+  strength: number;
 
-    impulseStrength?:number;
+  impulseStrength?: number;
 
-    breakoutStrength?:number;
+  breakoutStrength?: number;
 
 }
 
-//======================================================
 // MARKET STRUCTURE
-//======================================================
 
 export interface MarketStructureConfidence {
 
-    bosDirection:number;
+  bosDirection: number;
 
-    chochDirection:number;
+  chochDirection: number;
 
-    orderBlockAligned:boolean;
+  orderBlockAligned: boolean;
 
-    fvgAligned:boolean;
+  fvgAligned: boolean;
 
-    liquiditySweepConfirmed:boolean;
+  liquiditySweepConfirmed: boolean;
 
-    structureQuality?:number;
+  structureQuality?: number;
 
 }
 
-//======================================================
 // ORDER FLOW
-//======================================================
 
 export interface OrderFlowConfidence {
 
-    direction:number;
+  direction: number;
 
-    strength:number;
+  strength: number;
 
-    cvdConfirmed:boolean;
+  cvdConfirmed: boolean;
 
-    volumeStrength?:number;
+  volumeStrength?: number;
 
-    quality?:number;
+  quality?: number;
 
 }
 
-//======================================================
 // VOLATILITY
-//======================================================
 
 export interface VolatilityConfidence {
 
-    acceptable:boolean;
+  acceptable: boolean;
 
-    atrQuality?:number;
+  atrQuality?: number;
 
-    regime?:
+  regime?:
 
-        | "TRENDING"
+  | "TRENDING"
 
-        | "RANGING"
+  | "RANGING"
 
-        | "CHOPPY"
+  | "CHOPPY"
 
-        | "VOLATILE";
+  | "VOLATILE";
 
 }
 
-//======================================================
 // MULTI-TIMEFRAME
-//======================================================
 
 export interface MultiTimeframeConfidence {
 
-    aligned:boolean;
+  aligned: boolean;
 
-    alignment:number;
+  alignment: number;
 
-    dominantAligned:boolean;
+  dominantAligned: boolean;
 
-    higherTrendConfirmed:boolean;
+  higherTrendConfirmed: boolean;
 
-    institutionalAlignment:number;
+  institutionalAlignment: number;
 
 }
 
-//======================================================
 // RISK QUALIFICATION
-//======================================================
 
 export interface RiskQualificationConfidence {
 
-    tradeAllowed:boolean;
+  tradeAllowed: boolean;
 
-    riskScore:number;
+  riskScore: number;
 
 }
 
-//======================================================
 // CONFIDENCE INPUT
-//======================================================
 
 export interface ConfidenceInput {
 
-    //--------------------------------------------------
-    // TRADE
-    //--------------------------------------------------
+  // TRADE
 
-    chartId?:string;
+  chartId?: string;
 
-    symbol?:string;
+  symbol?: string;
 
-    timeframe?:string;
+  timeframe?: string;
 
-    tradeDirection:number;
+  tradeDirection: number;
 
-    authorityDecision?:
+  authorityDecision?:
 
-        | "BUY"
+  | "BUY"
 
-        | "SELL"
+  | "SELL"
 
-        | "WAIT";
+  | "WAIT";
 
-    //--------------------------------------------------
-    // ENGINE OUTPUTS
-    //--------------------------------------------------
+  // ENGINE OUTPUTS
 
-    trend:TrendConfidence;
+  trend: TrendConfidence;
 
-    momentum:MomentumConfidence;
+  momentum: MomentumConfidence;
 
-    marketStructure:MarketStructureConfidence;
+  marketStructure: MarketStructureConfidence;
 
-    orderFlow:OrderFlowConfidence;
+  orderFlow: OrderFlowConfidence;
 
-    volatility:VolatilityConfidence;
+  volatility: VolatilityConfidence;
 
-    multiTimeframe:MultiTimeframeConfidence;
+  multiTimeframe: MultiTimeframeConfidence;
 
-    riskQualification:RiskQualificationConfidence;
+  riskQualification: RiskQualificationConfidence;
 
-    //--------------------------------------------------
-    // OPTIONAL METADATA
-    //--------------------------------------------------
+  // OPTIONAL METADATA
 
-    timestamp?:number;
+  timestamp?: number;
 
-    session?:string;
+  session?: string;
 
-    market?:string;
+  market?: string;
 
 }

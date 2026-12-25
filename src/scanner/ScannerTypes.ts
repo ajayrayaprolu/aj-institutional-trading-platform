@@ -1,4 +1,3 @@
-// File : src/scanner/ScannerTypes.ts
 export interface ScanResult {
 
   symbol: string;
@@ -10,10 +9,10 @@ export interface ScanResult {
   score: number;
 
   severity:
-    | "LOW"
-    | "MEDIUM"
-    | "HIGH"
-    | "EXTREME";
+  | "LOW"
+  | "MEDIUM"
+  | "HIGH"
+  | "EXTREME";
 
   timestamp: number;
 

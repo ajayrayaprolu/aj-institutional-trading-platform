@@ -20,7 +20,7 @@ export interface AIResponse {
   sourceId: string;
   model: string;
   protocol?: AIProtocol;
-  usage?: { inputTokens?: number; outputTokens?: number };
+  usage?: { inputTokens?: number; outputTokens?: number; };
   requestId?: string;
 }
 

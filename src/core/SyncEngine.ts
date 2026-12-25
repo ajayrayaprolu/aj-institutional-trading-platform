@@ -1,20 +1,19 @@
-// File : src/core/SyncEngine.ts
 export interface SyncState {
 
-    attached: boolean;
+  attached: boolean;
 
-    localBias: number;
+  localBias: number;
 
-    masterBias: number;
+  masterBias: number;
 }
 
 export class SyncEngine {
 
-    static aligned(state: SyncState) {
+  static aligned(state: SyncState) {
 
-        return (
-            state.attached &&
-            state.localBias === state.masterBias
-        );
-    }
+    return (
+      state.attached &&
+      state.localBias === state.masterBias
+    );
+  }
 }

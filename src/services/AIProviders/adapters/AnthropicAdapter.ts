@@ -1,6 +1,3 @@
-//=============================================================
-// File :src\services\AIProviders\adapters\AnthropicAdapater.ts
-//=============================================================
 import { BaseAIAdapter } from "./BaseAIAdapter";
 import type { AIProtocol } from "../types/aiProtocoltypes";
 

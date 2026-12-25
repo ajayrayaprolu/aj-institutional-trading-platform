@@ -1,6 +1,3 @@
-//==========================================================
-// File :src\services\AIProviders\adapters\GeminiAdapter.ts
-//===========================================================
 import { BaseAIAdapter } from "./BaseAIAdapter";
 import type { AIProtocol } from "../types/aiProtocoltypes";
 

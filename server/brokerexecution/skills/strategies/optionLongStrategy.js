@@ -1,4 +1,3 @@
-// File : server/brokerexecution/skills/strategies/optionLongStrategy.js
 import { resolveOptionContract } from "../../optionContractResolver.js";
 
 function fail(code, message, httpStatus = 422) {
@@ -35,7 +34,7 @@ export function sizeLongOption({ premium, contract, config }) {
     throw fail("OPTION_SIZING_INPUT_INVALID", "A positive fresh premium and validated contract lot/tick sizes are required.");
   }
   if (!(stopPct > 0 && stopPct < 100) || !(budget > 0 && maxLoss > 0 && bufferPct >= 0 && bufferPct < 100 &&
-      positionPct > 0 && positionPct <= 100 && maxOrder > 0 && minOrder > 0 && minRR > 0)) {
+    positionPct > 0 && positionPct <= 100 && maxOrder > 0 && minOrder > 0 && minRR > 0)) {
     throw fail("OPTION_RISK_CONFIG_INVALID", "Configure a valid option stop-loss percentage and positive risk limits before generating this proposal.");
   }
   const stopLoss = floorTick(entry * (1 - stopPct / 100), tick);
@@ -52,29 +51,31 @@ export function sizeLongOption({ premium, contract, config }) {
   if (lots < 1 || quantity <= 0 || notional < minOrder) {
     throw fail("OPTION_RISK_LIMIT_TOO_SMALL", "The configured budget and maximum loss do not permit one full lot of this contract.");
   }
-  return { entry, stopLoss, target, lots, quantity, notional, risk,
-    rewardRisk: (target - entry) / riskPerUnit };
+  return {
+    entry, stopLoss, target, lots, quantity, notional, risk,
+    rewardRisk: (target - entry) / riskPerUnit
+  };
 }
 
 export function sizeOptionRiskForLevels({ entry, stopLoss, target, contract, config }) {
-  const price=Number(entry), stop=Number(stopLoss), take=Number(target);
-  const lotSize=Number(contract?.lotSize), tick=Number(contract?.tickSize);
-  const budget=Number(config?.budget), maxLoss=Number(config?.max_loss_per_trade_inr);
-  const bufferPct=Number(config?.cash_buffer_pct), positionPct=Number(config?.max_position_pct);
-  const maxOrder=Number(config?.max_order_inr), minOrder=Number(config?.min_order_inr), minRR=Number(config?.min_reward_risk);
-  if(config?.allow_options!==true) throw fail("OPTIONS_NOT_ENABLED","Enable options explicitly in your Trade Setup risk settings.");
-  if(!Number.isFinite(price)||!Number.isFinite(stop)||!Number.isFinite(take)||!(stop>0&&stop<price&&take>price)||
-     !Number.isInteger(lotSize)||lotSize<=0||!Number.isFinite(tick)||tick<=0) throw fail("OPTION_SIGNAL_INVALID","The chart signal has invalid option risk levels or contract sizing data.");
-  const aligned=(n)=>Math.abs(n/tick-Math.round(n/tick))<1e-6;
-  if(!aligned(price)||!aligned(stop)||!aligned(take)) throw fail("OPTION_PRICE_TICK_MISMATCH","The chart signal levels do not match the selected contract tick size.");
-  const rewardRisk=(take-price)/(price-stop);
-  if(!(budget>0&&maxLoss>0&&bufferPct>=0&&bufferPct<100&&positionPct>0&&positionPct<=100&&maxOrder>0&&minOrder>0&&minRR>0)||rewardRisk<minRR)
-    throw fail("OPTION_RISK_LIMITS_FAILED","The chart signal does not pass configured budget, loss or reward/risk limits.");
-  const capitalLimit=Math.min(maxOrder,budget*(1-bufferPct/100)*positionPct/100);
-  const lots=Math.min(Math.floor(capitalLimit/(price*lotSize)),Math.floor(maxLoss/((price-stop)*lotSize)));
-  const quantity=lots*lotSize,notional=quantity*price,risk=quantity*(price-stop);
-  if(lots<1||notional<minOrder) throw fail("OPTION_RISK_LIMIT_TOO_SMALL","Configured limits do not permit one full lot of this chart signal.");
-  return {entry:price,stopLoss:stop,target:take,lots,quantity,notional,risk,rewardRisk};
+  const price = Number(entry), stop = Number(stopLoss), take = Number(target);
+  const lotSize = Number(contract?.lotSize), tick = Number(contract?.tickSize);
+  const budget = Number(config?.budget), maxLoss = Number(config?.max_loss_per_trade_inr);
+  const bufferPct = Number(config?.cash_buffer_pct), positionPct = Number(config?.max_position_pct);
+  const maxOrder = Number(config?.max_order_inr), minOrder = Number(config?.min_order_inr), minRR = Number(config?.min_reward_risk);
+  if (config?.allow_options !== true) throw fail("OPTIONS_NOT_ENABLED", "Enable options explicitly in your Trade Setup risk settings.");
+  if (!Number.isFinite(price) || !Number.isFinite(stop) || !Number.isFinite(take) || !(stop > 0 && stop < price && take > price) ||
+    !Number.isInteger(lotSize) || lotSize <= 0 || !Number.isFinite(tick) || tick <= 0) throw fail("OPTION_SIGNAL_INVALID", "The chart signal has invalid option risk levels or contract sizing data.");
+  const aligned = (n) => Math.abs(n / tick - Math.round(n / tick)) < 1e-6;
+  if (!aligned(price) || !aligned(stop) || !aligned(take)) throw fail("OPTION_PRICE_TICK_MISMATCH", "The chart signal levels do not match the selected contract tick size.");
+  const rewardRisk = (take - price) / (price - stop);
+  if (!(budget > 0 && maxLoss > 0 && bufferPct >= 0 && bufferPct < 100 && positionPct > 0 && positionPct <= 100 && maxOrder > 0 && minOrder > 0 && minRR > 0) || rewardRisk < minRR)
+    throw fail("OPTION_RISK_LIMITS_FAILED", "The chart signal does not pass configured budget, loss or reward/risk limits.");
+  const capitalLimit = Math.min(maxOrder, budget * (1 - bufferPct / 100) * positionPct / 100);
+  const lots = Math.min(Math.floor(capitalLimit / (price * lotSize)), Math.floor(maxLoss / ((price - stop) * lotSize)));
+  const quantity = lots * lotSize, notional = quantity * price, risk = quantity * (price - stop);
+  if (lots < 1 || notional < minOrder) throw fail("OPTION_RISK_LIMIT_TOO_SMALL", "Configured limits do not permit one full lot of this chart signal.");
+  return { entry: price, stopLoss: stop, target: take, lots, quantity, notional, risk, rewardRisk };
 }
 
 export async function generateOptionLong({ broker, accountKey = "primary", scope, instrument, quote, config, allowStaleQuote = false, allowUnpricedDraft = false }) {

@@ -1,34 +1,25 @@
-//======================================================
-// src/store/ActiveChartStore.ts 
 // Active Chart Context
-//======================================================
 
 export class ActiveChartStore {
 
-    //--------------------------------------------------
-    // ACTIVE CHART
-    //--------------------------------------------------
+  // ACTIVE CHART
 
-    private static activeChartId =
-        "";
+  private static activeChartId =
+    "";
 
-    //--------------------------------------------------
-    // SET
-    //--------------------------------------------------
+  // SET
 
-    static setActiveChart(
-        chartId:string
-    ){
-        this.activeChartId =
-            chartId;
-    }
+  static setActiveChart(
+    chartId: string
+  ) {
+    this.activeChartId =
+      chartId;
+  }
 
-    //--------------------------------------------------
-    // GET
-    //--------------------------------------------------
+  // GET
 
-    static getActiveChart(){
-        return this.activeChartId;
-    }
+  static getActiveChart() {
+    return this.activeChartId;
+  }
 
 }

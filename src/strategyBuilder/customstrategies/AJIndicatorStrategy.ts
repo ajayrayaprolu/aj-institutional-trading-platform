@@ -1,35 +1,32 @@
-//==========================================================
-// File :src\strategyBuilder\customstrategies\AJIndicatorStrategy.ts
 // Its an AJInstitutionalStrategy file for Historical AJ strategy entry point
-//===========================================================
 
 import {
-    AJDecisionStrategyEngine
+  AJDecisionStrategyEngine
 } from "./AJDecisionStrategyEngine";
 
 import type {
-    AJIndicatorPayload,
-    AJIndicatorResult
+  AJIndicatorPayload,
+  AJIndicatorResult
 } from "../../indicators/AJIndicator/AJTypes";
 
 export interface AJIndicatorStrategyInput {
-    payload: AJIndicatorPayload;
+  payload: AJIndicatorPayload;
 }
 
 export interface AJIndicatorStrategyOutput {
-    strategy: "AJ_INDICATOR";
-    result: AJIndicatorResult;
+  strategy: "AJ_INDICATOR";
+  result: AJIndicatorResult;
 }
 
 export function runAJIndicatorStrategy(
-    input: AJIndicatorStrategyInput
+  input: AJIndicatorStrategyInput
 ): AJIndicatorStrategyOutput {
-    const engine = new AJDecisionStrategyEngine();
+  const engine = new AJDecisionStrategyEngine();
 
-    const result = engine.evaluate(input.payload);
+  const result = engine.evaluate(input.payload);
 
-    return {
-        strategy: "AJ_INDICATOR",
-        result
-    };
+  return {
+    strategy: "AJ_INDICATOR",
+    result
+  };
 }

@@ -1,4 +1,3 @@
-// File : src/runtime/analysis/MonteCarlo.ts
 export class MonteCarlo {
 
   static simulate(
@@ -13,9 +12,9 @@ export class MonteCarlo {
 
     for (
 
-      let i=0;
+      let i = 0;
 
-      i<runs;
+      i < runs;
 
       i++
 
@@ -27,11 +26,11 @@ export class MonteCarlo {
 
         [...returns]
 
-        .sort(
+          .sort(
 
-          ()=>Math.random()-0.5
+            () => Math.random() - 0.5
 
-        );
+          );
 
       for (
 
@@ -56,4 +55,3 @@ export class MonteCarlo {
   }
 
 }
-

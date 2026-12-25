@@ -1,6 +1,4 @@
-//==========================================
 // \src\core\LinkGroupManager.ts
-//==========================================
 
 export class LinkGroupManager {
 

@@ -1,100 +1,98 @@
-// server/upstox/token.js
-
 import fs from "fs";
 import path from "path";
 
 const SESSION_FILE =
-    path.join(
-        process.cwd(),
-        "server",
-        "upstox",
-        "session.json"
-    );
+  path.join(
+    process.cwd(),
+    "server",
+    "upstox",
+    "session.json"
+  );
 
 export function loadSession() {
 
-    if (
-        !fs.existsSync(
-            SESSION_FILE
-        )
-    ) {
-        return null;
-    }
+  if (
+    !fs.existsSync(
+      SESSION_FILE
+    )
+  ) {
+    return null;
+  }
 
-    try {
+  try {
 
-        return JSON.parse(
-            fs.readFileSync(
-                SESSION_FILE,
-                "utf8"
-            )
-        );
+    return JSON.parse(
+      fs.readFileSync(
+        SESSION_FILE,
+        "utf8"
+      )
+    );
 
-    }
+  }
 
-    catch {
+  catch {
 
-        return null;
+    return null;
 
-    }
+  }
 }
 
 export function saveSession(
-    session
+  session
 ) {
 
-    fs.mkdirSync(
-        path.dirname(
-            SESSION_FILE
-        ),
-        {
-            recursive: true
-        }
-    );
+  fs.mkdirSync(
+    path.dirname(
+      SESSION_FILE
+    ),
+    {
+      recursive: true
+    }
+  );
 
-    fs.writeFileSync(
-        SESSION_FILE,
-        JSON.stringify(
-            session,
-            null,
-            4
-        )
-    );
+  fs.writeFileSync(
+    SESSION_FILE,
+    JSON.stringify(
+      session,
+      null,
+      4
+    )
+  );
 
-    return session;
+  return session;
 }
 
 export function getAccessToken() {
 
-    const session =
-        loadSession();
+  const session =
+    loadSession();
 
-    if (
-        !session?.accessToken
-    ) {
+  if (
+    !session?.accessToken
+  ) {
 
-        throw new Error(
-            "No Upstox access token."
-        );
+    throw new Error(
+      "No Upstox access token."
+    );
 
-    }
+  }
 
-    return session.accessToken;
+  return session.accessToken;
 }
 
 export function isLoggedIn() {
 
-    try {
+  try {
 
-        return Boolean(
-            getAccessToken()
-        );
+    return Boolean(
+      getAccessToken()
+    );
 
-    }
+  }
 
-    catch {
+  catch {
 
-        return false;
+    return false;
 
-    }
+  }
 }

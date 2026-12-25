@@ -1,12 +1,10 @@
 /******************************************************************************
-*  File: Workspace8.tsx
-*  Path: src/layouts/Workspace8.tsx
-* 
+*
 *  Purpose:
 *  Workspace8 is the top-level AJ runtime workspace controller.
-*  
+*
 *  It is responsible for:
-*  
+*
 * • chart layout management
 * • chart configuration
 * • scanner UI activation
@@ -15,9 +13,9 @@
 * • connecting the Logging checkbox to AJLoggingGate
 * • rendering the chart workspace
 * • rendering optional right-side diagnostic panels
-* • 
+* •
 * • It is not responsible for:
-* • 
+* •
 * • pipeline scoring
 * • context calculation
 * • AI/SMC logic
@@ -26,7 +24,7 @@
 * • pipeline telemetry generation
 * • deciding whether individual engines should log
 * • modifying AJPipelineTrace
-* • 
+* •
 * • The architectural boundary is:
 *
 * Workspace8
@@ -48,13 +46,13 @@
 *                 │
 *                 ▼
 * hartEngine (renderer only)
-* 
+*
 *                   Workspace8
 *                       │
 *         ┌─────────────┼─────────────┐
 *         │             │             │
 *         ▼             ▼             ▼
-*      Scanner        Debug         Logging 
+*      Scanner        Debug         Logging
 *    checkbox        checkbox      checkbox
 *         │             │             │
 *         ▼             ▼             ▼
@@ -66,8 +64,7 @@
 *                           OFF               ON
 *                            │                 │
 *                         no-op             Console
-* ==============================================================							  
-* 
+*
 *                        AJ Runtime
 *                            │
 *                            ▼
@@ -112,7 +109,7 @@ import SymbolSelector from "../components/SymbolSelector";
 import DataSourceSelector from "../components/DataSourceSelector";
 import TimeframeSelector from "../components/TimeframeSelector";
 import ChartIndicatorMenu from "../components/ChartIndicatorMenu";
-import ChartStyleSelector, {type ChartStyle} from "../components/ChartStyleSelector";
+import ChartStyleSelector, { type ChartStyle } from "../components/ChartStyleSelector";
 import AIActionsMenu from "../components/AIActionsMenu";
 import ThemeToggle from "../components/ThemeToggle";
 import ChartWindow from "../components/ChartWindow";
@@ -122,7 +119,7 @@ import OptionChainPanel from "../components/OptionChainPanel";
 import ScannerPanel from "../components/ScannerPanel";
 import WatchlistPanel from "../components/WatchlistPanel";
 import AlertsPanel from "../components/AlertsPanel";
-import ChartNavTools from "../components/ChartNavTools"; // AJ_NAV_TOOLS_V1
+import ChartNavTools from "../components/ChartNavTools";
 import { AlertStore } from "../store/AlertStore";
 import { WatchlistStore } from "../store/WatchlistStore";
 import AJDebugOverlay from "../indicators/AJIndicator/debug/AJDebugOverlay";
@@ -152,8 +149,6 @@ function orderExchange(value: unknown, isOption: boolean, underlying?: unknown):
 import { AJLoggingGate } from "../indicators/AJIndicator/debug/AJLoggingGate";
 import { marketSocket, reportMarketDiag, type MarketQuote } from "../websocket/MarketSocket";
 
-//============================================================================
-
 const WATCHLIST_STORAGE_KEY = "ajWatchlists";
 
 interface WatchlistItem {
@@ -175,7 +170,7 @@ type Watchlists = WatchlistItem[][];
 // TradingView-style workspace arrangements. Numeric IDs keep compatibility with
 // WorkspaceStore's existing numeric `layout` field; 6 and 8 retain their
 // previous meanings (3x2 and 4x2 respectively).
-type LayoutCell = { gridColumn: string; gridRow: string };
+type LayoutCell = { gridColumn: string; gridRow: string; };
 type ChartLayoutPreset = {
   id: number;
   label: string;
@@ -192,16 +187,20 @@ const CHART_LAYOUT_PRESETS: ChartLayoutPreset[] = [
   { id: 3, label: "Three columns", chartCount: 3, columns: 3, rows: 1 },
   { id: 103, label: "Three rows", chartCount: 3, columns: 1, rows: 3 },
   { id: 4, label: "Four equal charts", chartCount: 4, columns: 2, rows: 2 },
-  { id: 104, label: "Large left + two right", chartCount: 3, columns: 2, rows: 2, cells: [
-    { gridColumn: "1 / 2", gridRow: "1 / 3" },
-    { gridColumn: "2 / 3", gridRow: "1 / 2" },
-    { gridColumn: "2 / 3", gridRow: "2 / 3" }
-  ] },
-  { id: 105, label: "Large top + two bottom", chartCount: 3, columns: 2, rows: 2, cells: [
-    { gridColumn: "1 / 3", gridRow: "1 / 2" },
-    { gridColumn: "1 / 2", gridRow: "2 / 3" },
-    { gridColumn: "2 / 3", gridRow: "2 / 3" }
-  ] },
+  {
+    id: 104, label: "Large left + two right", chartCount: 3, columns: 2, rows: 2, cells: [
+      { gridColumn: "1 / 2", gridRow: "1 / 3" },
+      { gridColumn: "2 / 3", gridRow: "1 / 2" },
+      { gridColumn: "2 / 3", gridRow: "2 / 3" }
+    ]
+  },
+  {
+    id: 105, label: "Large top + two bottom", chartCount: 3, columns: 2, rows: 2, cells: [
+      { gridColumn: "1 / 3", gridRow: "1 / 2" },
+      { gridColumn: "1 / 2", gridRow: "2 / 3" },
+      { gridColumn: "2 / 3", gridRow: "2 / 3" }
+    ]
+  },
   { id: 6, label: "Six charts (3 × 2)", chartCount: 6, columns: 3, rows: 2 }
 ];
 
@@ -229,8 +228,6 @@ function loadWatchlists(): Watchlists {
   return [[], [], [], []];
 }
 
-/* AJ_TOOLBAR_UNIFORM_31_V1 */
-/* AJ_LIGHT_NAVY_TOOLBAR_V1 */
 function IconButton({
   icon,
   title,
@@ -334,79 +331,79 @@ export default function Workspace8({
     ajindicator: false
   };
 
-const defaultCharts: ChartConfig[] = [
-  {
-    id: 1,
-    symbol: "NIFTY",
-    timeframe: "1m",
-    datasource: "Yahoo",
-    chartStyle: "candles",
-    indicators: { ...defaultIndicators }
-  },
+  const defaultCharts: ChartConfig[] = [
+    {
+      id: 1,
+      symbol: "NIFTY",
+      timeframe: "1m",
+      datasource: "Yahoo",
+      chartStyle: "candles",
+      indicators: { ...defaultIndicators }
+    },
 
-  {
-    id: 2,
-    symbol: "BANKNIFTY",
-    timeframe: "1m",
-    datasource: "Yahoo",
-    chartStyle: "candles",
-    indicators: { ...defaultIndicators }
-  },
+    {
+      id: 2,
+      symbol: "BANKNIFTY",
+      timeframe: "1m",
+      datasource: "Yahoo",
+      chartStyle: "candles",
+      indicators: { ...defaultIndicators }
+    },
 
-  {
-    id: 3,
-    symbol: "BTCUSDT",
-    timeframe: "1m",
-    datasource: "Yahoo",
-    chartStyle: "candles",
-    indicators: { ...defaultIndicators }
-  },
+    {
+      id: 3,
+      symbol: "BTCUSDT",
+      timeframe: "1m",
+      datasource: "Yahoo",
+      chartStyle: "candles",
+      indicators: { ...defaultIndicators }
+    },
 
-  {
-    id: 4,
-    symbol: "ETHUSDT",
-    timeframe: "1m",
-    datasource: "Yahoo",
-    chartStyle: "candles",
-    indicators: { ...defaultIndicators }
-  },
+    {
+      id: 4,
+      symbol: "ETHUSDT",
+      timeframe: "1m",
+      datasource: "Yahoo",
+      chartStyle: "candles",
+      indicators: { ...defaultIndicators }
+    },
 
-  {
-    id: 5,
-    symbol: "SENSEX",
-    timeframe: "1m",
-    datasource: "Yahoo",
-    chartStyle: "candles",
-    indicators: { ...defaultIndicators }
-  },
+    {
+      id: 5,
+      symbol: "SENSEX",
+      timeframe: "1m",
+      datasource: "Yahoo",
+      chartStyle: "candles",
+      indicators: { ...defaultIndicators }
+    },
 
-  {
-    id: 6,
-    symbol: "USDINR",
-    timeframe: "1m",
-    datasource: "Yahoo",
-    chartStyle: "candles",
-    indicators: { ...defaultIndicators }
-  },
+    {
+      id: 6,
+      symbol: "USDINR",
+      timeframe: "1m",
+      datasource: "Yahoo",
+      chartStyle: "candles",
+      indicators: { ...defaultIndicators }
+    },
 
-  {
-    id: 7,
-    symbol: "XAUUSD",
-    timeframe: "1m",
-    datasource: "Yahoo",
-    chartStyle: "candles",
-    indicators: { ...defaultIndicators }
-  },
+    {
+      id: 7,
+      symbol: "XAUUSD",
+      timeframe: "1m",
+      datasource: "Yahoo",
+      chartStyle: "candles",
+      indicators: { ...defaultIndicators }
+    },
 
-  {
-    id: 8,
-    symbol: "RELIANCE",
-    timeframe: "1m",
-    datasource: "Yahoo",
-    chartStyle: "candles",
-    indicators: { ...defaultIndicators }
-  }
-];
+    {
+      id: 8,
+      symbol: "RELIANCE",
+      timeframe: "1m",
+      datasource: "Yahoo",
+      chartStyle: "candles",
+      indicators: { ...defaultIndicators }
+    }
+  ];
 
   const [layout, setLayout] = useState(() => {
     const savedLayout = savedWorkspace?.layout;
@@ -417,8 +414,8 @@ const defaultCharts: ChartConfig[] = [
       : 6;
   });
 
-  // AJ_RESIZABLE_CHARTS_V1: proportions are isolated by layout preset and persisted in AJ_WORKSPACE.
-  const [chartLayoutSizes, setChartLayoutSizes] = useState<Record<number, { columns: number[]; rows: number[] }>>(
+  // proportions are isolated by layout preset and persisted in AJ_WORKSPACE.
+  const [chartLayoutSizes, setChartLayoutSizes] = useState<Record<number, { columns: number[]; rows: number[]; }>>(
     () => savedWorkspace?.chartLayoutSizes ?? {}
   );
   const chartGridRef = useRef<HTMLDivElement | null>(null);
@@ -518,10 +515,10 @@ const defaultCharts: ChartConfig[] = [
       ...chart,
       backgroundColor: chart.backgroundColor &&
         legacyThemeDefaults.has(chart.backgroundColor.toUpperCase())
-          ? undefined
-          : chart.backgroundColor
+        ? undefined
+        : chart.backgroundColor
     }));
-    // AJ_ALGOHOME_DASHBOARD_PREFERENCE_V2: restore this feed's dashboard visibility only.
+    // restore this feed's dashboard visibility only.
     if (lockedDatasource) {
       try {
         const feedKey = `AJ_ALGOHOME_DASHBOARD_${String(lockedDatasource).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_")}`;
@@ -549,7 +546,7 @@ const defaultCharts: ChartConfig[] = [
     }));
   });
 
-  const [modeSwitchesInNav, setModeSwitchesInNav] = useState(false); // AJ_MODE_SWITCHES_V1
+  const [modeSwitchesInNav, setModeSwitchesInNav] = useState(false);
   const [activeChartId, setActiveChartId] =
     useState<number>(
       savedWorkspace?.charts?.[0]?.id ??
@@ -600,7 +597,7 @@ const defaultCharts: ChartConfig[] = [
 
   const [optionsChainOpen, setOptionsChainOpen] = useState(false);
 
-  const [underlyingQuote, setUnderlyingQuote] = useState<{ key: string; price: number; timestamp: number } | null>(null);
+  const [underlyingQuote, setUnderlyingQuote] = useState<{ key: string; price: number; timestamp: number; } | null>(null);
 
   const activeUnderlying = String(activeChart?.underlying || activeChart?.symbol || "")
     .trim().toUpperCase().replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA|DHAN)\s*:/, "").replace(/-EQ$/i, "").replace(/\s+/g, " ").trim();
@@ -623,8 +620,8 @@ const defaultCharts: ChartConfig[] = [
   const quoteSymbol = quoteExchange === "MCX" &&
     /^MCX_\d+$/.test(chartSymbolForQuote) &&
     !/\b(?:CE|PE|OPT|OPTION)\b/.test(chartOptionMarker)
-      ? chartSymbolForQuote
-      : activeUnderlying;
+    ? chartSymbolForQuote
+    : activeUnderlying;
   const quoteKey = `${activeChart?.id ?? ""}:${quoteProvider}:${quoteAccountKey}:${quoteExchange}:${quoteSymbol}`;
 
   useEffect(() => {
@@ -646,13 +643,12 @@ const defaultCharts: ChartConfig[] = [
     return () => { marketSocket.unsubscribe(requestId); };
   }, [quoteKey, quoteProvider, quoteAccountKey, quoteExchange, activeUnderlying, activeChart, chartExchange, quoteSymbol]);
 
-  // AJ_DIAG_20261104 consolidated refinement: this effect runs after React commits the quote state.
+  // consolidated refinement: this effect runs after React commits the quote state.
   useEffect(() => {
     if (underlyingQuote?.key !== quoteKey || !Number.isFinite(underlyingQuote?.price) || underlyingQuote.price <= 0) return;
     reportMarketDiag("WORKSPACE_UNDERLYING_PRICE_COMMITTED", { requestId: "workspace-underlying-1", provider: quoteProvider, underlying: activeUnderlying, exchange: quoteExchange, ltp: underlyingQuote.price }, 60000);
   }, [underlyingQuote, quoteKey, quoteProvider, activeUnderlying, quoteExchange]);
 
-  // AJ_DIAG_20261104
   useEffect(() => {
     if (!optionsChainOpen) return;
     reportMarketDiag("WORKSPACE_OPTIONS_PANEL_STATE", { broker: String(activeChart?.datasource ?? ""), underlying: activeUnderlying, hasUnderlyingPrice: underlyingQuote?.key === quoteKey, state: String(underlyingQuote?.key === quoteKey) }, 10000);
@@ -773,9 +769,9 @@ const defaultCharts: ChartConfig[] = [
       prev.map(chart =>
         chart.id === id
           ? {
-              ...chart,
-              indicators
-            }
+            ...chart,
+            indicators
+          }
           : chart
       )
     );
@@ -806,30 +802,30 @@ const defaultCharts: ChartConfig[] = [
       prev.map(chart =>
         chart.id === id
           ? {
-              ...chart,
-              symbol,
-              yahooSymbol,
-              displayName,
-  
-              exchange: optionMetadata?.exchange,
-              feedSource: optionMetadata?.feedSource,
-              segment: optionMetadata?.segment,
-  
-              underlying: optionMetadata?.underlying,
-              expiry: optionMetadata?.expiry,
-              strike: optionMetadata?.strike,
-              optionType: optionMetadata?.optionType,
-              instrumentId: optionMetadata?.instrumentId,
-              tokenIdentifier: optionMetadata?.tokenIdentifier,
-              brokerSymbol: optionMetadata?.brokerSymbol,
-              lotSize: optionMetadata?.lotSize,
-              tickSize: optionMetadata?.tickSize,
-              instrumentType: optionMetadata?.instrumentType,
-            }
+            ...chart,
+            symbol,
+            yahooSymbol,
+            displayName,
+
+            exchange: optionMetadata?.exchange,
+            feedSource: optionMetadata?.feedSource,
+            segment: optionMetadata?.segment,
+
+            underlying: optionMetadata?.underlying,
+            expiry: optionMetadata?.expiry,
+            strike: optionMetadata?.strike,
+            optionType: optionMetadata?.optionType,
+            instrumentId: optionMetadata?.instrumentId,
+            tokenIdentifier: optionMetadata?.tokenIdentifier,
+            brokerSymbol: optionMetadata?.brokerSymbol,
+            lotSize: optionMetadata?.lotSize,
+            tickSize: optionMetadata?.tickSize,
+            instrumentType: optionMetadata?.instrumentType,
+          }
           : chart
       )
     );
- }
+  }
 
   function updateTimeframe(
     id: number,
@@ -839,13 +835,13 @@ const defaultCharts: ChartConfig[] = [
       prev.map(chart =>
         chart.id === id
           ? {
-              ...chart,
-              timeframe
-            }
+            ...chart,
+            timeframe
+          }
           : chart
       )
     );
- }
+  }
 
   function updateDatasource(
     id: number,
@@ -859,42 +855,36 @@ const defaultCharts: ChartConfig[] = [
       prev.map(chart =>
         chart.id === id
           ? {
-              ...chart,
-              datasource
-            }
+            ...chart,
+            datasource
+          }
           : chart
       )
     );
- }
- 
+  }
 
-//======================================
-// UPDATE CHART STYLE
-//======================================
+  // UPDATE CHART STYLE
 
   function updateChartStyle(
     id: number,
     chartStyle: ChartStyle
   ) {
-  
+
     setCharts(prev =>
       prev.map(chart =>
         chart.id === id
           ? {
-              ...chart,
-              chartStyle
-            }
+            ...chart,
+            chartStyle
+          }
           : chart
       )
     );
-  
- }
 
-//======================================
-// UPDATE CANDLE COLORS
-//======================================
+  }
 
-  // AJ_ALGOHOME_DASHBOARD_PREFERENCE_V3
+  // UPDATE CANDLE COLORS
+
   // AlgoHome uses lockedDatasource and must not write the shared AJ_WORKSPACE.
   // Keep this preference feed-local and keep React state updater functions pure.
   function updateInstitutionalDashboard(id: number, enabled: boolean) {
@@ -919,14 +909,14 @@ const defaultCharts: ChartConfig[] = [
       }
     }
   }
-function updateChartBackground(id: number, backgroundColor: string | undefined) {
+  function updateChartBackground(id: number, backgroundColor: string | undefined) {
     setCharts(prev =>
       prev.map(chart =>
         chart.id === id
           ? {
-              ...chart,
-              backgroundColor
-            }
+            ...chart,
+            backgroundColor
+          }
           : chart
       )
     );
@@ -935,19 +925,19 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
     id: number,
     candleColors: NonNullable<ChartConfig["candleColors"]>
   ) {
-  
+
     setCharts(prev =>
       prev.map(chart =>
         chart.id === id
           ? {
-              ...chart,
-              candleColors
-            }
+            ...chart,
+            candleColors
+          }
           : chart
       )
     );
-  
- }
+
+  }
 
   function scannerOpenSymbol(symbol: string) {
     if (!activeChart) {
@@ -958,7 +948,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
       activeChart.id,
       symbol
     );
- }
+  }
 
   function watchlistOpenSymbol(
     item: WatchlistItem | string
@@ -992,7 +982,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
         optionType: item.optionType
       }
     );
- }
+  }
 
   function optionFocusOpenSymbol(metadata: {
     optionSymbol: string;
@@ -1006,8 +996,8 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
     }
 
     const MONTH_ABBR = [
-      "JAN","FEB","MAR","APR","MAY","JUN",
-      "JUL","AUG","SEP","OCT","NOV","DEC"
+      "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+      "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"
     ];
 
     const rawExpiry =
@@ -1026,7 +1016,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
         `${isoMatch[3]}${MONTH_ABBR[Number(isoMatch[2]) - 1]}`;
     } else {
 
-      // AJ FIX: always zero-pad the day (06OCT, not 6OCT) so the
+      // always zero-pad the day (06OCT, not 6OCT) so the
       // backend instrument lookup matches on every feed.
       const pad = (n: string) => String(Number(n)).padStart(2, "0");
 
@@ -1053,11 +1043,9 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
     }
 
     // Canonical application option format:
-    //
     //   ADANI 29SEP 3000PE
     //   SBIN 29SEP 1000CE
     //   SENSEX 24SEP 74900PE
-    //
     // IMPORTANT:
     // There is NO space between strike and CE/PE.
     const canonicalSymbol =
@@ -1076,8 +1064,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
       }
     );
   }
-  
-//============================================  
+
   function toggleExpand(id: number) {
     setExpandedChartId(
       previous =>
@@ -1109,7 +1096,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
     // this component's local state or its own localStorage writes.
     // Writing here through the real store is what actually makes
     // an added symbol show up in the panel.
-	
+
     WatchlistStore.add(tabIndex, {
       ...item,
       symbol: normalized,
@@ -1145,7 +1132,6 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
         maxWidth: "100%",
         height: "100%",
         position: "relative",
-        // AJ_WORKSPACE_PARENT_HEIGHT_V1
         overflow: "hidden",
         display: "flex",
         flexDirection: "column",
@@ -1191,7 +1177,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
           }
         `}</style>
       )}
-		{/*================================================
+      {/*================================================
 					GLOBAL CHART TOOLBAR
 		================================================*/}
 
@@ -1211,7 +1197,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
           zIndex: 10000
         }}
       >
-	  	{/*================================================
+        {/*================================================
 		              ACTIVE CHART CONTROLS
 		================================================*/}
 
@@ -1226,45 +1212,45 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
         >
           {activeChart && (
             <>
-			<SymbolSelector 
-				value={activeChart.symbol} 
-				displayName={activeChart.displayName} 
-				datasource={activeChart.datasource} 
-				onChange={(
-					symbol,
-					yahooSymbol,
-					displayName,
-					optionMetadata
-				) =>
-					updateSymbol(
-					activeChart.id,
-					symbol,
-					yahooSymbol,
-					displayName,
-					optionMetadata
-					)
-				} 
-				onAddToWatchlist={( 
-					result, 
-					tabIndex 
-				) => 
-					addToWatchlist( 
-					result, 
-					tabIndex 
-					) 
-				} 
-			/>
+              <SymbolSelector
+                value={activeChart.symbol}
+                displayName={activeChart.displayName}
+                datasource={activeChart.datasource}
+                onChange={(
+                  symbol,
+                  yahooSymbol,
+                  displayName,
+                  optionMetadata
+                ) =>
+                  updateSymbol(
+                    activeChart.id,
+                    symbol,
+                    yahooSymbol,
+                    displayName,
+                    optionMetadata
+                  )
+                }
+                onAddToWatchlist={(
+                  result,
+                  tabIndex
+                ) =>
+                  addToWatchlist(
+                    result,
+                    tabIndex
+                  )
+                }
+              />
 
-             <span
+              <span
                 title={`${activeChart.datasource} feed`}
                 style={{
                   fontSize: 12,
                   lineHeight: 1,
                   flexShrink: 0
                 }}
-            >
+              >
                 🟢
-            </span>
+              </span>
 
               <DataSourceSelector
                 datasource={
@@ -1297,115 +1283,115 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
                 onChange={style => updateChartStyle(activeChart.id, style)}
               />
 
-				<ChartIndicatorMenu
-				indicators={
-					activeChart.indicators
-				}
-				onChange={indicators =>
-					updateChartIndicators(
-					activeChart.id,
-					indicators
-					)
-				}
-				onSettings={indicator => {
-				
-					setSelectedIndicator(
-					indicator
-					);
-				
-					setShowIndicatorSettings(
-					true
-					);
-				
-				}}
-				/>
-				
-				{showToolbarThemeToggle && <ThemeToggle />}
-				<div style={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
-				{/*===================
+              <ChartIndicatorMenu
+                indicators={
+                  activeChart.indicators
+                }
+                onChange={indicators =>
+                  updateChartIndicators(
+                    activeChart.id,
+                    indicators
+                  )
+                }
+                onSettings={indicator => {
+
+                  setSelectedIndicator(
+                    indicator
+                  );
+
+                  setShowIndicatorSettings(
+                    true
+                  );
+
+                }}
+              />
+
+              {showToolbarThemeToggle && <ThemeToggle />}
+              <div style={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
+                {/*===================
                                                 EXPAND CHART
 				======================*/}
-				
-				<button
-					type="button"
-					onClick={() =>
-					toggleExpand(
-						activeChart.id
-					)
-					}
-					title={
-					expandedChartId ===
-					activeChart.id
-						? "Restore chart"
-						: "Expand chart"
-					}
-					aria-label={
-					expandedChartId ===
-					activeChart.id
-						? "Restore chart"
-						: "Expand chart"
-					}
-					style={{
-						width: 32,
-						height: 32,
-						minWidth: 32,
-						padding: 0,
-		
-						background:
-							"transparent",
-		
-						border:
-							"1px solid transparent",
-		
-						borderRadius: 4,
-		
-						color:
-							"var(--text-primary)",
-		
-						cursor:
-							"pointer",
-		
-						fontSize: 22,
-		
-						fontWeight: 900,
-		
-						lineHeight: 1,
-		
-						display:
-							"inline-flex",
-		
-						alignItems:
-							"center",
-		
-						justifyContent:
-							"center",
-		
-						flexShrink: 0,
-		
-						opacity: 1,
-		
-						textShadow:
-							"0 0 1px #ffffff, 0 0 2px rgba(255,255,255,0.45)",
-		
-						WebkitFontSmoothing:
-							"antialiased"
-					}}
-              >
-                {
-                  expandedChartId ===
-                  activeChart.id
-                    ? "🗗"
-                    : "⛶"
-                }
-              </button>
-			  <AIActionsMenu />
-			  </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    toggleExpand(
+                      activeChart.id
+                    )
+                  }
+                  title={
+                    expandedChartId ===
+                      activeChart.id
+                      ? "Restore chart"
+                      : "Expand chart"
+                  }
+                  aria-label={
+                    expandedChartId ===
+                      activeChart.id
+                      ? "Restore chart"
+                      : "Expand chart"
+                  }
+                  style={{
+                    width: 32,
+                    height: 32,
+                    minWidth: 32,
+                    padding: 0,
+
+                    background:
+                      "transparent",
+
+                    border:
+                      "1px solid transparent",
+
+                    borderRadius: 4,
+
+                    color:
+                      "var(--text-primary)",
+
+                    cursor:
+                      "pointer",
+
+                    fontSize: 22,
+
+                    fontWeight: 900,
+
+                    lineHeight: 1,
+
+                    display:
+                      "inline-flex",
+
+                    alignItems:
+                      "center",
+
+                    justifyContent:
+                      "center",
+
+                    flexShrink: 0,
+
+                    opacity: 1,
+
+                    textShadow:
+                      "0 0 1px #ffffff, 0 0 2px rgba(255,255,255,0.45)",
+
+                    WebkitFontSmoothing:
+                      "antialiased"
+                  }}
+                >
+                  {
+                    expandedChartId ===
+                      activeChart.id
+                      ? "🗗"
+                      : "⛶"
+                  }
+                </button>
+                <AIActionsMenu />
+              </div>
             </>
           )}
         </div>
-		
-		{/*================================================
-			          GLOBAL ICON TOOLBAR 
+
+        {/*================================================
+			          GLOBAL ICON TOOLBAR
 		================================================*/}
 
         <div
@@ -1519,7 +1505,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
 
           {mentorAvailable && (
             <IconButton
-            lightTheme={themeOverride === "light"}
+              lightTheme={themeOverride === "light"}
               icon={"\uD83E\uDDE0"}
               title={
                 mentorEnabled
@@ -1666,7 +1652,7 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
             }
           />
 
-          {/* AJ_NAV_TOOLS_V1: wallet + positions icons live in the sub-navigation bar (inline here only when that bar is not shown) */}
+          {/* wallet + positions icons live in the sub-navigation bar (inline here only when that bar is not shown) */}
           {executionBroker && (
             <ChartNavTools
               broker={String(activeChart?.datasource ?? "").trim().toLowerCase().replace(/[^a-z]/g, "") || String(executionBroker)}
@@ -1684,11 +1670,11 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
         </div>
 
       </div>
-	  
-	  {/*================================================
+
+      {/*================================================
 							WORKSPACE
 		================================================*/}
-		
+
       <div
         style={{
           flex: 1,
@@ -1697,8 +1683,8 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
           minHeight: 0
         }}
       >
-	  	{/*================================================
-							CHART AREA 
+        {/*================================================
+							CHART AREA
 		================================================*/}
 
         <div
@@ -1713,14 +1699,14 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
             gridTemplateColumns:
               expandedChartId === null
                 ? (chartLayoutSizes[layout]?.columns?.length === gridColumns
-                    ? chartLayoutSizes[layout].columns.map(value => `${value}fr`).join(" ")
-                    : `repeat(${gridColumns}, minmax(0,1fr))`)
+                  ? chartLayoutSizes[layout].columns.map(value => `${value}fr`).join(" ")
+                  : `repeat(${gridColumns}, minmax(0,1fr))`)
                 : "1fr",
             gridTemplateRows:
               expandedChartId === null
                 ? (chartLayoutSizes[layout]?.rows?.length === gridRows
-                    ? chartLayoutSizes[layout].rows.map(value => `${value}fr`).join(" ")
-                    : `repeat(${gridRows}, minmax(0,1fr))`)
+                  ? chartLayoutSizes[layout].rows.map(value => `${value}fr`).join(" ")
+                  : `repeat(${gridRows}, minmax(0,1fr))`)
                 : "1fr",
             gap: 3,
             overflow: "hidden",
@@ -1736,65 +1722,65 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
                 ...(expandedChartId === null ? (activeLayout.cells?.[chartIndex] ?? {}) : {})
               }}
             >
-            <ChartWindow
-              key={chart.id}
-              administrativeTerminal
-              chartId={String(
-                chart.id
-              )}
-              symbol={chart.symbol}
-              displayName={chart.displayName}
-              yahooSymbol={chart.yahooSymbol}
-              datasource={chart.datasource}
-              timeframe={chart.timeframe}
-              themeOverride={themeOverride}
-			  indicators={chart.indicators}
-			  chartStyle={chart.chartStyle ?? "candles"}
-			  exchange={chart.exchange}
-			  feedSource={chart.feedSource}
-			  underlying={chart.underlying}
-			  expiry={chart.expiry}
-			  strike={chart.strike}
-			  optionType={chart.optionType}
-			  signalPublisher={executionBroker ? {
-				  broker: String(chart.datasource || executionBroker).trim().toLowerCase(),
-				  accountKey: executionAccountKey,
-				  exchange: orderExchange(chart.exchange, Boolean(chart.optionType), chart.underlying),
-				  brokerSymbol: chart.brokerSymbol || chart.symbol,
-				  instrumentId: chart.instrumentId || chart.tokenIdentifier,
-				  lotSize: chart.lotSize,
-				  tickSize: chart.tickSize,
-				  manualProposalSubmission: true,
-				  tradeMode: executionMode ?? null,
-				  product: "MIS",
-				  tradable: !String(chart.instrumentType || "").toUpperCase().includes("INDEX"),
-			  } : undefined}
-			  isActive={
-				  activeChartId === chart.id
-              }
-              onActivate={() =>
-                activateChart(
+              <ChartWindow
+                key={chart.id}
+                administrativeTerminal
+                chartId={String(
                   chart.id
-                )
-              }
-              candleColors={chart.candleColors}
-              onCandleColorsChange={colors =>
-                updateCandleColors(
-                  chart.id,
-                  colors
-                )
-              }
-            
-                    backgroundColor={chart.backgroundColor}
+                )}
+                symbol={chart.symbol}
+                displayName={chart.displayName}
+                yahooSymbol={chart.yahooSymbol}
+                datasource={chart.datasource}
+                timeframe={chart.timeframe}
+                themeOverride={themeOverride}
+                indicators={chart.indicators}
+                chartStyle={chart.chartStyle ?? "candles"}
+                exchange={chart.exchange}
+                feedSource={chart.feedSource}
+                underlying={chart.underlying}
+                expiry={chart.expiry}
+                strike={chart.strike}
+                optionType={chart.optionType}
+                signalPublisher={executionBroker ? {
+                  broker: String(chart.datasource || executionBroker).trim().toLowerCase(),
+                  accountKey: executionAccountKey,
+                  exchange: orderExchange(chart.exchange, Boolean(chart.optionType), chart.underlying),
+                  brokerSymbol: chart.brokerSymbol || chart.symbol,
+                  instrumentId: chart.instrumentId || chart.tokenIdentifier,
+                  lotSize: chart.lotSize,
+                  tickSize: chart.tickSize,
+                  manualProposalSubmission: true,
+                  tradeMode: executionMode ?? null,
+                  product: "MIS",
+                  tradable: !String(chart.instrumentType || "").toUpperCase().includes("INDEX"),
+                } : undefined}
+                isActive={
+                  activeChartId === chart.id
+                }
+                onActivate={() =>
+                  activateChart(
+                    chart.id
+                  )
+                }
+                candleColors={chart.candleColors}
+                onCandleColorsChange={colors =>
+                  updateCandleColors(
+                    chart.id,
+                    colors
+                  )
+                }
 
-                    onBackgroundColorChange={color => updateChartBackground(chart.id, color)}
-                    onBackgroundReset={() => updateChartBackground(chart.id, undefined)}
-                    institutionalDashboardEnabled={chart.institutionalDashboardEnabled !== false}
-                    onInstitutionalDashboardChange={enabled => updateInstitutionalDashboard(chart.id, enabled)}
-            />
+                backgroundColor={chart.backgroundColor}
+
+                onBackgroundColorChange={color => updateChartBackground(chart.id, color)}
+                onBackgroundReset={() => updateChartBackground(chart.id, undefined)}
+                institutionalDashboardEnabled={chart.institutionalDashboardEnabled !== false}
+                onInstitutionalDashboardChange={enabled => updateInstitutionalDashboard(chart.id, enabled)}
+              />
             </div>
           ))}
-          {/* AJ_RESIZABLE_CHARTS_V1: draggable track splitters; no chart/trading handlers are modified. */}
+          {/* draggable track splitters; no chart/trading handlers are modified. */}
           {expandedChartId === null && Array.from({ length: Math.max(0, gridColumns - 1) }, (_, index) => {
             const sizes = chartLayoutSizes[layout]?.columns;
             const normalized = sizes?.length === gridColumns
@@ -1867,8 +1853,8 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
             />
           )
         )}
-		  
-		{/*================================================
+
+        {/*================================================
 				RIGHT INFORMATION PANEL
 		================================================*/}
 
@@ -1877,116 +1863,116 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
           watchlistEnabled ||
           alertsEnabled ||
           mentorVisible) && (
-          <div
-            style={{
-              width: rightPanelCollapsed ? 28 : executionPanelOpen ? "min(350px, 52vw)" : 380,
-              minWidth: rightPanelCollapsed ? 28 : executionPanelOpen ? "min(350px, 52vw)" : 380,
-              flexShrink: 0,
-              height: "100%",
-              maxHeight: "100%",
-              minHeight: 0,
-              overflow: "hidden",
-              display: "flex",
-              flexDirection: "column",
-              borderLeft: "1px solid var(--border-primary)",
-              background: "var(--bg-panel)"
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setRightPanelCollapsed(value => !value)}
-              title={rightPanelCollapsed ? "Expand right panel" : "Collapse right panel"}
-              aria-label={rightPanelCollapsed ? "Expand right panel" : "Collapse right panel"}
-              aria-expanded={!rightPanelCollapsed}
+            <div
               style={{
-                flex: "0 0 36px",
-                width: 28,
-                minHeight: 36,
-                padding: 0,
-                border: 0,
-                borderBottom: "1px solid var(--border-primary)",
-                background: "var(--bg-panel)",
-                color: "var(--text-primary)",
-                cursor: "pointer",
-                fontSize: 20,
-                fontWeight: 700
+                width: rightPanelCollapsed ? 28 : executionPanelOpen ? "min(350px, 52vw)" : 380,
+                minWidth: rightPanelCollapsed ? 28 : executionPanelOpen ? "min(350px, 52vw)" : 380,
+                flexShrink: 0,
+                height: "100%",
+                maxHeight: "100%",
+                minHeight: 0,
+                overflow: "hidden",
+                display: "flex",
+                flexDirection: "column",
+                borderLeft: "1px solid var(--border-primary)",
+                background: "var(--bg-panel)"
               }}
             >
-              {rightPanelCollapsed ? "›" : "‹"}
-            </button>
+              <button
+                type="button"
+                onClick={() => setRightPanelCollapsed(value => !value)}
+                title={rightPanelCollapsed ? "Expand right panel" : "Collapse right panel"}
+                aria-label={rightPanelCollapsed ? "Expand right panel" : "Collapse right panel"}
+                aria-expanded={!rightPanelCollapsed}
+                style={{
+                  flex: "0 0 36px",
+                  width: 28,
+                  minHeight: 36,
+                  padding: 0,
+                  border: 0,
+                  borderBottom: "1px solid var(--border-primary)",
+                  background: "var(--bg-panel)",
+                  color: "var(--text-primary)",
+                  cursor: "pointer",
+                  fontSize: 20,
+                  fontWeight: 700
+                }}
+              >
+                {rightPanelCollapsed ? "›" : "‹"}
+              </button>
 
-            {!rightPanelCollapsed && (
-              <div style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", alignItems: "stretch", gap: 8 }}>
-                {debugEnabled && (
-                  <div style={{ flex: "0 0 auto", minWidth: 0 }}>
-                    <AJDebugOverlay />
-                    <AJAdvisoryPanel
-                      onOptionFocus={optionFocusOpenSymbol}
-                    />
-                  </div>
-                )}
+              {!rightPanelCollapsed && (
+                <div style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", alignItems: "stretch", gap: 8 }}>
+                  {debugEnabled && (
+                    <div style={{ flex: "0 0 auto", minWidth: 0 }}>
+                      <AJDebugOverlay />
+                      <AJAdvisoryPanel
+                        onOptionFocus={optionFocusOpenSymbol}
+                      />
+                    </div>
+                  )}
 
-                {executionPanelOpen && (
-                  <div
-                    style={{
-                      // Fixed flex basis allows the shared right-panel scroller
-                      // to calculate combined height when other panels are open.
-                      flex: "0 0 min(42vh, 400px)",
-                      minHeight: 260,
-                      minWidth: 0
-                    }}
-                  >
-                    <ChartExecutionPanel
-                      broker={String(activeChart?.datasource || executionBroker || "").trim().toLowerCase()}
-                      accountKey={executionAccountKey}
-                      onClose={() => setExecutionPanelOpen(false)}
-                    />
-                  </div>
-                )}
+                  {executionPanelOpen && (
+                    <div
+                      style={{
+                        // Fixed flex basis allows the shared right-panel scroller
+                        // to calculate combined height when other panels are open.
+                        flex: "0 0 min(42vh, 400px)",
+                        minHeight: 260,
+                        minWidth: 0
+                      }}
+                    >
+                      <ChartExecutionPanel
+                        broker={String(activeChart?.datasource || executionBroker || "").trim().toLowerCase()}
+                        accountKey={executionAccountKey}
+                        onClose={() => setExecutionPanelOpen(false)}
+                      />
+                    </div>
+                  )}
 
-                {alertsEnabled && (
-                  <div
-                    style={{
-                      // Keep Alerts directly below Positions and prevent it
-                      // from collapsing; the parent owns vertical scrolling.
-                      flex: "0 0 min(38vh, 340px)",
-                      minHeight: 220,
-                      minWidth: 0,
-                      overflow: "hidden"
-                    }}
-                  >
-                    <AlertsPanel />
-                  </div>
-                )}
+                  {alertsEnabled && (
+                    <div
+                      style={{
+                        // Keep Alerts directly below Positions and prevent it
+                        // from collapsing; the parent owns vertical scrolling.
+                        flex: "0 0 min(38vh, 340px)",
+                        minHeight: 220,
+                        minWidth: 0,
+                        overflow: "hidden"
+                      }}
+                    >
+                      <AlertsPanel />
+                    </div>
+                  )}
 
-                {mentorVisible && (
-                  <div style={{ flex: "0 0 auto", minWidth: 0 }}>
-                    <AJSpotMentorDock
-                      activeChartId={String(activeChartId)}
-                    />
-                  </div>
-                )}
+                  {mentorVisible && (
+                    <div style={{ flex: "0 0 auto", minWidth: 0 }}>
+                      <AJSpotMentorDock
+                        activeChartId={String(activeChartId)}
+                      />
+                    </div>
+                  )}
 
-                {scannerEnabled && (
-                  <div style={{ flex: "0 0 auto", minWidth: 0 }}>
-                    <ScannerPanel
-                      onSelectSymbol={scannerOpenSymbol}
-                    />
-                  </div>
-                )}
+                  {scannerEnabled && (
+                    <div style={{ flex: "0 0 auto", minWidth: 0 }}>
+                      <ScannerPanel
+                        onSelectSymbol={scannerOpenSymbol}
+                      />
+                    </div>
+                  )}
 
-                {watchlistEnabled && (
-                  <div style={{ flex: "0 0 auto", minWidth: 0 }}>
-                    <WatchlistPanel
-                      onSelectSymbol={watchlistOpenSymbol}
-                    />
-                  </div>
-                )}
+                  {watchlistEnabled && (
+                    <div style={{ flex: "0 0 auto", minWidth: 0 }}>
+                      <WatchlistPanel
+                        onSelectSymbol={watchlistOpenSymbol}
+                      />
+                    </div>
+                  )}
 
-              </div>
-            )}
-          </div>
-        )}
+                </div>
+              )}
+            </div>
+          )}
       </div>
 
       {optionsChainOpen && activeChart && (
@@ -2020,8 +2006,3 @@ function updateChartBackground(id: number, backgroundColor: string | undefined) 
     </div>
   );
 }
-
-
-
-
-

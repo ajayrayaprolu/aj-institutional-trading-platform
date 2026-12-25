@@ -1,8 +1,5 @@
-//================================
-//src/core/TimeframeAggregator.ts
-//================================
 import type { Candle }
-from "../types/Candle";
+  from "../types/Candle";
 
 export class TimeframeAggregator {
 
@@ -38,7 +35,7 @@ export class TimeframeAggregator {
 
     const minutes =
       map[
-        timeframe.toLowerCase()
+      timeframe.toLowerCase()
       ];
 
     if (

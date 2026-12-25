@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * RiskQualificationResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/RiskQualification/RiskQualificationResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Risk Qualification Engine.
+ * Canonical output contract for the AJ Institutional Risk Qualification Engine.
  *
  * This contract represents the final market qualification stage
  * before Confidence and Authority. It contains no execution,
@@ -14,162 +10,140 @@
  ****************************************************************************************/
 
 import type {
-    RiskDecision
+  RiskDecision
 } from "./RiskQualificationTypes";
 
 export interface RiskQualificationResult {
 
-    //--------------------------------------------------
-    // FINAL DECISION
-    //--------------------------------------------------
+  // FINAL DECISION
 
-    decision: RiskDecision;
+  decision: RiskDecision;
 
-    approved: boolean;
+  approved: boolean;
 
-    //--------------------------------------------------
-    // QUALIFICATION SCORE
-    //--------------------------------------------------
+  // QUALIFICATION SCORE
 
-    qualificationScore: number;
+  qualificationScore: number;
 
-    //--------------------------------------------------
-    // FILTER RESULTS
-    //--------------------------------------------------
+  // FILTER RESULTS
 
-    choppyRejected: boolean;
+  choppyRejected: boolean;
 
-    riskRewardRejected: boolean;
+  riskRewardRejected: boolean;
 
-    supplyRejected: boolean;
+  supplyRejected: boolean;
 
-    demandRejected: boolean;
+  demandRejected: boolean;
 
-    liquidityRejected: boolean;
+  liquidityRejected: boolean;
 
-    structureRejected: boolean;
+  structureRejected: boolean;
 
-	trendRejected: boolean;
-	
-	orderFlowRejected: boolean;
-	
-	confidenceRejected: boolean;
-	
-	maximumRiskRejected: boolean;
-	
-	volatilityRejected: boolean;
+  trendRejected: boolean;
 
-    newsRejected: boolean;
+  orderFlowRejected: boolean;
 
-    sessionRejected: boolean;
+  confidenceRejected: boolean;
 
-    //--------------------------------------------------
-    // PASS FLAGS
-    //--------------------------------------------------
+  maximumRiskRejected: boolean;
 
-    passedRiskReward: boolean;
+  volatilityRejected: boolean;
 
-    passedStructure: boolean;
+  newsRejected: boolean;
 
-	passedTrend: boolean;
-	
-	passedOrderFlow: boolean;
-	
-	passedConfidence: boolean;
-	
-	passedMaximumRisk: boolean;
-	
-	passedLiquidity: boolean;
-	
-    passedVolatility: boolean;
+  sessionRejected: boolean;
 
-    passedSession: boolean;
+  // PASS FLAGS
 
-    passedNews: boolean;
+  passedRiskReward: boolean;
 
-    //--------------------------------------------------
-    // SUMMARY
-    //--------------------------------------------------
+  passedStructure: boolean;
 
-    totalRejections: number;
+  passedTrend: boolean;
 
-    rejectionReasons: string[];
+  passedOrderFlow: boolean;
 
-    //--------------------------------------------------
-    // OPTIONAL SCORES
-    //--------------------------------------------------
+  passedConfidence: boolean;
 
-    riskRewardScore?: number;
+  passedMaximumRisk: boolean;
 
-    trendScore?: number;
+  passedLiquidity: boolean;
 
-    structureScore?: number;
+  passedVolatility: boolean;
 
-    liquidityScore?: number;
+  passedSession: boolean;
 
-    volatilityScore?: number;
+  passedNews: boolean;
 
-    sessionScore?: number;
+  // SUMMARY
 
-    newsScore?: number;
+  totalRejections: number;
 
-    overallRiskScore?: number;
+  rejectionReasons: string[];
 
-    //--------------------------------------------------
-    // MARKET ENVIRONMENT
-    //--------------------------------------------------
+  // OPTIONAL SCORES
 
-    marketEnvironment?:
-        | "TRENDING"
-        | "RANGING"
-        | "CHOPPY"
-        | "VOLATILE"
-        | "UNKNOWN";
+  riskRewardScore?: number;
 
-    //--------------------------------------------------
-    // QUALIFICATION GRADE
-    //--------------------------------------------------
+  trendScore?: number;
 
-    qualificationGrade?:
-        | "A+"
-        | "A"
-        | "B"
-        | "C"
-        | "D"
-        | "REJECT";
+  structureScore?: number;
 
-    //--------------------------------------------------
-    // INSTITUTIONAL SUMMARY
-    //--------------------------------------------------
+  liquidityScore?: number;
 
-    institutionalReady?: boolean;
+  volatilityScore?: number;
 
-    institutionalScore?: number;
+  sessionScore?: number;
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  newsScore?: number;
 
-    diagnostics?: {
+  overallRiskScore?: number;
 
-        rejectionPercentage: number;
+  // MARKET ENVIRONMENT
 
-        passedFilters: number;
+  marketEnvironment?:
+  | "TRENDING"
+  | "RANGING"
+  | "CHOPPY"
+  | "VOLATILE"
+  | "UNKNOWN";
 
-        failedFilters: number;
+  // QUALIFICATION GRADE
 
-        totalFilters: number;
+  qualificationGrade?:
+  | "A+"
+  | "A"
+  | "B"
+  | "C"
+  | "D"
+  | "REJECT";
 
-        overallQualification: number;
+  // INSTITUTIONAL SUMMARY
 
-    };
+  institutionalReady?: boolean;
 
-    //--------------------------------------------------
-    // FUTURE EXTENSIONS
-    //--------------------------------------------------
+  institutionalScore?: number;
 
-    metadata?: Record<string, unknown>;
+  // DIAGNOSTICS
 
-    notes?: string[];
+  diagnostics?: {
+
+    rejectionPercentage: number;
+
+    passedFilters: number;
+
+    failedFilters: number;
+
+    totalFilters: number;
+
+    overallQualification: number;
+
+  };
+
+  // FUTURE EXTENSIONS
+
+  metadata?: Record<string, unknown>;
+
+  notes?: string[];
 
 }

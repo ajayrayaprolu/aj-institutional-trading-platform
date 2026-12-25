@@ -1,38 +1,34 @@
-// File : src/indicators/AJIndicator/options/OptionValidation.ts
 import {
-    OptionValidationEngine
+  OptionValidationEngine
 }
-from "./OptionValidationEngine";
+  from "./OptionValidationEngine";
 
 import type {
-    OptionValidationInput
+  OptionValidationInput
 }
-from "./OptionValidationTypes";
+  from "./OptionValidationTypes";
 
 import type {
-    OptionValidationResult
+  OptionValidationResult
 }
-from "./OptionValidationResult";
+  from "./OptionValidationResult";
 
 export class OptionValidation {
 
-    //--------------------------------------------------
-    // VALIDATE
-    //--------------------------------------------------
+  // VALIDATE
 
-    static evaluate(
+  static evaluate(
 
-        input: OptionValidationInput
+    input: OptionValidationInput
 
-    ): OptionValidationResult {
+  ): OptionValidationResult {
 
-        return OptionValidationEngine.calculate(
+    return OptionValidationEngine.calculate(
 
-            input
+      input
 
-        );
+    );
 
-    }
+  }
 
 }
-

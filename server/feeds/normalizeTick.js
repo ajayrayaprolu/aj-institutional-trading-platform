@@ -1,70 +1,66 @@
-//======================================================
-// server/feeds/normalizeTick.js
-//======================================================
-
 export function normalizeTick(
-    tick,
-    feedSource
+  tick,
+  feedSource
 ) {
 
-    if (!tick) {
-        return null;
-    }
+  if (!tick) {
+    return null;
+  }
 
-    return {
+  return {
 
-        symbol:
-            tick.symbol ??
-            tick.tradingSymbol ??
-            tick.instrument ??
-            "",
+    symbol:
+      tick.symbol ??
+      tick.tradingSymbol ??
+      tick.instrument ??
+      "",
 
-        exchange:
-            tick.exchange ??
-            "",
+    exchange:
+      tick.exchange ??
+      "",
 
-        feedSource:
-            tick.feedSource ??
-            feedSource ??
-            "",
+    feedSource:
+      tick.feedSource ??
+      feedSource ??
+      "",
 
-        time:
-            tick.time ??
-            tick.timestamp ??
-            Date.now(),
+    time:
+      tick.time ??
+      tick.timestamp ??
+      Date.now(),
 
-        open:
-            tick.open ??
-            null,
+    open:
+      tick.open ??
+      null,
 
-        high:
-            tick.high ??
-            null,
+    high:
+      tick.high ??
+      null,
 
-        low:
-            tick.low ??
-            null,
+    low:
+      tick.low ??
+      null,
 
-        close:
-            tick.close ??
-            tick.lastPrice ??
-            tick.ltp ??
-            null,
+    close:
+      tick.close ??
+      tick.lastPrice ??
+      tick.ltp ??
+      null,
 
-        volume:
-            tick.volume ??
-            tick.volumeTraded ??
-            0,
+    volume:
+      tick.volume ??
+      tick.volumeTraded ??
+      0,
 
-        ltp:
-            tick.ltp ??
-            tick.lastPrice ??
-            tick.close ??
-            null,
+    ltp:
+      tick.ltp ??
+      tick.lastPrice ??
+      tick.close ??
+      null,
 
-        raw:
-            tick
+    raw:
+      tick
 
-    };
+  };
 
 }

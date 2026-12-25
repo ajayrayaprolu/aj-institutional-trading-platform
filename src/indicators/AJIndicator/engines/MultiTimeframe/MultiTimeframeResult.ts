@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * MultiTimeframeResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/MultiTimeframe/MultiTimeframeResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Multi-Timeframe Engine.
+ * Canonical output contract for the AJ Institutional Multi-Timeframe Engine.
  *
  * This contract exposes only multi-timeframe market alignment
  * and institutional agreement. It contains no execution,
@@ -14,139 +10,117 @@
  ****************************************************************************************/
 
 import type {
-    TimeframeVote,
-    DominantTrend,
-    AgreementLevel
+  TimeframeVote,
+  DominantTrend,
+  AgreementLevel
 } from "./MultiTimeframeTypes";
 
 export interface MultiTimeframeResult {
 
-    //--------------------------------------------------
-    // INDIVIDUAL TIMEFRAMES
-    //--------------------------------------------------
+  // INDIVIDUAL TIMEFRAMES
 
-    tf1m: TimeframeVote;
+  tf1m: TimeframeVote;
 
-    tf5m: TimeframeVote;
+  tf5m: TimeframeVote;
 
-    tf15m: TimeframeVote;
+  tf15m: TimeframeVote;
 
-    tf1h: TimeframeVote;
+  tf1h: TimeframeVote;
 
-    tf4h: TimeframeVote;
+  tf4h: TimeframeVote;
 
-    tf1d: TimeframeVote;
+  tf1d: TimeframeVote;
 
-    //--------------------------------------------------
-    // TREND VOTING
-    //--------------------------------------------------
+  // TREND VOTING
 
-    bullVotes: number;
+  bullVotes: number;
 
-    bearVotes: number;
+  bearVotes: number;
 
-    neutralVotes: number;
+  neutralVotes: number;
 
-    //--------------------------------------------------
-    // ALIGNMENT
-    //--------------------------------------------------
+  // ALIGNMENT
 
-    alignmentPercent: number;
+  alignmentPercent: number;
 
-    agreementLevel: AgreementLevel;
+  agreementLevel: AgreementLevel;
 
-    alignmentScore: number;
+  alignmentScore: number;
 
-    //--------------------------------------------------
-    // DOMINANT TREND
-    //--------------------------------------------------
+  // DOMINANT TREND
 
-    dominantTrend: DominantTrend;
+  dominantTrend: DominantTrend;
 
-    dominantTimeframe: string;
+  dominantTimeframe: string;
 
-    //--------------------------------------------------
-    // AGREEMENT
-    //--------------------------------------------------
+  // AGREEMENT
 
-    higherTimeframeAgreement: boolean;
+  higherTimeframeAgreement: boolean;
 
-    lowerTimeframeAgreement: boolean;
+  lowerTimeframeAgreement: boolean;
 
-    overallAgreement: boolean;
+  overallAgreement: boolean;
 
-    //--------------------------------------------------
-    // CONFLICT DETECTION
-    //--------------------------------------------------
+  // CONFLICT DETECTION
 
-    conflictingTimeframes: boolean;
+  conflictingTimeframes: boolean;
 
-    conflictCount?: number;
+  conflictCount?: number;
 
-    conflictReason?: string[];
+  conflictReason?: string[];
 
-    //--------------------------------------------------
-    // INSTITUTIONAL ALIGNMENT
-    //--------------------------------------------------
+  // INSTITUTIONAL ALIGNMENT
 
-    institutionalAlignment: boolean;
+  institutionalAlignment: boolean;
 
-    bullishAlignment: boolean;
+  bullishAlignment: boolean;
 
-    bearishAlignment: boolean;
+  bearishAlignment: boolean;
 
-    neutralAlignment: boolean;
+  neutralAlignment: boolean;
 
-    //--------------------------------------------------
-    // MTF ANALYTICS
-    //--------------------------------------------------
+  // MTF ANALYTICS
 
-    htfBias?: -1 | 0 | 1;
+  htfBias?: -1 | 0 | 1;
 
-    ltfBias?: -1 | 0 | 1;
+  ltfBias?: -1 | 0 | 1;
 
-    strongestTimeframe?: string;
+  strongestTimeframe?: string;
 
-    weakestTimeframe?: string;
+  weakestTimeframe?: string;
 
-    averageStrength?: number;
+  averageStrength?: number;
 
-    weightedAlignment?: number;
+  weightedAlignment?: number;
 
-    //--------------------------------------------------
-    // MTF QUALITY
-    //--------------------------------------------------
+  // MTF QUALITY
 
-    trendConsensus?: number;
+  trendConsensus?: number;
 
-    structuralConsensus?: number;
+  structuralConsensus?: number;
 
-    institutionalConsensus?: number;
+  institutionalConsensus?: number;
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  // DIAGNOSTICS
 
-    diagnostics?: {
+  diagnostics?: {
 
-        voteAgreement: number;
+    voteAgreement: number;
 
-        htfAgreement: number;
+    htfAgreement: number;
 
-        ltfAgreement: number;
+    ltfAgreement: number;
 
-        alignmentQuality: number;
+    alignmentQuality: number;
 
-        institutionalQuality: number;
+    institutionalQuality: number;
 
-    };
+  };
 
-    //--------------------------------------------------
-    // FUTURE EXTENSIONS
-    //--------------------------------------------------
+  // FUTURE EXTENSIONS
 
-    metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
 
-    notes?: string[];
+  notes?: string[];
 
 }

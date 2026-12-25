@@ -1,27 +1,17 @@
-//======================================================
-// src/indicators/AJIndicator/smc/SMCResult.ts
-//======================================================
-
 export interface SMCResult {
 
-    //--------------------------------------------------
-    // STRUCTURE
-    //--------------------------------------------------
+  // STRUCTURE
 
-    smcLong:boolean;
+  smcLong: boolean;
 
-    smcShort:boolean;
+  smcShort: boolean;
 
-    //--------------------------------------------------
-    // ROUTER
-    //--------------------------------------------------
+  // ROUTER
 
-    smcCorePass:boolean;
+  smcCorePass: boolean;
 
-    //--------------------------------------------------
-    // DEBUG
-    //--------------------------------------------------
+  // DEBUG
 
-    smcReason:string;
+  smcReason: string;
 
 }

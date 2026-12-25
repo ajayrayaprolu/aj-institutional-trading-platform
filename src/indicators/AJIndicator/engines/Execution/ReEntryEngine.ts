@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * ReEntryEngine.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Execution/ReEntryEngine.ts
  *
  * Purpose:
- * Canonical institutional re-entry engine for AJ v2.
+ * Canonical institutional re-entry engine for AJ Institutional.
  *
  * Responsibilities:
- * -----------------
  * • Pullback re-entry
  * • BOS confirmation
  * • CHOCH confirmation
@@ -35,398 +30,354 @@
  *
  ****************************************************************************************/
 
-import type {ExecutionContext} from "./ExecutionTypes";
-import type {TradeManagementResult} from "./TradeManagementResult";
+import type { ExecutionContext } from "./ExecutionTypes";
+import type { TradeManagementResult } from "./TradeManagementResult";
 
-//======================================================
 // RESULT
-//======================================================
 
 export interface ReEntryResult {
 
-    //--------------------------------------------------
-    // STATUS
-    //--------------------------------------------------
+  // STATUS
 
-    reentryTriggered:boolean;
+  reentryTriggered: boolean;
 
-    reentryAllowed:boolean;
+  reentryAllowed: boolean;
 
-    //--------------------------------------------------
-    // TYPE
-    //--------------------------------------------------
+  // TYPE
 
-    reentryType:
-        | "NONE"
-        | "PULLBACK"
-        | "BOS"
-        | "LIQUIDITY"
-        | "FVG";
+  reentryType:
+  | "NONE"
+  | "PULLBACK"
+  | "BOS"
+  | "LIQUIDITY"
+  | "FVG";
 
-    //--------------------------------------------------
-    // PRICE
-    //--------------------------------------------------
+  // PRICE
 
-    reentryPrice:number;
+  reentryPrice: number;
 
-    reEntryStopLoss:number;
+  reEntryStopLoss: number;
 
-    //--------------------------------------------------
-    // VALIDATION
-    //--------------------------------------------------
+  // VALIDATION
 
-    cooldownPassed:boolean;
+  cooldownPassed: boolean;
 
-    remainingAttempts:number;
+  remainingAttempts: number;
 
-    structureConfirmed:boolean;
+  structureConfirmed: boolean;
 
-    liquidityConfirmed:boolean;
+  liquidityConfirmed: boolean;
 
-    fvgConfirmed:boolean;
+  fvgConfirmed: boolean;
 
-    //--------------------------------------------------
-    // QUALITY
-    //--------------------------------------------------
+  // QUALITY
 
-    reentryQuality:number;
+  reentryQuality: number;
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  // DIAGNOSTICS
 
-    diagnostics:{
+  diagnostics: {
 
-        entryTouched:boolean;
+    entryTouched: boolean;
 
-        bos:boolean;
+    bos: boolean;
 
-        choch:boolean;
+    choch: boolean;
 
-        liquidity:boolean;
+    liquidity: boolean;
 
-        fvg:boolean;
+    fvg: boolean;
 
-        cooldown:boolean;
+    cooldown: boolean;
 
-    };
+  };
 
 }
 
-//======================================================
 // ENGINE
-//======================================================
 
 export class ReEntryEngine {
 
-    //--------------------------------------------------
+  // CONFIGURATION
+
+  private static readonly MAX_REENTRY = 2;
+
+  // ENGINE
+
+  static evaluate(
+
+    ctx: ExecutionContext,
+
+    trade: TradeManagementResult
+
+  ): ReEntryResult {
+
     // CONFIGURATION
-    //--------------------------------------------------
 
-    private static readonly MAX_REENTRY = 2;
+    const reEntryCount =
 
-    //--------------------------------------------------
-    // ENGINE
-    //--------------------------------------------------
+      ctx.reEntryCount ?? 0;
 
-    static evaluate(
+    const cooldownBars =
 
-        ctx:ExecutionContext,
+      ctx.barsSinceExit ?? 999;
 
-        trade:TradeManagementResult
+    const cooldownRequired =
 
-    ):ReEntryResult{
+      ctx.reEntryCooldown ?? 3;
 
-        //--------------------------------------------------
-        // CONFIGURATION
-        //--------------------------------------------------
+    // COOLDOWN
 
-        const reEntryCount =
+    const cooldownPassed =
 
-            ctx.reEntryCount ?? 0;
+      cooldownBars >=
 
-        const cooldownBars =
+      cooldownRequired;
 
-            ctx.barsSinceExit ?? 999;
+    // REMAINING ATTEMPTS
 
-        const cooldownRequired =
+    const remainingAttempts =
 
-            ctx.reEntryCooldown ?? 3;
+      Math.max(
 
-        //--------------------------------------------------
-        // COOLDOWN
-        //--------------------------------------------------
+        0,
 
-        const cooldownPassed =
+        this.MAX_REENTRY -
 
-            cooldownBars >=
+        reEntryCount
 
-            cooldownRequired;
+      );
 
-        //--------------------------------------------------
-        // REMAINING ATTEMPTS
-        //--------------------------------------------------
+    // BASIC VALIDATION
 
-        const remainingAttempts =
+    const reentryAllowed =
 
-            Math.max(
+      trade.breakEvenActive &&
 
-                0,
+      trade.trailingAllowed &&
 
-                this.MAX_REENTRY -
+      !trade.tradeCompleted &&
 
-                reEntryCount
+      cooldownPassed &&
 
-            );
+      remainingAttempts > 0;
 
-        //--------------------------------------------------
-        // BASIC VALIDATION
-        //--------------------------------------------------
+    // STRUCTURE
 
-        const reentryAllowed =
+    const bos =
 
-            trade.breakEvenActive &&
+      ctx.bosBull ||
 
-            trade.trailingAllowed &&
+      ctx.bosBear;
 
-            !trade.tradeCompleted &&
+    const choch =
 
-            cooldownPassed &&
+      ctx.chochBull ||
 
-            remainingAttempts > 0;
+      ctx.chochBear;
 
-        //--------------------------------------------------
-        // STRUCTURE
-        //--------------------------------------------------
+    const structureConfirmed =
 
-        const bos =
+      bos &&
 
-            ctx.bosBull ||
+      choch;
 
-            ctx.bosBear;
+    // LIQUIDITY
 
-        const choch =
+    const liquidityConfirmed =
 
-            ctx.chochBull ||
+      ctx.liquiditySweep ??
 
-            ctx.chochBear;
+      false;
 
-        const structureConfirmed =
+    // FAIR VALUE GAP
 
-            bos &&
+    const fvgConfirmed =
 
-            choch;
+      ctx.fvgRetest ??
 
-        //--------------------------------------------------
-        // LIQUIDITY
-        //--------------------------------------------------
+      false;
 
-        const liquidityConfirmed =
+    // ENTRY RETEST
 
-            ctx.liquiditySweep ??
+    let entryTouched = false;
 
-            false;
+    if (
 
-        //--------------------------------------------------
-        // FAIR VALUE GAP
-        //--------------------------------------------------
+      ctx.tradeDir > 0
 
-        const fvgConfirmed =
+    ) {
 
-            ctx.fvgRetest ??
+      entryTouched =
 
-            false;
+        ctx.low <=
 
-        //--------------------------------------------------
-        // ENTRY RETEST
-        //--------------------------------------------------
-
-        let entryTouched = false;
-
-        if(
-
-            ctx.tradeDir > 0
-
-        ){
-
-            entryTouched =
-
-                ctx.low <=
-
-                ctx.entryPrice;
-
-        }
-
-        else if(
-
-            ctx.tradeDir < 0
-
-        ){
-
-            entryTouched =
-
-                ctx.high >=
-
-                ctx.entryPrice;
-
-        }
-
-        //--------------------------------------------------
-        // TYPE
-        //--------------------------------------------------
-
-        let reentryType:
-
-            ReEntryResult["reentryType"] =
-
-            "NONE";
-
-        if(
-
-            fvgConfirmed
-
-        ){
-
-            reentryType =
-
-                "FVG";
-
-        }
-
-        else if(
-
-            liquidityConfirmed
-
-        ){
-
-            reentryType =
-
-                "LIQUIDITY";
-
-        }
-
-        else if(
-
-            bos
-
-        ){
-
-            reentryType =
-
-                "BOS";
-
-        }
-
-        else if(
-
-            entryTouched
-
-        ){
-
-            reentryType =
-
-                "PULLBACK";
-
-        }
-
-        //--------------------------------------------------
-        // FINAL DECISION
-        //--------------------------------------------------
-
-        const reentryTriggered =
-
-            reentryAllowed &&
-
-            entryTouched &&
-
-            structureConfirmed;
-
-        //--------------------------------------------------
-        // QUALITY
-        //--------------------------------------------------
-
-        let quality = 50;
-
-        if(structureConfirmed) quality += 20;
-
-        if(liquidityConfirmed) quality += 15;
-
-        if(fvgConfirmed) quality += 15;
-
-        quality = Math.min(
-
-            100,
-
-            quality
-
-        );
-
-        //--------------------------------------------------
-        // RESULT
-        //--------------------------------------------------
-
-        return{
-
-            reentryTriggered: reentryTriggered ?? false,
-
-            reentryAllowed,
-
-            reentryType,
-
-            reentryPrice:
-
-                reentryTriggered
-
-                    ? ctx.entryPrice
-
-                    : 0,
-
-            reEntryStopLoss:
-
-                reentryTriggered
-
-                    ? ctx.slPrice
-
-                    : 0,
-
-            cooldownPassed,
-
-            remainingAttempts,
-
-            structureConfirmed: structureConfirmed ?? false,
-
-            liquidityConfirmed,
-
-            fvgConfirmed,
-
-            reentryQuality:
-
-                quality,
-
-            diagnostics:{
-
-                entryTouched,
-
-                bos: bos ?? false,
-
-                choch: choch ?? false,
-
-                liquidity:
-
-                    liquidityConfirmed,
-
-                fvg:
-
-                    fvgConfirmed,
-
-                cooldown:
-
-                    cooldownPassed
-
-            }
-
-        };
+        ctx.entryPrice;
 
     }
+
+    else if (
+
+      ctx.tradeDir < 0
+
+    ) {
+
+      entryTouched =
+
+        ctx.high >=
+
+        ctx.entryPrice;
+
+    }
+
+    // TYPE
+
+    let reentryType:
+
+      ReEntryResult["reentryType"] =
+
+      "NONE";
+
+    if (
+
+      fvgConfirmed
+
+    ) {
+
+      reentryType =
+
+        "FVG";
+
+    }
+
+    else if (
+
+      liquidityConfirmed
+
+    ) {
+
+      reentryType =
+
+        "LIQUIDITY";
+
+    }
+
+    else if (
+
+      bos
+
+    ) {
+
+      reentryType =
+
+        "BOS";
+
+    }
+
+    else if (
+
+      entryTouched
+
+    ) {
+
+      reentryType =
+
+        "PULLBACK";
+
+    }
+
+    // FINAL DECISION
+
+    const reentryTriggered =
+
+      reentryAllowed &&
+
+      entryTouched &&
+
+      structureConfirmed;
+
+    // QUALITY
+
+    let quality = 50;
+
+    if (structureConfirmed) quality += 20;
+
+    if (liquidityConfirmed) quality += 15;
+
+    if (fvgConfirmed) quality += 15;
+
+    quality = Math.min(
+
+      100,
+
+      quality
+
+    );
+
+    // RESULT
+
+    return {
+
+      reentryTriggered: reentryTriggered ?? false,
+
+      reentryAllowed,
+
+      reentryType,
+
+      reentryPrice:
+
+        reentryTriggered
+
+          ? ctx.entryPrice
+
+          : 0,
+
+      reEntryStopLoss:
+
+        reentryTriggered
+
+          ? ctx.slPrice
+
+          : 0,
+
+      cooldownPassed,
+
+      remainingAttempts,
+
+      structureConfirmed: structureConfirmed ?? false,
+
+      liquidityConfirmed,
+
+      fvgConfirmed,
+
+      reentryQuality:
+
+        quality,
+
+      diagnostics: {
+
+        entryTouched,
+
+        bos: bos ?? false,
+
+        choch: choch ?? false,
+
+        liquidity:
+
+          liquidityConfirmed,
+
+        fvg:
+
+          fvgConfirmed,
+
+        cooldown:
+
+          cooldownPassed
+
+      }
+
+    };
+
+  }
 
 }

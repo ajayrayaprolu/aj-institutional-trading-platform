@@ -1,218 +1,189 @@
-// File : src/runtime/optimization/ParameterDriftEngine.ts
-//======================================================
 // ParameterDriftEngine.ts
 // Part 1
 // Phase 13
 // Adaptive Parameter Drift Detection Engine
-//======================================================
 
 import type { LearningSnapshot } from "./AdaptiveLearning";
 import type { LearningAttributionResult } from "./LearningAttributionEngine";
 
-//======================================================
 // DRIFT RESULT
-//======================================================
 
 export interface ParameterDriftResult {
 
-    driftScore: number;
+  driftScore: number;
 
-    confidenceDrift: number;
+  confidenceDrift: number;
 
-    executionDrift: number;
+  executionDrift: number;
 
-    institutionalDrift: number;
+  institutionalDrift: number;
 
-    parameterAdjustment: number;
+  parameterAdjustment: number;
 
-    driftDetected: boolean;
+  driftDetected: boolean;
 
-    driftDirection: "POSITIVE" | "NEGATIVE" | "STABLE";
+  driftDirection: "POSITIVE" | "NEGATIVE" | "STABLE";
 
 }
 
-//======================================================
 // PARAMETER DRIFT ENGINE
-//======================================================
 
 export class ParameterDriftEngine {
 
-    //--------------------------------------------------
-    // CLAMP
-    //--------------------------------------------------
+  // CLAMP
 
-    private static clamp(
-        value: number,
-        min: number,
-        max: number
-    ): number {
+  private static clamp(
+    value: number,
+    min: number,
+    max: number
+  ): number {
 
-        return Math.max(
-            min,
-            Math.min(max, value)
-        );
+    return Math.max(
+      min,
+      Math.min(max, value)
+    );
 
-    }
+  }
 
-    //--------------------------------------------------
-    // CONFIDENCE DRIFT
-    //--------------------------------------------------
+  // CONFIDENCE DRIFT
 
-    private static confidenceDrift(
-        snapshot: LearningSnapshot
-    ): number {
+  private static confidenceDrift(
+    snapshot: LearningSnapshot
+  ): number {
 
-        return this.clamp(
-            50 - snapshot.winRate,
-            -50,
-            50
-        );
+    return this.clamp(
+      50 - snapshot.winRate,
+      -50,
+      50
+    );
 
-    }
+  }
 
-    //--------------------------------------------------
-    // EXECUTION DRIFT
-    //--------------------------------------------------
+  // EXECUTION DRIFT
 
-    private static executionDrift(
-        attribution: LearningAttributionResult
-    ): number {
+  private static executionDrift(
+    attribution: LearningAttributionResult
+  ): number {
 
-        return this.clamp(
-            70 - attribution.executionContribution,
-            -50,
-            50
-        );
+    return this.clamp(
+      70 - attribution.executionContribution,
+      -50,
+      50
+    );
 
-    }
+  }
 
-    //--------------------------------------------------
-    // INSTITUTIONAL DRIFT
-    //--------------------------------------------------
+  // INSTITUTIONAL DRIFT
 
-    private static institutionalDrift(
-        attribution: LearningAttributionResult
-    ): number {
+  private static institutionalDrift(
+    attribution: LearningAttributionResult
+  ): number {
 
-        return this.clamp(
-            70 - attribution.institutionalContribution,
-            -50,
-            50
-        );
+    return this.clamp(
+      70 - attribution.institutionalContribution,
+      -50,
+      50
+    );
 
-    }
+  }
 
-    //--------------------------------------------------
-    // PART 2 CONTINUES
-    //--------------------------------------------------
-	//--------------------------------------------------
-    // DRIFT DIRECTION
-    //--------------------------------------------------
+  // PART 2 CONTINUES
+  // DRIFT DIRECTION
 
-    private static direction(
-        score: number
-    ): "POSITIVE" | "NEGATIVE" | "STABLE" {
+  private static direction(
+    score: number
+  ): "POSITIVE" | "NEGATIVE" | "STABLE" {
 
-        if (score >= 15)
-            return "NEGATIVE";
+    if (score >= 15)
+      return "NEGATIVE";
 
-        if (score <= -15)
-            return "POSITIVE";
+    if (score <= -15)
+      return "POSITIVE";
 
-        return "STABLE";
+    return "STABLE";
 
-    }
+  }
 
-    //--------------------------------------------------
-    // PARAMETER ADJUSTMENT
-    //--------------------------------------------------
+  // PARAMETER ADJUSTMENT
 
-    private static parameterAdjustment(
-        driftScore: number
-    ): number {
+  private static parameterAdjustment(
+    driftScore: number
+  ): number {
 
-        if (driftScore >= 25)
-            return 8;
+    if (driftScore >= 25)
+      return 8;
 
-        if (driftScore >= 15)
-            return 4;
+    if (driftScore >= 15)
+      return 4;
 
-        if (driftScore <= -25)
-            return -6;
+    if (driftScore <= -25)
+      return -6;
 
-        if (driftScore <= -15)
-            return -3;
+    if (driftScore <= -15)
+      return -3;
 
-        return 0;
+    return 0;
 
-    }
+  }
 
-    //--------------------------------------------------
-    // MAIN ENGINE
-    //--------------------------------------------------
+  // MAIN ENGINE
 
-    static evaluate(
-        snapshot: LearningSnapshot,
-        attribution: LearningAttributionResult
-    ): ParameterDriftResult {
+  static evaluate(
+    snapshot: LearningSnapshot,
+    attribution: LearningAttributionResult
+  ): ParameterDriftResult {
 
-        //--------------------------------------------------
-        // INDIVIDUAL DRIFTS
-        //--------------------------------------------------
+    // INDIVIDUAL DRIFTS
 
-        const confidenceDrift =
-            this.confidenceDrift(snapshot);
+    const confidenceDrift =
+      this.confidenceDrift(snapshot);
 
-        const executionDrift =
-            this.executionDrift(attribution);
+    const executionDrift =
+      this.executionDrift(attribution);
 
-        const institutionalDrift =
-            this.institutionalDrift(attribution);
+    const institutionalDrift =
+      this.institutionalDrift(attribution);
 
-        //--------------------------------------------------
-        // OVERALL DRIFT
-        //--------------------------------------------------
+    // OVERALL DRIFT
 
-        const driftScore =
-            this.clamp(
-                confidenceDrift * 0.40 +
-                executionDrift * 0.30 +
-                institutionalDrift * 0.30,
-                -50,
-                50
-            );
+    const driftScore =
+      this.clamp(
+        confidenceDrift * 0.40 +
+        executionDrift * 0.30 +
+        institutionalDrift * 0.30,
+        -50,
+        50
+      );
 
-        //--------------------------------------------------
-        // RESULT
-        //--------------------------------------------------
+    // RESULT
 
-        const driftDirection =
-            this.direction(driftScore);
+    const driftDirection =
+      this.direction(driftScore);
 
-        const parameterAdjustment =
-            this.parameterAdjustment(driftScore);
+    const parameterAdjustment =
+      this.parameterAdjustment(driftScore);
 
-        const driftDetected =
-            driftDirection !== "STABLE";
+    const driftDetected =
+      driftDirection !== "STABLE";
 
-        return {
+    return {
 
-            driftScore,
+      driftScore,
 
-            confidenceDrift,
+      confidenceDrift,
 
-            executionDrift,
+      executionDrift,
 
-            institutionalDrift,
+      institutionalDrift,
 
-            parameterAdjustment,
+      parameterAdjustment,
 
-            driftDetected,
+      driftDetected,
 
-            driftDirection
+      driftDirection
 
-        };
+    };
 
-    }
+  }
 
 }

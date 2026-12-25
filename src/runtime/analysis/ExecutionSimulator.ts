@@ -1,4 +1,3 @@
-// File : src/runtime/analysis/ExecutionSimulator.ts
 export class ExecutionSimulator {
 
   static fillPrice(
@@ -13,11 +12,10 @@ export class ExecutionSimulator {
 
       price *
 
-      (1 + slippagePct/100)
+      (1 + slippagePct / 100)
 
     );
 
   }
 
 }
-

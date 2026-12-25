@@ -1,7 +1,4 @@
-//======================================
-// src/components/ChartSettingsPanel.tsx
 // Per-chart candle color settings
-//======================================
 
 import { useState } from "react";
 import type { CandleColors } from "../types/ChartConfig";
@@ -19,7 +16,7 @@ const DEFAULT_CHART_BACKGROUND = "#040428";
 
 const DEFAULT_CHART_TIMEZONE = "Asia/Kolkata";
 
-const SUPPORTED_TIMEZONES: { value: string; label: string }[] = [
+const SUPPORTED_TIMEZONES: { value: string; label: string; }[] = [
   { value: "Asia/Kolkata", label: "(UTC+05:30) Kolkata / IST" },
   { value: "Etc/UTC", label: "(UTC+00:00) UTC" },
   { value: "Asia/Dubai", label: "(UTC+04:00) Dubai" },
@@ -49,7 +46,7 @@ interface Props {
   trailingAvailable?: boolean;
   onTrailingChange?: (enabled: boolean) => void;
   targetLotCount?: number;
-  targetLotAllocation?: { tp1: number; tp2: number; tp3: number };
+  targetLotAllocation?: { tp1: number; tp2: number; tp3: number; };
   onTargetLotAllocationChange?: (key: "tp1" | "tp2" | "tp3", value: number) => void;
   onSaveTargetLotAllocation?: () => void;
   targetLotAllocationLocked?: boolean;
@@ -142,16 +139,15 @@ export default function ChartSettingsPanel({
   trailingEnabled = false,
   trailingAvailable = false,
   onTrailingChange,
-  
+
   institutionalDashboardEnabled = true,
-  onInstitutionalDashboardChange,onClose
+  onInstitutionalDashboardChange, onClose
 }: Props) {
 
   const current: CandleColors = colors ?? DEFAULT_CANDLE_COLORS;
   const currentTimezone: string = timezone ?? DEFAULT_CHART_TIMEZONE;
   const resetBackgroundColor = defaultBackgroundColor ?? DEFAULT_CHART_BACKGROUND;
   const currentBackgroundColor = backgroundColor ?? resetBackgroundColor;
-  // AJ_TP_ALLOCATION_UI_RESTORE_V1
   const [targetWeights, setTargetWeights] = useState(() => {
     try {
       const raw = window.localStorage.getItem("aj-paper-tp-allocation-weights");
@@ -173,14 +169,12 @@ export default function ChartSettingsPanel({
         return;
       }
       window.localStorage.setItem("aj-paper-tp-allocation-weights", JSON.stringify(targetWeights));
-      // AJ_TP_ALLOCATION_PREFERENCES_EVENT_V1
       window.dispatchEvent(new CustomEvent("aj:tp-allocation-preferences-updated", { detail: targetWeights }));
       setWeightsSaved(true);
     } catch {
       setWeightsSaved(false);
     }
   };
-
 
   function update(partial: Partial<CandleColors>) {
     onChange({ ...current, ...partial });
@@ -233,7 +227,7 @@ export default function ChartSettingsPanel({
       </div>
 
       <div style={{ padding: "6px 12px", overflowY: "auto", flex: "1 1 auto", minHeight: 0, overscrollBehavior: "contain" }}>
-        <div data-aj-patch="AJ_GLOBAL_INSTITUTIONAL_DASHBOARD_TOGGLE_V2" style={{ padding: "9px 0", borderBottom: "1px solid var(--border-secondary)" }}>
+        <div style={{ padding: "9px 0", borderBottom: "1px solid var(--border-secondary)" }}>
           <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, cursor: "pointer", color: "var(--text-primary)", fontSize: 12, fontWeight: 600 }}>
             <span>
               AJ Institutional Dashboard
@@ -242,7 +236,7 @@ export default function ChartSettingsPanel({
             <input type="checkbox" checked={institutionalDashboardEnabled} onChange={(event) => onInstitutionalDashboardChange?.(event.target.checked)} aria-label="AJ Institutional Dashboard" />
           </label>
         </div>        <div style={{ fontSize: 10, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", padding: "6px 0 2px" }}>Execution Protection</div>
-        <div data-aj-patch="AJ_TP_ALLOCATION_UI_RESTORE_V1" style={{ padding: "8px 0", borderBottom: "1px solid var(--border-secondary)" }}>
+        <div style={{ padding: "8px 0", borderBottom: "1px solid var(--border-secondary)" }}>
           <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-primary)", marginBottom: 3 }}>Target allocation preferences</div>
           <div style={{ fontSize: 10, color: "var(--text-muted)", marginBottom: 7 }}>Default 2:1:1. Adjust the relative lot weights; actual integer lot quantities are calculated for each position.</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
@@ -262,7 +256,7 @@ export default function ChartSettingsPanel({
             <button type="button" onClick={saveTargetWeights} disabled={targetWeights.tp1 + targetWeights.tp2 + targetWeights.tp3 <= 0} style={{ border: "1px solid var(--border-primary)", borderRadius: 5, padding: "6px 12px", background: "#14532d", color: "#bbf7d0", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>Save preferences</button>
           </div>
         </div>
-<div data-aj-patch="AJ_CHART_RISK_DRAG_TRAILING_V1" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--border-secondary)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--border-secondary)" }}>
           <div><div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-primary)" }}>Trailing SL</div><div style={{ fontSize: 10, color: "var(--text-muted)" }}>Automatically move the armed SL pill to the indicator suggested trailing price</div></div>
           <button type="button" disabled={!trailingAvailable} aria-pressed={trailingEnabled} onClick={() => onTrailingChange?.(!trailingEnabled)} title={trailingAvailable ? "Enable or disable indicator-driven trailing SL" : "Toggle is available at all times; trailing activates when an armed Paper SL exists"} style={{ border: "1px solid var(--border-primary)", borderRadius: 4, padding: "4px 9px", background: trailingEnabled ? "#14532d" : "#7f1d1d", color: trailingEnabled ? "#bbf7d0" : "#fecaca", opacity: trailingAvailable ? 1 : 0.5, cursor: trailingAvailable ? "pointer" : "not-allowed", fontSize: 11, fontWeight: 700 }}>{trailingEnabled ? "ON" : "OFF"}</button>
         </div>
@@ -315,7 +309,7 @@ export default function ChartSettingsPanel({
           onDownChange={(v) => update({ wickDownColor: v })}
         />
 
-        {/* AJ_CHART_BACKGROUND_PICKER_V3 */}
+        {}
         <div
           className="aj-chart-background-row"
           style={{

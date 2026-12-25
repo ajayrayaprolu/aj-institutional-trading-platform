@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * index.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Volatility/index.ts
  *
  * Purpose:
- * Public exports for the AJ v2 Volatility Engine.
+ * Public exports for the AJ Institutional Volatility Engine.
  *
  * This barrel file exposes the Volatility Engine, result
  * contract and reusable types through a single entry point,
@@ -28,52 +24,44 @@
  * Authority
  ****************************************************************************************/
 
-//======================================================
 // ENGINE
-//======================================================
 
 export { VolatilityEngine } from "./VolatilityEngine";
 
-//======================================================
 // RESULT
-//======================================================
 
 export type {
-    VolatilityResult
+  VolatilityResult
 } from "./VolatilityResult";
 
-//======================================================
 // TYPES
-//======================================================
 
 export type {
 
-    VolatilityInput,
+  VolatilityInput,
 
-    VolatilityDirection,
+  VolatilityDirection,
 
-    VolatilityStrength,
+  VolatilityStrength,
 
-    VolatilityRegime,
+  VolatilityRegime,
 
-    ATRInformation,
+  ATRInformation,
 
-    ExpansionInformation,
+  ExpansionInformation,
 
-    CompressionInformation,
+  CompressionInformation,
 
-    VolatilityMetrics,
+  VolatilityMetrics,
 
-    VolatilityConfiguration
+  VolatilityConfiguration
 
 } from "./VolatilityTypes";
 
-//======================================================
 // DEFAULT CONFIGURATION
-//======================================================
 
 export {
 
-    DefaultVolatilityConfiguration
+  DefaultVolatilityConfiguration
 
 } from "./VolatilityTypes";

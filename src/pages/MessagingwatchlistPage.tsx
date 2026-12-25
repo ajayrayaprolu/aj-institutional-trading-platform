@@ -1,4 +1,3 @@
-// File : src/pages/MessagingwatchlistPage.tsx
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { BellRing, Bot, Eye, EyeOff, MessageCircle, RefreshCw, Save, ShieldCheck, Trash2, Users, Activity } from "lucide-react";
 import { useTheme } from "../theme/useTheme";
@@ -7,19 +6,20 @@ import AlertsPanel from "../components/AlertsPanel";
 import { AiStrategySettingsPanel } from "./AlgoUtilityPages";
 import { TelegramNotifier } from "../services/TelegramNotifier";
 import RegistrationApprovalsPanel from "../components/RegistrationApprovalsPanel";
+import { getWatchlistSection, setWatchlistSection } from "../core/navigation/navigationController";
 
-type KeyStatus = { configured?: boolean; saved?: boolean; source?: string };
-type ConfigResponse = { success?: boolean; error?: string; keys?: Record<string, KeyStatus>; message?: string };
+type KeyStatus = { configured?: boolean; saved?: boolean; source?: string; };
+type ConfigResponse = { success?: boolean; error?: string; keys?: Record<string, KeyStatus>; message?: string; };
 
-type RecipientTenant = { id: string; name: string };
-type RecipientUser = { id: string; email: string; fullName?: string; tenant_id?: string; tenant_name?: string; role?: string };
+type RecipientTenant = { id: string; name: string; };
+type RecipientUser = { id: string; email: string; fullName?: string; tenant_id?: string; tenant_name?: string; role?: string; };
 type RecipientsResponse = {
   success?: boolean; error?: string; platformAdmin?: boolean; tenant?: RecipientTenant;
-  recipients?: { tenants?: RecipientTenant[]; users?: RecipientUser[]; adminUserIds?: string[] };
+  recipients?: { tenants?: RecipientTenant[]; users?: RecipientUser[]; adminUserIds?: string[]; };
 };
-type SendResult = { success?: boolean; error?: string; delivered?: number; messageId?: string };
-type SentMessage = { id: string; sender_email?: string; sender_name?: string; audience_type: string; tenant_id?: string | null; title: string; message: string; recipient_count: number; created_at: number };
-type SentResponse = { success?: boolean; error?: string; sent?: SentMessage[] };
+type SendResult = { success?: boolean; error?: string; delivered?: number; messageId?: string; };
+type SentMessage = { id: string; sender_email?: string; sender_name?: string; audience_type: string; tenant_id?: string | null; title: string; message: string; recipient_count: number; created_at: number; };
+type SentResponse = { success?: boolean; error?: string; sent?: SentMessage[]; };
 
 function BroadcastPanel() {
   const { theme } = useTheme();
@@ -228,7 +228,7 @@ export default function MessagingwatchlistPage() {
   const [notice, setNotice] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState("");
   const [activeSection, setActiveSection] = useState<"telegram" | "alerts" | "ai" | "approvals" | "broadcast">(
-    new URLSearchParams(window.location.search).get("approvals") === "1" ? "approvals" : new URLSearchParams(window.location.search).get("section") === "broadcast" ? "broadcast" : "telegram"
+    () => getWatchlistSection()
   );
 
   const c = useMemo(() => ({
@@ -323,52 +323,52 @@ export default function MessagingwatchlistPage() {
           { id: "broadcast" as const, label: "Broadcast & Direct Messages", icon: <MessageCircle size={15} /> },
         ].map((tab) => {
           const selected = activeSection === tab.id;
-          return <button key={tab.id} type="button" aria-pressed={selected} onClick={() => setActiveSection(tab.id)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 40, padding: "10px 15px", borderRadius: 10, border: `1px solid ${selected ? (light ? "#2563eb" : "rgba(59,130,246,.65)") : c.border}`, background: selected ? (light ? "#eaf2ff" : "rgba(37,99,235,.20)") : "transparent", color: selected ? (light ? "#1d4ed8" : "#8dbdff") : c.muted, fontSize: 12, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>{tab.icon}{tab.label}</button>;
+          return <button key={tab.id} type="button" aria-pressed={selected} onClick={() => { setActiveSection(tab.id); setWatchlistSection(tab.id); }} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 40, padding: "10px 15px", borderRadius: 10, border: `1px solid ${selected ? (light ? "#2563eb" : "rgba(59,130,246,.65)") : c.border}`, background: selected ? (light ? "#eaf2ff" : "rgba(37,99,235,.20)") : "transparent", color: selected ? (light ? "#1d4ed8" : "#8dbdff") : c.muted, fontSize: 12, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>{tab.icon}{tab.label}</button>;
         })}
       </nav>
 
       {activeSection === "telegram" && <>
-      <section style={{ ...panel, padding: 16, marginBottom: 16 }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 12 }}>
-          {[
-            { label: "TELEGRAM BOT TOKEN", value: loading ? "—" : telegramConfigured ? "Configured" : "Not configured", note: "Saved status only", Icon: Bot, color: telegramConfigured ? c.green : c.muted },
-            { label: "TELEGRAM FIELDS", value: loading ? "—" : `${configuredFields}/2`, note: "Token and chat ID", Icon: ShieldCheck, color: "#60a5fa" },
-            { label: "ALERT WORKSPACE", value: "Ready", note: "Existing alert store reused", Icon: BellRing, color: "#a78bfa" },
-          ].map((item) => <div key={item.label} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 10px", minWidth: 0 }}><div style={{ width: 42, height: 42, display: "grid", placeItems: "center", borderRadius: 12, color: item.color, background: `${item.color}18`, border: `1px solid ${item.color}35`, flexShrink: 0 }}><item.Icon size={18} /></div><div style={{ minWidth: 0 }}><div style={{ color: c.muted, fontSize: 9, fontWeight: 900, letterSpacing: ".1em" }}>{item.label}</div><div style={{ fontSize: 18, fontWeight: 850 }}>{item.value}</div><div style={{ color: c.muted, fontSize: 10 }}>{item.note}</div></div></div>)}
-        </div>
-      </section>
+        <section style={{ ...panel, padding: 16, marginBottom: 16 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 12 }}>
+            {[
+              { label: "TELEGRAM BOT TOKEN", value: loading ? "—" : telegramConfigured ? "Configured" : "Not configured", note: "Saved status only", Icon: Bot, color: telegramConfigured ? c.green : c.muted },
+              { label: "TELEGRAM FIELDS", value: loading ? "—" : `${configuredFields}/2`, note: "Token and chat ID", Icon: ShieldCheck, color: "#60a5fa" },
+              { label: "ALERT WORKSPACE", value: "Ready", note: "Existing alert store reused", Icon: BellRing, color: "#a78bfa" },
+            ].map((item) => <div key={item.label} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 10px", minWidth: 0 }}><div style={{ width: 42, height: 42, display: "grid", placeItems: "center", borderRadius: 12, color: item.color, background: `${item.color}18`, border: `1px solid ${item.color}35`, flexShrink: 0 }}><item.Icon size={18} /></div><div style={{ minWidth: 0 }}><div style={{ color: c.muted, fontSize: 9, fontWeight: 900, letterSpacing: ".1em" }}>{item.label}</div><div style={{ fontSize: 18, fontWeight: 850 }}>{item.value}</div><div style={{ color: c.muted, fontSize: 10 }}>{item.note}</div></div></div>)}
+          </div>
+        </section>
 
-      <section style={{ ...panel, marginBottom: 16 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 14, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 18 }}>
-          <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}><div style={{ width: 44, height: 44, display: "grid", placeItems: "center", borderRadius: 13, background: "rgba(14,165,233,.13)", color: "#38bdf8", border: "1px solid rgba(14,165,233,.25)" }}><MessageCircle size={21} /></div><div><h2 style={{ margin: "0 0 6px", fontSize: 19 }}>Telegram Bot Configuration</h2><p style={{ margin: 0, color: c.muted, fontSize: 12, lineHeight: 1.65 }}>Configure credentials for this account. Secrets are never returned by the configuration API.</p></div></div>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, border: `1px solid ${telegramConfigured ? "rgba(52,211,153,.28)" : c.border}`, borderRadius: 99, padding: "7px 10px", color: telegramConfigured ? c.green : c.muted, fontSize: 11, fontWeight: 800 }}><span style={{ width: 7, height: 7, borderRadius: 99, background: telegramConfigured ? "#34d399" : "#94a3b8" }} />{loading ? "Checking…" : telegramConfigured ? "Token configured" : "Bot not configured"}</span>
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 290px), 1fr))", gap: 14 }}>
-          <div style={{ border: `1px solid ${c.border}`, borderRadius: 13, padding: 15, background: c.solid, minWidth: 0 }}>
-            <h3 style={{ margin: "0 0 7px", fontSize: 13 }}>🔑 Bot token</h3><p style={{ margin: "0 0 14px", color: c.muted, fontSize: 11, lineHeight: 1.6 }}>Create a bot with @BotFather. Existing token values are hidden and are not prefilled.</p>
-            <label style={fieldLabel}>Bot token
-              <div style={{ display: "flex", gap: 7 }}><input style={field} type={showToken ? "text" : "password"} autoComplete="new-password" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} placeholder={statuses.TELEGRAM_BOT_TOKEN?.configured ? "Configured — leave blank to keep" : "123456789:AA…"} /><button type="button" style={{ ...button, minWidth: 44, padding: 8 }} title={showToken ? "Hide token" : "Show token"} aria-label={showToken ? "Hide token" : "Show token"} onClick={() => setShowToken(v => !v)}>{showToken ? <EyeOff size={15} /> : <Eye size={15} />}</button></div>
-            </label>
-            <p style={{ margin: "8px 0 0", color: c.muted, fontSize: 10 }}>{statuses.TELEGRAM_BOT_TOKEN?.configured ? `Already configured (${statuses.TELEGRAM_BOT_TOKEN.source || "saved configuration"}); value hidden` : "Not configured for this account"}</p>
+        <section style={{ ...panel, marginBottom: 16 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 14, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 18 }}>
+            <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}><div style={{ width: 44, height: 44, display: "grid", placeItems: "center", borderRadius: 13, background: "rgba(14,165,233,.13)", color: "#38bdf8", border: "1px solid rgba(14,165,233,.25)" }}><MessageCircle size={21} /></div><div><h2 style={{ margin: "0 0 6px", fontSize: 19 }}>Telegram Bot Configuration</h2><p style={{ margin: 0, color: c.muted, fontSize: 12, lineHeight: 1.65 }}>Configure credentials for this account. Secrets are never returned by the configuration API.</p></div></div>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, border: `1px solid ${telegramConfigured ? "rgba(52,211,153,.28)" : c.border}`, borderRadius: 99, padding: "7px 10px", color: telegramConfigured ? c.green : c.muted, fontSize: 11, fontWeight: 800 }}><span style={{ width: 7, height: 7, borderRadius: 99, background: telegramConfigured ? "#34d399" : "#94a3b8" }} />{loading ? "Checking…" : telegramConfigured ? "Token configured" : "Bot not configured"}</span>
           </div>
-          <div style={{ border: `1px solid ${c.border}`, borderRadius: 13, padding: 15, background: c.solid, minWidth: 0 }}>
-            <h3 style={{ margin: "0 0 7px", fontSize: 13 }}>⚙ Settings</h3><p style={{ margin: "0 0 14px", color: c.muted, fontSize: 11, lineHeight: 1.6 }}>Set the destination chat or channel ID for notifications. Linking a Telegram user's chat may require a separate bot-link flow.</p>
-            <label style={fieldLabel}>Chat ID
-              <input style={field} value={chatId} onChange={(e) => setChatId(e.target.value)} placeholder={statuses.TELEGRAM_CHAT_ID?.configured ? "Configured — leave blank to keep" : "Enter chat or channel ID"} />
-            </label>
-            <p style={{ margin: "8px 0 0", color: c.muted, fontSize: 10 }}>{statuses.TELEGRAM_CHAT_ID?.configured ? `Already configured (${statuses.TELEGRAM_CHAT_ID.source || "saved configuration"}); value hidden` : "Not configured for this account"}</p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 290px), 1fr))", gap: 14 }}>
+            <div style={{ border: `1px solid ${c.border}`, borderRadius: 13, padding: 15, background: c.solid, minWidth: 0 }}>
+              <h3 style={{ margin: "0 0 7px", fontSize: 13 }}>🔑 Bot token</h3><p style={{ margin: "0 0 14px", color: c.muted, fontSize: 11, lineHeight: 1.6 }}>Create a bot with @BotFather. Existing token values are hidden and are not prefilled.</p>
+              <label style={fieldLabel}>Bot token
+                <div style={{ display: "flex", gap: 7 }}><input style={field} type={showToken ? "text" : "password"} autoComplete="new-password" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} placeholder={statuses.TELEGRAM_BOT_TOKEN?.configured ? "Configured — leave blank to keep" : "123456789:AA…"} /><button type="button" style={{ ...button, minWidth: 44, padding: 8 }} title={showToken ? "Hide token" : "Show token"} aria-label={showToken ? "Hide token" : "Show token"} onClick={() => setShowToken(v => !v)}>{showToken ? <EyeOff size={15} /> : <Eye size={15} />}</button></div>
+              </label>
+              <p style={{ margin: "8px 0 0", color: c.muted, fontSize: 10 }}>{statuses.TELEGRAM_BOT_TOKEN?.configured ? `Already configured (${statuses.TELEGRAM_BOT_TOKEN.source || "saved configuration"}); value hidden` : "Not configured for this account"}</p>
+            </div>
+            <div style={{ border: `1px solid ${c.border}`, borderRadius: 13, padding: 15, background: c.solid, minWidth: 0 }}>
+              <h3 style={{ margin: "0 0 7px", fontSize: 13 }}>⚙ Settings</h3><p style={{ margin: "0 0 14px", color: c.muted, fontSize: 11, lineHeight: 1.6 }}>Set the destination chat or channel ID for notifications. Linking a Telegram user's chat may require a separate bot-link flow.</p>
+              <label style={fieldLabel}>Chat ID
+                <input style={field} value={chatId} onChange={(e) => setChatId(e.target.value)} placeholder={statuses.TELEGRAM_CHAT_ID?.configured ? "Configured — leave blank to keep" : "Enter chat or channel ID"} />
+              </label>
+              <p style={{ margin: "8px 0 0", color: c.muted, fontSize: 10 }}>{statuses.TELEGRAM_CHAT_ID?.configured ? `Already configured (${statuses.TELEGRAM_CHAT_ID.source || "saved configuration"}); value hidden` : "Not configured for this account"}</p>
+            </div>
           </div>
-        </div>
-        <div style={{ display: "flex", justifyContent: "flex-end", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
-          <button type="button" style={button} onClick={() => void loadStatus()} disabled={loading || saving}><RefreshCw size={14} /> Refresh status</button>
-          <button type="button" style={{ ...button, color: c.red }} onClick={() => void clearTelegram()} disabled={loading || saving || (!statuses.TELEGRAM_BOT_TOKEN?.configured && !statuses.TELEGRAM_CHAT_ID?.configured)}><Trash2 size={14} /> Clear saved keys</button>
-          <button type="button" style={{ ...button, background: "#3b82f6", color: "#fff", borderColor: "#3b82f6" }} onClick={() => void saveTelegram()} disabled={loading || saving}><Save size={14} /> {saving ? "Saving…" : "Save configuration"}</button>
-        </div>
-        {error && <p role="alert" style={{ color: c.red, fontSize: 12, marginBottom: 0 }}>{error}</p>}
-        {notice && <p role="status" style={{ color: c.green, fontSize: 12, marginBottom: 0 }}>{notice}</p>}
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 13, paddingTop: 13, borderTop: `1px solid ${c.border}` }}><button type="button" style={button} onClick={() => void testTelegram()} disabled={testing}><Activity size={14} /> {testing ? "Testing…" : "Test existing Telegram notifier"}</button>{testResult && <span role="status" style={{ color: c.muted, fontSize: 11 }}>{testResult}</span>}</div>
-        <div style={{ marginTop: 15, padding: 13, borderRadius: 11, background: light ? "#f1f5f9" : "rgba(15,23,42,.52)", color: c.muted, fontSize: 11, lineHeight: 1.7 }}><strong style={{ color: c.text }}>Quick setup</strong><ol style={{ margin: "7px 0 0", paddingLeft: 19 }}><li>Open <strong>@BotFather</strong> in Telegram and create a bot with <code>/newbot</code>.</li><li>Paste the token and optionally enter a destination chat ID, then save.</li><li>Use the test button to test the existing AJ Telegram notifier. A saved token alone does not prove the bot is online.</li></ol></div>
-      </section>
+          <div style={{ display: "flex", justifyContent: "flex-end", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
+            <button type="button" style={button} onClick={() => void loadStatus()} disabled={loading || saving}><RefreshCw size={14} /> Refresh status</button>
+            <button type="button" style={{ ...button, color: c.red }} onClick={() => void clearTelegram()} disabled={loading || saving || (!statuses.TELEGRAM_BOT_TOKEN?.configured && !statuses.TELEGRAM_CHAT_ID?.configured)}><Trash2 size={14} /> Clear saved keys</button>
+            <button type="button" style={{ ...button, background: "#3b82f6", color: "#fff", borderColor: "#3b82f6" }} onClick={() => void saveTelegram()} disabled={loading || saving}><Save size={14} /> {saving ? "Saving…" : "Save configuration"}</button>
+          </div>
+          {error && <p role="alert" style={{ color: c.red, fontSize: 12, marginBottom: 0 }}>{error}</p>}
+          {notice && <p role="status" style={{ color: c.green, fontSize: 12, marginBottom: 0 }}>{notice}</p>}
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 13, paddingTop: 13, borderTop: `1px solid ${c.border}` }}><button type="button" style={button} onClick={() => void testTelegram()} disabled={testing}><Activity size={14} /> {testing ? "Testing…" : "Test existing Telegram notifier"}</button>{testResult && <span role="status" style={{ color: c.muted, fontSize: 11 }}>{testResult}</span>}</div>
+          <div style={{ marginTop: 15, padding: 13, borderRadius: 11, background: light ? "#f1f5f9" : "rgba(15,23,42,.52)", color: c.muted, fontSize: 11, lineHeight: 1.7 }}><strong style={{ color: c.text }}>Quick setup</strong><ol style={{ margin: "7px 0 0", paddingLeft: 19 }}><li>Open <strong>@BotFather</strong> in Telegram and create a bot with <code>/newbot</code>.</li><li>Paste the token and optionally enter a destination chat ID, then save.</li><li>Use the test button to test the existing AJ Telegram notifier. A saved token alone does not prove the bot is online.</li></ol></div>
+        </section>
 
       </>}
 

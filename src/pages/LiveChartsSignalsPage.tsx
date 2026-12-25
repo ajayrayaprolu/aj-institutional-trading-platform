@@ -1,12 +1,8 @@
-//===================================
-// src/pages/LiveChartsSignalsPage.tsx
-//===================================
-
 import Workspace8 from "../layouts/Workspace8";
 import { useTheme } from "../theme/useTheme";
 import { useExecutionModeStatus } from "../utils/useExecutionMode";
 
-export default function LiveChartsSignalsPage({ feed = "fyers" }: { feed?: string }) {
+export default function LiveChartsSignalsPage({ feed = "fyers" }: { feed?: string; }) {
   const { theme } = useTheme();
   const executionModeStatus = useExecutionModeStatus(feed);
 

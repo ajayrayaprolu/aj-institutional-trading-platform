@@ -1,6 +1,3 @@
-//===============================
-// server\uiauth\authRoutes.js
-//================================
 import express from "express";
 import dotenv from "dotenv";
 dotenv.config();
@@ -39,12 +36,11 @@ db.exec(`
     ON aj_sessions(expires_at);
 `);
 
-// AJ_BROWSER_FIRST_REGISTRATION_V1
 const userColumns = db.prepare("PRAGMA table_info(aj_users)").all();
 if (!userColumns.some((column) => column.name === "role")) {
   db.exec("ALTER TABLE aj_users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
 }
-// AJ_PLATFORM_ROLE_BOOTSTRAP_V1: no implicit administrator promotion.
+// no implicit administrator promotion.
 db.exec(`
   CREATE TABLE IF NOT EXISTS aj_user_access (
     user_id TEXT PRIMARY KEY REFERENCES aj_users(id) ON DELETE CASCADE,
@@ -88,7 +84,6 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-// AJ_TENANT_MEMBERSHIP_ENFORCEMENT_V1
 function activeTenantMembership(userId) {
   return db.prepare(`
     SELECT m.id AS membership_id, m.tenant_id, m.role, m.status,
@@ -264,7 +259,6 @@ function currentUser(req) {
 }
 
 function requireSameOrigin(req, res, next) {
-  // AJ_AUTH_PUBLIC_ORIGIN_ALLOWLIST_V1
   // Permit the public AJ site when the backend sees an internal proxy Host.
   // Never accept arbitrary origins: the hostname and scheme must be allowed.
   const origin = req.get("origin");
@@ -385,7 +379,6 @@ router.post("/register-first", requireSameOrigin, (req, res) => {
   }
 });
 
-// AJ_INSTITUTIONAL_REGISTRATION_REQUEST_V1
 // Public endpoint: new user submits registration request -> creates pending tenant + sends approval email to admin
 router.post("/register-request", requireSameOrigin, (req, res) => {
   const fullName = String(req.body?.fullName ?? "").trim();
@@ -478,7 +471,6 @@ router.post("/register-request", requireSameOrigin, (req, res) => {
   }
 });
 
-// AJ_ADMIN_APPROVE_REGISTRATION_V1
 // Admin endpoint: approve a pending registration request -> creates user, tenant, and provisions broker permissions
 router.post("/admin-approve-registration", requireSameOrigin, requireAdmin, (req, res) => {
   const { requestId } = req.body;
@@ -633,10 +625,8 @@ router.post("/register-admin", requireSameOrigin, (req, res) => {
   }
 });
 
-// AJ_TENANT_SCHEMA_INIT_V1
 migrateTenantSchema(db);
 
-// AJ_PLATFORM_ROLE_ENFORCEMENT_V1
 function platformRole(userId) {
   return db.prepare("SELECT role, protected_primary FROM aj_platform_roles WHERE user_id = ?").get(userId) || null;
 }
@@ -679,7 +669,6 @@ db.transaction(() => {
   `).run(Date.now(), configuredPrimaryAdminId, configuredPrimaryAdminId);
 })();
 
-// AJ_TENANT_CREATE_LIST_API_V1
 router.get("/admin-access/tenants", (req, res, next) => { const u = currentUser(req); if (u && (isPlatformAdmin(u.id) || isAIOpsUser(u.id))) { req.ajUser = u; return next(); } return requireAdmin(req, res, next); }, (_req, res) => {
   try {
     const tenants = db.prepare(`
@@ -753,14 +742,14 @@ router.post("/admin-access/tenants", requireSameOrigin, requireAdmin, (req, res)
   } catch (error) {
     const message = String(error?.message ?? "");
     if (error?.code === "TENANT_NAME_EXISTS" ||
-        message.includes("UNIQUE constraint failed")) {
+      message.includes("UNIQUE constraint failed")) {
       return jsonError(res, 409, "A tenant with this name already exists.");
     }
     console.error("[AJ TENANT CREATE]", message);
     return jsonError(res, 500, "Unable to create tenant.");
   }
 });
-/* AJ_ADMIN_ACCESS_API_V1 */
+
 router.get("/admin-access/users", requireTenantOrPlatformAdmin, (req, res) => {
   const platformAdmin = isPlatformAdmin(req.ajUser.id);
   const aiOps = isAIOpsUser(req.ajUser.id);
@@ -803,9 +792,9 @@ router.get("/admin-access/users", requireTenantOrPlatformAdmin, (req, res) => {
 
     const access = accessRow
       ? {
-          brokers: JSON.parse(accessRow.brokers_json),
-          features: JSON.parse(accessRow.features_json)
-        }
+        brokers: JSON.parse(accessRow.brokers_json),
+        features: JSON.parse(accessRow.features_json)
+      }
       : getUserAccess(user);
 
     return { ...user, access };
@@ -1010,7 +999,7 @@ router.put("/admin-access/users/:id", requireSameOrigin, requireTenantOrPlatform
     return jsonError(res, 403, "You can only edit accounts in your assigned tenant.");
   }
   if (!platformAdmin && !aiOps && currentMembership.role === "tenant_admin" &&
-      req.body?.membershipRole !== "tenant_user") {
+    req.body?.membershipRole !== "tenant_user") {
     return jsonError(res, 403, "Tenant Admins may only demote an existing Tenant Admin to Tenant User.");
   }
   if (aiOps && (!currentMembership || currentMembership.role !== "tenant_user")) {
@@ -1111,7 +1100,7 @@ router.patch("/admin-access/users/:id/disabled", requireSameOrigin, requireTenan
   if (isAIOpsUser(req.ajUser.id)) {
     if (target.role !== "user" || targetPlatformRole || !db.prepare("SELECT 1 FROM aj_tenant_memberships WHERE user_id = ? AND status = 'active' AND role = 'tenant_user' LIMIT 1").get(target.id)) return jsonError(res, 403, "AIOpsUsers can change only normal Tenant Users, not Tenant Admins or platform accounts.");
   } else if (!isPlatformAdmin(req.ajUser.id) &&
-      (target.role !== "user" || !assertTargetInTenant(target.id, req.ajTenant.tenant_id))) {
+    (target.role !== "user" || !assertTargetInTenant(target.id, req.ajTenant.tenant_id))) {
     return jsonError(res, 403, "You can only change users in your assigned tenant.");
   }
   if (target.id === req.ajUser.id) return jsonError(res, 400, "You cannot disable your own account.");
@@ -1123,7 +1112,6 @@ router.patch("/admin-access/users/:id/disabled", requireSameOrigin, requireTenan
   res.json({ success: true });
 });
 
-// AJ_USER_DELETE_API_V2
 router.delete("/admin-access/users/:id", requireSameOrigin, requireTenantOrPlatformAdmin, (req, res) => {
   const target = db.prepare(
     "SELECT id, role FROM aj_users WHERE id = ?"
@@ -1140,7 +1128,7 @@ router.delete("/admin-access/users/:id", requireSameOrigin, requireTenantOrPlatf
   } else if (isAIOpsUser(req.ajUser.id)) {
     if (target.role !== "user" || !db.prepare("SELECT 1 FROM aj_tenant_memberships WHERE user_id = ? AND status = 'active' AND role = 'tenant_user' LIMIT 1").get(target.id)) return jsonError(res, 403, "AIOpsUsers can delete only normal Tenant Users, not Tenant Admins or platform accounts.");
   } else if (!isPlatformAdmin(req.ajUser.id) &&
-      (target.role !== "user" || !assertTargetInTenant(target.id, req.ajTenant.tenant_id))) {
+    (target.role !== "user" || !assertTargetInTenant(target.id, req.ajTenant.tenant_id))) {
     return jsonError(res, 403, "You can only delete users in your assigned tenant.");
   }
   if (target.role !== "user" && !targetPlatformRole) return jsonError(res, 403, "Administrator accounts cannot be deleted here.");
@@ -1200,7 +1188,6 @@ router.post("/password-reset/request", requireSameOrigin, (_req, res) => {
   );
 });
 
-/* AJ_ACCESS_MIDDLEWARE_V1 */
 router.requireAdmin = function requireAdminAccess(req, res, next) {
   const user = currentUser(req);
   if (!user) return jsonError(res, 401, "Sign in required.");
@@ -1274,7 +1261,6 @@ router.post("/ws-ticket", requireSameOrigin, (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.json({ success: true, ticket, expiresInMs: 30_000 });
 });
-// AJ_MARKET_WS_SESSION_AUTH_V1
 // Reuse the exact aj_session cookie + SQLite session validation used by HTTP routes.
 router.authenticateWebSocket = function authenticateWebSocket(req) {
   const origin = String(req.headers?.origin || "");
@@ -1397,6 +1383,3 @@ router.requirePlatformAdmin = function requirePlatformAdmin(req, res, next) {
 };
 
 export default router;
-
-
-

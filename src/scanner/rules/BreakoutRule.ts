@@ -1,4 +1,3 @@
-// File : src/scanner/rules/BreakoutRule.ts
 import type {
   Candle
 } from "../../types/Candle";
@@ -15,7 +14,7 @@ export function BreakoutRule(
 
   const last =
     candles[
-      candles.length - 1
+    candles.length - 1
     ];
 
   const previousHigh =

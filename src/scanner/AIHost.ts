@@ -1,18 +1,17 @@
-// File : src/scanner/AIHost.ts
 import type {
   ScanResult
 }
-from "./ScannerTypes";
+  from "./ScannerTypes";
 
 import {
   CandidateEngine
 }
-from "./CandidateEngine";
+  from "./CandidateEngine";
 
 import {
   MultiFactorDecisionEngine
 }
-from "./MultiFactorDecisionEngine";
+  from "./MultiFactorDecisionEngine";
 
 export class AIHost {
 

@@ -1,7 +1,3 @@
-//============================
-// src\scanner\SymbolMaster.ts
-//=============================
-
 export interface SymbolInfo {
 
   symbol: string;
@@ -9,24 +5,22 @@ export interface SymbolInfo {
   name: string;
 
   assetClass:
-    | "INDEX"
-    | "STOCK"
-    | "CRYPTO"
-    | "FOREX"
-    | "COMMODITY";
+  | "INDEX"
+  | "STOCK"
+  | "CRYPTO"
+  | "FOREX"
+  | "COMMODITY";
 
   datasource:
-    | "Yahoo"
-    | "Binance"
-    | "DeltaExchange";
+  | "Yahoo"
+  | "Binance"
+  | "DeltaExchange";
 
 }
 
 export const SYMBOL_MASTER: SymbolInfo[] = [
 
-  // ======================
   // INDEX
-  // ======================
 
   {
     symbol: "NIFTY",
@@ -49,9 +43,7 @@ export const SYMBOL_MASTER: SymbolInfo[] = [
     datasource: "Yahoo"
   },
 
-  // ======================
   // STOCKS
-  // ======================
 
   {
     symbol: "RELIANCE",
@@ -81,9 +73,7 @@ export const SYMBOL_MASTER: SymbolInfo[] = [
     datasource: "Yahoo"
   },
 
-  // ======================
   // CRYPTO
-  // ======================
 
   {
     symbol: "BTCUSDT",
@@ -106,9 +96,7 @@ export const SYMBOL_MASTER: SymbolInfo[] = [
     datasource: "Binance"
   },
 
-  // ======================
   // CRYPTO (Delta Exchange - perps quoted in USD)
-  // ======================
 
   {
     symbol: "BTCUSD",
@@ -131,9 +119,7 @@ export const SYMBOL_MASTER: SymbolInfo[] = [
     datasource: "DeltaExchange"
   },
 
-  // ======================
   // FOREX
-  // ======================
 
   {
     symbol: "USDINR",
@@ -142,9 +128,7 @@ export const SYMBOL_MASTER: SymbolInfo[] = [
     datasource: "Yahoo"
   },
 
-  // ======================
   // COMMODITY
-  // ======================
 
   // Display/search symbol remains XAUUSD.
   // Binance resolver automatically maps this to

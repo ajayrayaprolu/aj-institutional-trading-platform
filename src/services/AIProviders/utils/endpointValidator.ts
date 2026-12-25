@@ -1,6 +1,3 @@
-//=======================================================
-// File : src\services\AIProvers\utils\endpointValidator.ts
-//==========================================================
 import type { AIProtocol } from "../types/aiProtocoltypes";
 
 export interface EndpointValidation {

@@ -1,22 +1,16 @@
 /****************************************************************************************
- * File:
- * AJExecutionEngine.ts
  *
- * Path:
- * src/indicators/AJIndicator/AJExecutionEngine.ts
  *
  * Purpose:
- * --------
- * 
- * Central orchestration pipeline for the AJ v2 Institutional
+ *
+ * Central orchestration pipeline for the AJ Institutional Institutional
  * Execution Layer.
- * 
+ *
  * This engine coordinates every execution subsystem and merges
  * their outputs into the canonical ExecutionResult.
- * 
+ *
  * Responsibilities:
- * -----------------
- * 
+ *
  * Consume the canonical ExecutionContext.
  * Invoke ExecutionEngine.
  * Invoke RuntimeExecutionEngine.
@@ -27,10 +21,9 @@
  * Invoke ReEntryEngine.
  * Merge subsystem outputs.
  * Produce the canonical ExecutionResult.
- * 
+ *
  * This engine DOES NOT:
- * ---------------------
- * 
+ *
  * Validate entries.
  * Build execution plans.
  * Calculate execution risk.
@@ -39,9 +32,9 @@
  * Perform authority validation.
  * Calculate confidence.
  * Execute broker orders.
- * 
- * AJ v2 Execution Architecture
- * 
+ *
+ * AJ Institutional Execution Architecture
+ *
  *                  AJDecisionEngine
  *                         │
  *                         ▼
@@ -72,205 +65,170 @@ import type { ExecutionContext } from "./engines/Execution";
 import type { ExecutionResult } from "./engines/Execution/ExecutionResult";
 
 import {
-    ExecutionEngine,
-    TradeManagement,
-    TrailingEngine,
-    ExitEngine,
-    ReEntryEngine
+  ExecutionEngine,
+  TradeManagement,
+  TrailingEngine,
+  ExitEngine,
+  ReEntryEngine
 } from "./engines/Execution";
 
 import {
-    LifecycleEngine
+  LifecycleEngine
 } from "./engines/Lifecycle/LifecycleEngine";
 
 import {
-    ExecutionEngine as RuntimeExecutionEngine
+  ExecutionEngine as RuntimeExecutionEngine
 } from "../../runtime/execution/ExecutionEngine";
 
 export class AJExecutionEngine {
 
-    //--------------------------------------------------
-    // EXECUTION ORCHESTRATION
-    //--------------------------------------------------
+  // EXECUTION ORCHESTRATION
 
-    evaluate(
-        context: ExecutionContext
-    ): ExecutionResult {
+  evaluate(
+    context: ExecutionContext
+  ): ExecutionResult {
 
-        //--------------------------------------------------
-        // EXECUTION PLANNING
-        //--------------------------------------------------
+    // EXECUTION PLANNING
 
-        const planning =
-            new ExecutionEngine().evaluate(context);
+    const planning =
+      new ExecutionEngine().evaluate(context);
 
-        //--------------------------------------------------
-        // RUNTIME EXECUTION
-        //--------------------------------------------------
+    // RUNTIME EXECUTION
 
-        const runtime =
-            RuntimeExecutionEngine.evaluate({
-                state: context.state,
-                tradeDirection: context.tradeDir,
-                entryPrice: context.entryPrice,
-                currentPrice: context.currentPrice,
-                high: context.high,
-                low: context.low,
-                stopLoss: context.slPrice,
-                tp1: context.tp1,
-                tp2: context.tp2,
-                tp3: context.tp3,
-                positionSize: context.positionSize,
-                barIndex: context.barIndex,
-                entryBarIndex: context.entryBarIndex
-            });
+    const runtime =
+      RuntimeExecutionEngine.evaluate({
+        state: context.state,
+        tradeDirection: context.tradeDir,
+        entryPrice: context.entryPrice,
+        currentPrice: context.currentPrice,
+        high: context.high,
+        low: context.low,
+        stopLoss: context.slPrice,
+        tp1: context.tp1,
+        tp2: context.tp2,
+        tp3: context.tp3,
+        positionSize: context.positionSize,
+        barIndex: context.barIndex,
+        entryBarIndex: context.entryBarIndex
+      });
 
-        //--------------------------------------------------
-        // TRADE MANAGEMENT
-        //--------------------------------------------------
+    // TRADE MANAGEMENT
 
-        const trade =
-            TradeManagement.evaluate(
-                context,
-                runtime
-            );
+    const trade =
+      TradeManagement.evaluate(
+        context,
+        runtime
+      );
 
-		//--------------------------------------------------
-		// TRAILING
-		//--------------------------------------------------
-		
-		const trailing =
-			TrailingEngine.evaluate(
-				context,
-				trade
-			);
-		
-		//--------------------------------------------------
-		// EXIT
-		//--------------------------------------------------
-		
-		const exit =
-			ExitEngine.evaluate(
-				context,
-				trade,
-				runtime
-			);
-		
-		//--------------------------------------------------
-		// RE-ENTRY
-		//--------------------------------------------------
-		
-		const reEntry =
-			ReEntryEngine.evaluate(
-				context,
-				trade
-			);
-		
-		//--------------------------------------------------
-		// LIFECYCLE
-		//--------------------------------------------------
-		
-		const lifecycle =
-			LifecycleEngine.evaluate(
-				context,
-				trade,
-				exit,
-				reEntry
-			);
-		
-        //--------------------------------------------------
-        // BUILD CANONICAL EXECUTION RESULT
-        //--------------------------------------------------
+    // TRAILING
 
-        return {
-			
-            //--------------------------------------------------
-            // EXECUTION PLANNING
-            //--------------------------------------------------
+    const trailing =
+      TrailingEngine.evaluate(
+        context,
+        trade
+      );
 
-            ...planning,
-			
-            //--------------------------------------------------
-            // RUNTIME
-            //--------------------------------------------------
+    // EXIT
 
-            inPosition:
-                runtime.inPosition,
+    const exit =
+      ExitEngine.evaluate(
+        context,
+        trade,
+        runtime
+      );
 
-            tp1Hit:
-                trade.tp1Hit,
+    // RE-ENTRY
 
-            tp2Hit:
-                trade.tp2Hit,
+    const reEntry =
+      ReEntryEngine.evaluate(
+        context,
+        trade
+      );
 
-            tp3Hit:
-                trade.tp3Hit,
+    // LIFECYCLE
 
-			stopLossHit:
-				trade.stopLossHit,
-			
-			positionClosed:
-				trade.tp3Hit ||
-				trade.stopLossHit,
+    const lifecycle =
+      LifecycleEngine.evaluate(
+        context,
+        trade,
+        exit,
+        reEntry
+      );
 
-            //--------------------------------------------------
-            // RE-ENTRY
-            //--------------------------------------------------
+    // BUILD CANONICAL EXECUTION RESULT
 
-            ...reEntry,
+    return {
 
-            //--------------------------------------------------
-            // POSITION MANAGEMENT
-            //--------------------------------------------------
+      // EXECUTION PLANNING
 
-            remainingPosition:
-                trade.remainingPosition,
+      ...planning,
 
-            partialExitQty:
-                undefined,
+      // RUNTIME
 
-            //--------------------------------------------------
-            // TRAILING
-            //--------------------------------------------------
+      inPosition:
+        runtime.inPosition,
 
-            ...trailing,
+      tp1Hit:
+        trade.tp1Hit,
 
-            //--------------------------------------------------
-            // EXIT
-            //--------------------------------------------------
+      tp2Hit:
+        trade.tp2Hit,
 
-            ...exit,
+      tp3Hit:
+        trade.tp3Hit,
 
-			//--------------------------------------------------
-			// LIFECYCLE
-			//--------------------------------------------------
-			
-			lifecycle,
-			
-			//--------------------------------------------------
-			// EXECUTION DIAGNOSTICS
-			//--------------------------------------------------
-			
-			diagnostics: {
-				authorityApproved: planning.diagnostics?.authorityApproved ?? false,
-				authorityAction: planning.executionAction,
-				executionReady: planning.executionApproved,
-				validTrade: planning.canEnter,
-				executionPlanApproved: planning.executionApproved,
-				confidenceApproved: (planning.confidence ?? 0) > 0,
-				riskApproved: (planning.riskScore ?? 0) > 0,
-				mtfApproved: true,
-				trendApproved: true,
-				momentumApproved: true,
-				failedGates: [],
-				confidence: planning.confidence ?? 0,
-				riskScore: planning.riskScore ?? 0,
-				executionScore: planning.executionScore ?? 0,
-				positionRisk: planning.diagnostics?.positionRisk ?? 0,
-				rewardRisk: planning.diagnostics?.rewardRisk ?? 0
-			}
+      stopLossHit:
+        trade.stopLossHit,
 
-        };
-    }
+      positionClosed:
+        trade.tp3Hit ||
+        trade.stopLossHit,
+
+      // RE-ENTRY
+
+      ...reEntry,
+
+      // POSITION MANAGEMENT
+
+      remainingPosition:
+        trade.remainingPosition,
+
+      partialExitQty:
+        undefined,
+
+      // TRAILING
+
+      ...trailing,
+
+      // EXIT
+
+      ...exit,
+
+      // LIFECYCLE
+
+      lifecycle,
+
+      // EXECUTION DIAGNOSTICS
+
+      diagnostics: {
+        authorityApproved: planning.diagnostics?.authorityApproved ?? false,
+        authorityAction: planning.executionAction,
+        executionReady: planning.executionApproved,
+        validTrade: planning.canEnter,
+        executionPlanApproved: planning.executionApproved,
+        confidenceApproved: (planning.confidence ?? 0) > 0,
+        riskApproved: (planning.riskScore ?? 0) > 0,
+        mtfApproved: true,
+        trendApproved: true,
+        momentumApproved: true,
+        failedGates: [],
+        confidence: planning.confidence ?? 0,
+        riskScore: planning.riskScore ?? 0,
+        executionScore: planning.executionScore ?? 0,
+        positionRisk: planning.diagnostics?.positionRisk ?? 0,
+        rewardRisk: planning.diagnostics?.rewardRisk ?? 0
+      }
+
+    };
+  }
 }
-

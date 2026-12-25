@@ -1,4 +1,3 @@
-// File : server/brokerexecution/brokerstatuscheck/fyers-oauth-scope.test.js
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateLoginUrl, consumeLoginState } from "../../fyers/login.js";

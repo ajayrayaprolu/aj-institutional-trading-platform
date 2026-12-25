@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * ExitEngine.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Execution/ExitEngine.ts
  *
  * Purpose:
- * Canonical institutional exit engine for AJ v2.
+ * Canonical institutional exit engine for AJ Institutional.
  *
  * Responsibilities:
- * -----------------
  * • TP1 exit
  * • TP2 exit
  * • TP3 exit
@@ -37,391 +32,357 @@
  *
  ****************************************************************************************/
 
-import type {ExecutionContext} from "./ExecutionTypes";
-import type {TradeManagementResult} from "./TradeManagementResult";
-import type {RuntimeExecutionResult} from "../../../../runtime/execution";
+import type { ExecutionContext } from "./ExecutionTypes";
+import type { TradeManagementResult } from "./TradeManagementResult";
+import type { RuntimeExecutionResult } from "../../../../runtime/execution";
 
-//======================================================
 // RESULT
-//======================================================
 
 export interface ExitResult {
 
-    //--------------------------------------------------
-    // STATUS
-    //--------------------------------------------------
+  // STATUS
 
-    closeTrade:boolean;
+  closeTrade: boolean;
 
-    partialExit:boolean;
+  partialExit: boolean;
 
-    emergencyExit:boolean;
+  emergencyExit: boolean;
 
-    //--------------------------------------------------
-    // EXIT LEVEL
-    //--------------------------------------------------
+  // EXIT LEVEL
 
-    exitLevel:
-        | "NONE"
-        | "TP1"
-        | "TP2"
-        | "TP3"
-        | "STOPLOSS";
+  exitLevel:
+  | "NONE"
+  | "TP1"
+  | "TP2"
+  | "TP3"
+  | "STOPLOSS";
 
-    //--------------------------------------------------
-    // REASON
-    //--------------------------------------------------
+  // REASON
 
-	reason:
-		| "NONE"
-		| "TP1"
-		| "TP2"
-		| "TP3"
-		| "STOPLOSS"
-		| "FAILED_BREAKOUT"
-		| "REVERSAL"
-		| "TIME_EXIT"
-		| "FORCE_EXIT";
+  reason:
+  | "NONE"
+  | "TP1"
+  | "TP2"
+  | "TP3"
+  | "STOPLOSS"
+  | "FAILED_BREAKOUT"
+  | "REVERSAL"
+  | "TIME_EXIT"
+  | "FORCE_EXIT";
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  // DIAGNOSTICS
 
-    diagnostics:{
+  diagnostics: {
 
-        tp1Hit:boolean;
-        tp2Hit:boolean;
-        tp3Hit:boolean;
-        stopLossHit:boolean;
-        timeout:boolean;
-        reversal:boolean;
-        failedBreakout:boolean;
+    tp1Hit: boolean;
+    tp2Hit: boolean;
+    tp3Hit: boolean;
+    stopLossHit: boolean;
+    timeout: boolean;
+    reversal: boolean;
+    failedBreakout: boolean;
 
-    };
+  };
 
 }
 
-//======================================================
 // ENGINE
-//======================================================
 
 export class ExitEngine {
 
-    //--------------------------------------------------
-    // EVALUATE
-    //--------------------------------------------------
+  // EVALUATE
 
-    static evaluate(
+  static evaluate(
 
-        ctx:ExecutionContext,
-        _trade:TradeManagementResult,
-        runtime:RuntimeExecutionResult
+    ctx: ExecutionContext,
+    _trade: TradeManagementResult,
+    runtime: RuntimeExecutionResult
 
-    ):ExitResult {
+  ): ExitResult {
 
-        //--------------------------------------------------
-        // DEFAULT FLAGS
-        //--------------------------------------------------
+    // DEFAULT FLAGS
 
-        let partialExit = false;
-        const emergencyExit = false;
+    let partialExit = false;
+    const emergencyExit = false;
 
-        let exitLevel:
-            ExitResult["exitLevel"] =
-            "NONE";
+    let exitLevel:
+      ExitResult["exitLevel"] =
+      "NONE";
 
-        let reason:
-            ExitResult["reason"] =
-            "NONE";
+    let reason:
+      ExitResult["reason"] =
+      "NONE";
 
-        //--------------------------------------------------
-        // STOP LOSS
-        //--------------------------------------------------
+    // STOP LOSS
 
-        if(
-            runtime.stopLossHit
-        ){
+    if (
+      runtime.stopLossHit
+    ) {
 
-            return{
+      return {
 
-                closeTrade:true,
-                partialExit:false,
-                emergencyExit:false,
-                exitLevel:"STOPLOSS",
-                reason:"STOPLOSS",
+        closeTrade: true,
+        partialExit: false,
+        emergencyExit: false,
+        exitLevel: "STOPLOSS",
+        reason: "STOPLOSS",
 
-                diagnostics:{
-                    tp1Hit:false,
-                    tp2Hit:false,
-                    tp3Hit:false,
-                    stopLossHit:true,
-                    timeout:false,
-                    reversal:false,
-                    failedBreakout:false
-                }
-            };
+        diagnostics: {
+          tp1Hit: false,
+          tp2Hit: false,
+          tp3Hit: false,
+          stopLossHit: true,
+          timeout: false,
+          reversal: false,
+          failedBreakout: false
+        }
+      };
+    }
+
+    // TP3
+
+    if (
+      runtime.tp3Hit
+    ) {
+
+      return {
+
+        closeTrade: true,
+        partialExit: false,
+        emergencyExit: false,
+        exitLevel: "TP3",
+        reason: "TP3",
+
+        diagnostics: {
+          tp1Hit: true,
+          tp2Hit: true,
+          tp3Hit: true,
+          stopLossHit: false,
+          timeout: false,
+          reversal: false,
+          failedBreakout: false
         }
 
-        //--------------------------------------------------
-        // TP3
-        //--------------------------------------------------
-
-        if(
-            runtime.tp3Hit
-        ){
-
-            return{
-
-                closeTrade:true,
-                partialExit:false,
-                emergencyExit:false,
-                exitLevel:"TP3",
-                reason:"TP3",
-
-                diagnostics:{
-                    tp1Hit:true,
-                    tp2Hit:true,
-                    tp3Hit:true,
-                    stopLossHit:false,
-                    timeout:false,
-                    reversal:false,
-                    failedBreakout:false
-                }
-
-            };
-
-        }
-
-        //--------------------------------------------------
-        // TP2
-        //--------------------------------------------------
-
-        if(
-            runtime.tp2Hit
-        ){
-
-            partialExit = true;
-            exitLevel = "TP2";
-            reason = "TP2";
-        }
-
-        //--------------------------------------------------
-        // TP1
-        //--------------------------------------------------
-
-        else if(
-            runtime.tp1Hit
-
-        ){
-            partialExit = true;
-            exitLevel = "TP1";
-            reason = "TP1";
-        }
-
-        //--------------------------------------------------
-        // FAILED BREAKOUT
-        //--------------------------------------------------
-
-        if(
-             ctx.liquiditySweep ?? false
-        ){
-
-            return{
-
-                closeTrade:true,
-                partialExit:false,
-                emergencyExit:true,
-                exitLevel:"NONE",
-                reason:"FAILED_BREAKOUT",
-
-                diagnostics:{
-
-                    tp1Hit:runtime.tp1Hit,
-                    tp2Hit:runtime.tp2Hit,
-                    tp3Hit:runtime.tp3Hit,
-                    stopLossHit:false,
-                    timeout:false,
-                    reversal:false,
-                    failedBreakout:true
-                }
-            };
-        }
-
-        //--------------------------------------------------
-        // STRUCTURE REVERSAL
-        //--------------------------------------------------
-
-        const structureReversal =
-
-            (
-                ctx.tradeDir > 0 &&
-                (
-                    ctx.bosBear ||
-                    ctx.chochBear
-                )
-            )
-
-            ||
-
-            (
-                ctx.tradeDir < 0 &&
-                (
-                    ctx.bosBull ||
-                    ctx.chochBull
-                )
-            );
-
-        if(
-            structureReversal
-        ){
-            return{
-
-                closeTrade:true,
-                partialExit:false,
-                emergencyExit:true,
-                exitLevel:"NONE",
-                reason:"REVERSAL",
-
-                diagnostics:{
-                    tp1Hit:runtime.tp1Hit,
-                    tp2Hit:runtime.tp2Hit,
-                    tp3Hit:runtime.tp3Hit,
-                    stopLossHit:false,
-                    timeout:false,
-                    reversal:true,
-                    failedBreakout:false
-                }
-            };
-        }
-
-        //--------------------------------------------------
-        // TIME EXIT
-        //--------------------------------------------------
-
-        if(
-
-            ctx.barsInTrade >=
-
-            ctx.maxHoldingBars
-
-        ){
-
-            return{
-
-                closeTrade:true,
-
-                partialExit:false,
-
-                emergencyExit:false,
-
-                exitLevel:"NONE",
-
-                reason:"TIME_EXIT",
-
-                diagnostics:{
-
-                    tp1Hit:runtime.tp1Hit,
-
-                    tp2Hit:runtime.tp2Hit,
-
-                    tp3Hit:runtime.tp3Hit,
-
-                    stopLossHit:false,
-
-                    timeout:true,
-
-                    reversal:false,
-
-                    failedBreakout:false
-
-                }
-
-            };
-
-        }
-
-        //--------------------------------------------------
-        // INVALID POSITION
-        //--------------------------------------------------
-
-        if(
-
-            ctx.tradeDir===0 ||
-
-            ctx.positionSize<=0
-
-        ){
-
-            return{
-
-                closeTrade:true,
-
-                partialExit:false,
-
-                emergencyExit:true,
-
-                exitLevel:"NONE",
-
-                reason:"FORCE_EXIT",
-
-                diagnostics:{
-
-                    tp1Hit:false,
-
-                    tp2Hit:false,
-
-                    tp3Hit:false,
-
-                    stopLossHit:false,
-
-                    timeout:false,
-
-                    reversal:false,
-
-                    failedBreakout:false
-
-                }
-
-            };
-
-        }
-
-        //--------------------------------------------------
-        // KEEP TRADE OPEN
-        //--------------------------------------------------
-
-        return{
-
-            closeTrade:false,
-
-            partialExit,
-
-            emergencyExit,
-
-            exitLevel,
-
-            reason,
-
-            diagnostics:{
-
-                tp1Hit:runtime.tp1Hit,
-
-                tp2Hit:runtime.tp2Hit,
-
-                tp3Hit:runtime.tp3Hit,
-
-                stopLossHit:runtime.stopLossHit,
-
-                timeout:false,
-
-                reversal:false,
-
-                failedBreakout:false
-
-            }
-
-        };
+      };
 
     }
+
+    // TP2
+
+    if (
+      runtime.tp2Hit
+    ) {
+
+      partialExit = true;
+      exitLevel = "TP2";
+      reason = "TP2";
+    }
+
+    // TP1
+
+    else if (
+      runtime.tp1Hit
+
+    ) {
+      partialExit = true;
+      exitLevel = "TP1";
+      reason = "TP1";
+    }
+
+    // FAILED BREAKOUT
+
+    if (
+      ctx.liquiditySweep ?? false
+    ) {
+
+      return {
+
+        closeTrade: true,
+        partialExit: false,
+        emergencyExit: true,
+        exitLevel: "NONE",
+        reason: "FAILED_BREAKOUT",
+
+        diagnostics: {
+
+          tp1Hit: runtime.tp1Hit,
+          tp2Hit: runtime.tp2Hit,
+          tp3Hit: runtime.tp3Hit,
+          stopLossHit: false,
+          timeout: false,
+          reversal: false,
+          failedBreakout: true
+        }
+      };
+    }
+
+    // STRUCTURE REVERSAL
+
+    const structureReversal =
+
+      (
+        ctx.tradeDir > 0 &&
+        (
+          ctx.bosBear ||
+          ctx.chochBear
+        )
+      )
+
+      ||
+
+      (
+        ctx.tradeDir < 0 &&
+        (
+          ctx.bosBull ||
+          ctx.chochBull
+        )
+      );
+
+    if (
+      structureReversal
+    ) {
+      return {
+
+        closeTrade: true,
+        partialExit: false,
+        emergencyExit: true,
+        exitLevel: "NONE",
+        reason: "REVERSAL",
+
+        diagnostics: {
+          tp1Hit: runtime.tp1Hit,
+          tp2Hit: runtime.tp2Hit,
+          tp3Hit: runtime.tp3Hit,
+          stopLossHit: false,
+          timeout: false,
+          reversal: true,
+          failedBreakout: false
+        }
+      };
+    }
+
+    // TIME EXIT
+
+    if (
+
+      ctx.barsInTrade >=
+
+      ctx.maxHoldingBars
+
+    ) {
+
+      return {
+
+        closeTrade: true,
+
+        partialExit: false,
+
+        emergencyExit: false,
+
+        exitLevel: "NONE",
+
+        reason: "TIME_EXIT",
+
+        diagnostics: {
+
+          tp1Hit: runtime.tp1Hit,
+
+          tp2Hit: runtime.tp2Hit,
+
+          tp3Hit: runtime.tp3Hit,
+
+          stopLossHit: false,
+
+          timeout: true,
+
+          reversal: false,
+
+          failedBreakout: false
+
+        }
+
+      };
+
+    }
+
+    // INVALID POSITION
+
+    if (
+
+      ctx.tradeDir === 0 ||
+
+      ctx.positionSize <= 0
+
+    ) {
+
+      return {
+
+        closeTrade: true,
+
+        partialExit: false,
+
+        emergencyExit: true,
+
+        exitLevel: "NONE",
+
+        reason: "FORCE_EXIT",
+
+        diagnostics: {
+
+          tp1Hit: false,
+
+          tp2Hit: false,
+
+          tp3Hit: false,
+
+          stopLossHit: false,
+
+          timeout: false,
+
+          reversal: false,
+
+          failedBreakout: false
+
+        }
+
+      };
+
+    }
+
+    // KEEP TRADE OPEN
+
+    return {
+
+      closeTrade: false,
+
+      partialExit,
+
+      emergencyExit,
+
+      exitLevel,
+
+      reason,
+
+      diagnostics: {
+
+        tp1Hit: runtime.tp1Hit,
+
+        tp2Hit: runtime.tp2Hit,
+
+        tp3Hit: runtime.tp3Hit,
+
+        stopLossHit: runtime.stopLossHit,
+
+        timeout: false,
+
+        reversal: false,
+
+        failedBreakout: false
+
+      }
+
+    };
+
+  }
 
 }

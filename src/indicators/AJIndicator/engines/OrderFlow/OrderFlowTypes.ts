@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * OrderFlowTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/OrderFlow/OrderFlowTypes.ts
  *
  * Purpose:
- * Defines the canonical input contract for the AJ v2 OrderFlowEngine.
+ * Defines the canonical input contract for the AJ Institutional OrderFlowEngine.
  *
  * Responsibility:
  * Supplies raw market data, volume information and institutional
@@ -16,7 +12,7 @@
  * This file contains contracts only.
  * No calculations or trading logic belong here.
  *
- * AJ v2 Architecture
+ * AJ Institutional Architecture
  *
  * MarketStateEngine
  *          │
@@ -28,196 +24,164 @@
  *
  ****************************************************************************************/
 
-//======================================================
 // ORDER FLOW INPUT
-//======================================================
 
 export interface OrderFlowInput {
 
-    //--------------------------------------------------
-    // SYMBOL
-    //--------------------------------------------------
+  // SYMBOL
 
-    symbol: string;
+  symbol: string;
 
-    exchange: string;
+  exchange: string;
 
-    broker?: string;
+  broker?: string;
 
-    datasource?: string;
+  datasource?: string;
 
-    timeframe: string;
+  timeframe: string;
 
-    //--------------------------------------------------
-    // PRICE
-    //--------------------------------------------------
+  // PRICE
 
-    open: number;
+  open: number;
 
-    high: number;
+  high: number;
 
-    low: number;
+  low: number;
 
-    close: number;
+  close: number;
 
-    previousClose: number;
+  previousClose: number;
 
-    //--------------------------------------------------
-    // VOLUME
-    //--------------------------------------------------
+  // VOLUME
 
-    volume: number;
+  volume: number;
 
-    averageVolume: number;
+  averageVolume: number;
 
-    buyVolume: number;
+  buyVolume: number;
 
-    sellVolume: number;
+  sellVolume: number;
 
-    //--------------------------------------------------
-    // VOLUME CAPABILITY
-    //--------------------------------------------------
+  // VOLUME CAPABILITY
 
-    useVolume: boolean;
+  useVolume: boolean;
 
-    syntheticOnly: boolean;
+  syntheticOnly: boolean;
 
-    isIndex: boolean;
+  isIndex: boolean;
 
-    isCrypto: boolean;
+  isCrypto: boolean;
 
-    isEquity: boolean;
+  isEquity: boolean;
 
-    isFuture: boolean;
+  isFuture: boolean;
 
-    isOption: boolean;
+  isOption: boolean;
 
-    //--------------------------------------------------
-    // TREND
-    //--------------------------------------------------
+  // TREND
 
-    emaBull: boolean;
+  emaBull: boolean;
 
-    emaBear: boolean;
+  emaBear: boolean;
 
-    vwapBull: boolean;
+  vwapBull: boolean;
 
-    vwapBear: boolean;
+  vwapBear: boolean;
 
-    //--------------------------------------------------
-    // MOMENTUM
-    //--------------------------------------------------
+  // MOMENTUM
 
-    adx: number;
+  adx: number;
 
-    rsi: number;
+  rsi: number;
 
-    atr: number;
+  atr: number;
 
-    atrExpansion: boolean;
+  atrExpansion: boolean;
 
-    //--------------------------------------------------
-    // MARKET STRUCTURE
-    //--------------------------------------------------
+  // MARKET STRUCTURE
 
-    bosBull: boolean;
+  bosBull: boolean;
 
-    bosBear: boolean;
+  bosBear: boolean;
 
-    chochBull: boolean;
+  chochBull: boolean;
 
-    chochBear: boolean;
+  chochBear: boolean;
 
-    //--------------------------------------------------
-    // FAIR VALUE GAP
-    //--------------------------------------------------
+  // FAIR VALUE GAP
 
-    fvgBull: boolean;
+  fvgBull: boolean;
 
-    fvgBear: boolean;
+  fvgBear: boolean;
 
-    //--------------------------------------------------
-    // LIQUIDITY
-    //--------------------------------------------------
+  // LIQUIDITY
 
-    sweepLow: boolean;
+  sweepLow: boolean;
 
-    sweepHigh: boolean;
+  sweepHigh: boolean;
 
-    liquidityStrength: number;
+  liquidityStrength: number;
 
-    stopHuntDetected: boolean;
+  stopHuntDetected: boolean;
 
-    //--------------------------------------------------
-    // ORDER BLOCK (Future)
-    //--------------------------------------------------
+  // ORDER BLOCK (Future)
 
-    bullishOrderBlock?: boolean;
+  bullishOrderBlock?: boolean;
 
-    bearishOrderBlock?: boolean;
+  bearishOrderBlock?: boolean;
 
-    orderBlockStrength?: number;
+  orderBlockStrength?: number;
 
-    //--------------------------------------------------
-    // PRICE ACTION (Future)
-    //--------------------------------------------------
+  // PRICE ACTION (Future)
 
-    bullishRejection?: boolean;
+  bullishRejection?: boolean;
 
-    bearishRejection?: boolean;
+  bearishRejection?: boolean;
 
-    bullishEngulfing?: boolean;
+  bullishEngulfing?: boolean;
 
-    bearishEngulfing?: boolean;
+  bearishEngulfing?: boolean;
 
-    longLowerWick?: boolean;
+  longLowerWick?: boolean;
 
-    longUpperWick?: boolean;
+  longUpperWick?: boolean;
 
-    //--------------------------------------------------
-    // MULTI TIMEFRAME (Future)
-    //--------------------------------------------------
+  // MULTI TIMEFRAME (Future)
 
-    higherTimeframeBull?: boolean;
+  higherTimeframeBull?: boolean;
 
-    higherTimeframeBear?: boolean;
+  higherTimeframeBear?: boolean;
 
-    higherTimeframeAligned?: boolean;
+  higherTimeframeAligned?: boolean;
 
-    //--------------------------------------------------
-    // MARKET STATE
-    //--------------------------------------------------
+  // MARKET STATE
 
-    marketState?: string;
+  marketState?: string;
 
-    trending?: boolean;
+  trending?: boolean;
 
-    ranging?: boolean;
+  ranging?: boolean;
 
-    expansion?: boolean;
+  expansion?: boolean;
 
-    compression?: boolean;
+  compression?: boolean;
 
-    accumulation?: boolean;
+  accumulation?: boolean;
 
-    distribution?: boolean;
+  distribution?: boolean;
 
-    //--------------------------------------------------
-    // SESSION
-    //--------------------------------------------------
+  // SESSION
 
-    sessionName?: string;
+  sessionName?: string;
 
-    marketOpen?: boolean;
+  marketOpen?: boolean;
 
-    openingDrive?: boolean;
+  openingDrive?: boolean;
 
-    closingSession?: boolean;
+  closingSession?: boolean;
 
-    //--------------------------------------------------
-    // FUTURE EXTENSIONS
-    //--------------------------------------------------
+  // FUTURE EXTENSIONS
 
-    metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
 
 }

@@ -1,7 +1,3 @@
-//================================
-// src/visuals/AJVisualAdapter.ts
-//================================
-
 import {
   ChartOverlayManager
 } from "./ChartOverlayManager";

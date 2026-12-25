@@ -1,4 +1,3 @@
-// File : src/runtime/analysis/WalkForward.ts
 export interface WalkForwardResult {
 
   trainStart: number;
@@ -52,4 +51,3 @@ export class WalkForward {
   }
 
 }
-

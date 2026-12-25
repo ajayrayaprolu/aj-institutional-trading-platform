@@ -1,4 +1,3 @@
-// File : src/zones/riskRewardTool.ts
 export interface RiskRewardResult {
 
   riskPoints: number;

@@ -1,9 +1,8 @@
 /****************************************************************************************
-// File : src/indicators/AJIndicator/AJTypes.ts
  * AJTypes.ts
  *
  * Purpose:
- * Canonical contracts shared by the AJ v2 runtime, engine pipeline,
+ * Canonical contracts shared by the AJ Institutional runtime, engine pipeline,
  * confidence engine, authority layer and execution engine.
  *
  * Responsibility:
@@ -35,342 +34,306 @@ import type { OptionValidationInput } from "./options/OptionValidationTypes";
 import type { ExecutionResult } from "./engines/Execution";
 import type { AJDebugResult } from "./debug/AJDebugBuilder";
 
-//==========================================================
-// AJ v2 ENUMS / TYPES
-//==========================================================
+// AJ Institutional ENUMS / TYPES
 
 export type ConfidenceGrade =
-    | "A+"
-    | "A"
-    | "B"
-    | "C"
-    | "D"
-    | "F";
+  | "A+"
+  | "A"
+  | "B"
+  | "C"
+  | "D"
+  | "F";
 
 export type MarketState =
-    | "TRENDING"
-    | "RANGING"
-    | "ACCUMULATION"
-    | "DISTRIBUTION"
-    | "EXPANSION"
-    | "COMPRESSION"
-    | "UNKNOWN";
+  | "TRENDING"
+  | "RANGING"
+  | "ACCUMULATION"
+  | "DISTRIBUTION"
+  | "EXPANSION"
+  | "COMPRESSION"
+  | "UNKNOWN";
 
 export type OrderFlowMode =
-    | "REAL_VOLUME"
-    | "SYNTHETIC"
-    | "HYBRID"
-    | "NONE";
+  | "REAL_VOLUME"
+  | "SYNTHETIC"
+  | "HYBRID"
+  | "NONE";
 
 export type TradeGrade =
-    | "STRONG_BUY"
-    | "BUY"
-    | "WATCH"
-    | "SELL"
-    | "STRONG_SELL"
-    | "NO_TRADE";
+  | "STRONG_BUY"
+  | "BUY"
+  | "WATCH"
+  | "SELL"
+  | "STRONG_SELL"
+  | "NO_TRADE";
 
 export type ZoneStrength =
-    | "VERY_STRONG"
-    | "STRONG"
-    | "MEDIUM"
-    | "WEAK"
-    | "EXPIRED";
+  | "VERY_STRONG"
+  | "STRONG"
+  | "MEDIUM"
+  | "WEAK"
+  | "EXPIRED";
 
 export type RetailTrap =
-    | "NONE"
-    | "LIKELY"
-    | "BUYERS_TRAPPED"
-    | "SELLERS_TRAPPED";
+  | "NONE"
+  | "LIKELY"
+  | "BUYERS_TRAPPED"
+  | "SELLERS_TRAPPED";
 
-//==========================================================
 // DECISION RESULT
-//==========================================================
 
 export interface DecisionResult {
 
-    context: AJContextResult;
+  context: AJContextResult;
 
-    authority: unknown;
+  authority: unknown;
 
-    state: unknown;
+  state: unknown;
 
-    option: unknown;
+  option: unknown;
 
 }
 
-//==========================================================
 // PAYLOAD
-//==========================================================
 
 export interface AJIndicatorPayload {
 
-    //--------------------------------------------------
-    // ROUTER
-    //--------------------------------------------------
+  // ROUTER
 
-    tradeDirectionFinal: number;
+  tradeDirectionFinal: number;
 
-    //--------------------------------------------------
-    // AJ v2
-    //--------------------------------------------------
+  // AJ Institutional
 
-    confidenceLong?: number;
+  confidenceLong?: number;
 
-    confidenceShort?: number;
+  confidenceShort?: number;
 
-    confidenceValue?: number;
+  confidenceValue?: number;
 
-    confidenceGrade?: ConfidenceGrade;
+  confidenceGrade?: ConfidenceGrade;
 
-    marketState?: MarketState | string;
+  marketState?: MarketState | string;
 
-    marketRegime?: string;
+  marketRegime?: string;
 
-    orderFlowMode?: OrderFlowMode | string;
+  orderFlowMode?: OrderFlowMode | string;
 
-    orderFlowStrength?: number;
+  orderFlowStrength?: number;
 
-    riskQualified?: boolean;
+  riskQualified?: boolean;
 
-    riskGrade?: string;
+  riskGrade?: string;
 
-    //--------------------------------------------------
-    // LEGACY
-    //--------------------------------------------------
+  // LEGACY
 
-    candles?: unknown[];
+  candles?: unknown[];
 
-    symbol?: string;
+  symbol?: string;
 
-    timeframe?: string;
+  timeframe?: string;
 
-    //--------------------------------------------------
-    // PIPELINE
-    //--------------------------------------------------
+  // PIPELINE
 
-    runtime: RuntimeContext;
+  runtime: RuntimeContext;
 
-    ajRuntime: AJRuntimeContext;
+  ajRuntime: AJRuntimeContext;
 
-    contextInputs: ContextInputs;
+  contextInputs: ContextInputs;
 
-    scoreInputs: ConfidenceInput;
+  scoreInputs: ConfidenceInput;
 
-    authorityInputs: ExecutionAuthorityInputs;
+  authorityInputs: ExecutionAuthorityInputs;
 
-    riskInputs: EntryRiskInput;
+  riskInputs: EntryRiskInput;
 
-    stateInputs: StateMachineInputs;
+  stateInputs: StateMachineInputs;
 
-    optionInputs: OptionValidationInput;
+  optionInputs: OptionValidationInput;
 
 }
 
-//==========================================================
 // CONTEXT RESULT
-//==========================================================
 
 export interface AJContextResult {
 
-    //--------------------------------------------------
-    // CONTEXT
-    //--------------------------------------------------
+  // CONTEXT
 
-    ctxLong: boolean;
+  ctxLong: boolean;
 
-    ctxShort: boolean;
+  ctxShort: boolean;
 
-    //--------------------------------------------------
-    // BACKWARD COMPATIBILITY
-    //--------------------------------------------------
+  // BACKWARD COMPATIBILITY
 
-    longScore: number;
+  longScore: number;
 
-    shortScore: number;
+  shortScore: number;
 
-    tradeScore: number;
+  tradeScore: number;
 
-    tradeDirectionFinal: number;
+  tradeDirectionFinal: number;
 
-    //--------------------------------------------------
-    // AJ v2
-    //--------------------------------------------------
+  // AJ Institutional
 
-    confidenceLong?: number;
+  confidenceLong?: number;
 
-    confidenceShort?: number;
+  confidenceShort?: number;
 
-    confidenceValue?: number;
+  confidenceValue?: number;
 
-    confidenceGrade?: ConfidenceGrade;
+  confidenceGrade?: ConfidenceGrade;
 
-    tradeGrade?: TradeGrade;
+  tradeGrade?: TradeGrade;
 
-    marketState?: MarketState | string;
+  marketState?: MarketState | string;
 
-    marketRegime?: string;
+  marketRegime?: string;
 
-    orderFlowMode?: OrderFlowMode | string;
+  orderFlowMode?: OrderFlowMode | string;
 
-    retailTrap?: RetailTrap;
+  retailTrap?: RetailTrap;
 
-    riskQualified?: boolean;
+  riskQualified?: boolean;
 
-    //--------------------------------------------------
-    // LEGACY
-    //--------------------------------------------------
+  // LEGACY
 
-    contextScore: number;
+  contextScore: number;
 
-    confluenceScore: number;
+  confluenceScore: number;
 
 }
 
-//==========================================================
 // DECISION RESULT
-//==========================================================
 
 export interface AJDecisionResult {
 
-    context: AJContextResult;
+  context: AJContextResult;
 
-    authority: unknown;
+  authority: unknown;
 
-    state: unknown;
+  state: unknown;
 
-    option: unknown;
+  option: unknown;
 
-    direction: number;
+  direction: number;
 
-    tradeDirectionFinal: number;
+  tradeDirectionFinal: number;
 
-    canExecute: boolean;
+  canExecute: boolean;
 
-    executionAllowed: boolean;
+  executionAllowed: boolean;
 
-    longSignal: boolean;
+  longSignal: boolean;
 
-    shortSignal: boolean;
+  shortSignal: boolean;
 
-    tradeScore: number;
+  tradeScore: number;
 
-    entryPrice: number;
+  entryPrice: number;
 
-    stopLoss: number | null;
+  stopLoss: number | null;
 
-    tp1: number | null;
+  tp1: number | null;
 
-    tp2: number | null;
+  tp2: number | null;
 
-    tp3: number | null;
+  tp3: number | null;
 
-    optionSymbol?: string;
+  optionSymbol?: string;
 
 }
 
-//==========================================================
 // PRESENTATION CONTRACTS
-//==========================================================
 
 export interface AJVisualZone {
-    id?: string;
-    type?: string;
-    from?: number;
-    to?: number;
-    high?: number;
-    low?: number;
-    price?: number;
-    color?: string;
-    borderColor?: string;
-    opacity?: number;
-    label?: string;
-    active?: boolean;
-    [key: string]: unknown;
+  id?: string;
+  type?: string;
+  from?: number;
+  to?: number;
+  high?: number;
+  low?: number;
+  price?: number;
+  color?: string;
+  borderColor?: string;
+  opacity?: number;
+  label?: string;
+  active?: boolean;
+  [key: string]: unknown;
 }
 
 export interface AJVisualMarker {
-    id?: string;
-    time?: number;
-    price?: number;
-    position?: string;
-    color?: string;
-    shape?: string;
-    text?: string;
-    type?: string;
-    direction?: number;
-    [key: string]: unknown;
+  id?: string;
+  time?: number;
+  price?: number;
+  position?: string;
+  color?: string;
+  shape?: string;
+  text?: string;
+  type?: string;
+  direction?: number;
+  [key: string]: unknown;
 }
 
 export interface AJPriceLine {
-    type: string;
-    price: number;
-    color: string;
-    title: string;
+  type: string;
+  price: number;
+  color: string;
+  title: string;
 }
 
 export interface AJRuntimePanelData {
-    engineState: string;
-    direction: "LONG" | "SHORT" | "NONE";
-    tradeGrade: string;
-    confidence: number;
-    executionAllowed: boolean;
-    entryPrice: number | null;
-    stopLoss: number | null;
-    tp1: number | null;
-    tp2: number | null;
-    tp3: number | null;
-    reEntryPrice: number | null;
-    reEntryStopLoss: number | null;
-    tp1Hit?: boolean;
-    tp2Hit?: boolean;
-    tp3Hit?: boolean;
-    stopLossHit?: boolean;
-    trailingActive?: boolean;
-    trailingStop?: number | null;
-    trailingMode?: string;
-    showRRPosition?: boolean;
-    regime: string;
-    tradeScore: number;
-    symbol: string;
-    optionSymbol: string;
+  engineState: string;
+  direction: "LONG" | "SHORT" | "NONE";
+  tradeGrade: string;
+  confidence: number;
+  executionAllowed: boolean;
+  entryPrice: number | null;
+  stopLoss: number | null;
+  tp1: number | null;
+  tp2: number | null;
+  tp3: number | null;
+  reEntryPrice: number | null;
+  reEntryStopLoss: number | null;
+  tp1Hit?: boolean;
+  tp2Hit?: boolean;
+  tp3Hit?: boolean;
+  stopLossHit?: boolean;
+  trailingActive?: boolean;
+  trailingStop?: number | null;
+  trailingMode?: string;
+  showRRPosition?: boolean;
+  regime: string;
+  tradeScore: number;
+  symbol: string;
+  optionSymbol: string;
 }
 
-//==========================================================
 // INDICATOR RESULT
-//==========================================================
 
 export interface AJIndicatorResult {
 
-    //--------------------------------------------------
-    // LIFECYCLE
-    //--------------------------------------------------
+  // LIFECYCLE
 
-    lifecycleState: string | number;
+  lifecycleState: string | number;
 
-    //--------------------------------------------------
-    // ACTIVE MODE
-    //--------------------------------------------------
+  // ACTIVE MODE
 
-    tradeMode: string;
+  tradeMode: string;
 
-    //--------------------------------------------------
-    // PIPELINE
-    //--------------------------------------------------
+  // PIPELINE
 
-    context: AJContextResult;
+  context: AJContextResult;
 
-    authority: DecisionResult["authority"];
+  authority: DecisionResult["authority"];
 
-    state: DecisionResult["state"];
+  state: DecisionResult["state"];
 
-    option: DecisionResult["option"];
+  option: DecisionResult["option"];
 
-    decision: DecisionResult;
+  decision: DecisionResult;
 
-    execution: ExecutionResult;
-	
-	pipelineDiagnostics?: {
+  execution: ExecutionResult;
+
+  pipelineDiagnostics?: {
 
     context?: unknown;
 
@@ -382,164 +345,140 @@ export interface AJIndicatorResult {
 
     execution?: unknown;
 
-	};
+  };
 
-    //--------------------------------------------------
-    // SIGNALS
-    //--------------------------------------------------
+  // SIGNALS
 
-    direction: number;
+  direction: number;
 
-    dashboardDirection: number;
+  dashboardDirection: number;
 
-    longSignal: boolean;
+  longSignal: boolean;
 
-    shortSignal: boolean;
+  shortSignal: boolean;
 
-    tradeDirectionFinal: number;
+  tradeDirectionFinal: number;
 
-    //--------------------------------------------------
-    // CONFIDENCE (AJ v2)
-    //--------------------------------------------------
+  // CONFIDENCE (AJ Institutional)
 
-    confidenceLong?: number;
+  confidenceLong?: number;
 
-    confidenceShort?: number;
+  confidenceShort?: number;
 
-    confidenceValue?: number;
+  confidenceValue?: number;
 
-    confidenceGrade?: ConfidenceGrade;
+  confidenceGrade?: ConfidenceGrade;
 
-    tradeGrade?: TradeGrade;
+  tradeGrade?: TradeGrade;
 
-    riskQualified?: boolean;
+  riskQualified?: boolean;
 
-    riskGrade?: string;
+  riskGrade?: string;
 
-    marketState?: MarketState | string;
+  marketState?: MarketState | string;
 
-    marketRegime?: string;
+  marketRegime?: string;
 
-    orderFlowMode?: OrderFlowMode | string;
+  orderFlowMode?: OrderFlowMode | string;
 
-    //--------------------------------------------------
-    // LEGACY
-    //--------------------------------------------------
+  // LEGACY
 
-    tradeScore: number;
+  tradeScore: number;
 
-    confidence: number;
+  confidence: number;
 
-    executionAllowed: boolean;
+  executionAllowed: boolean;
 
-    canExecute: boolean;
+  canExecute: boolean;
 
-    //--------------------------------------------------
-    // LEVELS
-    //--------------------------------------------------
+  // LEVELS
 
-    entryPrice: number;
+  entryPrice: number;
 
-    stopLoss: number | null;
+  stopLoss: number | null;
 
-    tp1: number | null;
+  tp1: number | null;
 
-    tp2: number | null;
+  tp2: number | null;
 
-    tp3: number | null;
+  tp3: number | null;
 
-    //--------------------------------------------------
-    // RE-ENTRY
-    //--------------------------------------------------
+  // RE-ENTRY
 
-    reEntryPrice?: number | null;
+  reEntryPrice?: number | null;
 
-    reEntryStopLoss?: number | null;
+  reEntryStopLoss?: number | null;
 
-    // Trade-management view fields emitted by AJDecisionEngine.
-    tp1Hit?: boolean;
-    tp2Hit?: boolean;
-    tp3Hit?: boolean;
-    stopLossHit?: boolean;
-    trailingActive?: boolean;
-    trailingStop?: number | null;
-    trailingMode?: string;
-    showRRPosition?: boolean;
+  // Trade-management view fields emitted by AJDecisionEngine.
+  tp1Hit?: boolean;
+  tp2Hit?: boolean;
+  tp3Hit?: boolean;
+  stopLossHit?: boolean;
+  trailingActive?: boolean;
+  trailingStop?: number | null;
+  trailingMode?: string;
+  showRRPosition?: boolean;
 
-    //--------------------------------------------------
-    // OPTION
-    //--------------------------------------------------
+  // OPTION
 
-    optionSymbol: string;
+  optionSymbol: string;
 
-    optionType: string;
+  optionType: string;
 
-    strike: number;
+  strike: number;
 
-    //--------------------------------------------------
-    // DEBUG
-    //--------------------------------------------------
+  // DEBUG
 
-    debug?: AJDebugResult;
+  debug?: AJDebugResult;
 
-    //--------------------------------------------------
-    // RUNTIME
-    //--------------------------------------------------
+  // RUNTIME
 
-    runtimeResult?: AJRuntimeContext;
+  runtimeResult?: AJRuntimeContext;
 
-    decisionResult?: DecisionResult & { execution?: ExecutionResult; risk?: unknown };
+  decisionResult?: DecisionResult & { execution?: ExecutionResult; risk?: unknown; };
 
-    stats?: Record<string, unknown>;
+  stats?: Record<string, unknown>;
 
-    overlays?: Record<string, unknown>;
+  overlays?: Record<string, unknown>;
 
-    //--------------------------------------------------
-    // ZONES
-    //--------------------------------------------------
+  // ZONES
 
-    demandZones?: AJVisualZone[];
+  demandZones?: AJVisualZone[];
 
-    supplyZones?: AJVisualZone[];
+  supplyZones?: AJVisualZone[];
 
-    fvgZones?: AJVisualZone[];
+  fvgZones?: AJVisualZone[];
 
-    liquidityZones?: AJVisualZone[];
+  liquidityZones?: AJVisualZone[];
 
-    orderBlockZones?: AJVisualZone[];
+  orderBlockZones?: AJVisualZone[];
 
-    targetZones?: AJVisualZone[];
+  targetZones?: AJVisualZone[];
 
-    neutralZones?: AJVisualZone[];
+  neutralZones?: AJVisualZone[];
 
-    //--------------------------------------------------
-    // VISUALS
-    //--------------------------------------------------
+  // VISUALS
 
-    markers?: AJVisualMarker[];
+  markers?: AJVisualMarker[];
 
-    priceLines?: AJPriceLine[];
+  priceLines?: AJPriceLine[];
 
-    runtimePanel?: AJRuntimePanelData;
+  runtimePanel?: AJRuntimePanelData;
 
-    //--------------------------------------------------
-    // LEGACY INDICATORS
-    //--------------------------------------------------
+  // LEGACY INDICATORS
 
-    ema?: unknown[];
+  ema?: unknown[];
 
-    vwap?: unknown[];
+  vwap?: unknown[];
 
-    rsi?: unknown[];
+  rsi?: unknown[];
 
-    atr?: unknown[];
+  atr?: unknown[];
 
-    adx?: unknown[];
+  adx?: unknown[];
 
-    //--------------------------------------------------
-    // ENTRY
-    //--------------------------------------------------
+  // ENTRY
 
-    entryTime?: number;
+  entryTime?: number;
 
 }

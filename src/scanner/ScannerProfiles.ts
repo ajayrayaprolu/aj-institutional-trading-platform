@@ -1,4 +1,3 @@
-// File : src/scanner/ScannerProfiles.ts
 export interface ScannerProfile {
 
   name: string;

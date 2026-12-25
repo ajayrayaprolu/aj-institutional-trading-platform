@@ -1,6 +1,3 @@
-//=============================
-// File : src/strategyBacktest/Trade.ts
-//==============================
 export interface Trade {
 
   entryTime: number;
@@ -12,8 +9,8 @@ export interface Trade {
   exitPrice: number;
 
   side:
-    | "LONG"
-    | "SHORT";
+  | "LONG"
+  | "SHORT";
 
   pnl: number;
 

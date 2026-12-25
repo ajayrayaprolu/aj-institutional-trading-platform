@@ -1,7 +1,3 @@
-//===========================================================
-// File: src\strategyBuilder\strategytypes\StrategyCandle.ts
-//===========================================================
-
 import type { Candle } from "../../types/Candle";
 
 /**
@@ -11,11 +7,11 @@ import type { Candle } from "../../types/Candle";
 export type StrategyCandle = Candle;
 
 export type StrategyTimeframe =
-    | "1m"
-    | "3m"
-    | "5m"
-    | "10m"
-    | "15m"
-    | "30m"
-    | "1h"
-    | "1d";
+  | "1m"
+  | "3m"
+  | "5m"
+  | "10m"
+  | "15m"
+  | "30m"
+  | "1h"
+  | "1d";

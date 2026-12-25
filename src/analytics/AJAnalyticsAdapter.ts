@@ -1,7 +1,3 @@
-//============================================
-// File : src\analytics\AJAnalyticsAdapter.ts
-//============================================
-
 import {
   AnalyticsService
 } from "./AnalyticsService";

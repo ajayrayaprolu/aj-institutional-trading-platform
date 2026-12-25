@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * AIEngine.ts
  *
- * Path:
- * src/indicators/AJIndicator/ai/AIEngine.ts
  *
- * AJ v2 - Institutional AI Routing & Trade Qualification Engine
+ * AJ Institutional - Institutional AI Routing & Trade Qualification Engine
  *
  * Purpose
- * -------
- * AIEngine is the canonical AI routing engine of the AJ v2 institutional
+ * AIEngine is the canonical AI routing engine of the AJ Institutional
  * trading framework. It evaluates multiple institutional confirmations and
  * market-quality filters to produce an AI confidence score, determine the
  * preferred trade direction, and classify whether the current setup is
@@ -26,7 +21,6 @@
  * and classify trade quality from an institutional AI perspective.
  *
  * Responsibilities
- * ----------------
  * • Evaluate institutional long opportunities.
  * • Evaluate institutional short opportunities.
  * • Calculate AI confidence scores.
@@ -38,7 +32,6 @@
  * • Preserve deterministic routing behaviour.
  *
  * Functional Areas
- * ----------------
  *
  * Direction Evaluation
  * • Long score calculation.
@@ -67,14 +60,12 @@
  * • Weak premium rejection.
  *
  * Institutional Risk Filters
- * --------------------------
  * • Trap detection.
  * • Sideways market rejection.
  * • Weak structure rejection.
  * • Quality degradation penalties.
  *
  * AI Scoring Model
- * ----------------
  * The engine combines multiple institutional confirmations into separate
  * Long and Short AI scores before selecting the strongest directional bias.
  *
@@ -94,7 +85,6 @@
  * • Weak Premium Structure
  *
  * Routing Classification
- * ----------------------
  * SAFE ENTRY
  * • High-confidence institutional setup.
  * • Full execution permitted.
@@ -112,7 +102,6 @@
  * • No trade qualification.
  *
  * Inputs
- * ------
  * AIEngineInputs provides:
  *
  * • Trade direction context
@@ -126,7 +115,6 @@
  * • Institutional penalties
  *
  * Outputs
- * -------
  * AIEngineResult provides:
  *
  * Scoring
@@ -145,7 +133,6 @@
  * • Qualification reason
  *
  * Upstream Dependencies
- * ---------------------
  * AIEngine consumes normalized intelligence produced by:
  *
  * • ContextEngine
@@ -157,7 +144,6 @@
  * • AJRuntimeContextBuilder
  *
  * Downstream Consumers
- * --------------------
  * AIEngineResult is consumed by:
  *
  * • AIConfidenceEngine
@@ -168,7 +154,6 @@
  * • Execution Engine
  *
  * Design Principles
- * -----------------
  * • Single Responsibility Principle
  * • Pure AI routing engine
  * • Deterministic scoring
@@ -185,7 +170,6 @@
  * • Phase 15.5 compliant
  *
  * Institutional Features
- * ----------------------
  * • Multi-factor institutional scoring.
  * • Trend-weighted routing.
  * • VWAP confirmation.
@@ -201,7 +185,7 @@
  * • Fast Scalp classification.
  * • Core Pass evaluation.
  *
- * AJ v2 Pipeline
+ * AJ Institutional Pipeline
  *
  * ContextEngine
  *       │
@@ -239,7 +223,6 @@
  * Execution Engine
  *
  * Notes
- * -----
  * • AIEngine is not a machine learning model.
  * • It is a deterministic institutional routing engine based on weighted
  *   market confirmations.
@@ -256,428 +239,362 @@ import { AJLoggingGate } from "../debug/AJLoggingGate";
 
 export interface AIEngineInputs {
 
-    //--------------------------------------------------
-    // DIRECTION
-    //--------------------------------------------------
+  // DIRECTION
 
-    tradeDirectionFinal:number;
+  tradeDirectionFinal: number;
 
-    //--------------------------------------------------
-    // SCALPER TOGGLE
-    // RV-AI-01
-    //--------------------------------------------------
+  // SCALPER TOGGLE
+  // RV-AI-01
 
-    aiScalperEnabled?: boolean;
+  aiScalperEnabled?: boolean;
 
-	strategyProfile?:
-		"SAFE" |
-		"SWING" |
-		"SCALPER";
+  strategyProfile?:
+  "SAFE" |
+  "SWING" |
+  "SCALPER";
 
-    //--------------------------------------------------
-    // TREND
-    //--------------------------------------------------
+  // TREND
 
-    aiTrendLong:boolean;
-    aiTrendShort:boolean;
+  aiTrendLong: boolean;
+  aiTrendShort: boolean;
 
-    //--------------------------------------------------
-    // CONFIRMATION
-    //--------------------------------------------------
+  // CONFIRMATION
 
-    vwapBull:boolean;
-    vwapBear:boolean;
+  vwapBull: boolean;
+  vwapBear: boolean;
 
-    cvdBull:boolean;
-    cvdBear:boolean;
+  cvdBull: boolean;
+  cvdBear: boolean;
 
-    //--------------------------------------------------
-    // DISPLACEMENT
-    //--------------------------------------------------
+  // DISPLACEMENT
 
-    aiBullDisplacement:boolean;
-    aiBearDisplacement:boolean;
+  aiBullDisplacement: boolean;
+  aiBearDisplacement: boolean;
 
-    //--------------------------------------------------
-    // BREAK FOLLOW
-    //--------------------------------------------------
+  // BREAK FOLLOW
 
-    aiBreakFollowLong:boolean;
-    aiBreakFollowShort:boolean;
+  aiBreakFollowLong: boolean;
+  aiBreakFollowShort: boolean;
 
-    //--------------------------------------------------
-    // SWEEP FOLLOW
-    //--------------------------------------------------
+  // SWEEP FOLLOW
 
-    aiSweepThenLong:boolean;
-    aiSweepThenShort:boolean;
+  aiSweepThenLong: boolean;
+  aiSweepThenShort: boolean;
 
-    //--------------------------------------------------
-    // QUALITY FILTERS
-    //--------------------------------------------------
+  // QUALITY FILTERS
 
-    aiMarketQualityOk:boolean;
+  aiMarketQualityOk: boolean;
 
-    aiWeakBody:boolean;
+  aiWeakBody: boolean;
 
-    //--------------------------------------------------
-    // PENALTIES
-    //--------------------------------------------------
+  // PENALTIES
 
-    aiTrapDetected:boolean;
+  aiTrapDetected: boolean;
 
-    aiSideways:boolean;
+  aiSideways: boolean;
 
-    aiWeakPremium:boolean;
+  aiWeakPremium: boolean;
 
 }
 
 export interface AIEngineResult {
 
-    //--------------------------------------------------
-    // SCORES
-    //--------------------------------------------------
+  // SCORES
 
-    aiScoreLong:number;
+  aiScoreLong: number;
 
-    aiScoreShort:number;
+  aiScoreShort: number;
 
-    aiBestScore:number;
+  aiBestScore: number;
 
-    aiBestDir:number;
+  aiBestDir: number;
 
-    //--------------------------------------------------
-    // ROUTER
-    //--------------------------------------------------
+  // ROUTER
 
-    aiSafeEntry:boolean;
+  aiSafeEntry: boolean;
 
-    aiFastScalp:boolean;
+  aiFastScalp: boolean;
 
-    aiCorePass:boolean;
+  aiCorePass: boolean;
 
-    //--------------------------------------------------
-    // DEBUG
-    //--------------------------------------------------
+  // DEBUG
 
-    aiModeText:string;
+  aiModeText: string;
 
-    aiReasonText:string;
+  aiReasonText: string;
 
 }
 
 export class AIEngine {
 
-    //--------------------------------------------------
-    // AI ROUTER
-    //--------------------------------------------------
+  // AI ROUTER
 
-    evaluate(
+  evaluate(
 
-        input:AIEngineInputs
+    input: AIEngineInputs
 
-    ):AIEngineResult{
+  ): AIEngineResult {
 
-        let aiScoreLong=0;
+    let aiScoreLong = 0;
 
-        let aiScoreShort=0;
-		
-	    //--------------------------------------------------
-        // TREND
-        //--------------------------------------------------
+    let aiScoreShort = 0;
 
-        if (input.aiTrendLong)
-            aiScoreLong += 2;
+    // TREND
 
-        if (input.aiTrendShort)
-            aiScoreShort += 2;
+    if (input.aiTrendLong)
+      aiScoreLong += 2;
 
-        //--------------------------------------------------
-        // VWAP
-        //--------------------------------------------------
+    if (input.aiTrendShort)
+      aiScoreShort += 2;
 
-        if (input.vwapBull)
-            aiScoreLong += 1;
+    // VWAP
 
-        if (input.vwapBear)
-            aiScoreShort += 1;
+    if (input.vwapBull)
+      aiScoreLong += 1;
 
-        //--------------------------------------------------
-        // CVD
-        //--------------------------------------------------
+    if (input.vwapBear)
+      aiScoreShort += 1;
 
-        if (input.cvdBull)
-            aiScoreLong += 1;
+    // CVD
 
-        if (input.cvdBear)
-            aiScoreShort += 1;
+    if (input.cvdBull)
+      aiScoreLong += 1;
 
-        //--------------------------------------------------
-        // DISPLACEMENT
-        //--------------------------------------------------
+    if (input.cvdBear)
+      aiScoreShort += 1;
 
-        if (input.aiBullDisplacement)
-            aiScoreLong += 2;
+    // DISPLACEMENT
 
-        if (input.aiBearDisplacement)
-            aiScoreShort += 2;
+    if (input.aiBullDisplacement)
+      aiScoreLong += 2;
 
-        //--------------------------------------------------
-        // BREAK FOLLOW
-        //--------------------------------------------------
+    if (input.aiBearDisplacement)
+      aiScoreShort += 2;
 
-        if (input.aiBreakFollowLong)
-            aiScoreLong += 1;
+    // BREAK FOLLOW
 
-        if (input.aiBreakFollowShort)
-            aiScoreShort += 1;
+    if (input.aiBreakFollowLong)
+      aiScoreLong += 1;
 
-        //--------------------------------------------------
-        // SWEEP FOLLOW
-        //--------------------------------------------------
+    if (input.aiBreakFollowShort)
+      aiScoreShort += 1;
 
-        if (input.aiSweepThenLong)
-            aiScoreLong += 1;
+    // SWEEP FOLLOW
 
-        if (input.aiSweepThenShort)
-            aiScoreShort += 1;
+    if (input.aiSweepThenLong)
+      aiScoreLong += 1;
 
-        //--------------------------------------------------
-        // MARKET QUALITY
-        //--------------------------------------------------
+    if (input.aiSweepThenShort)
+      aiScoreShort += 1;
 
-        if (input.aiMarketQualityOk) {
+    // MARKET QUALITY
 
-            if (aiScoreLong >= aiScoreShort)
-                aiScoreLong += 1;
-            else
-                aiScoreShort += 1;
+    if (input.aiMarketQualityOk) {
 
-        }
+      if (aiScoreLong >= aiScoreShort)
+        aiScoreLong += 1;
+      else
+        aiScoreShort += 1;
 
-        //--------------------------------------------------
-        // TRAP PENALTY
-        //--------------------------------------------------
-
-        if (input.aiTrapDetected) {
-
-            aiScoreLong -= 3;
-            aiScoreShort -= 3;
-
-        }
-
-        //--------------------------------------------------
-        // SIDEWAYS PENALTY
-        //--------------------------------------------------
-
-        if (input.aiSideways) {
-
-            aiScoreLong -= 2;
-            aiScoreShort -= 2;
-
-        }
-
-        //--------------------------------------------------
-        // WEAK BODY PENALTY
-        //--------------------------------------------------
-
-        if (input.aiWeakBody) {
-
-            aiScoreLong -= 1;
-            aiScoreShort -= 1;
-
-        }
-
-        //--------------------------------------------------
-        // WEAK PREMIUM PENALTY
-        //--------------------------------------------------
-
-        if (input.aiWeakPremium) {
-
-            aiScoreLong -= 1;
-            aiScoreShort -= 1;
-
-        }
-
-        //--------------------------------------------------
-        // CLAMP
-        //--------------------------------------------------
-
-        aiScoreLong =
-            Math.max(
-                0,
-                aiScoreLong
-            );
-
-        aiScoreShort =
-            Math.max(
-                0,
-                aiScoreShort
-            );
-
-        //--------------------------------------------------
-        // BEST SCORE
-        //--------------------------------------------------
-
-        const aiBestScore =
-
-            Math.max(
-
-                aiScoreLong,
-
-                aiScoreShort
-
-            );
-
-        //--------------------------------------------------
-        // DIRECTION
-        //--------------------------------------------------
-
-        const aiBestDir =
-
-            aiScoreLong > aiScoreShort
-
-                ? 1
-
-                : aiScoreShort > aiScoreLong
-
-                    ? -1
-
-                    : input.tradeDirectionFinal;
-
-        //--------------------------------------------------
-        // ROUTER
-        //
-        // RV-AI-01
-        // Pine gates aiFastScalp behind the "AI SCALPER"
-        // toggle (aiAllowFastScalp) - previously this was
-        // pure score-band, so the checkbox did nothing.
-        // aiCorePass threshold is ALSO relaxed when scalper
-        // is enabled (5 -> 3) - this part is not a literal
-        // Pine port; it's the same fix pattern as SMCEngine's
-        // profile-based confirmation count, addressing the
-        // observed symptom that AI mode rarely qualifies at
-        // all under our smoothed/synthetic-CVD-influenced
-        // inputs unless scalper relaxation is active.
-        //--------------------------------------------------
-
-		const profile =
-			input.strategyProfile ??
-			"SCALPER";
-		
-		const aiSafeEntryThreshold =
-			profile === "SAFE"
-				? 9
-				: profile === "SWING"
-					? 8
-					: 8;
-		
-		const aiCorePassThreshold =
-			input.aiScalperEnabled
-				? 3
-				: profile === "SAFE"
-					? 6
-					: profile === "SWING"
-						? 5
-						: 4;
-		
-		const aiSafeEntry =
-			aiBestScore >= aiSafeEntryThreshold;
-		
-		const aiFastScalp =
-			profile === "SCALPER" &&
-			!!input.aiScalperEnabled &&
-			!input.aiTrapDetected &&
-			aiBestScore >= 5 &&
-			aiBestScore < aiSafeEntryThreshold;
-
-        const aiCorePass =
-
-            aiBestScore >= aiCorePassThreshold;
-
-        //--------------------------------------------------
-        // MODE
-        //--------------------------------------------------
-
-        let aiModeText =
-
-            "BLOCK";
-
-        if (aiSafeEntry)
-
-            aiModeText = "SAFE ENTRY";
-
-        else if (aiFastScalp)
-
-            aiModeText = "FAST SCALP";
-
-        else if (aiBestScore >= 2)
-
-            aiModeText = "WAIT";
-
-        //--------------------------------------------------
-        // REASON
-        //--------------------------------------------------
-
-        let aiReasonText =
-
-            aiModeText;
-
-        if (input.aiTrapDetected)
-
-            aiReasonText = "TRAP";
-
-        else if (input.aiSideways)
-
-            aiReasonText = "SIDEWAYS";
-
-        else if (input.aiWeakPremium)
-
-            aiReasonText = "WEAK PREMIUM";
-
-        else if (input.aiWeakBody)
-
-            aiReasonText = "WEAK BODY";
-      
-        //--------------------------------------------------
-        // RV-AI-01 TRACE
-        //
-        // AIEngine previously had zero console tracing,
-        // unlike SMCEngine's smcReason. Adding parity so
-        // both are equally visible with logging/tracing on.
-        //--------------------------------------------------
-
-		AJLoggingGate.log(
-			"[AI ENGINE]",
-			{
-				aiScoreLong,
-				aiScoreShort,
-				aiBestScore,
-				aiBestDir,
-				aiScalperEnabled: !!input.aiScalperEnabled,
-				aiCorePassThreshold,
-				aiCorePass,
-				aiFastScalp,
-				aiSafeEntry,
-				aiModeText
-			}
-		);
-
-        //--------------------------------------------------
-        // RESULT
-        //--------------------------------------------------
-        
-        return {
-        
-            aiScoreLong,
-            aiScoreShort,
-            aiBestScore,
-            aiBestDir,
-            aiSafeEntry,
-            aiFastScalp,
-            aiCorePass,
-            aiModeText,
-            aiReasonText
-        };
     }
+
+    // TRAP PENALTY
+
+    if (input.aiTrapDetected) {
+
+      aiScoreLong -= 3;
+      aiScoreShort -= 3;
+
+    }
+
+    // SIDEWAYS PENALTY
+
+    if (input.aiSideways) {
+
+      aiScoreLong -= 2;
+      aiScoreShort -= 2;
+
+    }
+
+    // WEAK BODY PENALTY
+
+    if (input.aiWeakBody) {
+
+      aiScoreLong -= 1;
+      aiScoreShort -= 1;
+
+    }
+
+    // WEAK PREMIUM PENALTY
+
+    if (input.aiWeakPremium) {
+
+      aiScoreLong -= 1;
+      aiScoreShort -= 1;
+
+    }
+
+    // CLAMP
+
+    aiScoreLong =
+      Math.max(
+        0,
+        aiScoreLong
+      );
+
+    aiScoreShort =
+      Math.max(
+        0,
+        aiScoreShort
+      );
+
+    // BEST SCORE
+
+    const aiBestScore =
+
+      Math.max(
+
+        aiScoreLong,
+
+        aiScoreShort
+
+      );
+
+    // DIRECTION
+
+    const aiBestDir =
+
+      aiScoreLong > aiScoreShort
+
+        ? 1
+
+        : aiScoreShort > aiScoreLong
+
+          ? -1
+
+          : input.tradeDirectionFinal;
+
+    // ROUTER
+    // RV-AI-01
+    // Pine gates aiFastScalp behind the "AI SCALPER"
+    // toggle (aiAllowFastScalp) - previously this was
+    // pure score-band, so the checkbox did nothing.
+    // aiCorePass threshold is ALSO relaxed when scalper
+    // is enabled (5 -> 3) - this part is not a literal
+    // Pine port; it's the same fix pattern as SMCEngine's
+    // profile-based confirmation count, addressing the
+    // observed symptom that AI mode rarely qualifies at
+    // all under our smoothed/synthetic-CVD-influenced
+    // inputs unless scalper relaxation is active.
+
+    const profile =
+      input.strategyProfile ??
+      "SCALPER";
+
+    const aiSafeEntryThreshold =
+      profile === "SAFE"
+        ? 9
+        : profile === "SWING"
+          ? 8
+          : 8;
+
+    const aiCorePassThreshold =
+      input.aiScalperEnabled
+        ? 3
+        : profile === "SAFE"
+          ? 6
+          : profile === "SWING"
+            ? 5
+            : 4;
+
+    const aiSafeEntry =
+      aiBestScore >= aiSafeEntryThreshold;
+
+    const aiFastScalp =
+      profile === "SCALPER" &&
+      !!input.aiScalperEnabled &&
+      !input.aiTrapDetected &&
+      aiBestScore >= 5 &&
+      aiBestScore < aiSafeEntryThreshold;
+
+    const aiCorePass =
+
+      aiBestScore >= aiCorePassThreshold;
+
+    // MODE
+
+    let aiModeText =
+
+      "BLOCK";
+
+    if (aiSafeEntry)
+
+      aiModeText = "SAFE ENTRY";
+
+    else if (aiFastScalp)
+
+      aiModeText = "FAST SCALP";
+
+    else if (aiBestScore >= 2)
+
+      aiModeText = "WAIT";
+
+    // REASON
+
+    let aiReasonText =
+
+      aiModeText;
+
+    if (input.aiTrapDetected)
+
+      aiReasonText = "TRAP";
+
+    else if (input.aiSideways)
+
+      aiReasonText = "SIDEWAYS";
+
+    else if (input.aiWeakPremium)
+
+      aiReasonText = "WEAK PREMIUM";
+
+    else if (input.aiWeakBody)
+
+      aiReasonText = "WEAK BODY";
+
+    // RV-AI-01 TRACE
+    // AIEngine previously had zero console tracing,
+    // unlike SMCEngine's smcReason. Adding parity so
+    // both are equally visible with logging/tracing on.
+
+    AJLoggingGate.log(
+      "[AI ENGINE]",
+      {
+        aiScoreLong,
+        aiScoreShort,
+        aiBestScore,
+        aiBestDir,
+        aiScalperEnabled: !!input.aiScalperEnabled,
+        aiCorePassThreshold,
+        aiCorePass,
+        aiFastScalp,
+        aiSafeEntry,
+        aiModeText
+      }
+    );
+
+    // RESULT
+
+    return {
+
+      aiScoreLong,
+      aiScoreShort,
+      aiBestScore,
+      aiBestDir,
+      aiSafeEntry,
+      aiFastScalp,
+      aiCorePass,
+      aiModeText,
+      aiReasonText
+    };
+  }
 }

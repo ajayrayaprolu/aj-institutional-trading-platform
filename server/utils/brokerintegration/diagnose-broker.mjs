@@ -1,7 +1,5 @@
 #!/usr/bin/env node
-// File : server/utils/brokerintegration/diagnose-broker.mjs
 // Run  : node server\utils\brokerintegration\diagnose-broker.mjs [broker]        (default: dhan)
-//
 // 1. Checks that the broker is really wired in the LIVE files (server + src) and that every new module loads.
 // 2. REPLAYS the "Save configuration" request (PUT /api/config...) through the real brokerConfigRoutes.js router
 //    for several user types, against a TEMPORARY COPY of aj-auth.sqlite, and prints the exact server-side error.
@@ -26,8 +24,8 @@ const short = (v) => String(v ?? "").slice(0, 8) + "…";
 //------------------------------------------------------------------ 1. static wiring checks on the live files
 console.log(`\n=== 1. Is "${id}" wired in the live files? ===`);
 const files = [`server/${id}/token.js`, `server/${id}/websocket.js`, `server/${id}/history.js`, `server/${id}/symbolMaster.js`, `server/${id}/${Pascal}Feed.js`,
-  `server/${id}/${Pascal}ContractDatabase.js`, `server/${id}/${Pascal}CandleDatabase.js`, `server/${id}/optionsRoute.js`, `server/${id}/equitySearchRoute.js`,
-  `server/brokerexecution/brokers/${Pascal}ExecutionAdapter.js`, `server/brokerexecution/${id}OrderMapping.js`, `server/oiProfile/${id}Oi.js`];
+`server/${id}/${Pascal}ContractDatabase.js`, `server/${id}/${Pascal}CandleDatabase.js`, `server/${id}/optionsRoute.js`, `server/${id}/equitySearchRoute.js`,
+`server/brokerexecution/brokers/${Pascal}ExecutionAdapter.js`, `server/brokerexecution/${id}OrderMapping.js`, `server/oiProfile/${id}Oi.js`];
 const missing = files.filter((f) => !fs.existsSync(path.join(ROOT, f)));
 missing.length ? bad(`missing files: ${missing.join(", ")}`) : ok(`all ${files.length} broker files exist`);
 const checks = [
@@ -64,7 +62,7 @@ console.log(`\n=== 2. Do the ${id} modules load? ===`);
 process.chdir(ROOT);
 if (!process.env.AJ_CONFIG_ENCRYPTION_KEY) { const m = (read(".env") ?? "").match(/^\s*AJ_CONFIG_ENCRYPTION_KEY\s*=\s*(.*)$/m); if (m) process.env.AJ_CONFIG_ENCRYPTION_KEY = m[1].trim().replace(/^["']|["']$/g, ""); }
 const origLog = console.log, origInfo = console.info, origWarn = console.warn;
-const quiet = (fn) => async (...a) => { console.log = console.info = console.warn = () => {}; try { return await fn(...a); } finally { console.log = origLog; console.info = origInfo; console.warn = origWarn; } };
+const quiet = (fn) => async (...a) => { console.log = console.info = console.warn = () => { }; try { return await fn(...a); } finally { console.log = origLog; console.info = origInfo; console.warn = origWarn; } };
 for (const f of files.filter((x) => x.endsWith(".js"))) {
   try { await quiet(() => import(pathToFileURL(path.join(ROOT, f)).href))(); ok(f); }
   catch (e) { bad(`${f}: ${String(e.message).split("\n")[0].slice(0, 200)}`); }
@@ -102,8 +100,10 @@ for (const p of personas) {
   const saved = console.error; console.error = (...a) => errors.push(a.map(String).join(" "));
   const result = await new Promise((resolve) => {
     const req = { method: "PUT", url: "/", originalUrl: "/", baseUrl: "", headers: {}, query: {}, body: { values: sampleValues }, ajUser: p.user, user: p.user, params: {}, get() { return undefined; } };
-    const res = { statusCode: 200, body: null, headers: {}, set(k, v) { this.headers[k] = v; return this; }, header(k, v) { return this.set(k, v); }, status(c) { this.statusCode = c; return this; },
-      json(b) { this.body = b; resolve({ status: this.statusCode, body: b }); return this; }, send(b) { resolve({ status: this.statusCode, body: b }); return this; }, end() { resolve({ status: this.statusCode, body: this.body }); return this; } };
+    const res = {
+      statusCode: 200, body: null, headers: {}, set(k, v) { this.headers[k] = v; return this; }, header(k, v) { return this.set(k, v); }, status(c) { this.statusCode = c; return this; },
+      json(b) { this.body = b; resolve({ status: this.statusCode, body: b }); return this; }, send(b) { resolve({ status: this.statusCode, body: b }); return this; }, end() { resolve({ status: this.statusCode, body: this.body }); return this; }
+    };
     setTimeout(() => resolve({ status: "timeout", body: null }), 8000);
     try { router.handle(req, res, (err) => resolve({ status: "next", body: err ? String(err.message ?? err) : "no route matched" })); }
     catch (e) { resolve({ status: "threw", body: String(e.message ?? e) }); }

@@ -1,13 +1,12 @@
-// File : src/scanner/MultiFactorDecisionEngine.ts
 import type {
   ScanResult
 }
-from "./ScannerTypes";
+  from "./ScannerTypes";
 
 import {
   InstitutionalCompositeEngine
 }
-from "./InstitutionalCompositeEngine";
+  from "./InstitutionalCompositeEngine";
 
 export class MultiFactorDecisionEngine {
 

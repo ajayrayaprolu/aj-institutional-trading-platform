@@ -1,8 +1,6 @@
-//====================================
 // \src\runtime\StrategyRegistry.ts
-//====================================
 
-import {StrategyRuntime} from "./StrategyRuntime";
+import { StrategyRuntime } from "./StrategyRuntime";
 
 export class StrategyRegistry {
 
@@ -46,4 +44,3 @@ export class StrategyRegistry {
   }
 
 }
-

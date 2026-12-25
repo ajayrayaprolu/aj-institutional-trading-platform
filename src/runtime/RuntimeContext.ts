@@ -5,187 +5,157 @@
 //AJRuntimeContext = enriched institutional/AI context.
 //RuntimeResult = final pipeline output that references AJRuntimeContext.
 
-//======================================================
 // RuntimeContext.ts
 // Base Platform Runtime Contract
-//======================================================
 
 import type { Candle } from "../types/Candle";
 import { EngineState } from "../core/EngineState";
 
 export interface RuntimeContext {
 
-    //--------------------------------------------------
-    // MARKET
-    //--------------------------------------------------
+  // MARKET
 
-    chartId: string;
-    symbol: string;
-    timeframe: string;
-    datasource: string;
+  chartId: string;
+  symbol: string;
+  timeframe: string;
+  datasource: string;
 
-    //--------------------------------------------------
-    // CANDLE DATA
-    //--------------------------------------------------
+  // CANDLE DATA
 
-    candles: Candle[];
-    current: Candle;
-    previous: Candle;
+  candles: Candle[];
+  current: Candle;
+  previous: Candle;
 
-    //--------------------------------------------------
-    // BAR INFORMATION
-    //--------------------------------------------------
+  // BAR INFORMATION
 
-    barIndex: number;
-    timestamp: number;
+  barIndex: number;
+  timestamp: number;
 
-    //--------------------------------------------------
-    // CURRENT OHLCV
-    //--------------------------------------------------
+  // CURRENT OHLCV
 
-    open: number;
-    high: number;
-    low: number;
-    close: number;
-    volume: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
-    
-    tradeDirection: number;
-    
-    entryPrice: number;
-    
-    stopLoss: number;
-    
-    slPrice: number;
-    
-    takeProfit1: number;
-    takeProfit2: number;
-    takeProfit3: number;
-    
-    tp1: number;
-    tp2: number;
-    tp3: number;
-    
-    currentPrice: number;
-    
-    positionSize: number;
-    
-    positionOpen: boolean;
-    
-    inPosition: boolean;
-    
-    //--------------------------------------------------
-    // RISK
-    //--------------------------------------------------
-    
-    atr: number;
-    
-    riskATR: number;
-    
-    slBuffer: number;
-    
-    tp1RR: number;
-    tp2RR: number;
-    tp3RR: number;
+  // POSITION
 
-    //--------------------------------------------------
-    // OPTIONS
-    //--------------------------------------------------
+  tradeDirection: number;
 
-    isOptionsMode: boolean;
-    isOptionChart: boolean;
-    isMirrorOptionChart: boolean;
+  entryPrice: number;
 
-    underlying: string;
-	expiry: string;
-    strike: number;
-    strikeStep: number;
+  stopLoss: number;
 
-    currentOptionType: string;
+  slPrice: number;
 
-    greekExecOk: boolean;
-    greekOptionMode: boolean;
+  takeProfit1: number;
+  takeProfit2: number;
+  takeProfit3: number;
 
-    //--------------------------------------------------
-    // RUNTIME FLAGS
-    //--------------------------------------------------
+  tp1: number;
+  tp2: number;
+  tp3: number;
 
-    enableAITradeSafety: boolean;
-    enableAISMCMode: boolean;
+  currentPrice: number;
 
-    tradeLifecycleLocked: boolean;
+  positionSize: number;
 
-    useVWAP: boolean;
-    useCVD: boolean;
+  positionOpen: boolean;
 
-    //--------------------------------------------------
-    // SESSION
-    //--------------------------------------------------
+  inPosition: boolean;
 
-    sessionName: string;
+  // RISK
 
-    sessionOpen: boolean;
+  atr: number;
 
-    sessionHigh: number;
-    sessionLow: number;
+  riskATR: number;
 
-    dayHigh: number;
-    dayLow: number;
+  slBuffer: number;
 
-    marketOpen: boolean;
-    marketClose: boolean;
+  tp1RR: number;
+  tp2RR: number;
+  tp3RR: number;
 
-    //--------------------------------------------------
-    // PLATFORM / BROKER
-    //--------------------------------------------------
+  // OPTIONS
 
-    exchange: string;
-    broker: string;
-    accountId: string;
+  isOptionsMode: boolean;
+  isOptionChart: boolean;
+  isMirrorOptionChart: boolean;
 
-    currency: string;
+  underlying: string;
+  expiry: string;
+  strike: number;
+  strikeStep: number;
 
-    tickSize: number;
-    lotSize: number;
-    pointValue: number;
+  currentOptionType: string;
 
-    pricePrecision: number;
-    quantityPrecision: number;
+  greekExecOk: boolean;
+  greekOptionMode: boolean;
 
-    //--------------------------------------------------
-    // ORDER
-    //--------------------------------------------------
+  // RUNTIME FLAGS
 
-    orderId: string;
+  enableAITradeSafety: boolean;
+  enableAISMCMode: boolean;
 
-    orderActive: boolean;
-    orderFilled: boolean;
-    orderCancelled: boolean;
+  tradeLifecycleLocked: boolean;
 
-    //--------------------------------------------------
-    // POSITION STATE
-    //--------------------------------------------------
+  useVWAP: boolean;
+  useCVD: boolean;
 
-    positionSide: number;
+  // SESSION
 
-    unrealizedPnL: number;
-    realizedPnL: number;
+  sessionName: string;
 
-    //--------------------------------------------------
-    // PLATFORM ENGINE STATE
-    //--------------------------------------------------
-    
-    state: EngineState;
-    
-    engineState: EngineState;
+  sessionOpen: boolean;
 
-    //--------------------------------------------------
-    // EXTENSIONS
-    //--------------------------------------------------
+  sessionHigh: number;
+  sessionLow: number;
 
-    metadata?: Record<string, unknown>;
-    tags?: string[];
+  dayHigh: number;
+  dayLow: number;
+
+  marketOpen: boolean;
+  marketClose: boolean;
+
+  // PLATFORM / BROKER
+
+  exchange: string;
+  broker: string;
+  accountId: string;
+
+  currency: string;
+
+  tickSize: number;
+  lotSize: number;
+  pointValue: number;
+
+  pricePrecision: number;
+  quantityPrecision: number;
+
+  // ORDER
+
+  orderId: string;
+
+  orderActive: boolean;
+  orderFilled: boolean;
+  orderCancelled: boolean;
+
+  // POSITION STATE
+
+  positionSide: number;
+
+  unrealizedPnL: number;
+  realizedPnL: number;
+
+  // PLATFORM ENGINE STATE
+
+  state: EngineState;
+
+  engineState: EngineState;
+
+  // EXTENSIONS
+
+  metadata?: Record<string, unknown>;
+  tags?: string[];
 }

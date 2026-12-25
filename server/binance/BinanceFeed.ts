@@ -1,19 +1,12 @@
-//==========================================
-// server/binance/BinanceFeed.ts
-//
 // Binance unified market-data feed.
-// 
 // Supports:
 //   1. Binance Spot
 //   2. Binance USDⓈ-M Futures
-//
 // Examples:
-//
 //   BTCUSDT -> spot
 //   ETHUSDT -> spot
 //   BTCUSDT -> futures
 //   XAUUSDT -> futures
-//
 //                         Binance
 //                            │
 //             ┌──────────────┼──────────────┐
@@ -27,505 +20,440 @@
 //    stream.binance.com fstream.binance.com │
 //             │              │              │
 //          BTCUSDT        XAUUSDT         BTCUSD
-//          ETHUSDT        BTCUSDT 
+//          ETHUSDT        BTCUSDT
 //          BNBUSDT        ETHUSDT
-//==========================================
 
 import axios from "axios";
 import type { Candle } from "../../src/types/Candle";
 import { aggregateCandles } from "../utils/candleAggregation.ts";
 
-
-//==========================================
 // TYPES
-//==========================================
 
 export type BinanceMarket =
-    | "spot"
-    | "futures";
+  | "spot"
+  | "futures";
 
-
-//==========================================
 // ENDPOINTS
-//==========================================
 
 const SPOT_API =
-    "https://api.binance.com";
+  "https://api.binance.com";
 
 const FUTURES_API =
-    "https://fapi.binance.com";
-
+  "https://fapi.binance.com";
 
 const SPOT_WS =
-    "wss://stream.binance.com:9443/ws";
+  "wss://stream.binance.com:9443/ws";
 
 const FUTURES_WS =
-    "wss://fstream.binance.com/ws";
+  "wss://fstream.binance.com/ws";
 
-
-//==========================================
 // INTERVAL MAP
-//==========================================
 
 const INTERVAL_MAP: Record<string, string> = {
 
-    "1m": "1m",
-    "3m": "3m",
-    "5m": "5m",
-    "10m": "5m",
-    "15m": "15m",
-    "30m": "30m",
+  "1m": "1m",
+  "3m": "3m",
+  "5m": "5m",
+  "10m": "5m",
+  "15m": "15m",
+  "30m": "30m",
 
-    "1h": "1h",
-    "2h": "2h",
-    "4h": "4h",
-    "6h": "6h",
-    "8h": "8h",
-    "12h": "12h",
+  "1h": "1h",
+  "2h": "2h",
+  "4h": "4h",
+  "6h": "6h",
+  "8h": "8h",
+  "12h": "12h",
 
-    "1d": "1d",
-    "3d": "3d",
+  "1d": "1d",
+  "3d": "3d",
 
-    "1w": "1w",
+  "1w": "1w",
 
-    "1M": "1M"
+  "1M": "1M"
 };
 
-
-//==========================================
 // SYMBOL NORMALIZATION
-//==========================================
 
 function resolveBinanceSymbol(
-    symbol: string
+  symbol: string
 ): string {
 
-    return String(symbol ?? "")
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/g, "");
+  return String(symbol ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
 }
 
-
-//==========================================
 // INTERVAL NORMALIZATION
-//==========================================
 
 function resolveInterval(
-    timeframe: string
+  timeframe: string
 ): string {
 
-    return (
-        INTERVAL_MAP[timeframe] ??
-        "1m"
-    );
+  return (
+    INTERVAL_MAP[timeframe] ??
+    "1m"
+  );
 }
 
-
-//==========================================
 // MARKET NORMALIZATION
-//==========================================
 
 function resolveMarket(
-    market?: BinanceMarket
+  market?: BinanceMarket
 ): BinanceMarket {
 
-    if (
-        String(market).toLowerCase() ===
-        "futures"
-    ) {
+  if (
+    String(market).toLowerCase() ===
+    "futures"
+  ) {
 
-        return "futures";
-    }
+    return "futures";
+  }
 
-    return "spot";
+  return "spot";
 }
 
-
-//==========================================
 // API URL
-//==========================================
 
 function getApiBase(
-    market: BinanceMarket
+  market: BinanceMarket
 ): string {
 
-    return market === "futures"
-        ? FUTURES_API
-        : SPOT_API;
+  return market === "futures"
+    ? FUTURES_API
+    : SPOT_API;
 }
 
-
-//==========================================
 // WEBSOCKET URL
-//==========================================
 
 function getWebSocketBase(
-    market: BinanceMarket
+  market: BinanceMarket
 ): string {
 
-    return market === "futures"
-        ? FUTURES_WS
-        : SPOT_WS;
+  return market === "futures"
+    ? FUTURES_WS
+    : SPOT_WS;
 }
 
-
-//==========================================
 // KLINE MAPPER
-//==========================================
 
 type BinanceKline = readonly [number | string, number | string, number | string, number | string, number | string, number | string];
 
 function mapKline(
-    k: BinanceKline
+  k: BinanceKline
 ): Candle {
 
-    return {
+  return {
 
-        time:
-            Math.floor(
-                Number(k[0]) / 1000
-            ),
+    time:
+      Math.floor(
+        Number(k[0]) / 1000
+      ),
 
-        open:
-            Number(k[1]),
+    open:
+      Number(k[1]),
 
-        high:
-            Number(k[2]),
+    high:
+      Number(k[2]),
 
-        low:
-            Number(k[3]),
+    low:
+      Number(k[3]),
 
-        close:
-            Number(k[4]),
+    close:
+      Number(k[4]),
 
-        volume:
-            Number(k[5])
-    };
+    volume:
+      Number(k[5])
+  };
 }
 
-
-//==========================================
 // BINANCE FEED
-//==========================================
 
 export class BinanceFeed {
 
-    private ws?: WebSocket;
+  private ws?: WebSocket;
 
+  // GET HISTORY
 
-    //==========================================
-    // GET HISTORY
-    //==========================================
+  async getHistory(
+    symbol: string,
+    timeframe: string = "1m",
+    market: BinanceMarket = "spot"
+  ): Promise<Candle[]> {
 
-    async getHistory(
-        symbol: string,
-        timeframe: string = "1m",
-        market: BinanceMarket = "spot"
-    ): Promise<Candle[]> {
+    const pair =
+      resolveBinanceSymbol(symbol);
 
-        const pair =
-            resolveBinanceSymbol(symbol);
+    const interval =
+      resolveInterval(timeframe);
 
-        const interval =
-            resolveInterval(timeframe);
+    const resolvedMarket =
+      resolveMarket(market);
 
-        const resolvedMarket =
-            resolveMarket(market);
+    if (!pair) {
 
-        if (!pair) {
+      return [];
+    }
 
-            return [];
-        }
+    const baseUrl =
+      getApiBase(
+        resolvedMarket
+      );
 
+    const endpoint =
+      resolvedMarket === "futures"
+        ? "/fapi/v1/klines"
+        : "/api/v3/klines";
 
-        const baseUrl =
-            getApiBase(
-                resolvedMarket
-            );
+    console.log(
+      `[BINANCE ${resolvedMarket.toUpperCase()}] ` +
+      `History: ${pair} ${interval}`
+    );
 
+    try {
 
-        const endpoint =
-            resolvedMarket === "futures"
-                ? "/fapi/v1/klines"
-                : "/api/v3/klines";
+      const response =
+        await axios.get(
+          `${baseUrl}${endpoint}`,
+          {
+            timeout: 10000,
 
+            params: {
 
-        console.log(
-            `[BINANCE ${resolvedMarket.toUpperCase()}] ` +
-            `History: ${pair} ${interval}`
+              symbol: pair,
+
+              interval,
+
+              limit: 1000
+            }
+          }
         );
 
+      if (
+        !Array.isArray(
+          response.data
+        )
+      ) {
+
+        console.error(
+          "[BINANCE] Invalid kline response:",
+          response.data
+        );
+
+        return [];
+      }
+
+      const candles =
+        response.data
+          .map(mapKline)
+          .filter(
+            (candle: Candle) =>
+              Number.isFinite(
+                candle.time
+              ) &&
+
+              Number.isFinite(
+                candle.open
+              ) &&
+
+              Number.isFinite(
+                candle.high
+              ) &&
+
+              Number.isFinite(
+                candle.low
+              ) &&
+
+              Number.isFinite(
+                candle.close
+              )
+          );
+
+      console.log(
+        `[BINANCE ${resolvedMarket.toUpperCase()}] ` +
+        `${pair}: ${candles.length} candles`
+      );
+
+      return timeframe === "10m"
+        ? aggregateCandles(candles, 10)
+        : candles;
+
+    } catch (error: unknown) {
+      const apiError = error && typeof error === "object"
+        ? error as { response?: { status?: unknown; data?: { details?: unknown;[key: string]: unknown; }; }; message?: unknown; }
+        : undefined;
+
+      console.error(
+        `[BINANCE ${resolvedMarket.toUpperCase()} ` +
+        `HISTORY ERROR]`,
+        {
+
+          symbol: pair,
+
+          timeframe: interval,
+
+          status:
+            apiError?.response?.status,
+
+          data:
+            apiError?.response?.data,
+
+          message:
+            apiError?.message ?? (error instanceof Error ? error.message : String(error))
+        }
+      );
+
+      return [];
+    }
+  }
+
+  // SUBSCRIBE
+
+  subscribe(
+    symbol: string,
+    callback: (
+      candle: Candle
+    ) => void,
+    timeframe: string = "1m",
+    market: BinanceMarket = "spot"
+  ): void {
+
+    const pair =
+      resolveBinanceSymbol(symbol)
+        .toLowerCase();
+
+    const interval =
+      resolveInterval(timeframe);
+
+    const resolvedMarket =
+      resolveMarket(market);
+
+    if (!pair) {
+
+      return;
+    }
+
+    this.disconnect();
+
+    const wsBase =
+      getWebSocketBase(
+        resolvedMarket
+      );
+
+    const wsUrl =
+      `${wsBase}/` +
+      `${pair}@kline_${interval}`;
+
+    console.log(
+      `[BINANCE ${resolvedMarket.toUpperCase()}] ` +
+      `WebSocket: ${wsUrl}`
+    );
+
+    this.ws =
+      new WebSocket(
+        wsUrl
+      );
+
+    this.ws.onopen =
+      () => {
+
+        console.log(
+          `[BINANCE ${resolvedMarket.toUpperCase()}] ` +
+          `WS connected: ${pair} ${interval}`
+        );
+      };
+
+    this.ws.onmessage =
+      (event) => {
 
         try {
 
-            const response =
-                await axios.get(
-                    `${baseUrl}${endpoint}`,
-                    {
-                        timeout: 10000,
-
-                        params: {
-
-                            symbol: pair,
-
-                            interval,
-
-                            limit: 1000
-                        }
-                    }
-                );
-
-
-            if (
-                !Array.isArray(
-                    response.data
-                )
-            ) {
-
-                console.error(
-                    "[BINANCE] Invalid kline response:",
-                    response.data
-                );
-
-                return [];
-            }
-
-
-            const candles =
-                response.data
-                    .map(mapKline)
-                    .filter(
-                        (candle: Candle) =>
-                            Number.isFinite(
-                                candle.time
-                            ) &&
-
-                            Number.isFinite(
-                                candle.open
-                            ) &&
-
-                            Number.isFinite(
-                                candle.high
-                            ) &&
-
-                            Number.isFinite(
-                                candle.low
-                            ) &&
-
-                            Number.isFinite(
-                                candle.close
-                            )
-                    );
-
-
-            console.log(
-                `[BINANCE ${resolvedMarket.toUpperCase()}] ` +
-                `${pair}: ${candles.length} candles`
+          const message =
+            JSON.parse(
+              String(
+                event.data
+              )
             );
 
-
-            return timeframe === "10m"
-                ? aggregateCandles(candles, 10)
-                : candles;
-
-        } catch (error: unknown) {
-            const apiError = error && typeof error === "object"
-                ? error as { response?: { status?: unknown; data?: { details?: unknown; [key: string]: unknown } }; message?: unknown }
-                : undefined;
-
-            console.error(
-                `[BINANCE ${resolvedMarket.toUpperCase()} ` +
-                `HISTORY ERROR]`,
-                {
-
-                    symbol: pair,
-
-                    timeframe: interval,
-
-                    status:
-                        apiError?.response?.status,
-
-                    data:
-                        apiError?.response?.data,
-
-                    message:
-                        apiError?.message ?? (error instanceof Error ? error.message : String(error))
-                }
-            );
-
-
-            return [];
-        }
-    }
-
-
-    //==========================================
-    // SUBSCRIBE
-    //==========================================
-
-    subscribe(
-        symbol: string,
-        callback: (
-            candle: Candle
-        ) => void,
-        timeframe: string = "1m",
-        market: BinanceMarket = "spot"
-    ): void {
-
-        const pair =
-            resolveBinanceSymbol(symbol)
-                .toLowerCase();
-
-        const interval =
-            resolveInterval(timeframe);
-
-        const resolvedMarket =
-            resolveMarket(market);
-
-
-        if (!pair) {
+          if (
+            !message?.k
+          ) {
 
             return;
+          }
+
+          const k =
+            message.k;
+
+          callback({
+
+            time:
+              Math.floor(
+                Number(k.t) / 1000
+              ),
+
+            open:
+              Number(k.o),
+
+            high:
+              Number(k.h),
+
+            low:
+              Number(k.l),
+
+            close:
+              Number(k.c),
+
+            volume:
+              Number(k.v)
+          });
+
+        } catch (error) {
+
+          console.error(
+            "[BINANCE WS PARSE ERROR]",
+            error
+          );
         }
+      };
 
+    this.ws.onerror =
+      (error) => {
 
-        this.disconnect();
+        console.error(
+          `[BINANCE ${resolvedMarket.toUpperCase()} ` +
+          `WS ERROR]`,
+          error
+        );
+      };
 
-
-        const wsBase =
-            getWebSocketBase(
-                resolvedMarket
-            );
-
-
-        const wsUrl =
-            `${wsBase}/` +
-            `${pair}@kline_${interval}`;
-
+    this.ws.onclose =
+      () => {
 
         console.log(
-            `[BINANCE ${resolvedMarket.toUpperCase()}] ` +
-            `WebSocket: ${wsUrl}`
+          `[BINANCE ${resolvedMarket.toUpperCase()}] ` +
+          `WS closed: ${pair} ${interval}`
         );
+      };
+  }
 
+  // DISCONNECT
 
-        this.ws =
-            new WebSocket(
-                wsUrl
-            );
+  disconnect(): void {
 
+    if (this.ws) {
 
-        this.ws.onopen =
-            () => {
+      try {
 
-                console.log(
-                    `[BINANCE ${resolvedMarket.toUpperCase()}] ` +
-                    `WS connected: ${pair} ${interval}`
-                );
-            };
+        this.ws.close();
 
+      } catch {
+        // ignore
+      }
 
-        this.ws.onmessage =
-            (event) => {
-
-                try {
-
-                    const message =
-                        JSON.parse(
-                            String(
-                                event.data
-                            )
-                        );
-
-
-                    if (
-                        !message?.k
-                    ) {
-
-                        return;
-                    }
-
-
-                    const k =
-                        message.k;
-
-
-                    callback({
-
-                        time:
-                            Math.floor(
-                                Number(k.t) / 1000
-                            ),
-
-                        open:
-                            Number(k.o),
-
-                        high:
-                            Number(k.h),
-
-                        low:
-                            Number(k.l),
-
-                        close:
-                            Number(k.c),
-
-                        volume:
-                            Number(k.v)
-                    });
-
-
-                } catch (error) {
-
-                    console.error(
-                        "[BINANCE WS PARSE ERROR]",
-                        error
-                    );
-                }
-            };
-
-
-        this.ws.onerror =
-            (error) => {
-
-                console.error(
-                    `[BINANCE ${resolvedMarket.toUpperCase()} ` +
-                    `WS ERROR]`,
-                    error
-                );
-            };
-
-
-        this.ws.onclose =
-            () => {
-
-                console.log(
-                    `[BINANCE ${resolvedMarket.toUpperCase()}] ` +
-                    `WS closed: ${pair} ${interval}`
-                );
-            };
+      this.ws =
+        undefined;
     }
-
-
-    //==========================================
-    // DISCONNECT
-    //==========================================
-
-    disconnect(): void {
-
-        if (this.ws) {
-
-            try {
-
-                this.ws.close();
-
-            } catch {
-                // ignore
-            }
-
-
-            this.ws =
-                undefined;
-        }
-    }
+  }
 }

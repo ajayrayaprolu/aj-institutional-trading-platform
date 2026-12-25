@@ -1,6 +1,4 @@
-//======================================
 // .\src\indicators\AJIndicator\index.ts
-//=======================================
 
 export * from "./AJConstants";
 

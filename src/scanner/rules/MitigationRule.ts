@@ -1,6 +1,5 @@
-// File : src/scanner/rules/MitigationRule.ts
 import type { Candle }
-from "../../types/Candle";
+  from "../../types/Candle";
 
 export function MitigationRule(
   candles: Candle[]
@@ -31,7 +30,7 @@ export function MitigationRule(
 
   const last =
     candles[
-      candles.length - 1
+    candles.length - 1
     ];
 
   if (

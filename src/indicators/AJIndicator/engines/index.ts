@@ -1,4 +1,3 @@
-// File : src/indicators/AJIndicator/engines/index.ts
 export * from "./Authority";
 export * from "./Confidence";
 export * from "./Execution";

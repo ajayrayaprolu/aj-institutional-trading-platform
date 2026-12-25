@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * AuthorityDecisionResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Authority/AuthorityDecisionResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Authority Decision Engine.
+ * Canonical output contract for the AJ Institutional Authority Decision Engine.
  *
  * The Authority Engine is the final decision gate before
  * Execution. It consumes Confidence, Risk Qualification,
@@ -22,95 +18,79 @@
  ****************************************************************************************/
 
 import type {
-    AuthorityAction
+  AuthorityAction
 } from "./AuthorityDecisionTypes";
 
 export interface AuthorityDecisionResult {
 
-    //--------------------------------------------------
-    // FINAL DECISION
-    //--------------------------------------------------
+  // FINAL DECISION
 
-    action: AuthorityAction;
+  action: AuthorityAction;
 
-    approved: boolean;
+  approved: boolean;
 
-    blocked: boolean;
+  blocked: boolean;
 
-    //--------------------------------------------------
-    // READY FLAGS
-    //--------------------------------------------------
+  // READY FLAGS
 
-    confidenceReady: boolean;
+  confidenceReady: boolean;
 
-    riskReady: boolean;
+  riskReady: boolean;
 
-    mtfReady: boolean;
+  mtfReady: boolean;
 
-    stateReady: boolean;
+  stateReady: boolean;
 
-    //--------------------------------------------------
-    // INPUT SNAPSHOT
-    //--------------------------------------------------
+  // INPUT SNAPSHOT
 
-    confidence: number;
+  confidence: number;
+
+  riskScore: number;
+
+  tradeDirection: number;
+
+  // OPTIONAL SUMMARY
+
+  tradeGrade?: string;
+
+  confidenceClass?: string;
+
+  // DECISION QUALITY
+
+  decisionScore?: number;
+
+  authorityStrength?: number;
+
+  institutionalAgreement?: number;
+
+  // REASONS
+
+  reasons: string[];
+
+  positiveFactors?: string[];
+
+  negativeFactors?: string[];
+
+  // DIAGNOSTICS
+
+  diagnostics?: {
+
+    confidenceScore: number;
 
     riskScore: number;
 
-    tradeDirection: number;
+    mtfAgreement: boolean;
 
-    //--------------------------------------------------
-    // OPTIONAL SUMMARY
-    //--------------------------------------------------
+    stateReady: boolean;
 
-    tradeGrade?: string;
+    approved: boolean;
 
-    confidenceClass?: string;
+  };
 
-    //--------------------------------------------------
-    // DECISION QUALITY
-    //--------------------------------------------------
+  // FUTURE EXTENSIONS
 
-    decisionScore?: number;
+  metadata?: Record<string, unknown>;
 
-    authorityStrength?: number;
-
-    institutionalAgreement?: number;
-
-    //--------------------------------------------------
-    // REASONS
-    //--------------------------------------------------
-
-    reasons: string[];
-
-    positiveFactors?: string[];
-
-    negativeFactors?: string[];
-
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
-
-    diagnostics?: {
-
-        confidenceScore: number;
-
-        riskScore: number;
-
-        mtfAgreement: boolean;
-
-        stateReady: boolean;
-
-        approved: boolean;
-
-    };
-
-    //--------------------------------------------------
-    // FUTURE EXTENSIONS
-    //--------------------------------------------------
-
-    metadata?: Record<string, unknown>;
-
-    notes?: string[];
+  notes?: string[];
 
 }

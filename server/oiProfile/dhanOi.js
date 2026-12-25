@@ -1,13 +1,9 @@
-//======================================================
-// server/oiProfile/dhanOi.js   (OI-PROFILE-PROVIDER-DHAN-V1)
 // AJ_BROKER_ORCHESTRATOR:dhan  (generated from scripts/broker-orchestrator/templates/oiProfile/Oi.js)
-//
 // Dhan has a native option-chain API that already carries open interest per strike:
 //   POST https://api.dhan.co/v2/optionchain/expirylist  { UnderlyingScrip, UnderlyingSeg }
 //   POST https://api.dhan.co/v2/optionchain             { UnderlyingScrip, UnderlyingSeg, Expiry }
 //   headers: access-token, client-id.  Limit: 1 request / 3 seconds per underlying, so results are cached.
 // Response: data.oc["<strike>"].ce|pe = { oi, previous_oi, last_price, ... }.
-//======================================================
 import axios from "axios";
 import { getAccessToken, getClientId, refreshToken } from "../dhan/token.js";
 import { getDhanContractBySymbol } from "../dhan/symbolMaster.js";

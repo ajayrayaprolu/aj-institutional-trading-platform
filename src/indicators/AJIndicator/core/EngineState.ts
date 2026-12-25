@@ -1,32 +1,19 @@
-// File : src/indicators/AJIndicator/core/EngineState.ts
 export const EngineState = {
 
-    //--------------------------------------------------
-    // WAITING FOR CONTEXT
-    //--------------------------------------------------
-    SCAN: "SCAN",
-    //--------------------------------------------------
-    // CONTEXT READY
-    //--------------------------------------------------
-    ARMED: "ARMED",
-    //--------------------------------------------------
-    // ENTRY CONFIRMED
-    //--------------------------------------------------
-    CONFIRMED: "CONFIRMED",
-    //--------------------------------------------------
-    // ORDER EXECUTED
-    //--------------------------------------------------
-    EXECUTED: "EXECUTED",
-    //--------------------------------------------------
-    // TRADE MANAGEMENT
-    //--------------------------------------------------
-    MANAGE: "MANAGE",
-    //--------------------------------------------------
-    // TRADE CLOSED
-    //--------------------------------------------------
-    CLOSED: "CLOSED"
+  // WAITING FOR CONTEXT
+  SCAN: "SCAN",
+  // CONTEXT READY
+  ARMED: "ARMED",
+  // ENTRY CONFIRMED
+  CONFIRMED: "CONFIRMED",
+  // ORDER EXECUTED
+  EXECUTED: "EXECUTED",
+  // TRADE MANAGEMENT
+  MANAGE: "MANAGE",
+  // TRADE CLOSED
+  CLOSED: "CLOSED"
 
 } as const;
 
 export type EngineState =
-    typeof EngineState[keyof typeof EngineState];
+  typeof EngineState[keyof typeof EngineState];

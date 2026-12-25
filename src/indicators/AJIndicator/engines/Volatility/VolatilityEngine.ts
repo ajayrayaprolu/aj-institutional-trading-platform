@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * VolatilityEngine.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Volatility/VolatilityEngine.ts
  *
  * Purpose:
- * Canonical Volatility Engine for AJ v2.
+ * Canonical Volatility Engine for AJ Institutional.
  *
  * Responsibilities
- * ----------------
  * • ATR analysis
  * • Volatility expansion
  * • Volatility compression
@@ -24,207 +19,177 @@
  ****************************************************************************************/
 
 import type {
-    VolatilityInput,
-    VolatilityDirection,
-    VolatilityStrength,
-    VolatilityRegime
+  VolatilityInput,
+  VolatilityDirection,
+  VolatilityStrength,
+  VolatilityRegime
 } from "./VolatilityTypes";
 
 import type {
-    VolatilityResult
+  VolatilityResult
 } from "./VolatilityResult";
 
 export class VolatilityEngine {
 
-    //==================================================
-    // ANALYZE
-    //==================================================
+  // ANALYZE
 
-    static analyze(
-        input: VolatilityInput
-    ): VolatilityResult {
+  static analyze(
+    input: VolatilityInput
+  ): VolatilityResult {
 
-        //--------------------------------------------------
-        // ATR
-        //--------------------------------------------------
+    // ATR
 
-        const atr = input.atr;
+    const atr = input.atr;
 
-        const averageATR =
-            input.averageATR <= 0
-                ? atr
-                : input.averageATR;
+    const averageATR =
+      input.averageATR <= 0
+        ? atr
+        : input.averageATR;
 
-        const atrRatio =
-            averageATR === 0
-                ? 1
-                : atr / averageATR;
+    const atrRatio =
+      averageATR === 0
+        ? 1
+        : atr / averageATR;
 
-        //--------------------------------------------------
-        // EXPANSION
-        //--------------------------------------------------
+    // EXPANSION
 
-        const expansion =
-            atrRatio >=
-            input.expansionThreshold;
+    const expansion =
+      atrRatio >=
+      input.expansionThreshold;
 
-        //--------------------------------------------------
-        // COMPRESSION
-        //--------------------------------------------------
+    // COMPRESSION
 
-        const compression =
-            atrRatio <=
-            input.compressionThreshold;
+    const compression =
+      atrRatio <=
+      input.compressionThreshold;
 
-        //--------------------------------------------------
-        // BREAKOUT VOLATILITY
-        //--------------------------------------------------
+    // BREAKOUT VOLATILITY
 
-        const breakoutVolatility =
-            expansion &&
-            input.breakoutStrength >= 60;
+    const breakoutVolatility =
+      expansion &&
+      input.breakoutStrength >= 60;
 
-        //--------------------------------------------------
-        // REGIME
-        //--------------------------------------------------
+    // REGIME
 
-        let regime: VolatilityRegime =
-            "NORMAL";
+    let regime: VolatilityRegime =
+      "NORMAL";
 
-        if (compression)
-            regime = "LOW";
+    if (compression)
+      regime = "LOW";
 
-        if (expansion)
-            regime = "HIGH";
+    if (expansion)
+      regime = "HIGH";
 
-        if (atrRatio >= 2.0)
-            regime = "EXTREME";
+    if (atrRatio >= 2.0)
+      regime = "EXTREME";
 
-        //--------------------------------------------------
-        // STRENGTH
-        //--------------------------------------------------
+    // STRENGTH
 
-        let strength: VolatilityStrength =
-            "LOW";
+    let strength: VolatilityStrength =
+      "LOW";
 
-        if (atrRatio >= 2.0)
-            strength = "EXTREME";
-        else if (atrRatio >= 1.50)
-            strength = "HIGH";
-        else if (atrRatio >= 1.10)
-            strength = "MEDIUM";
+    if (atrRatio >= 2.0)
+      strength = "EXTREME";
+    else if (atrRatio >= 1.50)
+      strength = "HIGH";
+    else if (atrRatio >= 1.10)
+      strength = "MEDIUM";
 
-        //--------------------------------------------------
-        // DIRECTION
-        //--------------------------------------------------
+    // DIRECTION
 
-        let direction: VolatilityDirection =
-            "NEUTRAL";
+    let direction: VolatilityDirection =
+      "NEUTRAL";
 
-        if (expansion)
-            direction = "EXPANDING";
+    if (expansion)
+      direction = "EXPANDING";
 
-        if (compression)
-            direction = "COMPRESSING";
+    if (compression)
+      direction = "COMPRESSING";
 
-        //--------------------------------------------------
-        // QUALITY
-        //--------------------------------------------------
+    // QUALITY
 
-        let quality = 0;
+    let quality = 0;
 
-        quality +=
-            Math.min(
-                atrRatio * 40,
-                40
-            );
+    quality +=
+      Math.min(
+        atrRatio * 40,
+        40
+      );
 
-        if (breakoutVolatility)
-            quality += 30;
+    if (breakoutVolatility)
+      quality += 30;
 
-        if (!compression)
-            quality += 30;
+    if (!compression)
+      quality += 30;
 
-        quality =
-            Math.min(
-                100,
-                Math.round(quality)
-            );
+    quality =
+      Math.min(
+        100,
+        Math.round(quality)
+      );
 
-        //--------------------------------------------------
-        // RETURN
-        //--------------------------------------------------
+    // RETURN
 
-        return {
+    return {
 
-            //--------------------------------------------------
-            // ATR
-            //--------------------------------------------------
+      // ATR
 
-            atr,
+      atr,
 
-            averageATR,
+      averageATR,
 
-            atrRatio,
+      atrRatio,
 
-            //--------------------------------------------------
-            // REGIME
-            //--------------------------------------------------
+      // REGIME
 
-            volatilityRegime:
-                regime,
+      volatilityRegime:
+        regime,
 
-            volatilityStrength:
-                strength,
+      volatilityStrength:
+        strength,
 
-            volatilityDirection:
-                direction,
+      volatilityDirection:
+        direction,
 
-            //--------------------------------------------------
-            // STRUCTURE
-            //--------------------------------------------------
+      // STRUCTURE
 
-            expansion,
+      expansion,
 
-            compression,
+      compression,
 
-            breakoutVolatility,
+      breakoutVolatility,
 
-            //--------------------------------------------------
-            // QUALITY
-            //--------------------------------------------------
+      // QUALITY
 
-            institutionalVolatilityQuality:
-                quality,
+      institutionalVolatilityQuality:
+        quality,
 
-            //--------------------------------------------------
-            // METRICS
-            //--------------------------------------------------
+      // METRICS
 
-            volatilityScore:
-                Math.round(
-                    atrRatio * 50
-                ),
+      volatilityScore:
+        Math.round(
+          atrRatio * 50
+        ),
 
-            expansionScore:
-                expansion
-                    ? 100
-                    : 0,
+      expansionScore:
+        expansion
+          ? 100
+          : 0,
 
-            compressionScore:
-                compression
-                    ? 100
-                    : 0,
+      compressionScore:
+        compression
+          ? 100
+          : 0,
 
-            relativeVolatility:
-                atrRatio,
+      relativeVolatility:
+        atrRatio,
 
-            stableVolatility:
-                !expansion &&
-                !compression
+      stableVolatility:
+        !expansion &&
+        !compression
 
-        };
+    };
 
-    }
+  }
 
 }

@@ -1,4 +1,3 @@
-//======================================================
 // IndicatorRegistry.ts :\src\runtime\IndicatorRegistry.ts
 // Canonical Mixed Indicator Registry
 // Supports both Legacy Indicators and AJ Payload Indicators
@@ -11,7 +10,6 @@
 //       └── kind = payload
 //                │
 //                └── executeAJ()
-//======================================================
 
 import type { Candle } from "../types/Candle";
 
@@ -23,243 +21,211 @@ import { ATR } from "../indicators/ATR";
 import { ADX } from "../indicators/ADX/ADX";
 
 import type {
-    AJIndicatorPayload,
-    AJIndicatorResult
+  AJIndicatorPayload,
+  AJIndicatorResult
 } from "../indicators/AJIndicator/AJTypes";
 
-//======================================================
 // LEGACY INDICATOR
-//======================================================
 
 export interface LegacyIndicator {
 
-    kind: "legacy";
+  kind: "legacy";
 
-    calculate(
-        candles: Candle[]
-    ): unknown;
+  calculate(
+    candles: Candle[]
+  ): unknown;
 
 }
 
-//======================================================
 // PAYLOAD INDICATOR
-//======================================================
 
 export interface PayloadIndicator {
 
-    kind: "payload";
+  kind: "payload";
 
-    calculate(
-        payload: AJIndicatorPayload
-    ): AJIndicatorResult;
+  calculate(
+    payload: AJIndicatorPayload
+  ): AJIndicatorResult;
 
 }
 
-//======================================================
 // UNION
-//======================================================
 
 export type RuntimeIndicator =
-    | LegacyIndicator
-    | PayloadIndicator;
+  | LegacyIndicator
+  | PayloadIndicator;
 
-//======================================================
 // REGISTRY
-//======================================================
 
 export class IndicatorRegistry {
 
-    private static readonly indicators:
-        Record<string, RuntimeIndicator> = {
+  private static readonly indicators:
+    Record<string, RuntimeIndicator> = {
 
-        //--------------------------------------------------
-        // EMA
-        //--------------------------------------------------
+      // EMA
 
-        EMA: {
-            kind: "legacy",
-            calculate(
-                candles: Candle[]
-            ) {
+      EMA: {
+        kind: "legacy",
+        calculate(
+          candles: Candle[]
+        ) {
 
-                return EMA.calculate(
-                    candles.map(
-                        c => c.close
-                    ),
-                    20
-                );
-
-            }
-
-        },
-
-        //--------------------------------------------------
-        // VWAP
-        //--------------------------------------------------
-
-        VWAP: {
-            kind: "legacy",
-            calculate(
-                candles: Candle[]
-            ) {
-
-                return VWAP.calculate(
-                    candles
-                );
-
-            }
-
-        },
-
-        //--------------------------------------------------
-        // RSI
-        //--------------------------------------------------
-
-        RSI: {
-            kind: "legacy",
-            calculate(
-                candles: Candle[]
-            ) {
-
-                return RSI.calculate(
-                    candles.map(
-                        c => c.close
-                    ),
-                    14
-                );
-
-            }
-
-        },
-
-        //--------------------------------------------------
-        // SUPERTREND
-        //--------------------------------------------------
-
-        SUPERTREND: {
-            kind: "legacy",
-            calculate(candles: Candle[]) {
-                return SuperTrend.calculate(candles, 7, 3);
-            }
-        },
-        //--------------------------------------------------
-        // ATR
-        //--------------------------------------------------
-
-        ATR: {
-            kind: "legacy",
-            calculate(
-                candles: Candle[]
-            ) {
-
-                return ATR.calculate(
-                    candles,
-                    14
-                );
-
-            }
-
-        },
-
-        //--------------------------------------------------
-        // ADX
-        //--------------------------------------------------
-
-        ADX: {
-            kind: "legacy",
-            calculate(
-                candles: Candle[]
-            ) {
-
-                return ADX.calculate(
-                    candles
-                );
-
-            }
-
-        },
-
-        //--------------------------------------------------
-        // AJ INSTITUTIONAL ENGINE
-        //--------------------------------------------------
-
-        AJINDICATOR: {
-            kind: "payload",
-			
-            calculate(
-                _payload: AJIndicatorPayload
-            ) {
-                void _payload;
-                throw new Error(
-                    "AJHost is no longer callable from IndicatorRegistry."
-                );
-            
-            }
+          return EMA.calculate(
+            candles.map(
+              c => c.close
+            ),
+            20
+          );
 
         }
 
+      },
+
+      // VWAP
+
+      VWAP: {
+        kind: "legacy",
+        calculate(
+          candles: Candle[]
+        ) {
+
+          return VWAP.calculate(
+            candles
+          );
+
+        }
+
+      },
+
+      // RSI
+
+      RSI: {
+        kind: "legacy",
+        calculate(
+          candles: Candle[]
+        ) {
+
+          return RSI.calculate(
+            candles.map(
+              c => c.close
+            ),
+            14
+          );
+
+        }
+
+      },
+
+      // SUPERTREND
+
+      SUPERTREND: {
+        kind: "legacy",
+        calculate(candles: Candle[]) {
+          return SuperTrend.calculate(candles, 7, 3);
+        }
+      },
+      // ATR
+
+      ATR: {
+        kind: "legacy",
+        calculate(
+          candles: Candle[]
+        ) {
+
+          return ATR.calculate(
+            candles,
+            14
+          );
+
+        }
+
+      },
+
+      // ADX
+
+      ADX: {
+        kind: "legacy",
+        calculate(
+          candles: Candle[]
+        ) {
+
+          return ADX.calculate(
+            candles
+          );
+
+        }
+
+      },
+
+      // AJ INSTITUTIONAL ENGINE
+
+      AJINDICATOR: {
+        kind: "payload",
+
+        calculate(
+          _payload: AJIndicatorPayload
+        ) {
+          void _payload;
+          throw new Error(
+            "AJHost is no longer callable from IndicatorRegistry."
+          );
+
+        }
+
+      }
+
     };
 
-    //--------------------------------------------------
-    // GET
-    //--------------------------------------------------
+  // GET
 
-    static get(
-        name: string
-    ): RuntimeIndicator | undefined {
+  static get(
+    name: string
+  ): RuntimeIndicator | undefined {
 
-        return this.indicators[name];
+    return this.indicators[name];
 
-    }
+  }
 
-    //--------------------------------------------------
-    // REGISTER
-    //--------------------------------------------------
+  // REGISTER
 
-    static register(
-        name: string,
-        indicator: RuntimeIndicator
-    ): void {
+  static register(
+    name: string,
+    indicator: RuntimeIndicator
+  ): void {
 
-        this.indicators[name] =
-            indicator;
+    this.indicators[name] =
+      indicator;
 
-    }
+  }
 
-    //--------------------------------------------------
-    // REMOVE
-    //--------------------------------------------------
+  // REMOVE
 
-    static unregister(
-        name: string
-    ): void {
+  static unregister(
+    name: string
+  ): void {
 
-        delete this.indicators[name];
+    delete this.indicators[name];
 
-    }
+  }
 
-    //--------------------------------------------------
-    // EXISTS
-    //--------------------------------------------------
+  // EXISTS
 
-    static has(
-        name: string
-    ): boolean {
+  static has(
+    name: string
+  ): boolean {
 
-        return name in this.indicators;
+    return name in this.indicators;
 
-    }
+  }
 
-    //--------------------------------------------------
-    // LIST
-    //--------------------------------------------------
+  // LIST
 
-    static list(): string[] {
+  static list(): string[] {
 
-        return Object.keys(
-            this.indicators
-        );
+    return Object.keys(
+      this.indicators
+    );
 
-    }
+  }
 
 }

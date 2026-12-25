@@ -1,4 +1,3 @@
-// File : src/runtime/types/Plot.ts
 export interface Plot {
 
   id: string;
@@ -16,4 +15,3 @@ export interface Plot {
   }[];
 
 }
-

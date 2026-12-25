@@ -1,40 +1,37 @@
-//====================================
-//server/fyers/FyersContractDatabase.js
-//=====================================
 import fs from "fs";
 import path from "path";
 import Database from "better-sqlite3";
 
 const DATA_DIR = path.resolve(
-    process.cwd(),
-    "server",
-    "fyers",
-    "data"
+  process.cwd(),
+  "server",
+  "fyers",
+  "data"
 );
 
 const DATABASE_FILE = path.join(
-    DATA_DIR,
-    "fyers-contract-master.db"
+  DATA_DIR,
+  "fyers-contract-master.db"
 );
 
 let db = null;
 
 function initialize() {
 
-    if (db) {
-        return db;
-    }
+  if (db) {
+    return db;
+  }
 
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(DATA_DIR, { recursive: true });
 
-    db = new Database(DATABASE_FILE);
+  db = new Database(DATABASE_FILE);
 
-    db.pragma("journal_mode = WAL");
-    db.pragma("synchronous = NORMAL");
-    db.pragma("busy_timeout = 5000");
-    db.pragma("foreign_keys = ON");
+  db.pragma("journal_mode = WAL");
+  db.pragma("synchronous = NORMAL");
+  db.pragma("busy_timeout = 5000");
+  db.pragma("foreign_keys = ON");
 
-    db.exec(`
+  db.exec(`
         CREATE TABLE IF NOT EXISTS contracts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
 
@@ -104,38 +101,38 @@ function initialize() {
         );
     `);
 
-	console.log(
-		"[FYERS CONTRACT DB] SQLite initialized"
-	);
-	
-    return db;
+  console.log(
+    "[FYERS CONTRACT DB] SQLite initialized"
+  );
+
+  return db;
 }
 
 export function getFyersContractDatabase() {
-    return initialize();
+  return initialize();
 }
 
 function textOrNull(value) {
-    if (value === null || value === undefined) {
-        return null;
-    }
+  if (value === null || value === undefined) {
+    return null;
+  }
 
-    const text = String(value).trim();
+  const text = String(value).trim();
 
-    return text === "" ? null : text;
+  return text === "" ? null : text;
 }
 
 function numberOrNull(value) {
-    const n = Number(value);
+  const n = Number(value);
 
-    return Number.isFinite(n) ? n : null;
+  return Number.isFinite(n) ? n : null;
 }
 
 function replaceKind(kind, records, sourceFileResolver, updatedAt) {
 
-    const database = initialize();
+  const database = initialize();
 
-    const insert = database.prepare(`
+  const insert = database.prepare(`
         INSERT INTO contracts (
             kind,
             segment,
@@ -180,121 +177,121 @@ function replaceKind(kind, records, sourceFileResolver, updatedAt) {
         )
     `);
 
-    const transaction = database.transaction((items) => {
+  const transaction = database.transaction((items) => {
 
-        database
-            .prepare("DELETE FROM contracts WHERE kind = ?")
-            .run(kind);
+    database
+      .prepare("DELETE FROM contracts WHERE kind = ?")
+      .run(kind);
 
-        for (const record of items) {
+    for (const record of items) {
 
-            const symbolTicker =
-                textOrNull(record?.symbolTicker);
+      const symbolTicker =
+        textOrNull(record?.symbolTicker);
 
-            if (!symbolTicker) {
-                continue;
-            }
+      if (!symbolTicker) {
+        continue;
+      }
 
-            insert.run({
-                kind,
-                segment:
-                    textOrNull(record?.segment),
+      insert.run({
+        kind,
+        segment:
+          textOrNull(record?.segment),
 
-                symbol:
-                    textOrNull(record?.symbol),
+        symbol:
+          textOrNull(record?.symbol),
 
-                company_name:
-                    textOrNull(record?.companyName),
+        company_name:
+          textOrNull(record?.companyName),
 
-                symbol_ticker:
-                    symbolTicker,
+        symbol_ticker:
+          symbolTicker,
 
-                isin:
-                    textOrNull(record?.isin),
+        isin:
+          textOrNull(record?.isin),
 
-                exchange:
-                    textOrNull(record?.exchange),
+        exchange:
+          textOrNull(record?.exchange),
 
-                underlying:
-                    textOrNull(record?.underlying),
+        underlying:
+          textOrNull(record?.underlying),
 
-                expiry:
-                    textOrNull(record?.expiry),
+        expiry:
+          textOrNull(record?.expiry),
 
-                strike:
-                    numberOrNull(record?.strike),
+        strike:
+          numberOrNull(record?.strike),
 
-                option_type:
-                    textOrNull(record?.optionType),
+        option_type:
+          textOrNull(record?.optionType),
 
-                lot_size:
-                    numberOrNull(record?.lotSize),
+        lot_size:
+          numberOrNull(record?.lotSize),
 
-                tick_size:
-                    numberOrNull(record?.tickSize),
+        tick_size:
+          numberOrNull(record?.tickSize),
 
-                fy_token:
-                    textOrNull(record?.fyToken),
+        fy_token:
+          textOrNull(record?.fyToken),
 
-                scrip_code:
-                    textOrNull(record?.scripCode),
+        scrip_code:
+          textOrNull(record?.scripCode),
 
-                raw_json:
-                    JSON.stringify(record),
+        raw_json:
+          JSON.stringify(record),
 
-                source_file:
-                    sourceFileResolver(record),
+        source_file:
+          sourceFileResolver(record),
 
-                last_updated:
-                    updatedAt
-            });
-        }
-    });
+        last_updated:
+          updatedAt
+      });
+    }
+  });
 
-    transaction(records);
+  transaction(records);
 }
 
 export function replaceEquities(
-    records,
-    updatedAt = new Date().toISOString()
+  records,
+  updatedAt = new Date().toISOString()
 ) {
-    replaceKind(
-        "EQUITY",
-        records,
-        () => "NSE_CM.csv",
-        updatedAt
-    );
+  replaceKind(
+    "EQUITY",
+    records,
+    () => "NSE_CM.csv",
+    updatedAt
+  );
 
-    return getFyersEquityCount();
+  return getFyersEquityCount();
 }
 
 export function replaceOptions(
-    records,
-    updatedAt = new Date().toISOString()
+  records,
+  updatedAt = new Date().toISOString()
 ) {
-    replaceKind(
-        "OPTION",
-        records,
-        record =>
-            record?.segment === "BSE_FO"
-                ? "BSE_FO.csv"
-                : "NSE_FO.csv",
-        updatedAt
-    );
+  replaceKind(
+    "OPTION",
+    records,
+    record =>
+      record?.segment === "BSE_FO"
+        ? "BSE_FO.csv"
+        : "NSE_FO.csv",
+    updatedAt
+  );
 
-    return getFyersOptionCount();
+  return getFyersOptionCount();
 }
 
 export function recordMasterSource(
-    sourceFile,
-    sha256,
-    bytes,
-    rows,
-    importedAt = new Date().toISOString()
+  sourceFile,
+  sha256,
+  bytes,
+  rows,
+  importedAt = new Date().toISOString()
 ) {
 
-    initialize()
-        .prepare(`
+  initialize()
+    .prepare(`
             INSERT INTO master_sources (
                 source_file,
                 source_sha256,
@@ -310,81 +307,81 @@ export function recordMasterSource(
                 source_rows = excluded.source_rows,
                 imported_at = excluded.imported_at
         `)
-        .run(
-            sourceFile,
-            sha256,
-            bytes,
-            rows,
-            importedAt
-        );
+    .run(
+      sourceFile,
+      sha256,
+      bytes,
+      rows,
+      importedAt
+    );
 }
 
 export function getEquities() {
 
-    return initialize()
-        .prepare(`
+  return initialize()
+    .prepare(`
             SELECT raw_json
             FROM contracts
             WHERE kind = 'EQUITY'
               AND active_status = 1
             ORDER BY id
         `)
-        .all()
-        .map(row => JSON.parse(row.raw_json));
+    .all()
+    .map(row => JSON.parse(row.raw_json));
 }
 
 export function getOptions() {
 
-    return initialize()
-        .prepare(`
+  return initialize()
+    .prepare(`
             SELECT raw_json
             FROM contracts
             WHERE kind = 'OPTION'
               AND active_status = 1
             ORDER BY id
         `)
-        .all()
-        .map(row => JSON.parse(row.raw_json));
+    .all()
+    .map(row => JSON.parse(row.raw_json));
 }
 
 export function getFyersEquityCount() {
-    return Number(
-        initialize()
-            .prepare(`
+  return Number(
+    initialize()
+      .prepare(`
                 SELECT COUNT(*) AS count
                 FROM contracts
                 WHERE kind = 'EQUITY'
                   AND active_status = 1
             `)
-            .get()
-            .count
-    );
+      .get()
+      .count
+  );
 }
 
 export function getFyersOptionCount() {
-    return Number(
-        initialize()
-            .prepare(`
+  return Number(
+    initialize()
+      .prepare(`
                 SELECT COUNT(*) AS count
                 FROM contracts
                 WHERE kind = 'OPTION'
                   AND active_status = 1
             `)
-            .get()
-            .count
-    );
+      .get()
+      .count
+  );
 }
 
 export function getFyersContractDatabaseStatus() {
 
-    const database = initialize();
+  const database = initialize();
 
-    return {
-        databaseFile: DATABASE_FILE,
+  return {
+    databaseFile: DATABASE_FILE,
 
-        equities:
-            database
-                .prepare(`
+    equities:
+      database
+        .prepare(`
                     SELECT
                         COUNT(*) AS count,
                         MAX(last_updated) AS last_updated
@@ -392,11 +389,11 @@ export function getFyersContractDatabaseStatus() {
                     WHERE kind = 'EQUITY'
                       AND active_status = 1
                 `)
-                .get(),
+        .get(),
 
-        options:
-            database
-                .prepare(`
+    options:
+      database
+        .prepare(`
                     SELECT
                         COUNT(*) AS count,
                         MAX(last_updated) AS last_updated
@@ -404,20 +401,20 @@ export function getFyersContractDatabaseStatus() {
                     WHERE kind = 'OPTION'
                       AND active_status = 1
                 `)
-                .get()
-    };
+        .get()
+  };
 }
 
 export function fyersContractDatabasePath() {
-    return DATABASE_FILE;
+  return DATABASE_FILE;
 }
 
 export function closeFyersContractDatabase() {
 
-    if (!db) {
-        return;
-    }
+  if (!db) {
+    return;
+  }
 
-    db.close();
-    db = null;
+  db.close();
+  db = null;
 }

@@ -1,27 +1,26 @@
-// File : src/core/OptionEngine.ts
 export interface OptionStrike {
 
-    atm: number;
+  atm: number;
 
-    itm: number;
+  itm: number;
 
-    otm: number;
+  otm: number;
 }
 
 export class OptionEngine {
 
-    static classify(
-        strike: number,
-        atm: number,
-        step: number
-    ): string {
+  static classify(
+    strike: number,
+    atm: number,
+    step: number
+  ): string {
 
-        if (Math.abs(strike - atm) <= step * 0.3)
-            return "ATM";
+    if (Math.abs(strike - atm) <= step * 0.3)
+      return "ATM";
 
-        if (strike < atm)
-            return "ITM";
+    if (strike < atm)
+      return "ITM";
 
-        return "OTM";
-    }
+    return "OTM";
+  }
 }

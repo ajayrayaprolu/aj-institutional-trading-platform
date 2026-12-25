@@ -1,6 +1,4 @@
 /****************************************************************************************
- * File:AJRuntimeEngine.ts
- * Path: src\indicators\AJIndicator\AJRuntimeEngine.ts
  *
  * Purpose:
  * Runtime → Dashboard bridge for the AJ Institutional Indicator.
@@ -13,7 +11,7 @@
  * This class performs NO trading logic.
  * It is strictly an adapter between the runtime pipeline and presentation.
  *
- * AJ v2 Architecture
+ * AJ Institutional Architecture
  *
  * Runtime
  *      │
@@ -39,233 +37,193 @@ import type { AJRuntimeContext } from "./AJRuntimeContext";
 import type { AJIndicatorResult } from "./AJTypes";
 
 type RuntimeResultWithDashboard = RuntimeResult & {
-    ajRuntime?: AJRuntimeContext;
-    runtimePanel?: DashboardRuntime;
+  ajRuntime?: AJRuntimeContext;
+  runtimePanel?: DashboardRuntime;
 };
 
 export class AJRuntimeEngine {
 
-    //--------------------------------------------------
-    // UPDATE DASHBOARD
-    //--------------------------------------------------
+  // UPDATE DASHBOARD
 
-    static update(
-        runtimeResult: RuntimeResultWithDashboard | null | undefined
-    ): void {
+  static update(
+    runtimeResult: RuntimeResultWithDashboard | null | undefined
+  ): void {
 
-        if (!runtimeResult) {
-            return;
-        }
-
-        //--------------------------------------------------
-        // Runtime Panel already formatted
-        //--------------------------------------------------
-
-        if (runtimeResult.runtimePanel) {
-            AJDashboardAdapter.update(
-                runtimeResult.runtime?.symbol ??
-                runtimeResult.ajRuntime?.symbol ??
-                "",
-                runtimeResult.runtimePanel
-            );
-            return;
-        }
-
-        //--------------------------------------------------
-        // Decision
-        //--------------------------------------------------
-
-        const decision =
-            runtimeResult.decision ??
-            runtimeResult.decisionResult;
-        if (!decision) {
-            return;
-        }
-
-        //--------------------------------------------------
-        // Dashboard Payload
-        //--------------------------------------------------
-
-        AJDashboardAdapter.update(
-            runtimeResult.runtime?.symbol ??
-            runtimeResult.ajRuntime?.symbol ??
-            "",
-
-            {
-
-                //--------------------------------------------------
-                // Lifecycle
-                //--------------------------------------------------
-
-                engineState:
-                    String(decision.lifecycleState ?? "SCAN"),
-
-                //--------------------------------------------------
-                // Direction
-                //--------------------------------------------------
-
-                direction:
-                    decision.direction === 1
-                        ? "LONG"
-                        : decision.direction === -1
-                            ? "SHORT"
-                            : "-",
-
-                //--------------------------------------------------
-                // Confidence
-                //--------------------------------------------------
-
-                confidence:
-                    decision.confidence ??
-                    runtimeResult.ajRuntime?.executionConfidence ??
-                    0,
-
-                //--------------------------------------------------
-                // Option
-                //--------------------------------------------------
-
-                optionSymbol:
-                    decision.optionSymbol ??
-                    "-",
-
-                //--------------------------------------------------
-                // Levels
-                //--------------------------------------------------
-
-                entryPrice:
-                    decision.entryPrice ?? null,
-                stopLoss:
-                    decision.stopLoss ?? null,
-                tp1:
-                    decision.tp1 ?? null,
-                tp2:
-                    decision.tp2 ?? null,
-                tp3:
-                    decision.tp3 ?? null,
-
-                //--------------------------------------------------
-                // Re-entry
-                //--------------------------------------------------
-
-                reEntryPrice:
-                    decision.execution?.reentryPrice ??
-                    decision.reEntryPrice ??
-                    null,
-
-                reEntryStopLoss:
-                    decision.execution?.reEntryStopLoss ??
-                    decision.reEntryStopLoss ??
-                    null
-            }
-
-        );
-
+    if (!runtimeResult) {
+      return;
     }
 
-    //--------------------------------------------------
-    // BUILD RUNTIME RESULT
-    //--------------------------------------------------
+    // Runtime Panel already formatted
 
-    static buildRuntimeResult(
-        runtime: RuntimeContext,
-        ajRuntime: AJRuntimeContext,
-        indicatorResult: AJIndicatorResult
-    ): RuntimeResult {
-        const decision =
-            indicatorResult ??
-            {};
-
-        return ({
-
-            //--------------------------------------------------
-            // Core
-            //--------------------------------------------------
-
-            runtime,
-            ajRuntime,
-            decision,
-            indicatorResult,
-
-            //--------------------------------------------------
-            // Runtime Intelligence
-            //--------------------------------------------------
-
-            runtimeIntelligence:
-                ajRuntime.runtimeIntelligence,
-
-            //--------------------------------------------------
-            // Dashboard Panel
-            //--------------------------------------------------
-
-            runtimePanel: {
-
-                //--------------------------------------------------
-                // Lifecycle
-                //--------------------------------------------------
-
-                engineState:
-                    String(decision.lifecycleState ?? "SCAN"),
-
-                //--------------------------------------------------
-                // Direction
-                //--------------------------------------------------
-
-                direction:
-                    decision.direction === 1
-                        ? "LONG"
-                        : decision.direction === -1
-                            ? "SHORT"
-                            : "NONE",
-
-                //--------------------------------------------------
-                // Confidence
-                //--------------------------------------------------
-
-                confidence:
-                    decision.confidence ??
-                    ajRuntime.executionConfidence ??
-                    0,
-
-                //--------------------------------------------------
-                // Option
-                //--------------------------------------------------
-
-                optionSymbol:
-                    decision.optionSymbol ??
-                    "-",
-
-                //--------------------------------------------------
-                // Trade Levels
-                //--------------------------------------------------
-
-                entryPrice:
-                    decision.entryPrice ?? null,
-                stopLoss:
-                    decision.stopLoss ?? null,
-                tp1:
-                    decision.tp1 ?? null,
-                tp2:
-                    decision.tp2 ?? null,
-                tp3:
-                    decision.tp3 ?? null,
-
-                //--------------------------------------------------
-                // Re-entry
-                //--------------------------------------------------
-
-                reEntryPrice:
-                    decision.execution?.reentryPrice ??
-                    decision.reEntryPrice ??
-                    null,
-
-                reEntryStopLoss:
-                    decision.execution?.reEntryStopLoss ??
-                    decision.reEntryStopLoss ??
-                    null
-            }
-
-        }) as unknown as RuntimeResult;
-
+    if (runtimeResult.runtimePanel) {
+      AJDashboardAdapter.update(
+        runtimeResult.runtime?.symbol ??
+        runtimeResult.ajRuntime?.symbol ??
+        "",
+        runtimeResult.runtimePanel
+      );
+      return;
     }
+
+    // Decision
+
+    const decision =
+      runtimeResult.decision ??
+      runtimeResult.decisionResult;
+    if (!decision) {
+      return;
+    }
+
+    // Dashboard Payload
+
+    AJDashboardAdapter.update(
+      runtimeResult.runtime?.symbol ??
+      runtimeResult.ajRuntime?.symbol ??
+      "",
+
+      {
+
+        // Lifecycle
+
+        engineState:
+          String(decision.lifecycleState ?? "SCAN"),
+
+        // Direction
+
+        direction:
+          decision.direction === 1
+            ? "LONG"
+            : decision.direction === -1
+              ? "SHORT"
+              : "-",
+
+        // Confidence
+
+        confidence:
+          decision.confidence ??
+          runtimeResult.ajRuntime?.executionConfidence ??
+          0,
+
+        // Option
+
+        optionSymbol:
+          decision.optionSymbol ??
+          "-",
+
+        // Levels
+
+        entryPrice:
+          decision.entryPrice ?? null,
+        stopLoss:
+          decision.stopLoss ?? null,
+        tp1:
+          decision.tp1 ?? null,
+        tp2:
+          decision.tp2 ?? null,
+        tp3:
+          decision.tp3 ?? null,
+
+        // Re-entry
+
+        reEntryPrice:
+          decision.execution?.reentryPrice ??
+          decision.reEntryPrice ??
+          null,
+
+        reEntryStopLoss:
+          decision.execution?.reEntryStopLoss ??
+          decision.reEntryStopLoss ??
+          null
+      }
+
+    );
+
+  }
+
+  // BUILD RUNTIME RESULT
+
+  static buildRuntimeResult(
+    runtime: RuntimeContext,
+    ajRuntime: AJRuntimeContext,
+    indicatorResult: AJIndicatorResult
+  ): RuntimeResult {
+    const decision =
+      indicatorResult ??
+      {};
+
+    return ({
+
+      // Core
+
+      runtime,
+      ajRuntime,
+      decision,
+      indicatorResult,
+
+      // Runtime Intelligence
+
+      runtimeIntelligence:
+        ajRuntime.runtimeIntelligence,
+
+      // Dashboard Panel
+
+      runtimePanel: {
+
+        // Lifecycle
+
+        engineState:
+          String(decision.lifecycleState ?? "SCAN"),
+
+        // Direction
+
+        direction:
+          decision.direction === 1
+            ? "LONG"
+            : decision.direction === -1
+              ? "SHORT"
+              : "NONE",
+
+        // Confidence
+
+        confidence:
+          decision.confidence ??
+          ajRuntime.executionConfidence ??
+          0,
+
+        // Option
+
+        optionSymbol:
+          decision.optionSymbol ??
+          "-",
+
+        // Trade Levels
+
+        entryPrice:
+          decision.entryPrice ?? null,
+        stopLoss:
+          decision.stopLoss ?? null,
+        tp1:
+          decision.tp1 ?? null,
+        tp2:
+          decision.tp2 ?? null,
+        tp3:
+          decision.tp3 ?? null,
+
+        // Re-entry
+
+        reEntryPrice:
+          decision.execution?.reentryPrice ??
+          decision.reEntryPrice ??
+          null,
+
+        reEntryStopLoss:
+          decision.execution?.reEntryStopLoss ??
+          decision.reEntryStopLoss ??
+          null
+      }
+
+    }) as unknown as RuntimeResult;
+
+  }
 
 }

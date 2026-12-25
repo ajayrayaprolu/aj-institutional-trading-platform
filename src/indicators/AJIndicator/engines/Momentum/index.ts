@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * index.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Momentum/index.ts
  *
  * Purpose:
- * Public exports for the AJ v2 Momentum Engine.
+ * Public exports for the AJ Institutional Momentum Engine.
  *
  * This barrel file exposes the Momentum Engine, result
  * contract and reusable types through a single entry point,
@@ -28,56 +24,48 @@
  * Authority
  ****************************************************************************************/
 
-//======================================================
 // ENGINE
-//======================================================
 
 export { MomentumEngine } from "./MomentumEngine";
 
-//======================================================
 // RESULT
-//======================================================
 
 export type {
-    MomentumResult
+  MomentumResult
 } from "./MomentumResult";
 
-//======================================================
 // TYPES
-//======================================================
 
 export type {
 
-    MomentumInput,
+  MomentumInput,
 
-    MomentumDirection,
+  MomentumDirection,
 
-    MomentumStrength,
+  MomentumStrength,
 
-    MomentumStage,
+  MomentumStage,
 
-    BreakoutType,
+  BreakoutType,
 
-    ImpulseType,
+  ImpulseType,
 
-    RSIInformation,
+  RSIInformation,
 
-    MomentumMetrics,
+  MomentumMetrics,
 
-    BreakoutInformation,
+  BreakoutInformation,
 
-    ImpulseInformation,
+  ImpulseInformation,
 
-    MomentumConfiguration
+  MomentumConfiguration
 
 } from "./MomentumTypes";
 
-//======================================================
 // DEFAULT CONFIGURATION
-//======================================================
 
 export {
 
-    DefaultMomentumConfiguration
+  DefaultMomentumConfiguration
 
 } from "./MomentumTypes";

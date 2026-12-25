@@ -1,4 +1,3 @@
-// File : server/utils/Sync-CandleHistory.mjs
 import "./singleLineConsole.js";
 import Database from "better-sqlite3";
 import path from "node:path";

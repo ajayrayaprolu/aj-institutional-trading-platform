@@ -1,4 +1,3 @@
-// File : server/brokerexecution/brokerstatuscheck/paper-lifecycle.test.js
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ExecutionStore } from "../store.js";
@@ -27,7 +26,7 @@ test("paper fills persist trades, average price, positions and realized P&L inde
     assert.equal(snapshot.account.cashBalance, 48_940);
     assert.equal(snapshot.account.availableBalance, 48_940);
 
-    const sell = store.createPaperOrder("fyers", "paper:test-scope", order({ clientRequestId:"paper-test-order-002", side:"SELL", quantity:5 }));
+    const sell = store.createPaperOrder("fyers", "paper:test-scope", order({ clientRequestId: "paper-test-order-002", side: "SELL", quantity: 5 }));
     store.applyPaperFill("fyers", "paper:test-scope", sell.order.recordKey, 5, 120, new Date().toISOString());
     const afterSell = store.getPaperSnapshot("fyers", "paper:test-scope");
     assert.equal(afterSell.positions[0].netQuantity, 5);
@@ -40,7 +39,7 @@ test("paper account capital is simulated, debited on fills, and limits buying po
   const store = new ExecutionStore({ dbPath: ":memory:" });
   try {
     store.setPaperStartingCapital("fyers", "paper:funds-scope", 100);
-    const created = store.createPaperOrder("fyers", "paper:funds-scope", order({ clientRequestId:"paper-funds-order", quantity:2 }));
+    const created = store.createPaperOrder("fyers", "paper:funds-scope", order({ clientRequestId: "paper-funds-order", quantity: 2 }));
     const result = store.applyPaperFill("fyers", "paper:funds-scope", created.order.recordKey, 2, 100, new Date().toISOString());
     const snapshot = store.getPaperSnapshot("fyers", "paper:funds-scope");
     assert.equal(result.status, "PARTIALLY_FILLED");

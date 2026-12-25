@@ -1,5 +1,3 @@
-// src/indicators/AJIndicator/context/BreakoutTypes.ts
-
 export interface BreakoutInput {
   insideBar: boolean;
 
@@ -17,8 +15,8 @@ export interface BreakoutInput {
 
   highs: number[];
   lows: number[];
-  
-  atr:number;
+
+  atr: number;
 }
 
 export interface BreakoutState {
@@ -26,4 +24,3 @@ export interface BreakoutState {
   ibLow: number | null;
   ibValid: boolean;
 }
-

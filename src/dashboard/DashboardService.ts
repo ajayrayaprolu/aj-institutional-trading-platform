@@ -1,150 +1,121 @@
-//======================================================
-// src/dashboard/DashboardService.ts
 // AJ Institutional Dashboard Runtime Service
-//======================================================
 
 import type {
-    DashboardPanel
+  DashboardPanel
 } from "./DashboardTypes";
 
-//======================================================
 // DASHBOARD SERVICE
-//======================================================
 
 export class DashboardService {
 
-    //--------------------------------------------------
-    // PANEL CACHE
-    //--------------------------------------------------
+  // PANEL CACHE
 
-    private static panels =
-        new Map<
-            string,
-            DashboardPanel
-        >();
+  private static panels =
+    new Map<
+      string,
+      DashboardPanel
+    >();
 
-    //--------------------------------------------------
-    // REGISTER PANEL
-    //--------------------------------------------------
+  // REGISTER PANEL
 
-    static register(
-        panel:
-            DashboardPanel
-    ):void {
-        this.update(
-            panel
-        );
+  static register(
+    panel:
+      DashboardPanel
+  ): void {
+    this.update(
+      panel
+    );
+  }
+
+  // UPDATE PANEL
+
+  static update(
+    panel:
+      DashboardPanel
+  ): void {
+    if (
+      !panel ||
+      !panel.id
+    ) {
+      return;
     }
 
-    //--------------------------------------------------
-    // UPDATE PANEL
-    //--------------------------------------------------
+    // EXISTING SNAPSHOT
 
-    static update(
-        panel:
-            DashboardPanel
-    ):void {
-        if(
-            !panel ||
-            !panel.id
-        ){
-            return;
-        }
+    const existing =
+      this.panels.get(
+        panel.id
+      );
 
-        //--------------------------------------------------
-        // EXISTING SNAPSHOT
-        //--------------------------------------------------
+    // MERGE UPDATE
 
-        const existing =
-            this.panels.get(
-                panel.id
-            );
+    this.panels.set(
+      panel.id,
+      {
+        ...existing,
+        ...panel,
+        metrics:
+          panel.metrics
+          ??
+          existing?.metrics
+          ??
+          []
+      }
+    );
+  }
 
-        //--------------------------------------------------
-        // MERGE UPDATE
-        //--------------------------------------------------
+  // GET PANEL
 
-        this.panels.set(
-            panel.id,
-            {
-                ...existing,
-                ...panel,
-                metrics:
-                    panel.metrics
-                    ??
-                    existing?.metrics
-                    ??
-                    []
-            }
-        );
-    }
+  static get(
+    id: string
+  ):
+    DashboardPanel | undefined {
+    return this.panels.get(
+      id
+    );
+  }
 
-    //--------------------------------------------------
-    // GET PANEL
-    //--------------------------------------------------
+  // GET AJ PANEL
 
-    static get(
-        id:string
-    ):
-        DashboardPanel | undefined {
-        return this.panels.get(
-            id
-        );
-    }
+  static getAJ():
+    DashboardPanel | undefined {
+    return this.get(
+      "AJ_MASTER"
+    );
+  }
 
-    //--------------------------------------------------
-    // GET AJ PANEL
-    //--------------------------------------------------
+  // GET ALL
 
-    static getAJ():
-        DashboardPanel | undefined {
-        return this.get(
-            "AJ_MASTER"
-        );
-    }
+  static getAll():
+    DashboardPanel[] {
+    return Array.from(
+      this.panels.values()
+    );
+  }
 
+  // HAS DATA
 
-    //--------------------------------------------------
-    // GET ALL
-    //--------------------------------------------------
+  static hasData():
+    boolean {
+    return (
+      this.panels.size > 0
+    );
+  }
 
-    static getAll():
-        DashboardPanel[] {
-        return Array.from(
-            this.panels.values()
-        );
-    }
+  // CLEAR SINGLE PANEL
 
+  static clearPanel(
+    id: string
+  ): void {
+    this.panels.delete(
+      id
+    );
+  }
 
-    //--------------------------------------------------
-    // HAS DATA
-    //--------------------------------------------------
+  // CLEAR ALL
 
-    static hasData():
-        boolean {
-        return (
-            this.panels.size > 0
-        );
-    }
-
-    //--------------------------------------------------
-    // CLEAR SINGLE PANEL
-    //--------------------------------------------------
-
-    static clearPanel(
-        id:string
-    ):void {
-        this.panels.delete(
-            id
-        );
-    }
-
-    //--------------------------------------------------
-    // CLEAR ALL
-    //--------------------------------------------------
-
-    static clear():
-        void {
-        this.panels.clear();
-    }
+  static clear():
+    void {
+    this.panels.clear();
+  }
 }

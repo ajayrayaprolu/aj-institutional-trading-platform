@@ -1,7 +1,3 @@
-//===========================================
-// File : src\analytics\PerformanceMetrics.ts
-//===========================================
-
 import type {
   TradeRecord
 } from "./TradeTracker";

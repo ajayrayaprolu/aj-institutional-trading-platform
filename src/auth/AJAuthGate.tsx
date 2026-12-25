@@ -1,9 +1,8 @@
-// File : src/auth/AJAuthGate.tsx
 import { useEffect, useState } from "react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 
-type AuthUser = { id: string; email: string; role?: string };
-type AuthState = { loading: boolean; registrationRequired: boolean; authenticated: boolean; user: AuthUser | null; error: string };
+type AuthUser = { id: string; email: string; role?: string; };
+type AuthState = { loading: boolean; registrationRequired: boolean; authenticated: boolean; user: AuthUser | null; error: string; };
 
 async function authRequest(path: string, body?: Record<string, string>) {
   const response = await fetch(`/api/auth/${path}`, {
@@ -18,7 +17,7 @@ async function authRequest(path: string, body?: Record<string, string>) {
   return payload;
 }
 
-export default function AJAuthGate({ children }: { children: ReactNode }) {
+export default function AJAuthGate({ children }: { children: ReactNode; }) {
   const [state, setState] = useState<AuthState>({ loading: true, registrationRequired: false, authenticated: false, user: null, error: "" });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

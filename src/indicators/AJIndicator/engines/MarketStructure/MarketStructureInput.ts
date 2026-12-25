@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * MarketStructureInput.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/MarketStructure/MarketStructureInput.ts
  *
  * Purpose:
- * Canonical input contract for the AJ v2 Market Structure Engine.
+ * Canonical input contract for the AJ Institutional Market Structure Engine.
  *
  * This contract contains only the raw market structure inputs consumed
  * by MarketStructureEngine. It contains no calculations or business logic.
@@ -14,58 +10,44 @@
 
 export interface MarketStructureInput {
 
-    //--------------------------------------------------
-    // BOS
-    //--------------------------------------------------
+  // BOS
 
-    bosBull: boolean;
+  bosBull: boolean;
 
-    bosBear: boolean;
+  bosBear: boolean;
 
-    //--------------------------------------------------
-    // CHOCH
-    //--------------------------------------------------
+  // CHOCH
 
-    chochBull: boolean;
+  chochBull: boolean;
 
-    chochBear: boolean;
+  chochBear: boolean;
 
-    //--------------------------------------------------
-    // ORDER FLOW
-    //--------------------------------------------------
+  // ORDER FLOW
 
-    orderFlowBull: boolean;
+  orderFlowBull: boolean;
 
-    orderFlowBear: boolean;
+  orderFlowBear: boolean;
 
-    //--------------------------------------------------
-    // TREND / STRENGTH
-    //--------------------------------------------------
+  // TREND / STRENGTH
 
-    adx: number;
+  adx: number;
 
-    breakStrength: number;
+  breakStrength: number;
 
-    //--------------------------------------------------
-    // PRICE
-    //--------------------------------------------------
+  // PRICE
 
-    close: number;
+  close: number;
 
-    breakLevel: number;
+  breakLevel: number;
 
-    //--------------------------------------------------
-    // SWING
-    //--------------------------------------------------
+  // SWING
 
-    swingDistance: number;
+  swingDistance: number;
 
-    internalThreshold: number;
+  internalThreshold: number;
 
-    //--------------------------------------------------
-    // MULTI TIMEFRAME
-    //--------------------------------------------------
+  // MULTI TIMEFRAME
 
-    higherTimeframeAligned: boolean;
+  higherTimeframeAligned: boolean;
 
 }

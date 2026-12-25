@@ -1,4 +1,3 @@
-// File : src/auth/AJAuthHero.tsx
 // Marketing / product panel shown to the left of the AJ login + register card.
 // Presentation only: no auth logic lives here.
 import logoImg from "../visuals/AJ_Institutional_AlgoHomes_Logo_Dark_706x91.png";
@@ -8,7 +7,7 @@ import aliceblueLogo from "../visuals/aliceblue.png";
 import zerodhaLogo from "../visuals/kite.png";
 import dhanLogo from "../visuals/dhan.png";
 
-const BROKER_CHIPS: { name: string; logo: string }[] = [
+const BROKER_CHIPS: { name: string; logo: string; }[] = [
   { name: "Fyers", logo: fyersLogo },
   { name: "Indstocks", logo: indLogo },
   { name: "Aliceblue", logo: aliceblueLogo },

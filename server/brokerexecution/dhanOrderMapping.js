@@ -1,4 +1,3 @@
-// File : server/brokerexecution/dhanOrderMapping.js
 // AJ_BROKER_ORCHESTRATOR:dhan  (generated from scripts/broker-orchestrator/templates/brokerexecution/orderMapping.js)
 // Platform exchange <-> Dhan exchangeSegment, per https://docs.dhanhq.co/markdown/api/v2/orders/place-order.md
 const SEGMENT_BY_EXCHANGE = { NSE: "NSE_EQ", BSE: "BSE_EQ", NFO: "NSE_FNO", BFO: "BSE_FNO", MCX: "MCX_COMM" };

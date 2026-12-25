@@ -1,193 +1,171 @@
-//=========================================
-// server/zerodha/instruments/InstrumentCache.ts
-//=========================================
-
 import axios from "axios";
 import { AJLoggingGate } from "./indicators/AJIndicator/debug/AJLoggingGate";
 
-//=========================================================
-
 export interface ZerodhaInstrument {
-    instrument_token: number;
-    exchange_token: number;
-    tradingsymbol: string;
-    name: string;
-    exchange: string;
-    segment: string;
-    instrument_type: string;
-    expiry?: string;
-    strike?: number;
-    tick_size: number;
-    lot_size: number;
+  instrument_token: number;
+  exchange_token: number;
+  tradingsymbol: string;
+  name: string;
+  exchange: string;
+  segment: string;
+  instrument_type: string;
+  expiry?: string;
+  strike?: number;
+  tick_size: number;
+  lot_size: number;
 }
 
 export class InstrumentCache {
 
-    //--------------------------------------------------
-    // CACHE
-    //--------------------------------------------------
+  // CACHE
 
-    private static loaded = false;
+  private static loaded = false;
 
-    private static instruments: ZerodhaInstrument[] = [];
+  private static instruments: ZerodhaInstrument[] = [];
 
-    //--------------------------------------------------
-    // INDEXES
-    //--------------------------------------------------
+  // INDEXES
 
-    private static tokenIndex =
-        new Map<number, ZerodhaInstrument>();
+  private static tokenIndex =
+    new Map<number, ZerodhaInstrument>();
 
-    private static symbolIndex =
-        new Map<string, ZerodhaInstrument>();
+  private static symbolIndex =
+    new Map<string, ZerodhaInstrument>();
 
-    private static exchangeSymbolIndex =
-        new Map<string, ZerodhaInstrument>();
+  private static exchangeSymbolIndex =
+    new Map<string, ZerodhaInstrument>();
 
-    //--------------------------------------------------
-    // DOWNLOAD FROM NODE SERVER
-    //--------------------------------------------------
+  // DOWNLOAD FROM NODE SERVER
 
-    static async initialize() {
+  static async initialize() {
 
-        if (this.loaded) {
-            return;
-        }
-
-        AJLoggingGate.log(
-            "[ZERODHA CACHE] Loading..."
-        );
-
-        const response =
-            await axios.get(
-                "/api/zerodha/instruments"
-            );
-
-        this.instruments =
-            response.data?.instruments ?? [];
-
-        AJLoggingGate.log(
-            "[ZERODHA CACHE]",
-            "Server returned",
-            this.instruments.length,
-            "instruments"
-        );
-
-        this.buildIndexes();
-
-        this.loaded = true;
-
-        AJLoggingGate.log(
-            "[ZERODHA CACHE]",
-            this.instruments.length,
-            "instruments loaded"
-        );
-
+    if (this.loaded) {
+      return;
     }
 
-    //--------------------------------------------------
-    // BUILD INDEXES
-    //--------------------------------------------------
+    AJLoggingGate.log(
+      "[ZERODHA CACHE] Loading..."
+    );
 
-    private static buildIndexes() {
+    const response =
+      await axios.get(
+        "/api/zerodha/instruments"
+      );
 
-        this.tokenIndex.clear();
+    this.instruments =
+      response.data?.instruments ?? [];
 
-        this.symbolIndex.clear();
+    AJLoggingGate.log(
+      "[ZERODHA CACHE]",
+      "Server returned",
+      this.instruments.length,
+      "instruments"
+    );
 
-        this.exchangeSymbolIndex.clear();
+    this.buildIndexes();
 
-        for (
-            const instrument
-            of this.instruments
-        ) {
+    this.loaded = true;
 
-            this.tokenIndex.set(
-                instrument.instrument_token,
-                instrument
-            );
+    AJLoggingGate.log(
+      "[ZERODHA CACHE]",
+      this.instruments.length,
+      "instruments loaded"
+    );
 
-            this.symbolIndex.set(
-                instrument.tradingsymbol.toUpperCase(),
-                instrument
-            );
+  }
 
-            this.exchangeSymbolIndex.set(
-                `${instrument.exchange}:${instrument.tradingsymbol}`.toUpperCase(),
-                instrument
-            );
+  // BUILD INDEXES
 
-        }
+  private static buildIndexes() {
 
-    }
+    this.tokenIndex.clear();
 
-    //--------------------------------------------------
-    // LOOKUP
-    //--------------------------------------------------
+    this.symbolIndex.clear();
 
-    static getByToken(
-        token: number
+    this.exchangeSymbolIndex.clear();
+
+    for (
+      const instrument
+      of this.instruments
     ) {
 
-        return (
-            this.tokenIndex.get(token)
-            ||
-            null
-        );
+      this.tokenIndex.set(
+        instrument.instrument_token,
+        instrument
+      );
+
+      this.symbolIndex.set(
+        instrument.tradingsymbol.toUpperCase(),
+        instrument
+      );
+
+      this.exchangeSymbolIndex.set(
+        `${instrument.exchange}:${instrument.tradingsymbol}`.toUpperCase(),
+        instrument
+      );
 
     }
 
-    static getByTradingSymbol(
-        symbol: string
-    ) {
+  }
 
-        return (
-            this.symbolIndex.get(
-                symbol.toUpperCase()
-            )
-            ||
-            null
-        );
+  // LOOKUP
 
-    }
+  static getByToken(
+    token: number
+  ) {
 
-    static getByExchangeSymbol(
-        exchange: string,
-        symbol: string
-    ) {
+    return (
+      this.tokenIndex.get(token)
+      ||
+      null
+    );
 
-        return (
-            this.exchangeSymbolIndex.get(
-                `${exchange}:${symbol}`.toUpperCase()
-            )
-            ||
-            null
-        );
+  }
 
-    }
+  static getByTradingSymbol(
+    symbol: string
+  ) {
 
-    //--------------------------------------------------
-    // ALL
-    //--------------------------------------------------
+    return (
+      this.symbolIndex.get(
+        symbol.toUpperCase()
+      )
+      ||
+      null
+    );
 
-    static getAll() {
+  }
 
-        return this.instruments;
+  static getByExchangeSymbol(
+    exchange: string,
+    symbol: string
+  ) {
 
-    }
+    return (
+      this.exchangeSymbolIndex.get(
+        `${exchange}:${symbol}`.toUpperCase()
+      )
+      ||
+      null
+    );
 
-    //--------------------------------------------------
-    // COUNT
-    //--------------------------------------------------
+  }
 
-    static count() {
+  // ALL
 
-        return this.instruments.length;
+  static getAll() {
 
-    }
+    return this.instruments;
+
+  }
+
+  // COUNT
+
+  static count() {
+
+    return this.instruments.length;
+
+  }
 
 }
 
-//======================================================
 // END OF FILE
-//======================================================

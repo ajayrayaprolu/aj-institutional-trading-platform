@@ -1,102 +1,83 @@
-//======================================================
-// server/aliceblue/AliceBlueContractDatabase.js
-//
 // Alice Blue Contract Master SQLite Database
-//
 // Responsibilities:
-//
 //  1. Open aliceblue-contract-master.db
 //  2. Persist normalized Alice Blue contracts
 //  3. Load contracts for symbolMaster runtime use
 //  4. Preserve broker-specific raw payload
-//
 // AJ Institutional Terminal
-//======================================================
 
 import fs from "fs";
 import path from "path";
 import Database from "better-sqlite3";
 
-//======================================================
 // CONFIGURATION
-//======================================================
 
 const DATA_DIR =
-    path.resolve(
-        process.cwd(),
-        "server",
-        "aliceblue",
-        "data"
-    );
+  path.resolve(
+    process.cwd(),
+    "server",
+    "aliceblue",
+    "data"
+  );
 
 const DATABASE_FILE =
-    path.join(
-        DATA_DIR,
-        "aliceblue-contract-master.db"
-    );
+  path.join(
+    DATA_DIR,
+    "aliceblue-contract-master.db"
+  );
 
-//======================================================
 // DIRECTORY
-//======================================================
 
 function ensureDataDirectory() {
 
-    if (!fs.existsSync(DATA_DIR)) {
+  if (!fs.existsSync(DATA_DIR)) {
 
-        fs.mkdirSync(
-            DATA_DIR,
-            {
-                recursive: true
-            }
-        );
+    fs.mkdirSync(
+      DATA_DIR,
+      {
+        recursive: true
+      }
+    );
 
-    }
+  }
 
 }
 
-//======================================================
 // DATABASE
-//======================================================
 
 ensureDataDirectory();
 
 const database =
-    new Database(
-        DATABASE_FILE
-    );
+  new Database(
+    DATABASE_FILE
+  );
 
 database.pragma(
-    "journal_mode = WAL"
+  "journal_mode = WAL"
 );
 
 database.pragma(
-    "synchronous = NORMAL"
+  "synchronous = NORMAL"
 );
 
 database.pragma(
-    "busy_timeout = 5000"
+  "busy_timeout = 5000"
 );
 
 database.pragma(
-    "foreign_keys = ON"
+  "foreign_keys = ON"
 );
 
 database.pragma(
-    "temp_store = MEMORY"
+  "temp_store = MEMORY"
 );
 
-//======================================================
 // SCHEMA
-//======================================================
-//
 // Do NOT recreate the database.
-//
 // The existing migrated database already contains
 // 116,637 Alice Blue contracts.
-//
 // strike was added/backfilled from raw payload before
 // this runtime module is introduced.
-//======================================================
 
 database.exec(`
     CREATE TABLE IF NOT EXISTS contracts (
@@ -192,12 +173,10 @@ database.exec(`
     ON contracts(strike)
 `);
 
-//======================================================
 // PREPARED STATEMENTS
-//======================================================
 
 const selectAll =
-    database.prepare(`
+  database.prepare(`
         SELECT
             exchange,
             exchange_segment,
@@ -218,13 +197,13 @@ const selectAll =
     `);
 
 const selectCount =
-    database.prepare(`
+  database.prepare(`
         SELECT COUNT(*) AS count
         FROM contracts
     `);
 
 const insertOrReplace =
-    database.prepare(`
+  database.prepare(`
         INSERT INTO contracts (
             exchange,
             exchange_segment,
@@ -304,189 +283,175 @@ const insertOrReplace =
                 excluded.updated_at
     `);
 
-//======================================================
 // SAVE CONTRACTS
-//======================================================
 
 const saveTransaction =
-    database.transaction(
-        contracts => {
+  database.transaction(
+    contracts => {
 
-            const now =
-                Date.now();
+      const now =
+        Date.now();
 
-            for (
-                const contract
-                of contracts
-            ) {
+      for (
+        const contract
+        of contracts
+      ) {
 
-                if (
-                    !contract ||
-                    !contract.exchangeSegment ||
-                    !contract.token
-                ) {
+        if (
+          !contract ||
+          !contract.exchangeSegment ||
+          !contract.token
+        ) {
 
-                    continue;
-
-                }
-
-                insertOrReplace.run({
-
-                    exchange:
-                        contract.exchange ??
-                        "",
-
-                    exchange_segment:
-                        contract.exchangeSegment,
-
-                    token:
-                        String(
-                            contract.token
-                        ),
-
-                    symbol:
-                        contract.symbol ??
-                        null,
-
-                    trading_symbol:
-                        contract.tradingSymbol ??
-                        null,
-
-                    formatted_name:
-                        contract.formattedName ??
-                        null,
-
-                    instrument_type:
-                        contract.instrumentType ??
-                        null,
-
-                    group_name:
-                        contract.groupName ??
-                        null,
-
-                    expiry:
-                        contract.expiry ??
-                        null,
-
-                    strike:
-                        contract.strike ??
-                        null,
-
-                    option_type:
-                        contract.optionType ??
-                        null,
-
-                    lot_size:
-                        contract.lotSize ??
-                        null,
-
-                    tick_size:
-                        contract.tickSize ??
-                        null,
-
-                    raw:
-                        typeof contract.raw === "string"
-                            ? contract.raw
-                            : JSON.stringify(
-                                contract.raw ??
-                                {}
-                            ),
-
-                    created_at:
-                        now,
-
-                    updated_at:
-                        now
-
-                });
-
-            }
+          continue;
 
         }
-    );
 
-//======================================================
+        insertOrReplace.run({
+
+          exchange:
+            contract.exchange ??
+            "",
+
+          exchange_segment:
+            contract.exchangeSegment,
+
+          token:
+            String(
+              contract.token
+            ),
+
+          symbol:
+            contract.symbol ??
+            null,
+
+          trading_symbol:
+            contract.tradingSymbol ??
+            null,
+
+          formatted_name:
+            contract.formattedName ??
+            null,
+
+          instrument_type:
+            contract.instrumentType ??
+            null,
+
+          group_name:
+            contract.groupName ??
+            null,
+
+          expiry:
+            contract.expiry ??
+            null,
+
+          strike:
+            contract.strike ??
+            null,
+
+          option_type:
+            contract.optionType ??
+            null,
+
+          lot_size:
+            contract.lotSize ??
+            null,
+
+          tick_size:
+            contract.tickSize ??
+            null,
+
+          raw:
+            typeof contract.raw === "string"
+              ? contract.raw
+              : JSON.stringify(
+                contract.raw ??
+                {}
+              ),
+
+          created_at:
+            now,
+
+          updated_at:
+            now
+
+        });
+
+      }
+
+    }
+  );
+
 // PUBLIC API
-//======================================================
 
 export function loadContracts() {
 
-    return selectAll.all();
+  return selectAll.all();
 
 }
-
-//======================================================
 
 export function saveContracts(
-    contracts
+  contracts
 ) {
 
-    if (
-        !Array.isArray(
-            contracts
-        ) ||
-        contracts.length === 0
-    ) {
+  if (
+    !Array.isArray(
+      contracts
+    ) ||
+    contracts.length === 0
+  ) {
 
-        return 0;
+    return 0;
 
-    }
+  }
 
-    saveTransaction(
-        contracts
-    );
+  saveTransaction(
+    contracts
+  );
 
-    return contracts.length;
+  return contracts.length;
 
 }
-
-//======================================================
 
 export function getContractCount() {
 
-    return Number(
-        selectCount.get()?.count ??
-        0
-    );
+  return Number(
+    selectCount.get()?.count ??
+    0
+  );
 
 }
-
-//======================================================
 
 export function getDatabasePath() {
 
-    return DATABASE_FILE;
+  return DATABASE_FILE;
 
 }
-
-//======================================================
 
 export function closeDatabase() {
 
-    if (
-        database.open
-    ) {
+  if (
+    database.open
+  ) {
 
-        database.close();
+    database.close();
 
-    }
+  }
 
 }
 
-//======================================================
 // DEFAULT EXPORT
-//======================================================
 
 export default {
 
-    loadContracts,
+  loadContracts,
 
-    saveContracts,
+  saveContracts,
 
-    getContractCount,
+  getContractCount,
 
-    getDatabasePath,
+  getDatabasePath,
 
-    closeDatabase
+  closeDatabase
 
 };

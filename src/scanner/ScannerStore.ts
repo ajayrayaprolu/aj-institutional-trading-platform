@@ -1,4 +1,3 @@
-// File : src/scanner/ScannerStore.ts
 import type {
   ScanResult
 } from "./ScannerTypes";

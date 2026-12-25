@@ -1,6 +1,3 @@
-//===============================
-// server\uiauth\authRoutes.js
-//================================
 import express from "express";
 import dotenv from "dotenv";
 dotenv.config();
@@ -39,7 +36,6 @@ db.exec(`
     ON aj_sessions(expires_at);
 `);
 
-// AJ_BROWSER_FIRST_REGISTRATION_V1
 const userColumns = db.prepare("PRAGMA table_info(aj_users)").all();
 if (!userColumns.some((column) => column.name === "role")) {
   db.exec("ALTER TABLE aj_users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
@@ -47,7 +43,7 @@ if (!userColumns.some((column) => column.name === "role")) {
 if (!userColumns.some((column) => column.name === "full_name")) {
   db.exec("ALTER TABLE aj_users ADD COLUMN full_name TEXT");
 }
-// AJ_PLATFORM_ROLE_BOOTSTRAP_V1: no implicit administrator promotion.
+// no implicit administrator promotion.
 db.exec(`
   CREATE TABLE IF NOT EXISTS aj_user_access (
     user_id TEXT PRIMARY KEY REFERENCES aj_users(id) ON DELETE CASCADE,
@@ -91,7 +87,6 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-// AJ_TENANT_MEMBERSHIP_ENFORCEMENT_V1
 function activeTenantMembership(userId) {
   return db.prepare(`
     SELECT m.id AS membership_id, m.tenant_id, m.role, m.status,
@@ -319,14 +314,17 @@ function validFirstRunToken(token) {
   const expected = Buffer.from(cfg.tokenHash, "hex");
   return expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied);
 }
+// Deployment compatibility marker for the first-run account bootstrap flow.
 // AJ_FIRST_RUN_TOKEN_V1
 router.get("/status", (req, res) => {
   const count = db.prepare("SELECT COUNT(*) AS count FROM aj_users").get().count;
   const cfg = count === 0 ? readFirstRunBootstrap() : null;
   const authorized = Boolean(cfg && validFirstRunToken(String(req.query?.setup || "")));
   res.set("Cache-Control", "no-store");
-  res.json({ success: true, registrationRequired: count === 0, bootstrapRequired: count === 0,
-    firstRun: authorized, configuredEmail: authorized ? cfg.email : null });
+  res.json({
+    success: true, registrationRequired: count === 0, bootstrapRequired: count === 0,
+    firstRun: authorized, configuredEmail: authorized ? cfg.email : null
+  });
 });
 
 function createSessionForUser(user, res) {
@@ -353,8 +351,6 @@ function validateRegistration(email, password, confirmPassword) {
   return null;
 }
 
-
-// AJ_PUBLIC_REGISTRATION_APPROVAL_API_V1
 router.post("/register-request", requireSameOrigin, (req, res) => {
   const fullName = typeof req.body?.fullName === "string" ? req.body.fullName.trim() : "";
   const companyName = typeof req.body?.companyName === "string" ? req.body.companyName.trim() : "";
@@ -748,7 +744,6 @@ router.patch("/notifications/read-all", requireSameOrigin, (req, res) => {
   return res.json({ success: true });
 });
 
-// AJAX_ADMIN_MESSAGING_V1
 // Admin-driven broadcast / direct messages. Persists each send to
 // aj_admin_messages (history) and fans out one aj_notifications row per
 // recipient so it appears in the existing bell + polling flow.
@@ -1005,10 +1000,9 @@ router.post("/register-first", requireSameOrigin, (req, res) => {
         VALUES (?, ?, ?, ?, ?, 'admin')
       `).run(id, email, salt, passwordHash(password, salt), now);
 
-      // AJALGOHOMES_PRIMARY_ADMIN_SQLITE_BOOTSTRAP_V1
       // The first account becomes the protected Primary Admin in SQLite.
-      // Production startup never depends on AJALGOHOMES_PRIMARY_ADMIN_USER_ID or
-      // AJALGOHOMES_PRIMARY_ADMIN_EMAIL environment variables.
+      // Production startup never depends on  or
+      // environment variables.
       db.prepare(`
         INSERT INTO aj_platform_roles
           (user_id, role, protected_primary, updated_at, updated_by)
@@ -1018,7 +1012,7 @@ router.post("/register-first", requireSameOrigin, (req, res) => {
       return { id, email, role: "admin" };
     })();
 
-    try { fs.unlinkSync(path.join(dataDir, "first-run-bootstrap.json")); } catch {}
+    try { fs.unlinkSync(path.join(dataDir, "first-run-bootstrap.json")); } catch { }
     const publicUser = createSessionForUser(user, res);
     return res.status(201).json({ success: true, authenticated: true, user: publicUser });
   } catch (error) {
@@ -1122,10 +1116,8 @@ router.post("/register-admin", requireSameOrigin, (req, res) => {
   }
 });
 
-// AJ_TENANT_SCHEMA_INIT_V1
 migrateTenantSchema(db);
 
-// AJ_PUBLIC_REGISTRATION_REQUESTS_V1
 // Password material is scrypt-hashed before persistence; plaintext is never stored.
 db.exec(`
   CREATE TABLE IF NOT EXISTS aj_registration_requests (
@@ -1180,7 +1172,6 @@ db.exec(`
     ON aj_admin_messages(created_at);
 `);
 
-// AJ_PLATFORM_ROLE_ENFORCEMENT_V1
 function platformRole(userId) {
   return db.prepare("SELECT role, protected_primary FROM aj_platform_roles WHERE user_id = ?").get(userId) || null;
 }
@@ -1197,11 +1188,9 @@ function requirePrimaryAdmin(req, res, next) {
   req.ajUser = user;
   next();
 }
-// AJALGOHOMES_PRIMARY_ADMIN_SQLITE_AUTHORITY_V1
 // Primary-admin identity and authorization are stored in SQLite only.
-// Do not require, compare, or promote users from AJALGOHOMES_PRIMARY_ADMIN_USER_ID or
-// AJALGOHOMES_PRIMARY_ADMIN_EMAIL during production server startup.
-//
+// Do not require, compare, or promote users from  or
+// during production server startup.
 // Existing primary_admin rows are intentionally preserved. On a fresh
 // installation, /register-first creates the first user and its protected
 // primary_admin role in one SQLite transaction. We never silently promote an
@@ -1248,7 +1237,6 @@ if (primaryAdminRows.length > 1) {
   );
 }
 
-// AJ_TENANT_CREATE_LIST_API_V1
 router.get("/admin-access/tenants", (req, res, next) => { const u = currentUser(req); if (u && (isPlatformAdmin(u.id) || isAIOpsUser(u.id))) { req.ajUser = u; return next(); } return requireAdmin(req, res, next); }, (_req, res) => {
   try {
     const tenants = db.prepare(`
@@ -1322,14 +1310,14 @@ router.post("/admin-access/tenants", requireSameOrigin, requireAdmin, (req, res)
   } catch (error) {
     const message = String(error?.message ?? "");
     if (error?.code === "TENANT_NAME_EXISTS" ||
-        message.includes("UNIQUE constraint failed")) {
+      message.includes("UNIQUE constraint failed")) {
       return jsonError(res, 409, "A tenant with this name already exists.");
     }
     console.error("[AJ TENANT CREATE]", message);
     return jsonError(res, 500, "Unable to create tenant.");
   }
 });
-/* AJ_ADMIN_ACCESS_API_V1 */
+
 router.get("/admin-access/users", requireTenantOrPlatformAdmin, (req, res) => {
   const platformAdmin = isPlatformAdmin(req.ajUser.id);
   const aiOps = isAIOpsUser(req.ajUser.id);
@@ -1372,9 +1360,9 @@ router.get("/admin-access/users", requireTenantOrPlatformAdmin, (req, res) => {
 
     const access = accessRow
       ? {
-          brokers: JSON.parse(accessRow.brokers_json),
-          features: JSON.parse(accessRow.features_json)
-        }
+        brokers: JSON.parse(accessRow.brokers_json),
+        features: JSON.parse(accessRow.features_json)
+      }
       : getUserAccess(user);
 
     return { ...user, access };
@@ -1579,7 +1567,7 @@ router.put("/admin-access/users/:id", requireSameOrigin, requireTenantOrPlatform
     return jsonError(res, 403, "You can only edit accounts in your assigned tenant.");
   }
   if (!platformAdmin && !aiOps && currentMembership.role === "tenant_admin" &&
-      req.body?.membershipRole !== "tenant_user") {
+    req.body?.membershipRole !== "tenant_user") {
     return jsonError(res, 403, "Tenant Admins may only demote an existing Tenant Admin to Tenant User.");
   }
   if (aiOps && (!currentMembership || currentMembership.role !== "tenant_user")) {
@@ -1680,7 +1668,7 @@ router.patch("/admin-access/users/:id/disabled", requireSameOrigin, requireTenan
   if (isAIOpsUser(req.ajUser.id)) {
     if (target.role !== "user" || targetPlatformRole || !db.prepare("SELECT 1 FROM aj_tenant_memberships WHERE user_id = ? AND status = 'active' AND role = 'tenant_user' LIMIT 1").get(target.id)) return jsonError(res, 403, "AIOpsUsers can change only normal Tenant Users, not Tenant Admins or platform accounts.");
   } else if (!isPlatformAdmin(req.ajUser.id) &&
-      (target.role !== "user" || !assertTargetInTenant(target.id, req.ajTenant.tenant_id))) {
+    (target.role !== "user" || !assertTargetInTenant(target.id, req.ajTenant.tenant_id))) {
     return jsonError(res, 403, "You can only change users in your assigned tenant.");
   }
   if (target.id === req.ajUser.id) return jsonError(res, 400, "You cannot disable your own account.");
@@ -1692,7 +1680,6 @@ router.patch("/admin-access/users/:id/disabled", requireSameOrigin, requireTenan
   res.json({ success: true });
 });
 
-// AJ_USER_DELETE_API_V2
 router.delete("/admin-access/users/:id", requireSameOrigin, requireTenantOrPlatformAdmin, (req, res) => {
   const target = db.prepare(
     "SELECT id, role FROM aj_users WHERE id = ?"
@@ -1709,7 +1696,7 @@ router.delete("/admin-access/users/:id", requireSameOrigin, requireTenantOrPlatf
   } else if (isAIOpsUser(req.ajUser.id)) {
     if (target.role !== "user" || !db.prepare("SELECT 1 FROM aj_tenant_memberships WHERE user_id = ? AND status = 'active' AND role = 'tenant_user' LIMIT 1").get(target.id)) return jsonError(res, 403, "AIOpsUsers can delete only normal Tenant Users, not Tenant Admins or platform accounts.");
   } else if (!isPlatformAdmin(req.ajUser.id) &&
-      (target.role !== "user" || !assertTargetInTenant(target.id, req.ajTenant.tenant_id))) {
+    (target.role !== "user" || !assertTargetInTenant(target.id, req.ajTenant.tenant_id))) {
     return jsonError(res, 403, "You can only delete users in your assigned tenant.");
   }
   if (target.role !== "user" && !targetPlatformRole) return jsonError(res, 403, "Administrator accounts cannot be deleted here.");
@@ -1769,7 +1756,6 @@ router.post("/password-reset/request", requireSameOrigin, (_req, res) => {
   );
 });
 
-/* AJ_ACCESS_MIDDLEWARE_V1 */
 router.requireAdmin = function requireAdminAccess(req, res, next) {
   const user = currentUser(req);
   if (!user) return jsonError(res, 401, "Sign in required.");
@@ -1843,7 +1829,6 @@ router.post("/ws-ticket", requireSameOrigin, (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.json({ success: true, ticket, expiresInMs: 30_000 });
 });
-// AJ_MARKET_WS_SESSION_AUTH_V1
 // Reuse the exact aj_session cookie + SQLite session validation used by HTTP routes.
 router.authenticateWebSocket = function authenticateWebSocket(req) {
   const origin = String(req.headers?.origin || "");
@@ -1954,7 +1939,3 @@ router.requirePlatformAdmin = function requirePlatformAdmin(req, res, next) {
 };
 
 export default router;
-
-
-
-

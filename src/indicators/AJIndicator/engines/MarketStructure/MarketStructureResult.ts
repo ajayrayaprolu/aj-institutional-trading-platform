@@ -1,18 +1,14 @@
 /****************************************************************************************
- * File:
- * MarketStructureResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/MarketStructure/MarketStructureResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Market Structure Engine.
+ * Canonical output contract for the AJ Institutional Market Structure Engine.
  *
  * This object represents raw market structure intelligence only.
  * No confidence scoring, trade qualification or execution logic
  * should be implemented in this contract.
  *
- * AJ v2 Architecture
+ * AJ Institutional Architecture
  *
  * MarketState
  *      │
@@ -28,96 +24,72 @@
 
 export interface MarketStructureResult {
 
-    //--------------------------------------------------
-    // BOS
-    //--------------------------------------------------
+  // BOS
 
-    bosBull: boolean;
-    bosBear: boolean;
+  bosBull: boolean;
+  bosBear: boolean;
 
-    //--------------------------------------------------
-    // CHOCH
-    //--------------------------------------------------
+  // CHOCH
 
-    chochBull: boolean;
-    chochBear: boolean;
+  chochBull: boolean;
+  chochBear: boolean;
 
-    //--------------------------------------------------
-    // STRONG BOS
-    //--------------------------------------------------
+  // STRONG BOS
 
-    strongBullBos: boolean;
-    strongBearBos: boolean;
+  strongBullBos: boolean;
+  strongBearBos: boolean;
 
-    //--------------------------------------------------
-    // WEAK BOS
-    //--------------------------------------------------
+  // WEAK BOS
 
-    weakBullBos: boolean;
-    weakBearBos: boolean;
+  weakBullBos: boolean;
+  weakBearBos: boolean;
 
-    //--------------------------------------------------
-    // FAILED BOS
-    //--------------------------------------------------
+  // FAILED BOS
 
-    failedBullBos: boolean;
-    failedBearBos: boolean;
+  failedBullBos: boolean;
+  failedBearBos: boolean;
 
-    //--------------------------------------------------
-    // INTERNAL BOS
-    //--------------------------------------------------
+  // INTERNAL BOS
 
-    internalBullBos: boolean;
-    internalBearBos: boolean;
+  internalBullBos: boolean;
+  internalBearBos: boolean;
 
-    //--------------------------------------------------
-    // EXTERNAL BOS
-    //--------------------------------------------------
+  // EXTERNAL BOS
 
-    externalBullBos: boolean;
-    externalBearBos: boolean;
+  externalBullBos: boolean;
+  externalBearBos: boolean;
 
-    //--------------------------------------------------
-    // STRONG CHOCH
-    //--------------------------------------------------
+  // STRONG CHOCH
 
-    strongBullChoch: boolean;
-    strongBearChoch: boolean;
+  strongBullChoch: boolean;
+  strongBearChoch: boolean;
 
-    //--------------------------------------------------
-    // WEAK CHOCH
-    //--------------------------------------------------
+  // WEAK CHOCH
 
-    weakBullChoch: boolean;
-    weakBearChoch: boolean;
+  weakBullChoch: boolean;
+  weakBearChoch: boolean;
 
-    //--------------------------------------------------
-    // MARKET STRUCTURE
-    //--------------------------------------------------
+  // MARKET STRUCTURE
 
-    marketBias: -1 | 0 | 1;
+  marketBias: -1 | 0 | 1;
 
-    structureType:
-        | "STRONG_BULL_BOS"
-        | "STRONG_BEAR_BOS"
-        | "BULL_CHOCH"
-        | "BEAR_CHOCH"
-        | "RANGE";
+  structureType:
+  | "STRONG_BULL_BOS"
+  | "STRONG_BEAR_BOS"
+  | "BULL_CHOCH"
+  | "BEAR_CHOCH"
+  | "RANGE";
 
-    //--------------------------------------------------
-    // QUALITY
-    //--------------------------------------------------
+  // QUALITY
 
-    structureQuality: number;
+  structureQuality: number;
 
-    confidence: number;
+  confidence: number;
 
-    //--------------------------------------------------
-    // ANALYTICS
-    //--------------------------------------------------
+  // ANALYTICS
 
-    breakStrength: number;
+  breakStrength: number;
 
-    swingDistance: number;
+  swingDistance: number;
 
 }

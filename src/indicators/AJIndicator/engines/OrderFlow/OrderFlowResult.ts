@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * OrderFlowResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/OrderFlow/OrderFlowResult.ts
  *
  * Purpose:
- * Canonical output contract produced by the AJ v2 OrderFlowEngine.
+ * Canonical output contract produced by the AJ Institutional OrderFlowEngine.
  *
  * Responsibility:
  * Represents the evaluated order flow state regardless of whether it
@@ -15,7 +11,7 @@
  *
  * This engine never performs scoring or execution decisions.
  *
- * AJ v2 Architecture
+ * AJ Institutional Architecture
  *
  * MarketStateEngine
  *          │
@@ -27,106 +23,86 @@
  *
  ****************************************************************************************/
 
-//======================================================
 // ORDER FLOW RESULT
-//======================================================
 
 export interface OrderFlowResult {
 
-    //--------------------------------------------------
-    // ENGINE MODE
-    //--------------------------------------------------
+  // ENGINE MODE
 
-    mode:
-        | "REAL"
-        | "SYNTHETIC";
+  mode:
+  | "REAL"
+  | "SYNTHETIC";
 
-    usingRealVolume: boolean;
+  usingRealVolume: boolean;
 
-    usingSyntheticFlow: boolean;
+  usingSyntheticFlow: boolean;
 
-    volumeReliable: boolean;
+  volumeReliable: boolean;
 
-    //--------------------------------------------------
-    // ORDER FLOW DIRECTION
-    //--------------------------------------------------
+  // ORDER FLOW DIRECTION
 
-    bullish: boolean;
+  bullish: boolean;
 
-    bearish: boolean;
+  bearish: boolean;
 
-    neutral: boolean;
+  neutral: boolean;
 
-	//--------------------------------------------------
-	// FLOW METRICS
-	//--------------------------------------------------
-	
-	delta: number;
-	
-	//--------------------------------------------------
-	// CUMULATIVE DELTA
-	//--------------------------------------------------
-	
-	cumulativeDelta: number;
-	
-	imbalance: number;
-	
-	strength: number;
-	
-	confidence: number;
-	
-	syntheticScore: number;
-	
-	//--------------------------------------------------
-	// MARKET PARTICIPATION
-	//--------------------------------------------------
-	
-	marketParticipation: number;
+  // FLOW METRICS
 
-    //--------------------------------------------------
-    // PRESSURE
-    //--------------------------------------------------
+  delta: number;
 
-    buyingPressure: number;
+  // CUMULATIVE DELTA
 
-    sellingPressure: number;
+  cumulativeDelta: number;
 
-    //--------------------------------------------------
-    // INSTITUTIONAL BEHAVIOR
-    //--------------------------------------------------
+  imbalance: number;
 
-    absorption: boolean;
+  strength: number;
 
-    exhaustion: boolean;
+  confidence: number;
 
-    //--------------------------------------------------
-    // OPTIONAL SMART MONEY SIGNALS
-    //--------------------------------------------------
+  syntheticScore: number;
 
-    retailTrapBull?: boolean;
+  // MARKET PARTICIPATION
 
-    retailTrapBear?: boolean;
+  marketParticipation: number;
 
-    liquidityGrab?: boolean;
+  // PRESSURE
 
-    stopHunt?: boolean;
+  buyingPressure: number;
 
-    fakeBreakout?: boolean;
+  sellingPressure: number;
 
-    icebergDetected?: boolean;
+  // INSTITUTIONAL BEHAVIOR
 
-    absorptionDetected?: boolean;
+  absorption: boolean;
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  exhaustion: boolean;
 
-    explanation: string;
+  // OPTIONAL SMART MONEY SIGNALS
 
-    evidence?: string[];
+  retailTrapBull?: boolean;
 
-    warnings?: string[];
+  retailTrapBear?: boolean;
 
-    metadata?: Record<string, unknown>;
+  liquidityGrab?: boolean;
+
+  stopHunt?: boolean;
+
+  fakeBreakout?: boolean;
+
+  icebergDetected?: boolean;
+
+  absorptionDetected?: boolean;
+
+  // DIAGNOSTICS
+
+  explanation: string;
+
+  evidence?: string[];
+
+  warnings?: string[];
+
+  metadata?: Record<string, unknown>;
 
 }

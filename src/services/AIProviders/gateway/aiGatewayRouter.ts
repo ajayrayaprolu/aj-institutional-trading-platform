@@ -1,6 +1,3 @@
-//==========================================================
-// File :src\services\AIProviders\gateway\aiGatewayRouter.ts
-//===========================================================
 import type { AIRequest, AIResponse } from "../types/aiRequesttypes";
 import { dispatchAIRequest } from "./aiRequestDispatcher";
 

@@ -1,309 +1,265 @@
 /****************************************************************************************
- * File:
- * ContextResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/context/AJContextResult.ts
  *
- * AJ v2 - Canonical Institutional Context Result
+ * AJ Institutional - Canonical Institutional Context Result
  *
  * Responsibilities
- * ----------------
  * • Canonical output of ContextEngine
  * • Pure data contract
  * • No business logic
  *
  * Notes
- * -----
  * • Backward compatible with existing pipeline
  * • Extended to support Phase 15.5 validation
  * • Supports future dashboard visualization
  ****************************************************************************************/
 
 import type {
-    ConfidenceGrade,
-    MarketState,
-    OrderFlowMode,
-    RetailTrap,
-    TradeGrade
+  ConfidenceGrade,
+  MarketState,
+  OrderFlowMode,
+  RetailTrap,
+  TradeGrade
 } from "../AJTypes";
 
-//======================================================
 // COMMON TYPES
-//======================================================
 
 export type ContextDirection =
-    "BULLISH"
-    | "BEARISH"
-    | "NEUTRAL";
+  "BULLISH"
+  | "BEARISH"
+  | "NEUTRAL";
 
 export type ContextStatus =
-    "PASS"
-    | "FAIL"
-    | "NEUTRAL";
+  "PASS"
+  | "FAIL"
+  | "NEUTRAL";
 
 export type ContextGrade =
-    "A+"
-    | "A"
-    | "B"
-    | "C"
-    | "D";
+  "A+"
+  | "A"
+  | "B"
+  | "C"
+  | "D";
 
 export type VolatilityState =
-    "LOW"
-    | "NORMAL"
-    | "HIGH"
-    | "EXTREME";
+  "LOW"
+  | "NORMAL"
+  | "HIGH"
+  | "EXTREME";
 
 export type SessionState =
-    "OPEN"
-    | "CLOSED"
-    | "UNKNOWN";
+  "OPEN"
+  | "CLOSED"
+  | "UNKNOWN";
 
-//======================================================
 // ENGINE VALIDATION
-//======================================================
 
 export interface ContextValidation {
 
-    passed: boolean;
+  passed: boolean;
 
-    score: number;
+  score: number;
 
-    status: ContextStatus;
+  status: ContextStatus;
 
-    message: string;
+  message: string;
 
 }
 
-//======================================================
 // CONTEXT RESULT
-//======================================================
 
 export interface ContextResult {
 
-    //==================================================
-    // PRIMARY CONTEXT
-    //==================================================
+  // PRIMARY CONTEXT
 
-    ctxLong: boolean;
+  ctxLong: boolean;
 
-    ctxShort: boolean;
+  ctxShort: boolean;
 
-    tradeDirectionFinal: number;
+  tradeDirectionFinal: number;
 
-    contextDirection: ContextDirection;
+  contextDirection: ContextDirection;
 
-    //==================================================
-    // TREND
-    //==================================================
+  // TREND
 
-    trendDirection: ContextDirection;
+  trendDirection: ContextDirection;
 
-    trendScore: number;
+  trendScore: number;
 
-    trendStrength: number;
+  trendStrength: number;
 
-    trendAligned: boolean;
+  trendAligned: boolean;
 
-    //==================================================
-    // MOMENTUM
-    //==================================================
+  // MOMENTUM
 
-    momentumScore: number;
+  momentumScore: number;
 
-    momentumAligned: boolean;
+  momentumAligned: boolean;
 
-    breakoutScore: number;
+  breakoutScore: number;
 
-    breakoutConfirmed: boolean;
+  breakoutConfirmed: boolean;
 
-    //==================================================
-    // EMA
-    //==================================================
+  // EMA
 
-    emaBull: boolean;
+  emaBull: boolean;
 
-    emaBear: boolean;
+  emaBear: boolean;
 
-    emaSlope: number;
+  emaSlope: number;
 
-    emaScore: number;
+  emaScore: number;
 
-    //==================================================
-    // VWAP
-    //==================================================
+  // VWAP
 
-    vwapBull: boolean;
+  vwapBull: boolean;
 
-    vwapBear: boolean;
+  vwapBear: boolean;
 
-    vwapAligned: boolean;
+  vwapAligned: boolean;
 
-    vwapScore: number;
+  vwapScore: number;
 
-    //==================================================
-    // ORDER FLOW / VOLUME
-    //==================================================
+  // ORDER FLOW / VOLUME
 
-    cvdBull: boolean;
+  cvdBull: boolean;
 
-    cvdBear: boolean;
+  cvdBear: boolean;
 
-    cvdStrength: number;
+  cvdStrength: number;
 
-    orderFlowScore: number;
+  orderFlowScore: number;
 
-    //==================================================
-    // MARKET STRUCTURE
-    //==================================================
+  // MARKET STRUCTURE
 
-    bosBull: boolean;
+  bosBull: boolean;
 
-    bosBear: boolean;
+  bosBear: boolean;
 
-    chochBull: boolean;
+  chochBull: boolean;
 
-    chochBear: boolean;
+  chochBear: boolean;
 
-    structureScore: number;
+  structureScore: number;
 
-    //==================================================
-    // FAIR VALUE GAP
-    //==================================================
+  // FAIR VALUE GAP
 
-    bullFvgQuality: number;
+  bullFvgQuality: number;
 
-    bearFvgQuality: number;
+  bearFvgQuality: number;
 
-    fvgScore: number;
+  fvgScore: number;
 
-    //==================================================
-    // LIQUIDITY
-    //==================================================
+  // LIQUIDITY
 
-    liquiditySweepStrength: number;
+  liquiditySweepStrength: number;
 
-    liquidityGrabConfirmed: boolean;
+  liquidityGrabConfirmed: boolean;
 
-    liquidityScore: number;
+  liquidityScore: number;
 
-    //==================================================
-    // MULTI TIMEFRAME
-    //==================================================
+  // MULTI TIMEFRAME
 
-    htfBullTrend: boolean;
+  htfBullTrend: boolean;
 
-    htfBearTrend: boolean;
+  htfBearTrend: boolean;
 
-    mtfAlignmentScore: number;
+  mtfAlignmentScore: number;
 
-    multiTimeframeAligned: boolean;
+  multiTimeframeAligned: boolean;
 
-    //==================================================
-    // VOLATILITY
-    //==================================================
+  // VOLATILITY
 
-    volatilityScore: number;
+  volatilityScore: number;
 
-    volatilityState: VolatilityState;
+  volatilityState: VolatilityState;
 
-    //==================================================
-    // SESSION
-    //==================================================
+  // SESSION
 
-    sessionState: SessionState;
+  sessionState: SessionState;
 
-    sessionQualified: boolean;
+  sessionQualified: boolean;
 
-    //==================================================
-    // INSTITUTIONAL
-    //==================================================
+  // INSTITUTIONAL
 
-    institutionalScore: number;
+  institutionalScore: number;
 
-    contextScore: number;
+  contextScore: number;
 
-    confluenceScore: number;
+  confluenceScore: number;
 
-    overallScore: number;
+  overallScore: number;
 
-    //==================================================
-    // LEGACY COMPATIBILITY
-    //==================================================
+  // LEGACY COMPATIBILITY
 
-	longScore: number;
+  longScore: number;
 
-    shortScore: number;
+  shortScore: number;
 
-    tradeScore: number;
+  tradeScore: number;
 
-    insideBarScore: number;
+  insideBarScore: number;
 
-    boostScore: number;
+  boostScore: number;
 
-    confidenceLong: number;
+  confidenceLong: number;
 
-    confidenceShort: number;
+  confidenceShort: number;
 
-    confidenceValue: number;
+  confidenceValue: number;
 
-    confidenceGrade: ConfidenceGrade;
+  confidenceGrade: ConfidenceGrade;
 
-    tradeGrade: TradeGrade;
+  tradeGrade: TradeGrade;
 
-    marketState: MarketState | string;
+  marketState: MarketState | string;
 
-    marketRegime: string;
+  marketRegime: string;
 
-    orderFlowMode: OrderFlowMode | string;
+  orderFlowMode: OrderFlowMode | string;
 
-    retailTrap: RetailTrap;
+  retailTrap: RetailTrap;
 
-    riskQualified: boolean;
+  riskQualified: boolean;
 
-    //==================================================
-    // VALIDATION RESULTS
-    //==================================================
+  // VALIDATION RESULTS
 
-    trendValidation: ContextValidation;
+  trendValidation: ContextValidation;
 
-    momentumValidation: ContextValidation;
+  momentumValidation: ContextValidation;
 
-    emaValidation: ContextValidation;
+  emaValidation: ContextValidation;
 
-    vwapValidation: ContextValidation;
+  vwapValidation: ContextValidation;
 
-    orderFlowValidation: ContextValidation;
+  orderFlowValidation: ContextValidation;
 
-    structureValidation: ContextValidation;
+  structureValidation: ContextValidation;
 
-    liquidityValidation: ContextValidation;
+  liquidityValidation: ContextValidation;
 
-    fvgValidation: ContextValidation;
+  fvgValidation: ContextValidation;
 
-    volatilityValidation: ContextValidation;
+  volatilityValidation: ContextValidation;
 
-    multiTimeframeValidation: ContextValidation;
+  multiTimeframeValidation: ContextValidation;
 
-    institutionalValidation: ContextValidation;
+  institutionalValidation: ContextValidation;
 
-    //==================================================
-    // PHASE 15.5 DEBUG
-    //==================================================
+  // PHASE 15.5 DEBUG
 
-    diagnostics: {
+  diagnostics: {
 
-        totalChecks: number;
+    totalChecks: number;
 
-        passedChecks: number;
+    passedChecks: number;
 
-        failedChecks: number;
+    failedChecks: number;
 
-        overallGrade: ContextGrade;
+    overallGrade: ContextGrade;
 
-        summary: string;
+    summary: string;
 
-    };
+  };
 
 }

@@ -1,37 +1,34 @@
-//======================================================
-// src/utils/ChartTimeFormatter.ts
 // TradingView Time Formatter
-//======================================================
 
 export class ChartTimeFormatter {
 
-    static format(
-        unixSeconds:number
-    ):string{
+  static format(
+    unixSeconds: number
+  ): string {
 
-        return new Intl.DateTimeFormat(
+    return new Intl.DateTimeFormat(
 
-            "en-IN",
+      "en-IN",
 
-            {
+      {
 
-                timeZone:"Asia/Kolkata",
+        timeZone: "Asia/Kolkata",
 
-                hour:"2-digit",
-                minute:"2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
 
-                hour12:false
+        hour12: false
 
-            }
+      }
 
-        ).format(
+    ).format(
 
-            new Date(
-                unixSeconds*1000
-            )
+      new Date(
+        unixSeconds * 1000
+      )
 
-        );
+    );
 
-    }
+  }
 
 }

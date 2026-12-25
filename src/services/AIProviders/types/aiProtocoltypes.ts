@@ -1,6 +1,3 @@
-//======================================================
-//File :src\services\AIProviders\types\aiProtocoltypes.ts
-//======================================================
 export type AIProtocol =
   | "openai-chat"
   | "openai-responses"

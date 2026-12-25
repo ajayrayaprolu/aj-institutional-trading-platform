@@ -1,15 +1,13 @@
-// src/indicators/AJIndicator/context/BreakoutResult.ts
-
 export interface BreakoutResult {
   longBreak: boolean;
   shortBreak: boolean;
 
   execMode:
-    | "IB-STRUCTURE"
-    | "IB-RELAXED"
-    | "RANGE-FALLBACK"
-    | "NO BREAK"
-    | "NONE";
+  | "IB-STRUCTURE"
+  | "IB-RELAXED"
+  | "RANGE-FALLBACK"
+  | "NO BREAK"
+  | "NONE";
 
   rangeHigh?: number;
   rangeLow?: number;
@@ -18,4 +16,3 @@ export interface BreakoutResult {
   ibLow?: number | null;
   ibValid?: boolean;
 }
-

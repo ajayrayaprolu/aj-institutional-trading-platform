@@ -1,11 +1,8 @@
-//==========================================================
-// File : src/strategyBots/StrategyBotBuilder.tsx
-//===========================================================
 import React, { useEffect, useState } from 'react';
 import { BOT_TEMPLATES, cloneTemplate } from '../strategyBots/strategyBotTemplates';
 import { saveBot, startBot } from '../strategyBots/strategyBotApi';
 import type { BrokerId, StrategyBotConfig } from '../strategyBots/strategyBotTypes';
-import { getClientMarketSession } from '../utils/MarketSession';
+import { getClientMarketSession } from '../core/MarketSession';
 import { loadStrategyBotStrikeGuidance, type StrategyBotStrikeGuidance } from '../strategyBots/strategyBotStrikeGuidance';
 
 const ALL_BROKERS: BrokerId[] = ['fyers', 'indstocks', 'aliceblue', 'zerodha', 'dhan'];
@@ -14,9 +11,9 @@ const inp: React.CSSProperties = { background: C.bg, border: `1px solid ${C.line
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);
 const btn = (primary = false): React.CSSProperties => ({ background: primary ? C.acc : 'transparent', color: primary ? '#fff' : C.txt, border: `1px solid ${primary ? C.acc : C.line}`, borderRadius: 8, padding: '8px 14px', cursor: 'pointer', fontWeight: 600 });
 
-interface Props { open: boolean; onClose: () => void; masterBrokers: string[]; initial?: StrategyBotConfig | null; initialTemplateKey?: string | null; onSaved: (message: string) => void }
+interface Props { open: boolean; onClose: () => void; masterBrokers: string[]; initial?: StrategyBotConfig | null; initialTemplateKey?: string | null; onSaved: (message: string) => void; }
 
-const Num = ({ label, value, onChange, step = 1 }: { label: string; value: number; onChange: (n: number) => void; step?: number }) => (
+const Num = ({ label, value, onChange, step = 1 }: { label: string; value: number; onChange: (n: number) => void; step?: number; }) => (
   <label style={{ display: 'block', fontSize: 12, color: C.mut }}>{label}
     <input type="number" step={step} value={value} style={inp} onChange={(e) => onChange(Number(e.target.value))} /></label>
 );
@@ -89,15 +86,17 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
   const canSave = !busy && cfg.brokers.length === 1 && Boolean(cfg.name.trim()) && cfg.symbols.length > 0;
   const canStart = canSave && Number.isInteger(cfg.option.strike) && cfg.option.strike > 0;
   const chooseRewardRatio = (ratio: 2 | 3) => {
-    setCfg((current) => ({ ...current, exit: {
-      ...current.exit, slPct: 25, partialTriggerR: ratio === 2 ? 0.75 : 1,
-      partialFraction: 0.33, breakevenTriggerR: ratio === 2 ? 1 : 1.5,
-      trailR: 1, targetR: ratio,
-    } }));
+    setCfg((current) => ({
+      ...current, exit: {
+        ...current.exit, slPct: 25, partialTriggerR: ratio === 2 ? 0.75 : 1,
+        partialFraction: 0.33, breakevenTriggerR: ratio === 2 ? 1 : 1.5,
+        trailR: 1, targetR: ratio,
+      }
+    }));
   };
   const expiryLabel = (value: string) => {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    return match ? `${Number(match[3])} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(match[2]) - 1]} ${match[1]}` : value;
+    return match ? `${Number(match[3])} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(match[2]) - 1]} ${match[1]}` : value;
   };
   const guideSession = getClientMarketSession(guideUnderlying.toUpperCase().includes('SENSEX') ? 'BFO' : 'NFO');
   const strikeGroups = [
@@ -215,27 +214,27 @@ export default function StrategyBotBuilder({ open, onClose, masterBrokers, initi
             <details open={advancedOpen} onToggle={(event) => setAdvancedOpen((event.currentTarget as HTMLDetailsElement).open)} style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 10 }}>
               <summary style={{ cursor: 'pointer', color: C.txt, fontSize: 12, fontWeight: 700 }}>Adjust risk, exit and session settings (optional)</summary>
               <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
-              <Num label="Initial SL % of premium" value={cfg.exit.slPct} onChange={(n) => sub('exit', 'slPct', n)} />
-              <Num label="Partial at (R)" value={cfg.exit.partialTriggerR} step={0.05} onChange={(n) => sub('exit', 'partialTriggerR', n)} />
-              <Num label="Partial fraction" value={cfg.exit.partialFraction} step={0.05} onChange={(n) => sub('exit', 'partialFraction', n)} />
-              <Num label="Breakeven at (R)" value={cfg.exit.breakevenTriggerR} step={0.05} onChange={(n) => sub('exit', 'breakevenTriggerR', n)} />
-              <Num label="Trail distance (R, 0=off)" value={cfg.exit.trailR} step={0.1} onChange={(n) => sub('exit', 'trailR', n)} />
-              <Num label="Target (R, 0=off)" value={cfg.exit.targetR} step={0.5} onChange={(n) => sub('exit', 'targetR', n)} />
-              <Num label="Lots (0 = size by risk)" value={cfg.risk.lots} onChange={(n) => sub('risk', 'lots', n)} />
-              <Num label="Max risk / trade (₹)" value={cfg.risk.maxRiskInr} onChange={(n) => sub('risk', 'maxRiskInr', n)} />
-              <Num label="Max lots" value={cfg.risk.maxLots} onChange={(n) => sub('risk', 'maxLots', n)} />
-              <Num label="Max trades / day" value={cfg.risk.maxTradesPerDay} onChange={(n) => sub('risk', 'maxTradesPerDay', n)} />
-              <Num label="Max open positions" value={cfg.risk.maxConcurrent} onChange={(n) => sub('risk', 'maxConcurrent', n)} />
-              <Num label="Max daily loss (₹)" value={cfg.risk.maxDailyLossInr} onChange={(n) => sub('risk', 'maxDailyLossInr', n)} />
-              <Num label="Min premium (₹)" value={cfg.risk.minPremium} onChange={(n) => sub('risk', 'minPremium', n)} />
-              <Num label="Max premium (₹)" value={cfg.risk.maxPremium} onChange={(n) => sub('risk', 'maxPremium', n)} />
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
-              {(['start', 'end', 'forceClose'] as const).map((k) => (
-                <label key={k} style={{ fontSize: 12, color: C.mut }}>{k === 'forceClose' ? 'Force close (IST)' : `Entry ${k} (IST)`}
-                  <input type="time" style={inp} value={cfg.time[k]} onChange={(e) => sub('time', k, e.target.value)} /></label>))}
-            </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
+                  <Num label="Initial SL % of premium" value={cfg.exit.slPct} onChange={(n) => sub('exit', 'slPct', n)} />
+                  <Num label="Partial at (R)" value={cfg.exit.partialTriggerR} step={0.05} onChange={(n) => sub('exit', 'partialTriggerR', n)} />
+                  <Num label="Partial fraction" value={cfg.exit.partialFraction} step={0.05} onChange={(n) => sub('exit', 'partialFraction', n)} />
+                  <Num label="Breakeven at (R)" value={cfg.exit.breakevenTriggerR} step={0.05} onChange={(n) => sub('exit', 'breakevenTriggerR', n)} />
+                  <Num label="Trail distance (R, 0=off)" value={cfg.exit.trailR} step={0.1} onChange={(n) => sub('exit', 'trailR', n)} />
+                  <Num label="Target (R, 0=off)" value={cfg.exit.targetR} step={0.5} onChange={(n) => sub('exit', 'targetR', n)} />
+                  <Num label="Lots (0 = size by risk)" value={cfg.risk.lots} onChange={(n) => sub('risk', 'lots', n)} />
+                  <Num label="Max risk / trade (₹)" value={cfg.risk.maxRiskInr} onChange={(n) => sub('risk', 'maxRiskInr', n)} />
+                  <Num label="Max lots" value={cfg.risk.maxLots} onChange={(n) => sub('risk', 'maxLots', n)} />
+                  <Num label="Max trades / day" value={cfg.risk.maxTradesPerDay} onChange={(n) => sub('risk', 'maxTradesPerDay', n)} />
+                  <Num label="Max open positions" value={cfg.risk.maxConcurrent} onChange={(n) => sub('risk', 'maxConcurrent', n)} />
+                  <Num label="Max daily loss (₹)" value={cfg.risk.maxDailyLossInr} onChange={(n) => sub('risk', 'maxDailyLossInr', n)} />
+                  <Num label="Min premium (₹)" value={cfg.risk.minPremium} onChange={(n) => sub('risk', 'minPremium', n)} />
+                  <Num label="Max premium (₹)" value={cfg.risk.maxPremium} onChange={(n) => sub('risk', 'maxPremium', n)} />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
+                  {(['start', 'end', 'forceClose'] as const).map((k) => (
+                    <label key={k} style={{ fontSize: 12, color: C.mut }}>{k === 'forceClose' ? 'Force close (IST)' : `Entry ${k} (IST)`}
+                      <input type="time" style={inp} value={cfg.time[k]} onChange={(e) => sub('time', k, e.target.value)} /></label>))}
+                </div>
               </div>
             </details>
             <div style={{ color: C.mut, fontSize: 11 }}>Preset values are editable limits, not a return promise. Per-trade and daily loss caps remain in force.</div>

@@ -1,8 +1,7 @@
-// File : src/strategyBuilder/StrategyFactory.ts
 import type {
   StrategyTemplate
 }
-from "./StrategyTemplate";
+  from "./StrategyTemplate";
 
 export class StrategyFactory {
 

@@ -1,17 +1,13 @@
 /****************************************************************************************
- * File:
- * LiquidityTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Liquidity/LiquidityTypes.ts
  *
  * Purpose:
- * Shared contracts, enums and configuration used by the AJ v2 Liquidity Engine.
+ * Shared contracts, enums and configuration used by the AJ Institutional Liquidity Engine.
  *
  * This file contains only type definitions and default configuration.
  * No detection or trading logic should be implemented here.
  *
- * AJ v2 Architecture
+ * AJ Institutional Architecture
  *
  * MarketState
  *      │
@@ -25,209 +21,181 @@
  * Liquidity
  ****************************************************************************************/
 
-//--------------------------------------------------
 // MARKET BIAS
-//--------------------------------------------------
 
 export type LiquidityBias =
-    | -1
-    | 0
-    | 1;
+  | -1
+  | 0
+  | 1;
 
-//--------------------------------------------------
 // LIQUIDITY SIDE
-//--------------------------------------------------
 
 export type LiquiditySide =
-    | "BUY_SIDE"
-    | "SELL_SIDE"
-    | "BOTH"
-    | "NONE";
+  | "BUY_SIDE"
+  | "SELL_SIDE"
+  | "BOTH"
+  | "NONE";
 
-//--------------------------------------------------
 // SWEEP TYPE
-//--------------------------------------------------
 
 export type SweepType =
-    | "NONE"
-    | "BUY_SIDE"
-    | "SELL_SIDE";
+  | "NONE"
+  | "BUY_SIDE"
+  | "SELL_SIDE";
 
-//--------------------------------------------------
 // RETAIL TRAP TYPE
-//--------------------------------------------------
 
 export type RetailTrapType =
-    | "NONE"
-    | "BUYERS_TRAPPED"
-    | "SELLERS_TRAPPED";
+  | "NONE"
+  | "BUYERS_TRAPPED"
+  | "SELLERS_TRAPPED";
 
-//--------------------------------------------------
 // STOP HUNT TYPE
-//--------------------------------------------------
 
 export type StopHuntType =
-    | "NONE"
-    | "BUY_SIDE"
-    | "SELL_SIDE";
+  | "NONE"
+  | "BUY_SIDE"
+  | "SELL_SIDE";
 
-//--------------------------------------------------
 // LIQUIDITY STATE
-//--------------------------------------------------
 
 export type LiquidityState =
-    | "NEUTRAL"
-    | "BUY_SIDE_LIQUIDITY"
-    | "SELL_SIDE_LIQUIDITY"
-    | "STOP_HUNT"
-    | "RETAIL_TRAP"
-    | "LIQUIDITY_VOID"
-    | "FAKE_BREAKOUT";
+  | "NEUTRAL"
+  | "BUY_SIDE_LIQUIDITY"
+  | "SELL_SIDE_LIQUIDITY"
+  | "STOP_HUNT"
+  | "RETAIL_TRAP"
+  | "LIQUIDITY_VOID"
+  | "FAKE_BREAKOUT";
 
-//--------------------------------------------------
 // ACTIVE SIGNAL
-//--------------------------------------------------
 
 export type LiquiditySignal =
-    | "NONE"
-    | "SWEEP_HIGH"
-    | "SWEEP_LOW"
-    | "BUY_TRAP"
-    | "SELL_TRAP"
-    | "STOP_HUNT_HIGH"
-    | "STOP_HUNT_LOW"
-    | "VOID";
+  | "NONE"
+  | "SWEEP_HIGH"
+  | "SWEEP_LOW"
+  | "BUY_TRAP"
+  | "SELL_TRAP"
+  | "STOP_HUNT_HIGH"
+  | "STOP_HUNT_LOW"
+  | "VOID";
 
-//--------------------------------------------------
 // LIQUIDITY LEVEL
-//--------------------------------------------------
 
 export interface LiquidityLevel {
 
-    price: number;
+  price: number;
 
-    timestamp: number;
+  timestamp: number;
 
-    side: LiquiditySide;
+  side: LiquiditySide;
 
-    strength: number;
+  strength: number;
 
-    touched: boolean;
+  touched: boolean;
 
-    swept: boolean;
+  swept: boolean;
 
-    mitigated: boolean;
+  mitigated: boolean;
 
 }
 
-//--------------------------------------------------
 // RETAIL TRAP
-//--------------------------------------------------
 
 export interface RetailTrap {
 
-    detected: boolean;
+  detected: boolean;
 
-    type: RetailTrapType;
+  type: RetailTrapType;
 
-    confidence: number;
+  confidence: number;
 
-    triggerPrice: number;
+  triggerPrice: number;
 
 }
 
-//--------------------------------------------------
 // STOP HUNT
-//--------------------------------------------------
 
 export interface StopHunt {
 
-    detected: boolean;
+  detected: boolean;
 
-    type: StopHuntType;
+  type: StopHuntType;
 
-    confidence: number;
+  confidence: number;
 
-    liquidityTaken: number;
+  liquidityTaken: number;
 
 }
 
-//--------------------------------------------------
 // LIQUIDITY VOID
-//--------------------------------------------------
 
 export interface LiquidityVoid {
 
-    detected: boolean;
+  detected: boolean;
 
-    upper: number;
+  upper: number;
 
-    lower: number;
+  lower: number;
 
-    size: number;
+  size: number;
 
 }
 
-//--------------------------------------------------
 // FAKE BREAKOUT
-//--------------------------------------------------
 
 export interface FakeBreakout {
 
-    detected: boolean;
+  detected: boolean;
 
-    bullish: boolean;
+  bullish: boolean;
 
-    bearish: boolean;
+  bearish: boolean;
 
-    confidence: number;
+  confidence: number;
 
 }
 
-//--------------------------------------------------
 // ENGINE CONFIGURATION
-//--------------------------------------------------
 
 export interface LiquidityConfig {
 
-    lookback: number;
+  lookback: number;
 
-    equalLevelTolerance: number;
+  equalLevelTolerance: number;
 
-    minimumSweepPercent: number;
+  minimumSweepPercent: number;
 
-    minimumConfidence: number;
+  minimumConfidence: number;
 
-    enableRetailTrapDetection: boolean;
+  enableRetailTrapDetection: boolean;
 
-    enableStopHuntDetection: boolean;
+  enableStopHuntDetection: boolean;
 
-    enableLiquidityVoidDetection: boolean;
+  enableLiquidityVoidDetection: boolean;
 
-    enableFakeBreakoutDetection: boolean;
+  enableFakeBreakoutDetection: boolean;
 
 }
 
-//--------------------------------------------------
 // DEFAULT CONFIGURATION
-//--------------------------------------------------
 
 export const DEFAULT_LIQUIDITY_CONFIG: LiquidityConfig = {
 
-    lookback: 20,
+  lookback: 20,
 
-    equalLevelTolerance: 0.0015,
+  equalLevelTolerance: 0.0015,
 
-    minimumSweepPercent: 0.10,
+  minimumSweepPercent: 0.10,
 
-    minimumConfidence: 60,
+  minimumConfidence: 60,
 
-    enableRetailTrapDetection: true,
+  enableRetailTrapDetection: true,
 
-    enableStopHuntDetection: true,
+  enableStopHuntDetection: true,
 
-    enableLiquidityVoidDetection: true,
+  enableLiquidityVoidDetection: true,
 
-    enableFakeBreakoutDetection: true
+  enableFakeBreakoutDetection: true
 
 };

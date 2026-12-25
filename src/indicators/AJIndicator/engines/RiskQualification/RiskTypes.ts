@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * RiskTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/RiskQualification/RiskTypes.ts
  *
  * Purpose:
- * Canonical input contract for the AJ v2 Institutional Risk Model.
+ * Canonical input contract for the AJ Institutional Institutional Risk Model.
  *
  * Responsibilities:
- * -----------------
  * • Defines every input required for institutional position sizing.
  * • Consumes outputs from Authority, Confidence, Risk Qualification,
  *   Trend, Momentum, Volatility, Multi-Timeframe and Entry Planning.
@@ -34,143 +29,113 @@
  *          └── Risk Diagnostics
  ****************************************************************************************/
 
-//======================================================
 // RISK MODEL INPUT
-//======================================================
 
 export interface RiskInput {
 
-    //--------------------------------------------------
-    // ACCOUNT
-    //--------------------------------------------------
+  // ACCOUNT
 
-    accountSize: number;
+  accountSize: number;
 
-    availableCapital?: number;
+  availableCapital?: number;
 
-    riskPercent: number;
+  riskPercent: number;
 
-    maxRiskPercent?: number;
+  maxRiskPercent?: number;
 
-    //--------------------------------------------------
-    // PORTFOLIO
-    //--------------------------------------------------
+  // PORTFOLIO
 
-    portfolioExposure?: number;
+  portfolioExposure?: number;
 
-    openPositions?: number;
+  openPositions?: number;
 
-    correlationScore?: number;
+  correlationScore?: number;
 
-    //--------------------------------------------------
-    // AUTHORITY
-    //--------------------------------------------------
+  // AUTHORITY
 
-    authorityDecision?:
-        | "BUY"
-        | "SELL"
-        | "WAIT";
+  authorityDecision?:
+  | "BUY"
+  | "SELL"
+  | "WAIT";
 
-    authorityApproved?: boolean;
+  authorityApproved?: boolean;
 
-    //--------------------------------------------------
-    // CONFIDENCE
-    //--------------------------------------------------
+  // CONFIDENCE
 
-    confidence?: number;
+  confidence?: number;
 
-    confidenceGrade?: string;
+  confidenceGrade?: string;
 
-    //--------------------------------------------------
-    // RISK QUALIFICATION
-    //--------------------------------------------------
+  // RISK QUALIFICATION
 
-    riskQualified?: boolean;
+  riskQualified?: boolean;
 
-    riskScore?: number;
+  riskScore?: number;
 
-    //--------------------------------------------------
-    // TRADE
-    //--------------------------------------------------
+  // TRADE
 
-    entryPrice: number;
+  entryPrice: number;
 
-    stopLoss: number;
+  stopLoss: number;
 
-    tradeDirection?: number;
+  tradeDirection?: number;
 
-    //--------------------------------------------------
-    // ENTRY PLAN
-    //--------------------------------------------------
+  // ENTRY PLAN
 
-    tp1?: number;
+  tp1?: number;
 
-    tp2?: number;
+  tp2?: number;
 
-    tp3?: number;
+  tp3?: number;
 
-    rewardRiskRatio?: number;
+  rewardRiskRatio?: number;
 
-    //--------------------------------------------------
-    // TREND
-    //--------------------------------------------------
+  // TREND
 
-    trendStrength?: number;
+  trendStrength?: number;
 
-    trendQuality?: number;
+  trendQuality?: number;
 
-    //--------------------------------------------------
-    // MOMENTUM
-    //--------------------------------------------------
+  // MOMENTUM
 
-    momentumScore?: number;
+  momentumScore?: number;
 
-    //--------------------------------------------------
-    // VOLATILITY
-    //--------------------------------------------------
+  // VOLATILITY
 
-    atr: number;
+  atr: number;
 
-    volatilityScore?: number;
+  volatilityScore?: number;
 
-    //--------------------------------------------------
-    // MULTI-TIMEFRAME
-    //--------------------------------------------------
+  // MULTI-TIMEFRAME
 
-    mtfAlignment?: number;
+  mtfAlignment?: number;
 
-    dominantTimeframe?: string;
+  dominantTimeframe?: string;
 
-    //--------------------------------------------------
-    // EXECUTION
-    //--------------------------------------------------
+  // EXECUTION
 
-    leverage?: number;
+  leverage?: number;
 
-    marginAvailable?: number;
+  marginAvailable?: number;
 
-    slippagePercent?: number;
+  slippagePercent?: number;
 
-    //--------------------------------------------------
-    // MODE
-    //--------------------------------------------------
+  // MODE
 
-    isOptionsMode: boolean;
+  isOptionsMode: boolean;
 
-    isScalping: boolean;
+  isScalping: boolean;
 
-    isSwingTrade?: boolean;
+  isSwingTrade?: boolean;
 
-    isPaperTrade?: boolean;
+  isPaperTrade?: boolean;
 
-    //--------------------------------------------------
-    // METADATA
-    //--------------------------------------------------
+  // METADATA
 
-    symbol?: string;
+  symbol?: string;
 
-    timeframe?: string;
+  timeframe?: string;
 
-    timestamp?: number;
+  timestamp?: number;
 
 }

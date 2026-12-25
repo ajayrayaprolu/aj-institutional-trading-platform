@@ -1,13 +1,12 @@
-// File : src/scanner/MultiTimeframeScanner.ts
 import {
   ScannerEngine
 }
-from "./ScannerEngine";
+  from "./ScannerEngine";
 
 import type {
   ScanResult
 }
-from "./ScannerTypes";
+  from "./ScannerTypes";
 
 export class MultiTimeframeScanner {
 

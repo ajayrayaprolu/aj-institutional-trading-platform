@@ -1,10 +1,6 @@
-//=============================
 // .\src\types\IDataFeed.ts
-//============================
 
 import type { Candle } from "./Candle";
-
-//=========================================
 
 export interface IDataFeed {
 

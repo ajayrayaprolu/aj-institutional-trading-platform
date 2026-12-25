@@ -1,4 +1,3 @@
-// File : server/brokerexecution/giftNiftyQuote.js
 // Read-only hourly snapshot from NiftyTrader's public GIFT Nifty page.
 // Their page exposes a latest public snapshot; live streaming requires login.
 

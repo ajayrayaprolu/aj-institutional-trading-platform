@@ -1,4 +1,3 @@
-// File : server/brokerexecution/skills/strategies/optionLongStrategy.quote.test.js
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validateOptionSetupQuote } from "./optionLongStrategy.js";

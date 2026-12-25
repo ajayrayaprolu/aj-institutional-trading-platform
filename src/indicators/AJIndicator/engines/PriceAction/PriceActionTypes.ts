@@ -1,9 +1,5 @@
 /****************************************************************************************
- * File:
- * PriceActionTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/PriceAction/PriceActionTypes.ts
  *
  * Purpose:
  * Defines the canonical input contracts, enums and reusable
@@ -22,257 +18,231 @@
  * Trend / Momentum / Risk / Confidence
  ****************************************************************************************/
 
-//======================================================
 // CANDLE
-//======================================================
 
 export interface PriceActionCandle {
 
-    time: number;
+  time: number;
 
-    open: number;
+  open: number;
 
-    high: number;
+  high: number;
 
-    low: number;
+  low: number;
 
-    close: number;
+  close: number;
 
-    volume?: number;
+  volume?: number;
 
 }
 
-//======================================================
 // ENGINE INPUT
-//======================================================
 
 export interface PriceActionInput {
 
-    candles: PriceActionCandle[];
+  candles: PriceActionCandle[];
 
-    atr?: number;
+  atr?: number;
 
-    averageBodySize?: number;
+  averageBodySize?: number;
 
-    averageRange?: number;
+  averageRange?: number;
 
-    compressionLookback?: number;
+  compressionLookback?: number;
 
-    expansionLookback?: number;
+  expansionLookback?: number;
 
-    volatilityThreshold?: number;
+  volatilityThreshold?: number;
 
 }
 
-//======================================================
 // MARKET BIAS
-//======================================================
 
 export type MarketBias =
-    | -1
-    | 0
-    | 1;
+  | -1
+  | 0
+  | 1;
 
-//======================================================
 // CANDLE QUALITY
-//======================================================
 
 export type CandleQuality =
 
-    | "STRONG_BULL"
+  | "STRONG_BULL"
 
-    | "STRONG_BEAR"
+  | "STRONG_BEAR"
 
-    | "WEAK_BULL"
+  | "WEAK_BULL"
 
-    | "WEAK_BEAR"
+  | "WEAK_BEAR"
 
-    | "NEUTRAL";
+  | "NEUTRAL";
 
-//======================================================
 // WICK QUALITY
-//======================================================
 
 export type WickQuality =
 
-    | "BALANCED"
+  | "BALANCED"
 
-    | "UPPER_DOMINANT"
+  | "UPPER_DOMINANT"
 
-    | "LOWER_DOMINANT"
+  | "LOWER_DOMINANT"
 
-    | "EXHAUSTION";
+  | "EXHAUSTION";
 
-//======================================================
 // REJECTION TYPE
-//======================================================
 
 export type RejectionType =
 
-    | "NONE"
+  | "NONE"
 
-    | "BULLISH"
+  | "BULLISH"
 
-    | "BEARISH"
+  | "BEARISH"
 
-    | "DOUBLE"
+  | "DOUBLE"
 
-    | "TRIPLE";
+  | "TRIPLE";
 
-//======================================================
 // PATTERN TYPE
-//======================================================
 
 export type PriceActionPattern =
 
-    | "NONE"
+  | "NONE"
 
-    | "ENGULFING"
+  | "ENGULFING"
 
-    | "PIN_BAR"
+  | "PIN_BAR"
 
-    | "HAMMER"
+  | "HAMMER"
 
-    | "INVERTED_HAMMER"
+  | "INVERTED_HAMMER"
 
-    | "SHOOTING_STAR"
+  | "SHOOTING_STAR"
 
-    | "DOJI"
+  | "DOJI"
 
-    | "INSIDE_BAR"
+  | "INSIDE_BAR"
 
-    | "OUTSIDE_BAR";
+  | "OUTSIDE_BAR";
 
-//======================================================
 // COMPRESSION
-//======================================================
 
 export interface CompressionState {
 
-    compression: boolean;
+  compression: boolean;
 
-    tightRange: boolean;
+  tightRange: boolean;
 
-    atrCompression: boolean;
+  atrCompression: boolean;
 
-    clusterCompression: boolean;
+  clusterCompression: boolean;
 
-    lowVolatility: boolean;
+  lowVolatility: boolean;
 
-    compressionRatio: number;
+  compressionRatio: number;
 
 }
 
-//======================================================
 // EXPANSION
-//======================================================
 
 export interface ExpansionState {
 
-    expansion: boolean;
+  expansion: boolean;
 
-    impulse: boolean;
+  impulse: boolean;
 
-    postCompressionExpansion: boolean;
+  postCompressionExpansion: boolean;
 
-    expansionStrength: number;
+  expansionStrength: number;
 
-    expansionRatio: number;
+  expansionRatio: number;
 
 }
 
-//======================================================
 // CANDLE METRICS
-//======================================================
 
 export interface CandleMetrics {
 
-    range: number;
+  range: number;
 
-    bodySize: number;
+  bodySize: number;
 
-    upperWick: number;
+  upperWick: number;
 
-    lowerWick: number;
+  lowerWick: number;
 
-    bodyPercent: number;
+  bodyPercent: number;
 
-    upperWickPercent: number;
+  upperWickPercent: number;
 
-    lowerWickPercent: number;
+  lowerWickPercent: number;
 
-    bodyDominance: number;
+  bodyDominance: number;
 
-    wickDominance: number;
+  wickDominance: number;
 
-    closePosition: number;
+  closePosition: number;
 
-    openPosition: number;
+  openPosition: number;
 
-    relativeSize: number;
+  relativeSize: number;
 
-    averageSizeRatio: number;
+  averageSizeRatio: number;
 
 }
 
-//======================================================
 // REVERSAL EVIDENCE
-//======================================================
 
 export interface ReversalEvidence {
 
-    bullishExhaustion: boolean;
+  bullishExhaustion: boolean;
 
-    bearishExhaustion: boolean;
+  bearishExhaustion: boolean;
 
-    buyingClimax: boolean;
+  buyingClimax: boolean;
 
-    sellingClimax: boolean;
+  sellingClimax: boolean;
 
-    rejectionStrength: number;
+  rejectionStrength: number;
 
 }
 
-//======================================================
 // ENGINE CONFIGURATION
-//======================================================
 
 export interface PriceActionConfiguration {
 
-    bodyStrengthThreshold: number;
+  bodyStrengthThreshold: number;
 
-    wickDominanceThreshold: number;
+  wickDominanceThreshold: number;
 
-    dojiThreshold: number;
+  dojiThreshold: number;
 
-    engulfingThreshold: number;
+  engulfingThreshold: number;
 
-    pinBarThreshold: number;
+  pinBarThreshold: number;
 
-    compressionThreshold: number;
+  compressionThreshold: number;
 
-    expansionThreshold: number;
+  expansionThreshold: number;
 
 }
 
-//======================================================
 // DEFAULT CONFIGURATION
-//======================================================
 
 export const DefaultPriceActionConfiguration: PriceActionConfiguration = {
 
-    bodyStrengthThreshold: 0.65,
+  bodyStrengthThreshold: 0.65,
 
-    wickDominanceThreshold: 0.60,
+  wickDominanceThreshold: 0.60,
 
-    dojiThreshold: 0.10,
+  dojiThreshold: 0.10,
 
-    engulfingThreshold: 1.05,
+  engulfingThreshold: 1.05,
 
-    pinBarThreshold: 0.60,
+  pinBarThreshold: 0.60,
 
-    compressionThreshold: 0.70,
+  compressionThreshold: 0.70,
 
-    expansionThreshold: 1.30
+  expansionThreshold: 1.30
 
 };

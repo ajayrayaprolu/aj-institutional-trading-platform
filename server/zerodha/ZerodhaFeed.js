@@ -1,7 +1,4 @@
-//===========================================================
-// server/zerodha/ZerodhaFeed.js
 // Account-scoped feed orchestration and instrument resolution.
-//===========================================================
 import { ZerodhaWebSocketTransport } from "./WebSocket.js";
 import { getScopedApiKey, getScopedAccessToken, isScopedLoggedIn } from "./token.js";
 import { getAllInstruments, getByTradingSymbol, getInstrument } from "./instruments/instruments.js";
@@ -41,7 +38,7 @@ export class ZerodhaFeed {
       const root = canonical(raw);
       const aliases = root === "NIFTY" ? ["NIFTY 50", "NIFTY50"]
         : root === "BANKNIFTY" ? ["NIFTY BANK", "BANK NIFTY"]
-        : root === "SENSEX" ? ["SENSEX", "BSE SENSEX"] : [raw];
+          : root === "SENSEX" ? ["SENSEX", "BSE SENSEX"] : [raw];
       row = getAllInstruments().find(x =>
         aliases.includes(String(x.name || "").toUpperCase()) &&
         String(x.instrument_type || "").toUpperCase() === "INDEX" &&

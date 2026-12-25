@@ -1,4 +1,3 @@
-// File : server/strategyBots/runner.paper.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StrategyBotRunner } from './runner.js';

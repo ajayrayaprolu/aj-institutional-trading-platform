@@ -1,6 +1,3 @@
-//======================================================
-//File :src\services\AIProviders\types\aiRequesttypes.ts
-//======================================================
 import type { AIAuthType, AIProtocol } from "./aiProtocoltypes";
 import type { AIModel } from "./aiModeltypes";
 

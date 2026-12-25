@@ -1,4 +1,3 @@
-// File : src/indicators/AJIndicator/options/OptionValidationEngine.ts
 //Improvements
 //✅ Existing API preserved (calculate() remains unchanged).
 //✅ Existing return fields (optionMode, greekPass, validationPassed) are preserved.
@@ -11,358 +10,324 @@
 // Future-ready option fields are described by ExtendedOptionValidationInput.
 
 import type {
-    OptionValidationInput
+  OptionValidationInput
 }
-from "./OptionValidationTypes";
+  from "./OptionValidationTypes";
 
 import type {
-    OptionValidationResult
+  OptionValidationResult
 }
-from "./OptionValidationResult";
+  from "./OptionValidationResult";
 
 type ExtendedOptionValidationInput = OptionValidationInput & {
-    premium?: number;
-    minPremium?: number;
-    maxPremium?: number;
-    iv?: number;
-    minIV?: number;
-    maxIV?: number;
-    openInterest?: number;
-    volume?: number;
-    expiryExpired?: boolean;
+  premium?: number;
+  minPremium?: number;
+  maxPremium?: number;
+  iv?: number;
+  minIV?: number;
+  maxIV?: number;
+  openInterest?: number;
+  volume?: number;
+  expiryExpired?: boolean;
 };
 
 export class OptionValidationEngine {
 
-    //--------------------------------------------------
-    // DEFAULTS
-    //--------------------------------------------------
+  // DEFAULTS
 
-    private static readonly DEFAULT_MIN_PREMIUM = 5;
+  private static readonly DEFAULT_MIN_PREMIUM = 5;
 
-    private static readonly DEFAULT_MAX_PREMIUM = 1000;
+  private static readonly DEFAULT_MAX_PREMIUM = 1000;
 
-    private static readonly DEFAULT_MIN_IV = 10;
+  private static readonly DEFAULT_MIN_IV = 10;
 
-    private static readonly DEFAULT_MAX_IV = 70;
+  private static readonly DEFAULT_MAX_IV = 70;
 
-    //--------------------------------------------------
-    // STRIKE VALIDATION
-    //--------------------------------------------------
+  // STRIKE VALIDATION
 
-    private static strikeValid(
+  private static strikeValid(
 
-        strike: number
+    strike: number
 
-    ): boolean {
+  ): boolean {
 
-        return strike > 0;
+    return strike > 0;
 
-    }
+  }
 
-    //--------------------------------------------------
-    // PREMIUM VALIDATION
-    //--------------------------------------------------
+  // PREMIUM VALIDATION
 
-    private static premiumValid(
+  private static premiumValid(
 
-        premium: number | undefined,
+    premium: number | undefined,
 
-        minPremium: number,
+    minPremium: number,
 
-        maxPremium: number
+    maxPremium: number
 
-    ): boolean {
+  ): boolean {
 
-        if (
+    if (
 
-            premium === undefined
+      premium === undefined
 
-        ) {
+    ) {
 
-            return true;
-
-        }
-
-        return (
-
-            premium >= minPremium &&
-
-            premium <= maxPremium
-
-        );
+      return true;
 
     }
 
-    //--------------------------------------------------
-    // IV VALIDATION
-    //--------------------------------------------------
+    return (
 
-    private static ivValid(
+      premium >= minPremium &&
 
-        iv: number | undefined,
+      premium <= maxPremium
 
-        minIV: number,
+    );
 
-        maxIV: number
+  }
 
-    ): boolean {
+  // IV VALIDATION
 
-        if (
+  private static ivValid(
 
-            iv === undefined
+    iv: number | undefined,
 
-        ) {
+    minIV: number,
 
-            return true;
+    maxIV: number
 
-        }
+  ): boolean {
 
-        return (
+    if (
 
-            iv >= minIV &&
+      iv === undefined
 
-            iv <= maxIV
+    ) {
 
-        );
+      return true;
 
     }
 
-    //--------------------------------------------------
-    // LIQUIDITY VALIDATION
-    //--------------------------------------------------
+    return (
 
-    private static liquidityValid(
+      iv >= minIV &&
 
-        oi: number | undefined,
+      iv <= maxIV
 
-        volume: number | undefined
+    );
 
-    ): boolean {
+  }
 
-        if (
+  // LIQUIDITY VALIDATION
 
-            oi === undefined ||
+  private static liquidityValid(
 
-            volume === undefined
+    oi: number | undefined,
 
-        ) {
+    volume: number | undefined
 
-            return true;
+  ): boolean {
 
-        }
+    if (
 
-        return (
+      oi === undefined ||
 
-            oi > 0 &&
+      volume === undefined
 
-            volume > 0
+    ) {
 
-        );
+      return true;
 
     }
 
-    //--------------------------------------------------
-    // MAIN
-    //--------------------------------------------------
+    return (
 
-    static calculate(
+      oi > 0 &&
 
-        input: OptionValidationInput
+      volume > 0
 
-    ): OptionValidationResult {
+    );
 
-        //--------------------------------------------------
-        // OPTION MODE
-        //--------------------------------------------------
+  }
 
-        const optionMode =
+  // MAIN
 
-            input.isOptionsMode &&
+  static calculate(
 
-            input.isOptionChart;
+    input: OptionValidationInput
 
-        //--------------------------------------------------
-        // GREEKS
-        //--------------------------------------------------
+  ): OptionValidationResult {
 
-        const greekPass =
+    // OPTION MODE
 
-            !input.greekOptionMode ||
+    const optionMode =
 
-            input.greekExecOk;
+      input.isOptionsMode &&
 
-        //--------------------------------------------------
-        // STRIKE
-        //--------------------------------------------------
+      input.isOptionChart;
 
-        const strike =
+    // GREEKS
 
-            input.smartStrike > 0
+    const greekPass =
 
-                ? input.smartStrike
+      !input.greekOptionMode ||
 
-                : input.strikeFromSymbol;
+      input.greekExecOk;
 
-        const strikeValid =
+    // STRIKE
 
-            this.strikeValid(
+    const strike =
 
-                strike
+      input.smartStrike > 0
 
-            );
+        ? input.smartStrike
 
-        //--------------------------------------------------
-        // TYPE
-        //--------------------------------------------------
+        : input.strikeFromSymbol;
 
-        const optionTypeValid =
+    const strikeValid =
 
-            input.currentOptionType === "CE" ||
+      this.strikeValid(
 
-            input.currentOptionType === "PE";
+        strike
 
-        //--------------------------------------------------
-        // PREMIUM
-        //--------------------------------------------------
+      );
 
-        const extendedInput = input as ExtendedOptionValidationInput;
+    // TYPE
 
-        const premiumOk =
+    const optionTypeValid =
 
-            this.premiumValid(
+      input.currentOptionType === "CE" ||
 
-                extendedInput.premium,
+      input.currentOptionType === "PE";
 
-                extendedInput.minPremium ??
+    // PREMIUM
 
-                    this.DEFAULT_MIN_PREMIUM,
+    const extendedInput = input as ExtendedOptionValidationInput;
 
-                extendedInput.maxPremium ??
+    const premiumOk =
 
-                    this.DEFAULT_MAX_PREMIUM
+      this.premiumValid(
 
-            );
+        extendedInput.premium,
 
-        //--------------------------------------------------
-        // IV
-        //--------------------------------------------------
+        extendedInput.minPremium ??
 
-        const ivOk =
+        this.DEFAULT_MIN_PREMIUM,
 
-            this.ivValid(
+        extendedInput.maxPremium ??
 
-                extendedInput.iv,
+        this.DEFAULT_MAX_PREMIUM
 
-                extendedInput.minIV ??
+      );
 
-                    this.DEFAULT_MIN_IV,
+    // IV
 
-                extendedInput.maxIV ??
+    const ivOk =
 
-                    this.DEFAULT_MAX_IV
+      this.ivValid(
 
-            );
+        extendedInput.iv,
 
-        //--------------------------------------------------
-        // LIQUIDITY
-        //--------------------------------------------------
+        extendedInput.minIV ??
 
-        const liquidityOk =
+        this.DEFAULT_MIN_IV,
 
-            this.liquidityValid(
+        extendedInput.maxIV ??
 
-                extendedInput.openInterest,
+        this.DEFAULT_MAX_IV
 
-                extendedInput.volume
+      );
 
-            );
+    // LIQUIDITY
 
-        //--------------------------------------------------
-        // EXPIRY
-        //--------------------------------------------------
+    const liquidityOk =
 
-        const expiryValid =
+      this.liquidityValid(
 
-            !extendedInput.expiryExpired;
+        extendedInput.openInterest,
 
-        //--------------------------------------------------
-        // VALIDATION SCORE
-        //--------------------------------------------------
+        extendedInput.volume
 
-        let validationScore = 0;
+      );
 
-        if (greekPass) validationScore += 15;
+    // EXPIRY
 
-        if (strikeValid) validationScore += 20;
+    const expiryValid =
 
-        if (optionTypeValid) validationScore += 15;
+      !extendedInput.expiryExpired;
 
-        if (premiumOk) validationScore += 15;
+    // VALIDATION SCORE
 
-        if (ivOk) validationScore += 15;
+    let validationScore = 0;
 
-        if (liquidityOk) validationScore += 10;
+    if (greekPass) validationScore += 15;
 
-        if (expiryValid) validationScore += 10;
+    if (strikeValid) validationScore += 20;
 
-        //--------------------------------------------------
-        // FINAL
-        //--------------------------------------------------
+    if (optionTypeValid) validationScore += 15;
 
-        const validationPassed =
+    if (premiumOk) validationScore += 15;
 
-            !optionMode ||
+    if (ivOk) validationScore += 15;
 
-            (
+    if (liquidityOk) validationScore += 10;
 
-                greekPass &&
+    if (expiryValid) validationScore += 10;
 
-                strikeValid &&
+    // FINAL
 
-                optionTypeValid &&
+    const validationPassed =
 
-                premiumOk &&
+      !optionMode ||
 
-                ivOk &&
+      (
 
-                liquidityOk &&
+        greekPass &&
 
-                expiryValid
+        strikeValid &&
 
-            );
+        optionTypeValid &&
 
-        //--------------------------------------------------
-        // RESULT
-        //--------------------------------------------------
+        premiumOk &&
 
-        return {
+        ivOk &&
 
-            ...( {
+        liquidityOk &&
 
-                strikeValid,
+        expiryValid
 
-                optionTypeValid,
+      );
 
-                premiumOk,
+    // RESULT
 
-                ivOk,
+    return {
 
-                liquidityOk,
+      ...({
 
-                expiryValid,
+        strikeValid,
 
-                validationScore
+        optionTypeValid,
 
-            } as unknown as OptionValidationResult ),
+        premiumOk,
 
-            // Keep the authoritative validation flags after the spread.
-            optionMode,
-            greekPass,
-            validationPassed
+        ivOk,
 
-        };
+        liquidityOk,
 
-    }
+        expiryValid,
+
+        validationScore
+
+      } as unknown as OptionValidationResult),
+
+      // Keep the authoritative validation flags after the spread.
+      optionMode,
+      greekPass,
+      validationPassed
+
+    };
+
+  }
 
 }

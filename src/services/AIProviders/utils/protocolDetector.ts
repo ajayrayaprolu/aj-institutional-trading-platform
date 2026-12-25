@@ -1,6 +1,3 @@
-//========================================================
-// File : src\services\AIProvers\utils\protocolDetector.ts
-//========================================================
 import type { AIProtocol } from "../types/aiProtocoltypes";
 
 export function protocolLabel(protocol: AIProtocol): string {

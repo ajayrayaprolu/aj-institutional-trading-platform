@@ -1,9 +1,5 @@
-﻿// File : src/indicators/AJIndicator/core/StateMachineTypes.ts
-//src\indicators\AJIndicator\core\StateMachine.ts
-//======================================================
-// StateMachineTypes.ts
+﻿// StateMachineTypes.ts
 // Canonical State Machine Input Contract
-//======================================================
 
 import { EngineState } from "../core/EngineState";
 
@@ -13,98 +9,76 @@ import type { ExecutionAuthorityResult } from "../engines/Authority";
 
 export interface StateMachineInputs {
 
-    //--------------------------------------------------
-    // CANONICAL RUNTIME
-    //--------------------------------------------------
+  // CANONICAL RUNTIME
 
-    runtime: RuntimeContext;
-    ajRuntime: AJRuntimeContext;
+  runtime: RuntimeContext;
+  ajRuntime: AJRuntimeContext;
 
-    //--------------------------------------------------
-    // PIPELINE RESULTS
-    //--------------------------------------------------
+  // PIPELINE RESULTS
 
-    authorityResult: ExecutionAuthorityResult;
+  authorityResult: ExecutionAuthorityResult;
 
-    //--------------------------------------------------
-    // ENGINE
-    //--------------------------------------------------
+  // ENGINE
 
-    engineState: EngineState | number;
-    signalBar: number | null;
-    signalTimeout: number;
-    barIndex: number;
-    bias: number;
-    lastBias: number;
+  engineState: EngineState | number;
+  signalBar: number | null;
+  signalTimeout: number;
+  barIndex: number;
+  bias: number;
+  lastBias: number;
 
-    //--------------------------------------------------
-    // RUNTIME FLAGS
-    //--------------------------------------------------
+  // RUNTIME FLAGS
 
-    enableAITradeSafety: boolean;
-    enableAISMCMode: boolean;
-    tradeLifecycleLocked: boolean;
+  enableAITradeSafety: boolean;
+  enableAISMCMode: boolean;
+  tradeLifecycleLocked: boolean;
 
-    //--------------------------------------------------
-    // MARKET CONTEXT
-    //--------------------------------------------------
+  // MARKET CONTEXT
 
-    ctxLong: boolean;
-    ctxShort: boolean;
+  ctxLong: boolean;
+  ctxShort: boolean;
 
-    //--------------------------------------------------
-    // AI CONTEXT
-    //--------------------------------------------------
+  // AI CONTEXT
 
-    aiTrendLong: boolean;
-    aiTrendShort: boolean;
-    aiInstitutionalLong: boolean;
-    aiInstitutionalShort: boolean;
-    aiMarketStructureBull: boolean;
-    aiMarketStructureBear: boolean;
+  aiTrendLong: boolean;
+  aiTrendShort: boolean;
+  aiInstitutionalLong: boolean;
+  aiInstitutionalShort: boolean;
+  aiMarketStructureBull: boolean;
+  aiMarketStructureBear: boolean;
 
-    //--------------------------------------------------
-    // EXECUTION AUTHORITY
-    //--------------------------------------------------
+  // EXECUTION AUTHORITY
 
-    common_aiCoreReady: boolean;
-    common_aiSmcCoreReady: boolean;
-    common_originalCoreReady: boolean;
+  common_aiCoreReady: boolean;
+  common_aiSmcCoreReady: boolean;
+  common_originalCoreReady: boolean;
 
-    //--------------------------------------------------
-    // TRADE
-    //--------------------------------------------------
+  // TRADE
 
-    tradeDirectionFinal:number;
-    tradeScore:number;
+  tradeDirectionFinal: number;
+  tradeScore: number;
 
-	executionAllowed: boolean;
-	minimumTradeScore: number;
-	executionAcknowledged: boolean;
-	
-	canEnter: boolean;
-	entryPrice: number;
-	
-	positionOpen: boolean;
-	positionClosed: boolean;
-	
+  executionAllowed: boolean;
+  minimumTradeScore: number;
+  executionAcknowledged: boolean;
 
-    //--------------------------------------------------
-    // OPTIONS
-    //--------------------------------------------------
+  canEnter: boolean;
+  entryPrice: number;
 
-    isOptionsMode: boolean;
-    isMirrorOptionChart: boolean;
-    optionIndexTruthOk: boolean;
-    indexTruthDir: number;
+  positionOpen: boolean;
+  positionClosed: boolean;
 
-    //--------------------------------------------------
-    // CRYPTO
-    //--------------------------------------------------
+  // OPTIONS
 
-    advCryptoMode: boolean;
-    isAdvCryptoSymbol: boolean;
-    advCryptoReady: boolean;
+  isOptionsMode: boolean;
+  isMirrorOptionChart: boolean;
+  optionIndexTruthOk: boolean;
+  indexTruthDir: number;
+
+  // CRYPTO
+
+  advCryptoMode: boolean;
+  isAdvCryptoSymbol: boolean;
+  advCryptoReady: boolean;
 
 }
-

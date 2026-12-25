@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * RiskResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/RiskQualification/RiskResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Institutional Risk Model.
+ * Canonical output contract for the AJ Institutional Institutional Risk Model.
  *
  * Responsibilities:
- * -----------------
  * • Defines the complete institutional risk allocation result.
  * • Supplies position sizing information to the Execution subsystem.
  * • Supplies portfolio allocation information.
@@ -35,110 +30,86 @@
  *          └── Diagnostics
  ****************************************************************************************/
 
-//======================================================
 // RISK MODEL RESULT
-//======================================================
 
 export interface RiskResult {
 
-    //--------------------------------------------------
-    // RISK
-    //--------------------------------------------------
+  // RISK
 
-    riskAmount: number;
+  riskAmount: number;
 
-    riskPercent: number;
+  riskPercent: number;
 
-    riskUtilization: number;
+  riskUtilization: number;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  // POSITION
 
-    positionSize: number;
+  positionSize: number;
 
-    positionValue: number;
+  positionValue: number;
 
-    //--------------------------------------------------
-    // CAPITAL
-    //--------------------------------------------------
+  // CAPITAL
 
-    capitalAllocated: number;
+  capitalAllocated: number;
 
-    availableCapital: number;
+  availableCapital: number;
 
-    //--------------------------------------------------
-    // DISTANCE
-    //--------------------------------------------------
+  // DISTANCE
 
-    stopDistance: number;
+  stopDistance: number;
 
-    atrDistance: number;
+  atrDistance: number;
 
-    //--------------------------------------------------
-    // LEVERAGE
-    //--------------------------------------------------
+  // LEVERAGE
 
-    leverageUsed: number;
+  leverageUsed: number;
 
-    marginRequired: number;
+  marginRequired: number;
 
-    //--------------------------------------------------
-    // PORTFOLIO
-    //--------------------------------------------------
+  // PORTFOLIO
 
-    portfolioExposure: number;
+  portfolioExposure: number;
 
-    portfolioRisk: number;
+  portfolioRisk: number;
 
-    openPositions: number;
+  openPositions: number;
 
-    //--------------------------------------------------
-    // REWARD / RISK
-    //--------------------------------------------------
+  // REWARD / RISK
 
-    rewardRiskRatio: number;
+  rewardRiskRatio: number;
 
-    //--------------------------------------------------
-    // QUALITY
-    //--------------------------------------------------
+  // QUALITY
 
-    confidence: number;
+  confidence: number;
 
-    riskScore: number;
+  riskScore: number;
 
-    //--------------------------------------------------
-    // VALIDATION
-    //--------------------------------------------------
+  // VALIDATION
 
-    allocationApproved: boolean;
+  allocationApproved: boolean;
 
-    positionApproved: boolean;
+  positionApproved: boolean;
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  // DIAGNOSTICS
 
-    diagnostics: {
+  diagnostics: {
 
-        authorityApproved: boolean;
+    authorityApproved: boolean;
 
-        riskQualified: boolean;
+    riskQualified: boolean;
 
-        volatilityAccepted: boolean;
+    volatilityAccepted: boolean;
 
-        trendAligned: boolean;
+    trendAligned: boolean;
 
-        mtfAligned: boolean;
+    mtfAligned: boolean;
 
-        capitalAvailable: boolean;
+    capitalAvailable: boolean;
 
-    };
+  };
 
-    //--------------------------------------------------
-    // METADATA
-    //--------------------------------------------------
+  // METADATA
 
-    notes: string[];
+  notes: string[];
 
 }

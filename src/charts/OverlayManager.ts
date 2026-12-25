@@ -1,13 +1,9 @@
-//====================================
-//File : src/charts/OverlayManager.ts
-//=====================================
-
-import type {Candle} from "../types/Candle";
-import {EMA} from "../indicators/EMA";
-import {VWAP} from "../indicators/VWAP";
-import {RSI} from "../indicators/RSI";
+import type { Candle } from "../types/Candle";
+import { EMA } from "../indicators/EMA";
+import { VWAP } from "../indicators/VWAP";
+import { RSI } from "../indicators/RSI";
 import { SuperTrend } from "../indicators/SuperTrend";
-import {ATR} from "../indicators/ATR";
+import { ATR } from "../indicators/ATR";
 import { ADX } from "../indicators/ADX/ADX";
 
 export class OverlayManager {
@@ -65,7 +61,6 @@ export class OverlayManager {
     };
   }
 
-
   static buildSuperTrend(
     candles: Candle[],
     period = 7,
@@ -97,7 +92,7 @@ export class OverlayManager {
       (v, i) => ({
         time:
           candles[
-          i + period
+            i + period
           ].time,
         value: v
       })
@@ -120,7 +115,7 @@ export class OverlayManager {
       (v, i) => ({
         time:
           candles[
-          i + period - 1
+            i + period - 1
           ].time,
         value: v
       })

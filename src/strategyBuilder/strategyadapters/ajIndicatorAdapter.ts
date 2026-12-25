@@ -1,17 +1,13 @@
-//==================================================================
-// File : src/strategyBuilder/strategyadapters/ajIndicatorAdapter.ts
-//==================================================================
-
 import {
-    runAJIndicatorStrategy
+  runAJIndicatorStrategy
 } from "../customstrategies/AJIndicatorStrategy";
 
 import type {
-    AJIndicatorPayload
+  AJIndicatorPayload
 } from "../../indicators/AJIndicator/AJTypes";
 
 export function calculateAJIndicator(
-    payload: AJIndicatorPayload
+  payload: AJIndicatorPayload
 ) {
-    return runAJIndicatorStrategy({ payload });
+  return runAJIndicatorStrategy({ payload });
 }

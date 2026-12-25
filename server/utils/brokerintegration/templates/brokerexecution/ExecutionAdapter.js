@@ -1,6 +1,4 @@
-// File : server/brokerexecution/brokers/__Pascal__ExecutionAdapter.js
 // AJ_BROKER_ORCHESTRATOR:__id__  (generated from scripts/broker-orchestrator/templates/brokerexecution/ExecutionAdapter.js)
-//
 // Dhan REST v2 (https://api.dhan.co/v2): GET /orders, /trades, /positions, POST /orders, PUT|DELETE /orders/{id}.
 // IMPORTANT (SEBI rule enforced by Dhan): order place/modify/cancel only work from the user's whitelisted STATIC IP.
 // Reads work from any IP once the access token is valid. Auth: header `access-token`.

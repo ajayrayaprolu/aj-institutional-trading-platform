@@ -1,4 +1,3 @@
-// server\utils/orphan-orders.mjs  - find and close old unfinished (orphan) live orders in the local database.
 // It never talks to a broker and never deletes a row.
 //   node .\server\utils\orphan-orders.mjs list      show unfinished orders (changes nothing)
 //   node .\server\utils\orphan-orders.mjs close     mark unfinished orders from BEFORE TODAY as EXPIRED

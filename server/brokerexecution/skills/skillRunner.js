@@ -1,4 +1,3 @@
-// File : server/brokerexecution/skills/skillRunner.js
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { SKILLS } from './skillRegistry.js';
@@ -20,7 +19,7 @@ export function runSkill(name, workspace, strategy, extra) {
     child.on('error', e => finish(e));
     child.on('close', code => {
       let parsed = null;
-      try { parsed = JSON.parse(stdout.trim()); } catch {}
+      try { parsed = JSON.parse(stdout.trim()); } catch { }
       if (parsed === null) return finish(Object.assign(new Error(`${name} did not return valid JSON: ${stderr.slice(-1200)}`), { code: 'SKILL_INVALID_JSON', exitCode: code }));
       if (code !== 0 && !(name === 'entry' && String(parsed.status || '').toLowerCase() !== 'triggered')) return finish(Object.assign(new Error(`${name} skill failed: ${stderr.slice(-1200) || `exit ${code}`}`), { code: 'SKILL_FAILED', exitCode: code, output: parsed }));
       finish(null, { name, exitCode: code, result: parsed, stderr: stderr.slice(-2000) });

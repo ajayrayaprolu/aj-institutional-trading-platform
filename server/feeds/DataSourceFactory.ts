@@ -1,7 +1,4 @@
-// File : server/feeds/DataSourceFactory.ts
-//==================================
 // \src\feeds\DataSourceFactory.ts
-//=================================
 
 import type { IDataFeed } from "../types/IDataFeed";
 import { YahooFeed } from "./YahooFeed";
@@ -13,7 +10,6 @@ import { AliceblueFeed } from "./AliceblueFeed";
 import { TwelveDataFeed } from "./TwelveDataFeed";
 import { DeltaExchangeFeed } from "../deltaexchange/DeltaExchangeFeed";
 
-//=========================================================
 export function getFeed(
   source: string
 ): IDataFeed {

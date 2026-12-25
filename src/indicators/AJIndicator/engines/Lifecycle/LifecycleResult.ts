@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * LifecycleResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Lifecycle/LifecycleResult.ts
  *
  * Purpose:
- * Canonical institutional lifecycle result contract for the AJ v2
+ * Canonical institutional lifecycle result contract for the AJ Institutional
  * trading engine.
  *
  * This contract represents the complete output produced by the
@@ -14,7 +10,6 @@
  * execution state, exit conditions, trailing state and re-entry state.
  *
  * Responsibilities:
- * -----------------
  * • Lifecycle state transitions
  * • Trade state information
  * • Execution state information
@@ -48,75 +43,55 @@
 import type { EngineState } from "../../core/EngineState";
 import type { LifecycleDiagnostics } from "./LifecycleTypes";
 
-//======================================================
 // LIFECYCLE RESULT
-//======================================================
 
 export interface LifecycleResult {
 
-    //--------------------------------------------------
-    // ENGINE STATE
-    //--------------------------------------------------
+  // ENGINE STATE
 
-    currentState: EngineState;
-    nextState: EngineState;
-    stateChanged: boolean;
+  currentState: EngineState;
+  nextState: EngineState;
+  stateChanged: boolean;
 
-    //--------------------------------------------------
-    // TRADE STATUS
-    //--------------------------------------------------
+  // TRADE STATUS
 
-    tradeActive: boolean;
-    tradeClosed: boolean;
-    tradeCancelled: boolean;
+  tradeActive: boolean;
+  tradeClosed: boolean;
+  tradeCancelled: boolean;
 
-	//--------------------------------------------------
-	// EXIT STATUS
-	//--------------------------------------------------
-	
-	timeoutExit: boolean;
-	emergencyExit: boolean;
-	forceExit: boolean;
+  // EXIT STATUS
 
-    //--------------------------------------------------
-    // EXECUTION STATUS
-    //--------------------------------------------------
+  timeoutExit: boolean;
+  emergencyExit: boolean;
+  forceExit: boolean;
 
-    pending: boolean;
-    executed: boolean;
-    managing: boolean;
+  // EXECUTION STATUS
 
-    //--------------------------------------------------
-    // LIFECYCLE FLAGS
-    //--------------------------------------------------
+  pending: boolean;
+  executed: boolean;
+  managing: boolean;
 
-	trailingActive: boolean;
-	breakEvenActive: boolean;
+  // LIFECYCLE FLAGS
 
-	//--------------------------------------------------
-	// RE-ENTRY STATUS
-	//--------------------------------------------------
-	
-	reEntry: boolean;
-	reEntryEligible: boolean;
-	reEntryTriggered: boolean;
-	remainingAttempts: number;
-	reentryPrice: number;
-	reEntryStopLoss: number;
-	cooldownPassed: boolean;
+  trailingActive: boolean;
+  breakEvenActive: boolean;
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
-    diagnostics?: LifecycleDiagnostics;
+  // RE-ENTRY STATUS
 
-    //--------------------------------------------------
-    // EXTENSIONS
-    //--------------------------------------------------
-    metadata?: Record<string, unknown>;
-    notes?: string[];
+  reEntry: boolean;
+  reEntryEligible: boolean;
+  reEntryTriggered: boolean;
+  remainingAttempts: number;
+  reentryPrice: number;
+  reEntryStopLoss: number;
+  cooldownPassed: boolean;
+
+  // DIAGNOSTICS
+  diagnostics?: LifecycleDiagnostics;
+
+  // EXTENSIONS
+  metadata?: Record<string, unknown>;
+  notes?: string[];
 }
 
-//======================================================
 // END OF FILE
-//======================================================

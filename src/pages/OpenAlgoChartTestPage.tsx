@@ -1,4 +1,3 @@
-// File : src/pages/OpenAlgoChartTestPage.tsx
 import { useMemo } from "react";
 import OpenAlgoChartTest from "../components/OpenAlgoChartTest";
 import type { Candle } from "../types/Candle";

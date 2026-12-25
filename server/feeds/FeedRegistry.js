@@ -1,23 +1,9 @@
-//======================================================
-// server/feeds/FeedRegistry.js
-//======================================================
-//
 // Central provider registry.
-//
 // FeedManager uses this registry to discover and select
 // market-data providers.
-//
 // Provider implementations remain inside their own
 // provider directories.
-//
 // Example:
-//
-//   server/yahoo/YahooFeed.ts
-//   server/fyers/FyersFeed.js
-//   server/aliceblue/AliceBlueFeed.js
-//   server/upstox/UpstoxFeed.js
-//   server/zerodha/ZerodhaFeed.ts
-//
 //					  FeedRegistry
 //							│
 //                          │
@@ -39,31 +25,20 @@
 //                          │
 //                          ▼
 //                       Charts
-//======================================================
-//======================================================
-// server/feeds/FeedRegistry.js
-//======================================================
-//
 // Central Market Data Feed Registry
-//
 // Responsibilities
-//
 // 1. Register market-data providers
 // 2. Retrieve a registered provider
 // 3. Check provider availability
 // 4. Remove providers
 // 5. List registered providers
-//
 // Provider-specific implementation remains outside this file.
-//
 // Yahoo    -> server/yahoo/
 // FYERS    -> server/fyers/
 // AliceBlue -> server/aliceblue/
 // Upstox   -> server/upstox/
 // Zerodha  -> server/zerodha/
-//
 // FeedManager is responsible for:
-//
 //     select provider
 //     start provider
 //     stop provider
@@ -71,213 +46,193 @@
 //     subscribe
 //     unsubscribe
 //     normalized ticks
-//
-//======================================================
 
 const providers = new Map();
 
-//======================================================
 // NORMALIZE NAME
-//======================================================
 
 function normalizeFeedName(name) {
 
-    return String(name ?? "")
-        .trim()
-        .toLowerCase();
+  return String(name ?? "")
+    .trim()
+    .toLowerCase();
 
 }
 
-//======================================================
 // REGISTER
-//======================================================
 
 export function registerFeed(
-    name,
-    feed
+  name,
+  feed
 ) {
 
-    const key =
-        normalizeFeedName(name);
+  const key =
+    normalizeFeedName(name);
 
-    if (!key) {
+  if (!key) {
 
-        throw new Error(
-            "[FEED REGISTRY] Feed name is required."
-        );
-
-    }
-
-    if (!feed) {
-
-        throw new Error(
-            `[FEED REGISTRY] Feed implementation missing: ${key}`
-        );
-
-    }
-
-    if (
-        typeof feed !== "object" &&
-        typeof feed !== "function"
-    ) {
-
-        throw new Error(
-            `[FEED REGISTRY] Invalid feed implementation: ${key}`
-        );
-
-    }
-
-    providers.set(
-        key,
-        feed
+    throw new Error(
+      "[FEED REGISTRY] Feed name is required."
     );
 
-    console.log(
-        "[FEED REGISTRY] Registered:",
-        key
+  }
+
+  if (!feed) {
+
+    throw new Error(
+      `[FEED REGISTRY] Feed implementation missing: ${key}`
     );
 
-    return feed;
+  }
+
+  if (
+    typeof feed !== "object" &&
+    typeof feed !== "function"
+  ) {
+
+    throw new Error(
+      `[FEED REGISTRY] Invalid feed implementation: ${key}`
+    );
+
+  }
+
+  providers.set(
+    key,
+    feed
+  );
+
+  console.log(
+    "[FEED REGISTRY] Registered:",
+    key
+  );
+
+  return feed;
 
 }
 
-//======================================================
 // GET
-//======================================================
 
 export function getFeed(
-    name
+  name
 ) {
 
-    const key =
-        normalizeFeedName(name);
+  const key =
+    normalizeFeedName(name);
 
-    if (!key) {
+  if (!key) {
 
-        return null;
+    return null;
 
-    }
+  }
 
-    return (
-        providers.get(key)
-        ??
-        null
-    );
+  return (
+    providers.get(key)
+    ??
+    null
+  );
 
 }
 
-//======================================================
 // HAS
-//======================================================
 
 export function hasFeed(
-    name
+  name
 ) {
 
-    const key =
-        normalizeFeedName(name);
+  const key =
+    normalizeFeedName(name);
 
-    if (!key) {
+  if (!key) {
 
-        return false;
+    return false;
 
-    }
+  }
 
-    return providers.has(
-        key
-    );
+  return providers.has(
+    key
+  );
 
 }
 
-//======================================================
 // REMOVE
-//======================================================
 
 export function unregisterFeed(
-    name
+  name
 ) {
 
-    const key =
-        normalizeFeedName(name);
+  const key =
+    normalizeFeedName(name);
 
-    if (!key) {
+  if (!key) {
 
-        return false;
+    return false;
 
-    }
+  }
 
-    const removed =
-        providers.delete(
-            key
-        );
+  const removed =
+    providers.delete(
+      key
+    );
 
-    if (removed) {
+  if (removed) {
 
-        console.log(
-            "[FEED REGISTRY] Unregistered:",
-            key
-        );
+    console.log(
+      "[FEED REGISTRY] Unregistered:",
+      key
+    );
 
-    }
+  }
 
-    return removed;
+  return removed;
 
 }
 
-//======================================================
 // LIST
-//======================================================
 
 export function getRegisteredFeeds() {
 
-    return Array.from(
-        providers.keys()
-    );
+  return Array.from(
+    providers.keys()
+  );
 
 }
 
-//======================================================
 // COUNT
-//======================================================
 
 export function getFeedCount() {
 
-    return providers.size;
+  return providers.size;
 
 }
 
-//======================================================
 // CLEAR
-//======================================================
 
 export function clearFeedRegistry() {
 
-    providers.clear();
+  providers.clear();
 
-    console.log(
-        "[FEED REGISTRY] Registry cleared."
-    );
+  console.log(
+    "[FEED REGISTRY] Registry cleared."
+  );
 
 }
 
-//======================================================
 // DEFAULT EXPORT
-//======================================================
 
 export default {
 
-    registerFeed,
+  registerFeed,
 
-    getFeed,
+  getFeed,
 
-    hasFeed,
+  hasFeed,
 
-    unregisterFeed,
+  unregisterFeed,
 
-    getRegisteredFeeds,
+  getRegisteredFeeds,
 
-    getFeedCount,
+  getFeedCount,
 
-    clearFeedRegistry
+  clearFeedRegistry
 
 };

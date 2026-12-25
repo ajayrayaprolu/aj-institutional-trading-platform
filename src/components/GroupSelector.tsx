@@ -1,84 +1,77 @@
-//=================================
-// src/components/GroupSelector.tsx
-//=================================
-
 interface Props {
 
-    value:string;
+  value: string;
 
-    onChange:(group:string)=>void;
+  onChange: (group: string) => void;
 
 }
 
-
 export default function GroupSelector({
 
-    value,
+  value,
 
-    onChange
+  onChange
 
-}:Props){
+}: Props) {
 
-    return (
+  return (
 
-        <select
+    <select
 
-            value={value}
+      value={value}
 
-            onChange={(e)=>
-                onChange(
-                    e.target.value
-                )
-            }
+      onChange={(e) =>
+        onChange(
+          e.target.value
+        )
+      }
 
+      style={{
 
-            style={{
+        height: 26,
 
-                height:26,
+        width: 80,
 
-                width:80,
+        background: "#151515",
 
-                background:"#151515",
+        color: "#ffffff",
 
-                color:"#ffffff",
+        border: "1px solid #3b3b3b",
 
-                border:"1px solid #3b3b3b",
+        borderRadius: 3,
 
-                borderRadius:3,
+        padding: "0 8px",
 
-                padding:"0 8px",
+        fontWeight: 600,
 
-                fontWeight:600,
+        cursor: "pointer"
 
-                cursor:"pointer"
+      }}
 
-            }}
+    >
 
-        >
+      <option value="">
+        ⚪
+      </option>
 
-            <option value="">
-                ⚪
-            </option>
+      <option value="A">
+        🟢 A
+      </option>
 
-            <option value="A">
-                🟢 A
-            </option>
+      <option value="B">
+        🔵 B
+      </option>
 
-            <option value="B">
-                🔵 B
-            </option>
+      <option value="C">
+        🟠 C
+      </option>
 
-            <option value="C">
-                🟠 C
-            </option>
+      <option value="D">
+        🟣 D
+      </option>
 
-            <option value="D">
-                🟣 D
-            </option>
+    </select>
 
-
-        </select>
-
-    );
+  );
 
 }

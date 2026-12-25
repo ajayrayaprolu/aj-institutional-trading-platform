@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * VolatilityTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Volatility/VolatilityTypes.ts
  *
  * Purpose:
- * Canonical input contracts and reusable types for the AJ v2
+ * Canonical input contracts and reusable types for the AJ Institutional
  * Volatility Engine.
  *
  * This file contains only contracts, enums and configuration.
@@ -27,171 +23,143 @@
  * Authority
  ****************************************************************************************/
 
-//======================================================
 // VOLATILITY DIRECTION
-//======================================================
 
 export type VolatilityDirection =
-    | "EXPANDING"
-    | "COMPRESSING"
-    | "NEUTRAL";
+  | "EXPANDING"
+  | "COMPRESSING"
+  | "NEUTRAL";
 
-//======================================================
 // VOLATILITY STRENGTH
-//======================================================
 
 export type VolatilityStrength =
-    | "LOW"
-    | "MEDIUM"
-    | "HIGH"
-    | "EXTREME";
+  | "LOW"
+  | "MEDIUM"
+  | "HIGH"
+  | "EXTREME";
 
-//======================================================
 // VOLATILITY REGIME
-//======================================================
 
 export type VolatilityRegime =
-    | "LOW"
-    | "NORMAL"
-    | "HIGH"
-    | "EXTREME";
+  | "LOW"
+  | "NORMAL"
+  | "HIGH"
+  | "EXTREME";
 
-//======================================================
 // ATR INFORMATION
-//======================================================
 
 export interface ATRInformation {
 
-    atr: number;
+  atr: number;
 
-    averageATR: number;
+  averageATR: number;
 
-    atrRatio: number;
+  atrRatio: number;
 
-    atrPercentile?: number;
+  atrPercentile?: number;
 
 }
 
-//======================================================
 // EXPANSION INFORMATION
-//======================================================
 
 export interface ExpansionInformation {
 
-    expansion: boolean;
+  expansion: boolean;
 
-    expansionStrength: number;
+  expansionStrength: number;
 
-    breakoutVolatility: boolean;
+  breakoutVolatility: boolean;
 
-    expansionAfterCompression?: boolean;
+  expansionAfterCompression?: boolean;
 
 }
 
-//======================================================
 // COMPRESSION INFORMATION
-//======================================================
 
 export interface CompressionInformation {
 
-    compression: boolean;
+  compression: boolean;
 
-    compressionStrength: number;
+  compressionStrength: number;
 
-    squeezeDetected?: boolean;
+  squeezeDetected?: boolean;
 
-    lowVolatilityCluster?: boolean;
+  lowVolatilityCluster?: boolean;
 
 }
 
-//======================================================
 // VOLATILITY METRICS
-//======================================================
 
 export interface VolatilityMetrics {
 
-    volatilityScore: number;
+  volatilityScore: number;
 
-    expansionScore: number;
+  expansionScore: number;
 
-    compressionScore: number;
+  compressionScore: number;
 
-    relativeVolatility: number;
+  relativeVolatility: number;
 
-    atrSlope?: number;
+  atrSlope?: number;
 
 }
 
-//======================================================
 // ENGINE INPUT
-//======================================================
 
 export interface VolatilityInput {
 
-    //--------------------------------------------------
-    // ATR
-    //--------------------------------------------------
+  // ATR
 
-    atr: number;
+  atr: number;
 
-    averageATR: number;
+  averageATR: number;
 
-    //--------------------------------------------------
-    // BREAKOUT
-    //--------------------------------------------------
+  // BREAKOUT
 
-    breakoutStrength: number;
+  breakoutStrength: number;
 
-    //--------------------------------------------------
-    // OPTIONAL
-    //--------------------------------------------------
+  // OPTIONAL
 
-    atrSlope?: number;
+  atrSlope?: number;
 
-    currentRange?: number;
+  currentRange?: number;
 
-    averageRange?: number;
+  averageRange?: number;
 
-    volume?: number;
+  volume?: number;
 
-    //--------------------------------------------------
-    // THRESHOLDS
-    //--------------------------------------------------
+  // THRESHOLDS
 
-    expansionThreshold: number;
+  expansionThreshold: number;
 
-    compressionThreshold: number;
+  compressionThreshold: number;
 
 }
 
-//======================================================
 // ENGINE CONFIGURATION
-//======================================================
 
 export interface VolatilityConfiguration {
 
-    expansionThreshold: number;
+  expansionThreshold: number;
 
-    compressionThreshold: number;
+  compressionThreshold: number;
 
-    highATRRatio: number;
+  highATRRatio: number;
 
-    extremeATRRatio: number;
+  extremeATRRatio: number;
 
 }
 
-//======================================================
 // DEFAULT CONFIGURATION
-//======================================================
 
 export const DefaultVolatilityConfiguration: VolatilityConfiguration = {
 
-    expansionThreshold: 1.20,
+  expansionThreshold: 1.20,
 
-    compressionThreshold: 0.80,
+  compressionThreshold: 0.80,
 
-    highATRRatio: 1.50,
+  highATRRatio: 1.50,
 
-    extremeATRRatio: 2.00
+  extremeATRRatio: 2.00
 
 };

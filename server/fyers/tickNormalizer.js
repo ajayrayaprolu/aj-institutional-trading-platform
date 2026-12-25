@@ -1,4 +1,3 @@
-// File : server/fyers/tickNormalizer.js
 // FYERS SymbolUpdate normalization shared by worker-backed sockets.
 export function normalizeFyersTick(message) {
   if (!message || typeof message !== "object" || Array.isArray(message)) return null;

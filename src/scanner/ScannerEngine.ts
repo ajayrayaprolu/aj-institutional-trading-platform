@@ -1,6 +1,4 @@
-//======================================
 // .\src\scanner\ScannerEngine.ts
-//========================================
 import type { Candle } from "../types/Candle";
 import { EMACrossRule } from "./rules/EMACrossRule";
 import { BreakoutRule } from "./rules/BreakoutRule";
@@ -12,12 +10,11 @@ import { OrderBlockRule } from "./rules/OrderBlockRule";
 import { FVGRule } from "./rules/FVGRule";
 import { MitigationRule } from "./rules/MitigationRule";
 import { PremiumDiscountRule } from "./rules/PremiumDiscountRule";
-import {ScannerStore} from "./ScannerStore";
-import {SMCScoringEngine} from "./smc/SMCScoringEngine";
-import {ZoneStore} from "./smc/ZoneStore";
-import {ScannerSeverityEngine} from "./ScannerSeverity";
-import type {ScanResult} from "./ScannerTypes";
-//=======================================================================
+import { ScannerStore } from "./ScannerStore";
+import { SMCScoringEngine } from "./smc/SMCScoringEngine";
+import { ZoneStore } from "./smc/ZoneStore";
+import { ScannerSeverityEngine } from "./ScannerSeverity";
+import type { ScanResult } from "./ScannerTypes";
 
 export class ScannerEngine {
 
@@ -26,102 +23,100 @@ export class ScannerEngine {
     timeframe: string,
     datasource: string
   ): Promise<ScanResult[]> {
-	  
+
     const results:
       ScanResult[] = [];
 
     for (
       const symbol
       of symbols
-	  
+
     ) {
-	
+
       try {
 
-	let yahooSymbol =
-	symbol;
-	
-	if (
-	datasource.trim().toLowerCase() ===
-	"yahoo"
-	) {
-	
-	const searchResponse =
-		await fetch(
-		`/api/symbols/search?q=${encodeURIComponent(symbol)}`
-		);
-	
-	if (!searchResponse.ok) {
-	
-		throw new Error(
-		`Symbol search failed: ${searchResponse.status}`
-		);
-	
-	}
-	
-	const searchData =
-		await searchResponse.json();
-	
-	const searchResults: unknown = searchData?.results;
-	const match = Array.isArray(searchResults)
-		? searchResults.find(
-			(item: unknown): item is { yahooSymbol: string } =>
-				typeof item === "object" &&
-				item !== null &&
-				"yahooSymbol" in item &&
-				typeof item.yahooSymbol === "string" &&
-				item.yahooSymbol.length > 0
-		)
-		: undefined;
-	
-	if (!match) {
-	
-		throw new Error(
-		`Yahoo symbol not found for ${symbol}`
-		);
-	
-	}
-	
-	yahooSymbol =
-		match.yahooSymbol;
-	
-	}
-	
-	const historyResponse =
-	await fetch(
-		`/api/yahoo/${encodeURIComponent(yahooSymbol)}?timeframe=${encodeURIComponent(timeframe)}`
-	);
-	
-	if (!historyResponse.ok) {
-	
-	throw new Error(
-		`Yahoo history request failed: ${historyResponse.status}`
-	);
-	
-	}
-	
-	const data =
-	await historyResponse.json();
-	
-	const candles =
-	Array.isArray(data)
-		? data as Candle[]
-		: Array.isArray(data?.candles)
-		? data.candles as Candle[]
-		: [];
+        let yahooSymbol =
+          symbol;
 
-    if (
-      candles.length < 50
-    ) {
-      continue;
-    }
+        if (
+          datasource.trim().toLowerCase() ===
+          "yahoo"
+        ) {
 
-    const signals:
-      string[] = [];
+          const searchResponse =
+            await fetch(
+              `/api/symbols/search?q=${encodeURIComponent(symbol)}`
+            );
 
-        //--------------------------------------------------
+          if (!searchResponse.ok) {
+
+            throw new Error(
+              `Symbol search failed: ${searchResponse.status}`
+            );
+
+          }
+
+          const searchData =
+            await searchResponse.json();
+
+          const searchResults: unknown = searchData?.results;
+          const match = Array.isArray(searchResults)
+            ? searchResults.find(
+              (item: unknown): item is { yahooSymbol: string; } =>
+                typeof item === "object" &&
+                item !== null &&
+                "yahooSymbol" in item &&
+                typeof item.yahooSymbol === "string" &&
+                item.yahooSymbol.length > 0
+            )
+            : undefined;
+
+          if (!match) {
+
+            throw new Error(
+              `Yahoo symbol not found for ${symbol}`
+            );
+
+          }
+
+          yahooSymbol =
+            match.yahooSymbol;
+
+        }
+
+        const historyResponse =
+          await fetch(
+            `/api/yahoo/${encodeURIComponent(yahooSymbol)}?timeframe=${encodeURIComponent(timeframe)}`
+          );
+
+        if (!historyResponse.ok) {
+
+          throw new Error(
+            `Yahoo history request failed: ${historyResponse.status}`
+          );
+
+        }
+
+        const data =
+          await historyResponse.json();
+
+        const candles =
+          Array.isArray(data)
+            ? data as Candle[]
+            : Array.isArray(data?.candles)
+              ? data.candles as Candle[]
+              : [];
+
+        if (
+          candles.length < 50
+        ) {
+          continue;
+        }
+
+        const signals:
+          string[] = [];
+
         // ORDER BLOCK
-        //--------------------------------------------------
 
         const ob =
           OrderBlockRule(
@@ -158,9 +153,7 @@ export class ScannerEngine {
 
         }
 
-        //--------------------------------------------------
         // FVG
-        //--------------------------------------------------
 
         const fvg =
           FVGRule(
@@ -175,9 +168,7 @@ export class ScannerEngine {
 
         }
 
-        //--------------------------------------------------
         // MITIGATION
-        //--------------------------------------------------
 
         const mitigation =
           MitigationRule(
@@ -192,9 +183,7 @@ export class ScannerEngine {
 
         }
 
-        //--------------------------------------------------
         // LIQUIDITY
-        //--------------------------------------------------
 
         const sweep =
           LiquiditySweepRule(
@@ -209,9 +198,7 @@ export class ScannerEngine {
 
         }
 
-        //--------------------------------------------------
         // CHOCH
-        //--------------------------------------------------
 
         const choch =
           StructureShiftRule(
@@ -226,9 +213,7 @@ export class ScannerEngine {
 
         }
 
-        //--------------------------------------------------
         // BOS
-        //--------------------------------------------------
 
         const bos =
           BOSRule(
@@ -243,9 +228,7 @@ export class ScannerEngine {
 
         }
 
-        //--------------------------------------------------
         // BREAKOUT
-        //--------------------------------------------------
 
         const breakout =
           BreakoutRule(
@@ -260,9 +243,7 @@ export class ScannerEngine {
 
         }
 
-        //--------------------------------------------------
         // VOLUME
-        //--------------------------------------------------
 
         const volume =
           VolumeSpikeRule(
@@ -277,9 +258,7 @@ export class ScannerEngine {
 
         }
 
-        //--------------------------------------------------
         // EMA
-        //--------------------------------------------------
 
         const ema =
           EMACrossRule(
@@ -294,9 +273,7 @@ export class ScannerEngine {
 
         }
 
-        //--------------------------------------------------
         // PREMIUM / DISCOUNT
-        //--------------------------------------------------
 
         const pd =
           PremiumDiscountRule(
@@ -310,8 +287,6 @@ export class ScannerEngine {
           );
 
         }
-
-        //--------------------------------------------------
 
         if (
           signals.length > 0

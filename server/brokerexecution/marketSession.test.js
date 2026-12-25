@@ -1,4 +1,3 @@
-// File : server/brokerexecution/marketSession.test.js
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getExchangeSessionStatus, getMarketSessionStatus, assertPaperExchangeOpen } from "./marketSession.js";
@@ -15,7 +14,6 @@ test("NSE holiday blocks cash and F&O sessions", () => {
   assert.equal(getExchangeSessionStatus("NSE", holiday).isOpen, false);
   assert.equal(getExchangeSessionStatus("NFO", holiday).isOpen, false);
 });
-
 
 test("NSE and BSE both follow the uploaded MarketHolidays.ts full-day holiday list", () => {
   const jan15 = new Date("2026-01-15T10:00:00+05:30");
@@ -36,7 +34,6 @@ test("weekends are closed and MCX winter evening session is supported", () => {
   assert.equal(getExchangeSessionStatus("NFO", new Date("2026-11-14T10:00:00+05:30")).isOpen, false);
   assert.equal(getExchangeSessionStatus("MCX", new Date("2026-11-12T23:40:00+05:30")).isOpen, true);
 });
-
 
 test("MCX evening close follows the US daylight-saving calendar", () => {
   assert.equal(getExchangeSessionStatus("MCX", new Date("2026-03-05T23:40:00+05:30")).isOpen, true);

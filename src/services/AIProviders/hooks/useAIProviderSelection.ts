@@ -1,6 +1,3 @@
-//===============================================================
-// File: src\services\AIProviders\hooks\useAIProviderSelection.ts
-//===============================================================
 import { useCallback, useMemo, useState } from "react";
 import type { AIProviderSource, AIConnection } from "../types/aiProvidertypes";
 import { resolveAISource } from "../registry/providerResolver";

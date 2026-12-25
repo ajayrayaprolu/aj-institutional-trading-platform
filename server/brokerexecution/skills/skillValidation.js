@@ -1,4 +1,3 @@
-// File : server/brokerexecution/skills/skillValidation.js
 export function finitePositive(value, label) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) throw Object.assign(new Error(`${label} must be a positive finite number`), { httpStatus: 400, code: 'INVALID_INPUT' });

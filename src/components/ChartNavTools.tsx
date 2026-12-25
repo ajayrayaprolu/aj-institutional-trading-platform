@@ -1,11 +1,8 @@
-//=================================================================================================================================
-// src/components/ChartNavTools.tsx
-// AJ_NAV_TOOLS_V1 / AJ_MODE_SWITCHES_V1: wallet + positions/orders icons and the Paper / Quick switches for the Live Charts toolbar.
+// /  wallet + positions/orders icons and the Paper / Quick switches for the Live Charts toolbar.
 // Rendered (via a portal) into the master header's sub-navigation bar, right after the Indicators tab,
 // using the master header icon look. If that bar is not on the page (or is hidden), everything stays inline
 // in the chart toolbar exactly where this component is placed.
 // `broker` is the broker of the SELECTED chart tile, so the switches and the wallet follow the chart.
-//================================================================================================================
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import ChartWalletMenu from "./ChartWalletMenu";
@@ -58,7 +55,7 @@ export default function ChartNavTools({
   const modeBroker = modeBrokerKey(broker);
   const modeStatus = useExecutionModeStatus(modeBroker);
 
-  // AJ_HEADER_FOLLOWS_CHART_V1: tell the master header which broker the selected chart uses
+  // tell the master header which broker the selected chart uses
   useEffect(() => {
     setActiveChartBroker(modeBroker);
     return () => setActiveChartBroker("");

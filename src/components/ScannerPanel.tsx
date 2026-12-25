@@ -1,4 +1,3 @@
-// File : src/components/ScannerPanel.tsx
 import { useEffect, useState } from "react";
 
 import { ScannerEngine } from "../scanner/ScannerEngine";

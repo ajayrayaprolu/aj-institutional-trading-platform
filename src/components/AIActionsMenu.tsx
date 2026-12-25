@@ -1,7 +1,4 @@
-//======================================
-// src/components/AIActionsMenu.tsx
-// AJ v2 - AI Actions Menu
-//======================================
+// AJ Institutional - AI Actions Menu
 
 import {
   useEffect,
@@ -9,9 +6,7 @@ import {
   useState
 } from "react";
 
-//======================================
 // TYPES
-//======================================
 
 interface AIAction {
   id: string;
@@ -26,9 +21,7 @@ interface AIActionGroup {
   actions: AIAction[];
 }
 
-//======================================
 // ACTION CATALOG
-//======================================
 
 const ACTION_GROUPS: AIActionGroup[] = [
   {
@@ -132,9 +125,7 @@ const ACTION_GROUPS: AIActionGroup[] = [
   }
 ];
 
-//======================================
 // COMPONENT
-//======================================
 
 export default function AIActionsMenu() {
   const [open, setOpen] =
@@ -146,9 +137,7 @@ export default function AIActionsMenu() {
   const containerRef =
     useRef<HTMLDivElement | null>(null);
 
-  //====================================
   // CLOSE WHEN CLICKING OUTSIDE
-  //====================================
 
   useEffect(() => {
     function handleOutsideClick(
@@ -178,9 +167,7 @@ export default function AIActionsMenu() {
     };
   }, []);
 
-  //====================================
   // FILTER ACTIONS
-  //====================================
 
   const query =
     search.trim().toLowerCase();
@@ -206,9 +193,7 @@ export default function AIActionsMenu() {
           group.actions.length > 0
       );
 
-  //====================================
   // ACTION HANDLER
-  //====================================
 
   function handleAction(
     action: AIAction
@@ -222,9 +207,7 @@ export default function AIActionsMenu() {
     setSearch("");
   }
 
-  //====================================
   // RENDER
-  //====================================
 
   return (
     <div

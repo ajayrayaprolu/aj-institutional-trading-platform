@@ -1,18 +1,13 @@
 /****************************************************************************************
- * File:
- * MomentumEngine.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Momentum/MomentumEngine.ts
  *
  * Purpose:
- * Canonical Momentum Engine for AJ v2.
+ * Canonical Momentum Engine for AJ Institutional.
  *
  * This engine evaluates raw market momentum using RSI,
  * acceleration, breakout strength and impulse quality.
  *
  * Responsibilities
- * ----------------
  * • RSI evaluation
  * • Momentum acceleration
  * • Breakout strength
@@ -29,240 +24,204 @@
  ****************************************************************************************/
 
 import type {
-    MomentumInput,
-    MomentumDirection,
-    MomentumStrength,
-    MomentumStage
+  MomentumInput,
+  MomentumDirection,
+  MomentumStrength,
+  MomentumStage
 } from "./MomentumTypes";
 
 import type { MomentumResult } from "./MomentumResult";
 
 export class MomentumEngine {
 
-    //==================================================
-    // ANALYZE
-    //==================================================
-
-    static analyze(
-        input: MomentumInput
-    ): MomentumResult {
-
-        //--------------------------------------------------
-        // RSI
-        //--------------------------------------------------
-
-        const bullishRSI =
-            input.rsi >= 55;
-
-        const bearishRSI =
-            input.rsi <= 45;
-
-        const overbought =
-            input.rsi >= 70;
-
-        const oversold =
-            input.rsi <= 30;
-
-        //--------------------------------------------------
-        // ACCELERATION
-        //--------------------------------------------------
-
-        const accelerating =
-            input.currentMomentum >
-            input.previousMomentum;
-
-        const decelerating =
-            input.currentMomentum <
-            input.previousMomentum;
-
-        const acceleration =
-            input.currentMomentum -
-            input.previousMomentum;
+  // ANALYZE
 
-        //--------------------------------------------------
-        // BREAKOUT
-        //--------------------------------------------------
+  static analyze(
+    input: MomentumInput
+  ): MomentumResult {
 
-        const breakoutStrength =
-            Math.min(
-                100,
-                Math.max(
-                    0,
-                    input.breakoutStrength
-                )
-            );
+    // RSI
 
-        const strongBreakout =
-            breakoutStrength >= 70;
+    const bullishRSI =
+      input.rsi >= 55;
 
-        //--------------------------------------------------
-        // IMPULSE
-        //--------------------------------------------------
+    const bearishRSI =
+      input.rsi <= 45;
 
-        const impulseQuality =
-            Math.min(
-                100,
-                Math.max(
-                    0,
-                    input.impulseQuality
-                )
-            );
+    const overbought =
+      input.rsi >= 70;
 
-        const impulseBull =
-            impulseQuality >= 60 &&
-            bullishRSI;
+    const oversold =
+      input.rsi <= 30;
 
-        const impulseBear =
-            impulseQuality >= 60 &&
-            bearishRSI;
+    // ACCELERATION
 
-        //--------------------------------------------------
-        // DIRECTION
-        //--------------------------------------------------
+    const accelerating =
+      input.currentMomentum >
+      input.previousMomentum;
 
-        let direction: MomentumDirection =
-            "NEUTRAL";
+    const decelerating =
+      input.currentMomentum <
+      input.previousMomentum;
 
-        if (bullishRSI)
-            direction = "BULLISH";
+    const acceleration =
+      input.currentMomentum -
+      input.previousMomentum;
 
-        if (bearishRSI)
-            direction = "BEARISH";
+    // BREAKOUT
 
-        //--------------------------------------------------
-        // STRENGTH
-        //--------------------------------------------------
+    const breakoutStrength =
+      Math.min(
+        100,
+        Math.max(
+          0,
+          input.breakoutStrength
+        )
+      );
 
-        let strength: MomentumStrength =
-            "WEAK";
+    const strongBreakout =
+      breakoutStrength >= 70;
 
-        const composite =
-            (
-                input.rsi +
-                breakoutStrength +
-                impulseQuality
-            ) / 3;
+    // IMPULSE
 
-        if (composite >= 80)
-            strength = "EXTREME";
-        else if (composite >= 65)
-            strength = "STRONG";
-        else if (composite >= 50)
-            strength = "MODERATE";
+    const impulseQuality =
+      Math.min(
+        100,
+        Math.max(
+          0,
+          input.impulseQuality
+        )
+      );
 
-        //--------------------------------------------------
-        // STAGE
-        //--------------------------------------------------
+    const impulseBull =
+      impulseQuality >= 60 &&
+      bullishRSI;
 
-        let stage: MomentumStage =
-            "BUILDING";
+    const impulseBear =
+      impulseQuality >= 60 &&
+      bearishRSI;
 
-        if (accelerating)
-            stage = "ACCELERATING";
+    // DIRECTION
 
-        if (decelerating)
-            stage = "DECELERATING";
+    let direction: MomentumDirection =
+      "NEUTRAL";
 
-        if (overbought || oversold)
-            stage = "EXHAUSTION";
+    if (bullishRSI)
+      direction = "BULLISH";
 
-        //--------------------------------------------------
-        // QUALITY
-        //--------------------------------------------------
+    if (bearishRSI)
+      direction = "BEARISH";
 
-        let quality = 0;
+    // STRENGTH
 
-        if (bullishRSI || bearishRSI)
-            quality += 30;
+    let strength: MomentumStrength =
+      "WEAK";
 
-        if (accelerating)
-            quality += 20;
+    const composite =
+      (
+        input.rsi +
+        breakoutStrength +
+        impulseQuality
+      ) / 3;
 
-        quality += breakoutStrength * 0.25;
+    if (composite >= 80)
+      strength = "EXTREME";
+    else if (composite >= 65)
+      strength = "STRONG";
+    else if (composite >= 50)
+      strength = "MODERATE";
 
-        quality += impulseQuality * 0.25;
+    // STAGE
 
-        quality = Math.min(100, Math.round(quality));
+    let stage: MomentumStage =
+      "BUILDING";
 
-        //--------------------------------------------------
-        // RETURN
-        //--------------------------------------------------
+    if (accelerating)
+      stage = "ACCELERATING";
 
-        return {
+    if (decelerating)
+      stage = "DECELERATING";
 
-            //--------------------------------------------------
-            // DIRECTION
-            //--------------------------------------------------
+    if (overbought || oversold)
+      stage = "EXHAUSTION";
 
-            direction,
+    // QUALITY
 
-            bullishMomentum: bullishRSI,
+    let quality = 0;
 
-            bearishMomentum: bearishRSI,
+    if (bullishRSI || bearishRSI)
+      quality += 30;
 
-            neutralMomentum:
-                !bullishRSI &&
-                !bearishRSI,
+    if (accelerating)
+      quality += 20;
 
-            //--------------------------------------------------
-            // RSI
-            //--------------------------------------------------
+    quality += breakoutStrength * 0.25;
 
-            rsi: input.rsi,
+    quality += impulseQuality * 0.25;
 
-            overbought,
+    quality = Math.min(100, Math.round(quality));
 
-            oversold,
+    // RETURN
 
-            //--------------------------------------------------
-            // ACCELERATION
-            //--------------------------------------------------
+    return {
 
-            accelerating,
+      // DIRECTION
 
-            decelerating,
+      direction,
 
-            acceleration,
+      bullishMomentum: bullishRSI,
 
-            //--------------------------------------------------
-            // BREAKOUT
-            //--------------------------------------------------
+      bearishMomentum: bearishRSI,
 
-            breakoutStrength,
+      neutralMomentum:
+        !bullishRSI &&
+        !bearishRSI,
 
-            strongBreakout,
+      // RSI
 
-            //--------------------------------------------------
-            // IMPULSE
-            //--------------------------------------------------
+      rsi: input.rsi,
 
-            impulseQuality,
+      overbought,
 
-            impulseBull,
+      oversold,
 
-            impulseBear,
+      // ACCELERATION
 
-            //--------------------------------------------------
-            // STRENGTH
-            //--------------------------------------------------
+      accelerating,
 
-            momentumStrength: strength,
+      decelerating,
 
-            //--------------------------------------------------
-            // QUALITY
-            //--------------------------------------------------
+      acceleration,
 
-            institutionalMomentumQuality:
-                quality,
+      // BREAKOUT
 
-            //--------------------------------------------------
-            // STAGE
-            //--------------------------------------------------
+      breakoutStrength,
 
-            momentumStage: stage
+      strongBreakout,
 
-        };
+      // IMPULSE
 
-    }
+      impulseQuality,
+
+      impulseBull,
+
+      impulseBear,
+
+      // STRENGTH
+
+      momentumStrength: strength,
+
+      // QUALITY
+
+      institutionalMomentumQuality:
+        quality,
+
+      // STAGE
+
+      momentumStage: stage
+
+    };
+
+  }
 
 }

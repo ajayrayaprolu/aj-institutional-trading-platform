@@ -1,25 +1,21 @@
-//=====================================================================
-// File : src/strategyBuilder/strategyproviders/ajIndicatorProvider.ts
-//=====================================================================
-
 import {
-    calculateAJIndicator
+  calculateAJIndicator
 } from "../strategyadapters/ajIndicatorAdapter";
 
 import type {
-    AJIndicatorPayload
+  AJIndicatorPayload
 } from "../../indicators/AJIndicator/AJTypes";
 
 export const ajIndicatorProvider = {
-    id: "AJ_INDICATOR",
-    name: "AJ Indicator",
-    category: "Custom Strategy",
+  id: "AJ_INDICATOR",
+  name: "AJ Indicator",
+  category: "Custom Strategy",
 
-    // This adapter accepts an existing runtime payload.
-    // It does not claim that historical candle replay is implemented.
-    historicalSupported: false,
+  // This adapter accepts an existing runtime payload.
+  // It does not claim that historical candle replay is implemented.
+  historicalSupported: false,
 
-    calculate(payload: AJIndicatorPayload) {
-        return calculateAJIndicator(payload);
-    }
+  calculate(payload: AJIndicatorPayload) {
+    return calculateAJIndicator(payload);
+  }
 };

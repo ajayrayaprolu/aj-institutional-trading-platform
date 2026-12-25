@@ -1,7 +1,3 @@
-//=========================================
-// src/components/ChartExecutionPanel.tsx
-//=========================================
-
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 
 type Row = Record<string, unknown> & {
@@ -17,9 +13,9 @@ type LifecycleRow = Row & {
   targetEvents: Row[];
   stopEvents: Row[];
 };
-type Snapshot = { success?: boolean; sync?: { resource?: string; lastSuccessAt?: string | null }[]; refresh?: { pending?: boolean }; data?: { orders?: Row[]; trades?: Row[]; positions?: Row[]; positionHistory?: Row[] } };
+type Snapshot = { success?: boolean; sync?: { resource?: string; lastSuccessAt?: string | null; }[]; refresh?: { pending?: boolean; }; data?: { orders?: Row[]; trades?: Row[]; positions?: Row[]; positionHistory?: Row[]; }; };
 type Mode = "PAPER" | "LIVE";
-type ActivityRow = Row & { mode: Mode; kind: "POSITION" | "ORDER" | "FILL"; rowKey: string };
+type ActivityRow = Row & { mode: Mode; kind: "POSITION" | "ORDER" | "FILL"; rowKey: string; };
 
 const money = (input: unknown) => {
   const amount = Number(input);
@@ -249,7 +245,7 @@ function paperLifecycleRows(data?: Snapshot["data"]): ActivityRow[] {
   return rows;
 }
 
-type ChartExecutionPanelProps = { broker: string; accountKey?: string; onClose: () => void };
+type ChartExecutionPanelProps = { broker: string; accountKey?: string; onClose: () => void; };
 
 export default function ChartExecutionPanel(props: ChartExecutionPanelProps) {
   // Remount the broker-scoped panel when its account context changes.
@@ -313,7 +309,7 @@ function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }:
 
   const activity = useMemo<ActivityRow[]>(() => {
     const result: ActivityRow[] = [];
-    const books: { mode: Mode; data?: Snapshot["data"] }[] = [{ mode: "LIVE", data: live?.data }, { mode: "PAPER", data: paper?.data }];
+    const books: { mode: Mode; data?: Snapshot["data"]; }[] = [{ mode: "LIVE", data: live?.data }, { mode: "PAPER", data: paper?.data }];
     for (const book of books) {
       if (book.mode === "PAPER") {
         result.push(...paperLifecycleRows(book.data));
@@ -350,7 +346,8 @@ function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }:
         ];
         const rawExits = Array.isArray(row.exitEvents) && row.exitEvents.length ? row.exitEvents : inferredExits;
         const classified = splitExecutions(rawExits, rawTargets, rawStops);
-        result.push({ ...row, ...(matchedHistory ?? {}),
+        result.push({
+          ...row, ...(matchedHistory ?? {}),
           initialSide: row.initialSide ?? side,
           initialEntryPrice: row.initialEntryPrice ?? matchedHistory?.initialEntryPrice ?? row.averagePrice ?? entryTrade?.price,
           initialQuantity: Number(row.initialQuantity ?? matchedHistory?.initialQuantity) || (entries.length ? entries.reduce((sum: number, trade: Row) => sum + Number(trade.quantity || 0), 0) : Math.abs(Number(row.netQuantity ?? row.netQty))),
@@ -402,7 +399,7 @@ function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }:
     return result.sort((a, b) => String(b.time ?? "").localeCompare(String(a.time ?? "")));
   }, [live, paper]);
 
-  // AJ_HIDE_ROWS_V1: rows the user hid from this panel (browser-only; the order record stays in the database)
+  // rows the user hid from this panel (browser-only; the order record stays in the database)
   const [hiddenRows, setHiddenRows] = useState<string[]>(() => {
     try {
       const stored = JSON.parse(window.localStorage.getItem("aj-hidden-order-rows") ?? "[]");
@@ -462,7 +459,7 @@ function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }:
         {visibleActivity.length ? <table style={{ ...tableStyle, display: "table", boxSizing: "border-box" }}><colgroup><col style={{ width: "14%" }} /><col style={{ width: "30%" }} /><col style={{ width: "8%" }} /><col style={{ width: "8%" }} /><col style={{ width: "20%" }} /><col style={{ width: "20%" }} /></colgroup><thead><tr>{columns.map((label) => <th key={label} style={{ ...cellStyle, color: "var(--text-secondary)", fontSize: 8, whiteSpace: "nowrap" }}>{label}</th>)}</tr></thead>
           {visibleActivity.map((row) => {
             const isPosition = row.kind === "POSITION";
-            const noBrokerId = row.kind === "ORDER" && row.mode === "LIVE" && !String(row.brokerOrderId ?? "").trim() && statusKey(row.status) === "OPEN"; // AJ_UNCERTAIN_ORDER_V1: sent but never acknowledged by the broker
+            const noBrokerId = row.kind === "ORDER" && row.mode === "LIVE" && !String(row.brokerOrderId ?? "").trim() && statusKey(row.status) === "OPEN"; // sent but never acknowledged by the broker
             const canExit = row.status === "OPEN" && !noBrokerId && (isPosition || (row.kind === "ORDER" && isOpenOrder(row)));
             const rawQty = row.netQuantity ?? row.netQty ?? row.quantity;
             const qty = isPosition ? (row.status === "CLOSED" ? Number(row.initialQuantity) || 0 : Math.abs(Number(rawQty))) : rawQty;
@@ -484,7 +481,7 @@ function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }:
             const events = Array.isArray(row.targetEvents) ? row.targetEvents as Row[] : [];
             const exitEvents = Array.isArray(row.exitEvents) ? row.exitEvents as Row[] : [];
             const exitEvent = aggregateExecutionEvents(exitEvents);
-            // AJ_READABLE_CONTRACT_V1: show the readable contract name (SENSEX 24DEC 82200 PE), not a broker code (BSE_825162, NFO|58630)
+            // show the readable contract name (SENSEX 24DEC 82200 PE), not a broker code (BSE_825162, NFO|58630)
             const contractNames = [row.symbol, row.tradingSymbol, row.brokerSymbol].map((value) => String(value ?? "").trim());
             const contract = show(contractNames.find((name) => /^\S+ .*(CE|PE|FUT)$/i.test(name)) ?? row.tradingSymbol ?? row.brokerSymbol ?? row.symbol).replace(/[-_]+/g, " ").trim();
             const contractParts = contract.split(/\s+/);
@@ -513,9 +510,9 @@ function ChartExecutionPanelContent({ broker, accountKey = "primary", onClose }:
                     return <div key={n} style={{ minWidth: 0, minHeight: 58, padding: "4px 2px", boxSizing: "border-box", borderRight: n < 3 ? "1px solid var(--border-primary)" : undefined }}><small style={{ display: "block", color: "var(--text-secondary)", fontSize: 8 }}>TP{n}</small>{event ? amountCell(event.price, Number(event.quantity), event, `TP${n} Hit`) : <div title={configuredTarget ? `Configured TP${n} price; no execution fill recorded` : undefined} style={{ minWidth: 0, textAlign: "center" }}><div style={{ fontWeight: 700 }}>{configuredTarget ? money(configuredTarget) : "—"}</div><small style={{ color: "var(--text-secondary)", fontSize: 8 }}>Not hit</small></div>}</div>;
                   })}
                 </div>
-              {row.kind === "ORDER" && (statusKey(row.status) !== "OPEN" || noBrokerId) && String(row.statusMessage ?? "").trim() !== "" && (
-                <div role="note" title={String(row.statusMessage)} style={{ padding: "4px 6px 0", fontSize: 9, lineHeight: 1.35, color: "#f59e0b", textAlign: "left" }}>{String(row.statusMessage).trim()} <button type="button" onClick={() => updateHiddenRows([...hiddenRows, String(row.rowKey)])} title="Hide this row from the panel. The order record stays in your history." style={{ marginLeft: 6, border: "1px solid var(--border-primary)", background: "transparent", color: "var(--text-secondary)", borderRadius: 4, padding: "1px 5px", fontSize: 8, cursor: "pointer" }}>Hide</button></div>
-              )}
+                {row.kind === "ORDER" && (statusKey(row.status) !== "OPEN" || noBrokerId) && String(row.statusMessage ?? "").trim() !== "" && (
+                  <div role="note" title={String(row.statusMessage)} style={{ padding: "4px 6px 0", fontSize: 9, lineHeight: 1.35, color: "#f59e0b", textAlign: "left" }}>{String(row.statusMessage).trim()} <button type="button" onClick={() => updateHiddenRows([...hiddenRows, String(row.rowKey)])} title="Hide this row from the panel. The order record stays in your history." style={{ marginLeft: 6, border: "1px solid var(--border-primary)", background: "transparent", color: "var(--text-secondary)", borderRadius: 4, padding: "1px 5px", fontSize: 8, cursor: "pointer" }}>Hide</button></div>
+                )}
               </td></tr>
             </tbody>;
           })}

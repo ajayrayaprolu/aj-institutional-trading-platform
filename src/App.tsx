@@ -1,12 +1,8 @@
-//=============================
-//  src/App.tsx
-//=============================
-
 import { offerBrokerCallbackRelay } from "./utils/brokerCallbackRelay";
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import AjAlgoHomes from "./pages/AjAlgoHomes";
 
-// AJ_LAZY_ROUTES_V1 — keep the default AlgoHome route eager; defer other pages.
+// Load the home workspace immediately and defer secondary pages until needed.
 const Terminal = lazy(() => import("./pages/Terminal"));
 const LiveChartsSignalsPage = lazy(() => import("./pages/LiveChartsSignalsPage"));
 const AlgoUtilityPages = lazy(() => import("./pages/AlgoUtilityPages"));
@@ -26,14 +22,25 @@ const AJPageLoading = () => (
   </main>
 );
 import AJInstitutionalMasterHeader, { type AJBrokerState, type AJWorkspacePage } from "./components/AJInstitutionalMasterHeader";
-// AJ_HEADER_FOLLOWS_CHART_V1: Live Charts page highlights the broker of the selected chart
+// Live Charts page highlights the broker of the selected chart
 import AJChartAwareHeader from "./components/AJChartAwareHeader";
 import { useTheme } from "./theme/ThemeContext";
+import {
+  clearNavigationState,
+  getCurrentRoute,
+  getSelectedFeed,
+  navigateToPage,
+  navigateToWorkspacePage,
+  setNavigationUser,
+  setSelectedFeed,
+  setWatchlistSection,
+  stripNavigationQueryParameters,
+} from "./core/navigation/navigationController";
 
 type AuthState = "checking" | "signed-out" | "signed-in";
 type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 
-const BROKERS: { id: Broker; name: string; description: string }[] = [
+const BROKERS: { id: Broker; name: string; description: string; }[] = [
   { id: "fyers", name: "FYERS", description: "Broker connection must be verified" },
   { id: "indstocks", name: "INDSTOCKS", description: "Broker connection must be verified" },
   { id: "dhan", name: "DHAN", description: "Broker connection must be verified" },
@@ -41,23 +48,26 @@ const BROKERS: { id: Broker; name: string; description: string }[] = [
   { id: "zerodha", name: "Zerodha", description: "Broker connection must be verified" }
 ];
 
-
 function App() {
   const { theme, toggleTheme } = useTheme();
   const [authState, setAuthState] = useState<AuthState>("checking");
   const [authRole, setAuthRole] = useState<string | null>(null);
   const [authTenantRole, setAuthTenantRole] = useState<string | null>(null);
   const [authPlatformRole, setAuthPlatformRole] = useState<string | null>(null);
-  const [ajWelcomeBack, setAjWelcomeBack] = useState(false); // AJ_WELCOME_BACK_LOGOUT_V4
+  const [ajWelcomeBack, setAjWelcomeBack] = useState(false);
   const [allowedBrokers, setAllowedBrokers] = useState<Broker[]>([]);
   const [allowedFeatures, setAllowedFeatures] = useState<string[]>([]);
   const [brokerConnectionStatus, setBrokerConnectionStatus] = useState<Partial<Record<Broker, boolean>>>({});
-  // AJ_GLOBAL_HEADER_PATCH_V1: client-side URL changes; preserve the App/header instance.
+  // client-side URL changes; preserve the App/header instance.
   const [, setAjRouteRevision] = useState(0);
   useEffect(() => {
-    const onAjPopState = () => setAjRouteRevision((revision) => revision + 1);
-    window.addEventListener("popstate", onAjPopState);
-    return () => window.removeEventListener("popstate", onAjPopState);
+    const onAjNavigationChange = () => setAjRouteRevision((revision) => revision + 1);
+    window.addEventListener("popstate", onAjNavigationChange);
+    window.addEventListener("aj:navigation-change", onAjNavigationChange);
+    return () => {
+      window.removeEventListener("popstate", onAjNavigationChange);
+      window.removeEventListener("aj:navigation-change", onAjNavigationChange);
+    };
   }, []);
 
   // Verify only brokers assigned to this authenticated user.
@@ -100,15 +110,15 @@ function App() {
             } | null;
 
             if (response.ok && data?.success === true &&
-                data.apiVerified === true && data.account) {
+              data.apiVerified === true && data.account) {
               return [broker, true] as const;
             }
 
             if (data?.configured === false || data?.status === "login_required" ||
-                data?.loggedIn === false || data?.hasToken === false ||
-                response.status === 401 || response.status === 403 ||
-                data?.code === "BROKER_NOT_AUTHENTICATED" ||
-                data?.code === "BROKER_SCOPE_REQUIRED") {
+              data?.loggedIn === false || data?.hasToken === false ||
+              response.status === 401 || response.status === 403 ||
+              data?.code === "BROKER_NOT_AUTHENTICATED" ||
+              data?.code === "BROKER_SCOPE_REQUIRED") {
               return [broker, false] as const;
             }
 
@@ -158,13 +168,26 @@ function App() {
       const session = await response.json() as {
         authenticated?: boolean;
         user?: {
+          id?: string | number;
           role?: string;
-          access?: { brokers?: Broker[]; features?: string[] };
-          tenantMembership?: { tenantId?: string; tenantName?: string; role?: string } | null;
+          access?: { brokers?: Broker[]; features?: string[]; };
+          tenantMembership?: { tenantId?: string; tenantName?: string; role?: string; } | null;
           platformRole?: string | null;
         };
       };
       const authenticated = response.ok && session.authenticated === true;
+      setNavigationUser(authenticated ? session.user?.id ?? null : null);
+      stripNavigationQueryParameters();
+      if (authenticated) {
+        const assigned = session.user?.role === "admin"
+          ? BROKERS.map(({ id }) => id)
+          : session.user?.access?.brokers ?? [];
+        const fallbackFeed = (["aliceblue", "dhan", "fyers", "indstocks", "zerodha"] as Broker[])
+          .find((broker) => assigned.includes(broker)) ?? "fyers";
+        const storedFeed = getSelectedFeed(fallbackFeed);
+        const initialFeed = assigned.includes(storedFeed) ? storedFeed : fallbackFeed;
+        setSelectedFeed(initialFeed, { replace: true });
+      }
       setAuthRole(authenticated ? session.user?.role ?? null : null);
       setAuthTenantRole(authenticated ? session.user?.tenantMembership?.role ?? null : null);
       setAuthPlatformRole(authenticated ? session.user?.platformRole ?? null : null);
@@ -199,9 +222,9 @@ function App() {
       setAllowedBrokers([]);
       setAllowedFeatures([]);
       setBrokerConnectionStatus({});
-      const url = new URL(window.location.href);
-      url.search = "";
-      window.history.replaceState({}, "", url.toString());
+      clearNavigationState();
+      setNavigationUser(null);
+      navigateToPage("home", { replace: true });
     }
   }, []);
 
@@ -219,13 +242,17 @@ function App() {
     );
   }
 
-  const params = new URLSearchParams(window.location.search);
   const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
   if (currentPath === "/admin") { window.location.replace("/"); return null; }
-  const feed = (params.get("feed") || "").toLowerCase();
-  const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
-  const isAdminTerminal =
-    pathname === "/terminals" || params.has("terminals");
+  const routePage = getCurrentRoute();
+  const assignedBrokers = authRole === "admin"
+    ? BROKERS.map(({ id }) => id)
+    : allowedBrokers;
+  const defaultFeed = (["aliceblue", "dhan", "fyers", "indstocks", "zerodha"] as Broker[])
+    .find((broker) => assignedBrokers.includes(broker)) ?? "fyers";
+  const storedFeed = getSelectedFeed(defaultFeed);
+  const feed = assignedBrokers.includes(storedFeed) ? storedFeed : defaultFeed;
+  const isAdminTerminal = routePage === "terminal";
 
   if (isAdminTerminal) {
     if (authRole !== "admin") {
@@ -259,23 +286,23 @@ function App() {
 
   let page: ReactNode = <AjAlgoHomes />;
   const requiredFeatureByPage: Record<string, string> = { livecharts: "terminal", backtest: "strategies", strategies: "strategies", positions: "positions", monitor: "monitor", brokers: "broker-config", watchlist: "messaging-config" };
-  const requestedPage = params.get("page") || "";
+  const requestedPage = routePage === "home" ? "" : routePage;
   const requiredFeature = requiredFeatureByPage[requestedPage];
   if (authRole !== "admin" && requiredFeature && !allowedFeatures.includes(requiredFeature)) {
     return <main style={{ padding: 32 }}><h1>Access restricted</h1><p>This feature has not been assigned to your account.</p><a href="/">Return to AlgoHome</a></main>;
   }
   if (requestedPage === "livecharts") {
     page = <LiveChartsSignalsPage feed={feed} />;
-  } else if (params.get("page") === "backtest") {
+  } else if (routePage === "backtest") {
     page = <BacktestLabPage />;
-  } else if (params.get("page") === "strategies") {
+  } else if (routePage === "strategies") {
     page = <StrategiesBuilderPage />;
-  } else if (params.get("page") === "positions") {
+  } else if (routePage === "positions") {
     page = <PositionsOrdersPage />;
-  } else if (params.get("page") === "monitor") {
+  } else if (routePage === "monitor") {
     page = <AlgoMonitorPage />;
   } else {
-    const utilityPage = params.get("page");
+    const utilityPage = routePage;
     if (
       utilityPage === "brokers" ||
       utilityPage === "watchlist" ||
@@ -287,39 +314,22 @@ function App() {
 
   // Shared shell is used only for workspace pages. AlgoHome retains its existing
   // working header, broker indicators, profile actions and navigation.
-  const activeParam = params.get("page") || "";
+  const activeParam = routePage === "home" ? "" : routePage;
   const activePage: AJWorkspacePage | null =
     activeParam === "livecharts" ? "charts" :
-    activeParam === "backtest" || activeParam === "strategies" ? "strategies" :
-    activeParam === "positions" ? "positions" :
-    activeParam === "monitor" ? "monitor" :
-    activeParam === "brokers" ? "brokers" :
-    activeParam === "watchlist" ? "watchlist" :
-    activeParam === "indicators" ? "indicators" : null;
+      activeParam === "backtest" || activeParam === "strategies" ? "strategies" :
+        activeParam === "positions" ? "positions" :
+          activeParam === "monitor" ? "monitor" :
+            activeParam === "brokers" ? "brokers" :
+              activeParam === "watchlist" ? "watchlist" :
+                activeParam === "indicators" ? "indicators" : null;
 
   function navigateWorkspace(nextPage: Exclude<AJWorkspacePage, "home">) {
-    const url = new URL(window.location.href);
-    url.searchParams.set("feed", feed);
-    if (nextPage === "admin") {
-      url.pathname = "/admin/manage-users";
-      url.searchParams.delete("page");
-      url.searchParams.delete("terminal");
-    } else if (nextPage === "charts") {
-      url.searchParams.delete("page");
-      url.searchParams.set("page", "livecharts");
-    } else {
-      url.searchParams.delete("terminal");
-      url.searchParams.set("page", nextPage);
-    }
-    window.history.pushState({}, "", url.toString()); window.dispatchEvent(new PopStateEvent("popstate"));
+    navigateToWorkspacePage(nextPage, { feed });
   }
 
   function navigateHome() {
-    // Always return to the canonical app root, discarding stale workspace routes.
-    // Preserve the currently selected broker without changing authentication state.
-    const url = new URL("/", window.location.origin);
-    url.searchParams.set("feed", feed);
-    window.history.pushState({}, "", url.toString()); window.dispatchEvent(new PopStateEvent("popstate"));
+    navigateToPage("home", { feed });
   }
 
   async function verifyBrokerAfterReconnect(nextFeed: Broker) {
@@ -532,7 +542,7 @@ function App() {
         cache: "no-store",
         headers: { Accept: "application/json" },
       });
-      const body = await response.json().catch(() => null) as { configured?: boolean; status?: string } | null;
+      const body = await response.json().catch(() => null) as { configured?: boolean; status?: string; } | null;
       return Boolean(body && (body.configured === false || body.status === "credentials_not_configured"));
     } catch {
       return false;
@@ -545,7 +555,7 @@ function App() {
         const notConfigured = `${nextFeed.toUpperCase()} credentials are not configured for your account.`;
         if (authRole === "admin" || allowedFeatures.includes("broker-config")) {
           if (window.confirm(`${notConfigured}\n\nOpen Integrations & Settings?`)) {
-            window.history.pushState({}, "", `/?page=brokers&feed=${encodeURIComponent(nextFeed)}`); window.dispatchEvent(new PopStateEvent("popstate"));
+            navigateToPage("brokers", { feed: nextFeed });
           }
         } else {
           window.alert(`${notConfigured} Contact your tenant administrator to configure the broker.`);
@@ -595,14 +605,13 @@ function App() {
     startBrokerLoginPopup(nextFeed, loginPath);
   }
 
-
   async function selectBroker(nextFeed: Broker) {
     if (authRole !== "admin" && !allowedBrokers.includes(nextFeed)) {
       window.alert(`${nextFeed.toUpperCase()} is not assigned to your account. Contact your tenant administrator.`);
       return;
     }
 
-    const settingsUrl = `/?page=brokers&feed=${encodeURIComponent(nextFeed)}`;
+    const openBrokerSettings = () => navigateToPage("brokers", { feed: nextFeed });
     const canManageBrokerConfig =
       authRole === "admin" || allowedFeatures.includes("broker-config");
 
@@ -649,9 +658,7 @@ function App() {
         verification.apiVerified === true &&
         verification.account
       ) {
-        const url = new URL(window.location.href);
-        url.searchParams.set("feed", nextFeed);
-        window.history.pushState({}, "", url.toString()); window.dispatchEvent(new PopStateEvent("popstate"));
+        setSelectedFeed(nextFeed);
         return;
       }
 
@@ -703,7 +710,7 @@ function App() {
 
         if (canManageBrokerConfig) {
           if (window.confirm(`${message}\n\nOpen Integrations & Settings?`)) {
-            window.history.pushState({}, "", settingsUrl); window.dispatchEvent(new PopStateEvent("popstate"));
+            openBrokerSettings();
           }
         } else {
           window.alert(`${message} Contact your tenant administrator to configure the broker.`);
@@ -739,7 +746,7 @@ function App() {
             canManageBrokerConfig &&
             window.confirm("Open Integrations & Settings?")
           ) {
-            window.history.pushState({}, "", settingsUrl); window.dispatchEvent(new PopStateEvent("popstate"));
+            openBrokerSettings();
           }
         }
         return;
@@ -772,8 +779,8 @@ function App() {
     onSelect: () => selectBroker(broker.id),
     onReconnect: () => reconnectBroker(broker.id),
   }));
-  // AJ_ADMIN_ACCESS_ROUTE_V1 — use the same live broker cards as the workspace.
-// AJ_ADMIN_ACCESS_ROUTE_V1 — actual account-management UI; adminaccess.html remains documentation.
+  // use the same live broker cards as the workspace.
+  // actual account-management UI; adminaccess.html remains documentation.
   const adminPath = window.location.pathname.replace(/\/+$/, "") || "/";
   if (adminPath === "/admin" || adminPath === "/admin/manage" || adminPath === "/admin/manage-users") {
     if (authRole !== "admin" && authTenantRole !== "tenant_admin" && authPlatformRole !== "aiops_user") {
@@ -792,8 +799,7 @@ function App() {
     }
     return <Suspense fallback={<AJPageLoading />}><AdminAccessPage isPlatformAdmin={authRole === "admin"} isAIOpsUser={authPlatformRole === "aiops_user"} brokerCards={brokerCards} /></Suspense>;
   }
-  const openAlgoTestParams = new URLSearchParams(window.location.search);
-  if (openAlgoTestParams.get("page") === "openalgo-test") {
+  if (routePage === "openalgo-test") {
     if (authRole !== "admin") {
       return (
         <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24 }}>
@@ -807,7 +813,6 @@ function App() {
     }
     return <Suspense fallback={<AJPageLoading />}><OpenAlgoChartTestPage /></Suspense>;
   }
-
 
   // AlgoHome uses the same shared master header in both themes.
   // Preserve existing AlgoHome content while hiding its legacy header.
@@ -842,11 +847,8 @@ function App() {
         onToggleTheme={toggleTheme}
         theme={theme}
         onNotifications={() => {
-          navigateWorkspace("watchlist");
-          const url = new URL(window.location.href);
-          url.searchParams.set("approvals", "1");
-          window.history.replaceState({}, "", url.toString());
-          window.dispatchEvent(new PopStateEvent("popstate"));
+          setWatchlistSection("approvals");
+          navigateToPage("watchlist", { feed, watchlistSection: "approvals" });
         }}
         onProfile={() => { /* Account management remains in the existing account UI. */ }}
         onSignOut={() => void logout()}
@@ -858,6 +860,3 @@ function App() {
 }
 
 export default App;
-
-
-

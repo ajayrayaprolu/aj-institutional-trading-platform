@@ -1,12 +1,8 @@
 /******************************************************************************
- * File:
- * ChartWindow.tsx
  *
- * Path:
- * src/components/ChartWindow.tsx
  *
  * Purpose:
- * Primary orchestration component for a single trading chart in AJ v2.
+ * Primary orchestration component for a single trading chart in AJ Institutional.
  *
  * ChartWindow owns the complete lifecycle of a chart instance including
  * data acquisition, runtime context construction, execution of the AJ
@@ -18,7 +14,6 @@
  *
  * Responsibilities:
  *
- * ---------------------------------------------------------------------------
  * • Create and maintain a unique chart instance
  * • Manage chart lifecycle
  * • Load historical market data
@@ -35,7 +30,6 @@
  *
  * This component DOES NOT:
  *
- * ---------------------------------------------------------------------------
  * • Calculate technical indicators
  * • Detect trends
  * • Detect market structure
@@ -78,8 +72,7 @@
  *             └────────────┼────────────┘
  *                          │
  *                   Trading Terminal
- * ---------------------------------------------------------------------------
- * AJ v2 Chart Architecture
+ * AJ Institutional Chart Architecture
  *
  * User
  *      │
@@ -141,7 +134,6 @@
  *
  * TradingView Rendering
  *
- * ---------------------------------------------------------------------------
  * Chart Lifecycle
  *
  * User opens chart
@@ -190,7 +182,6 @@
  *
  * Render ChartEngine
  *
- * ---------------------------------------------------------------------------
  * Internal Modules Coordinated
  *
  * • ActiveChartStore
@@ -205,7 +196,6 @@
  * • TimeframeSelector
  * • ChartIndicatorMenu
  *
- * ---------------------------------------------------------------------------
  * Runtime Flow
  *
  * Historical Candles
@@ -250,48 +240,40 @@
  *
  * ChartEngine
  *
- * ---------------------------------------------------------------------------
  * Responsibilities by Section
  *
  * Chart Identity
- * ----------------
  * • Stable Chart ID generation
  * • Active chart registration
  *
  * Data Layer
- * ----------------
  * • Historical data loading
  * • Live subscription management
  * • Feed disconnect/reconnect
  * • Feed error handling
  *
  * Runtime Layer
- * ----------------
  * • RuntimeContext construction
  * • RuntimeEngine execution
  * • RuntimeResult management
  *
  * Indicator Layer
- * ----------------
  * • AJHost execution
  * • Indicator enable/disable
  * • Settings routing
  *
  * Visualization Layer
- * ----------------
  * • Chart rendering
  * • Dashboard updates
  * • Debug updates
  *
  * UI Layer
- * ----------------
  * • Toolbar
  * • Indicator menu
  * • Popup settings
  * • Expand/Restore
  * • Authentication status
  *
- * ---------------------------------------------------------------------------
  * External Inputs
  *
  * Props
@@ -313,7 +295,6 @@
  * • Datasource change
  * • Indicator settings
  *
- * ---------------------------------------------------------------------------
  * Outputs
  *
  * • RuntimeContext
@@ -324,7 +305,6 @@
  * • Chart rendering
  * • Indicator settings state
  *
- * ---------------------------------------------------------------------------
  * Design Goals
  *
  * • Single owner of chart lifecycle
@@ -336,7 +316,7 @@
  * • Clean separation of UI and engines
  * • Extensible for multiple data providers
  * • Extensible for multi-chart layouts
- * • Stable integration point for AJ v2
+ * • Stable integration point for AJ Institutional
  *
  * ChartWindow is intentionally the orchestration layer.
  * All institutional trading intelligence resides inside
@@ -351,14 +331,10 @@ import { useMemo, useEffect, useRef, useState } from "react";
 import { getMarketStateFor } from "../core/MarketCalendar";
 import { SymbolRegistry } from "../config/SymbolRegistry";
 import { ActiveChartStore } from "../store/ActiveChartStore";
-//--------------------------------------------------
 // DEBUG
-//--------------------------------------------------
-import { DebugEngine} from "../debug/DebugEngine";
+import { DebugEngine } from "../debug/DebugEngine";
 import { AJLoggingGate } from "@/indicators/AJIndicator/debug/AJLoggingGate";
-//--------------------------------------------------
 // DASHBOARD
-//--------------------------------------------------
 import { AJDashboardAdapter } from "@/dashboard/AJDashboardAdapter";
 import { RuntimeEngine } from "../runtime/RuntimeEngine";
 import { useAJSpotSniper, type UseAJSpotSniperArgs } from "../indicators/AJSpotSniper/useAJSpotSniper";
@@ -376,110 +352,103 @@ import { ChartErrorBoundary } from "./ChartErrorBoundary";
 // Stable reference time for the illustrative preview candles.
 const AJ_PREVIEW_NOW_SECONDS = Math.floor(Date.now() / 1000);
 
-//======================================================
 // PROPS
-//======================================================
 
 interface Props {
-    chartId: string;
-    administrativeTerminal?: boolean;
-    symbol: string;
-    displayName?: string;
-    yahooSymbol?: string;
-    datasource: string;
-    timeframe: string;
-    indicators: ChartIndicators;
-    chartStyle?: ChartStyle;
-    exchange?: string;
-    feedSource?: string;
-    underlying?: string;
-    expiry?: string;
-    strike?: number;
-    optionType?: string;
-    signalPublisher?: UseAJSpotSniperArgs["signalPublisher"];
-    isActive: boolean;
-    onActivate: () => void;
-    candleColors?: {
-        upColor: string;
-        downColor: string;
-        borderUpColor: string;
-        borderDownColor: string;
-        wickUpColor: string;
-        wickDownColor: string;
-    };
-    onCandleColorsChange?: (colors: {
-        upColor: string;
-        downColor: string;
-        borderUpColor: string;
-        borderDownColor: string;
-        wickUpColor: string;
-        wickDownColor: string;
-    }) => void;
+  chartId: string;
+  administrativeTerminal?: boolean;
+  symbol: string;
+  displayName?: string;
+  yahooSymbol?: string;
+  datasource: string;
+  timeframe: string;
+  indicators: ChartIndicators;
+  chartStyle?: ChartStyle;
+  exchange?: string;
+  feedSource?: string;
+  underlying?: string;
+  expiry?: string;
+  strike?: number;
+  optionType?: string;
+  signalPublisher?: UseAJSpotSniperArgs["signalPublisher"];
+  isActive: boolean;
+  onActivate: () => void;
+  candleColors?: {
+    upColor: string;
+    downColor: string;
+    borderUpColor: string;
+    borderDownColor: string;
+    wickUpColor: string;
+    wickDownColor: string;
+  };
+  onCandleColorsChange?: (colors: {
+    upColor: string;
+    downColor: string;
+    borderUpColor: string;
+    borderDownColor: string;
+    wickUpColor: string;
+    wickDownColor: string;
+  }) => void;
 
-    backgroundColor?: string;
-    onBackgroundColorChange?: (color: string) => void;
-    onBackgroundReset?: () => void;
-    chartTimezone?: string;
-    themeOverride?: "dark" | "light";
+  backgroundColor?: string;
+  onBackgroundColorChange?: (color: string) => void;
+  onBackgroundReset?: () => void;
+  chartTimezone?: string;
+  themeOverride?: "dark" | "light";
 
-    onChartTimezoneChange?: (timezone: string) => void;
-    institutionalDashboardEnabled?: boolean;
-    onInstitutionalDashboardChange?: (enabled: boolean) => void;
-    onIndicatorSnapshot?: (snapshot: { ajIndicator: unknown; ajSpotSniper: unknown; signalTimestamp: number | null; chartSymbol: string; chartSpotPrice: number | null; chartSpotTimestamp: number | null; isOptionChart: boolean }) => void;
+  onChartTimezoneChange?: (timezone: string) => void;
+  institutionalDashboardEnabled?: boolean;
+  onInstitutionalDashboardChange?: (enabled: boolean) => void;
+  onIndicatorSnapshot?: (snapshot: { ajIndicator: unknown; ajSpotSniper: unknown; signalTimestamp: number | null; chartSymbol: string; chartSpotPrice: number | null; chartSpotTimestamp: number | null; isOptionChart: boolean; }) => void;
 }
 
 function getIndicatorHeader(indicators: ChartIndicators): string {
-    return Object.entries(indicators)
-        .filter(([, enabled]) => enabled)
-        .flatMap(([name]) => {
-            if (name === "ema") return ["EMA9", "EMA21"];
-            if (name === "ema9") return ["EMA9"];
-            if (name === "ema21") return ["EMA21"];
-            if (name === "ema50") return [];
-            return [name.toUpperCase()];
-        })
-        .join(",");
+  return Object.entries(indicators)
+    .filter(([, enabled]) => enabled)
+    .flatMap(([name]) => {
+      if (name === "ema") return ["EMA9", "EMA21"];
+      if (name === "ema9") return ["EMA9"];
+      if (name === "ema21") return ["EMA21"];
+      if (name === "ema50") return [];
+      return [name.toUpperCase()];
+    })
+    .join(",");
 }
 
-//======================================================
 // ALICE BLUE FRESHNESS
-//======================================================
 
 interface AliceBlueFreshness {
-    hasCache: boolean;
-    cachedAt: string | null;
-    ageMs: number | null;
-    count: number;
+  hasCache: boolean;
+  cachedAt: string | null;
+  ageMs: number | null;
+  count: number;
 }
 
-
-//======================================================
 // BINANCE AUTOMATIC MARKET RESOLVER
-//======================================================
 
 type BinanceMarket = "spot" | "futures";
 
 interface BinanceResolvedInstrument {
 
-    requestedSymbol: string;
+  requestedSymbol: string;
 
-    binanceSymbol: string;
+  binanceSymbol: string;
 
-    market: BinanceMarket;
+  market: BinanceMarket;
 
 }
 
 interface BinanceExchangeInfoSymbol {
 
-    symbol?: string;
+  symbol?: string;
 
-    status?: string;
+  status?: string;
 
 }
 
 interface BinanceExchangeInfo {
 
-    symbols?: BinanceExchangeInfoSymbol[];
+  symbols?: BinanceExchangeInfoSymbol[];
 
 }
 
@@ -488,708 +457,692 @@ interface BinanceExchangeInfo {
 // on every chart refresh / candle update.
 
 let binanceInstrumentCache:
-    | {
-        spot: Set<string>;
-        futures: Set<string>;
-        loadedAt: number;
-    }
-    | null = null;
+  | {
+    spot: Set<string>;
+    futures: Set<string>;
+    loadedAt: number;
+  }
+  | null = null;
 
 let binanceResolverPromise:
-    | Promise<{
-        spot: Set<string>;
-        futures: Set<string>;
-    }>
-    | null = null;
+  | Promise<{
+    spot: Set<string>;
+    futures: Set<string>;
+  }>
+  | null = null;
 
 const BINANCE_EXCHANGE_INFO_TTL =
-    15 * 60 * 1000;
+  15 * 60 * 1000;
 
 function normalizeBinanceSymbol(
-    value: unknown
+  value: unknown
 ): string {
 
-    return String(value ?? "")
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/g, "");
+  return String(value ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
 
 }
 
 function getBinanceCandidates(
-    requestedSymbol: string
+  requestedSymbol: string
 ): string[] {
 
-    const normalized =
-        normalizeBinanceSymbol(
-            requestedSymbol
-        );
+  const normalized =
+    normalizeBinanceSymbol(
+      requestedSymbol
+    );
 
-    if (!normalized) {
-        return [];
-    }
+  if (!normalized) {
+    return [];
+  }
 
-    const candidates =
-        new Set<string>();
+  const candidates =
+    new Set<string>();
 
-    // Exact normalized symbol always gets priority.
+  // Exact normalized symbol always gets priority.
+  candidates.add(
+    normalized
+  );
+
+  // Generic USD -> USDT candidate.
+  // This handles instruments such as:
+  // XAUUSD -> XAUUSDT
+  // BTCUSD -> BTCUSDT
+  // ETHUSD -> ETHUSDT
+  // No symbol-specific hardcoding is required.
+  if (
+    normalized.endsWith("USD") &&
+    !normalized.endsWith("USDT")
+  ) {
+
     candidates.add(
-        normalized
+      `${normalized.slice(0, -3)}USDT`
     );
 
-    // Generic USD -> USDT candidate.
-    //
-    // This handles instruments such as:
-    // XAUUSD -> XAUUSDT
-    // BTCUSD -> BTCUSDT
-    // ETHUSD -> ETHUSDT
-    //
-    // No symbol-specific hardcoding is required.
-    if (
-        normalized.endsWith("USD") &&
-        !normalized.endsWith("USDT")
-    ) {
+  }
 
-        candidates.add(
-            `${normalized.slice(0, -3)}USDT`
-        );
-
-    }
-
-    return Array.from(
-        candidates
-    );
+  return Array.from(
+    candidates
+  );
 
 }
 
 async function loadBinanceExchangeInfo(): Promise<{
-    spot: Set<string>;
-    futures: Set<string>;
+  spot: Set<string>;
+  futures: Set<string>;
 }> {
 
-    const now =
-        Date.now();
+  const now =
+    Date.now();
 
-    if (
-        binanceInstrumentCache &&
-        now - binanceInstrumentCache.loadedAt <
-            BINANCE_EXCHANGE_INFO_TTL
-    ) {
+  if (
+    binanceInstrumentCache &&
+    now - binanceInstrumentCache.loadedAt <
+    BINANCE_EXCHANGE_INFO_TTL
+  ) {
 
-        return {
-            spot:
-                binanceInstrumentCache.spot,
-            futures:
-                binanceInstrumentCache.futures
-        };
+    return {
+      spot:
+        binanceInstrumentCache.spot,
+      futures:
+        binanceInstrumentCache.futures
+    };
 
-    }
+  }
 
-    if (binanceResolverPromise) {
-        return binanceResolverPromise;
-    }
-
-    binanceResolverPromise =
-        (async () => {
-
-            const [
-                spotResponse,
-                futuresResponse
-            ] = await Promise.all([
-
-                fetch(
-                    "https://api.binance.com/api/v3/exchangeInfo"
-                ),
-
-                fetch(
-                    "https://fapi.binance.com/fapi/v1/exchangeInfo"
-                )
-
-            ]);
-
-            if (
-                !spotResponse.ok
-            ) {
-
-                throw new Error(
-                    `Binance Spot exchangeInfo failed: ${spotResponse.status}`
-                );
-
-            }
-
-            if (
-                !futuresResponse.ok
-            ) {
-
-                throw new Error(
-                    `Binance Futures exchangeInfo failed: ${futuresResponse.status}`
-                );
-
-            }
-
-            const [
-                spotData,
-                futuresData
-            ] =
-                await Promise.all([
-                    spotResponse.json() as Promise<BinanceExchangeInfo>,
-                    futuresResponse.json() as Promise<BinanceExchangeInfo>
-                ]);
-
-            const spot =
-                new Set<string>();
-
-            const futures =
-                new Set<string>();
-
-            for (
-                const item
-                of spotData?.symbols ?? []
-            ) {
-
-                const symbolName =
-                    normalizeBinanceSymbol(
-                        item?.symbol
-                    );
-
-                if (
-                    symbolName &&
-                    (
-                        !item.status ||
-                        item.status === "TRADING"
-                    )
-                ) {
-
-                    spot.add(
-                        symbolName
-                    );
-
-                }
-
-            }
-
-            for (
-                const item
-                of futuresData?.symbols ?? []
-            ) {
-
-                const symbolName =
-                    normalizeBinanceSymbol(
-                        item?.symbol
-                    );
-
-                if (
-                    symbolName &&
-                    (
-                        !item.status ||
-                        item.status === "TRADING"
-                    )
-                ) {
-
-                    futures.add(
-                        symbolName
-                    );
-
-                }
-
-            }
-
-            binanceInstrumentCache = {
-
-                spot,
-
-                futures,
-
-                loadedAt:
-                    Date.now()
-
-            };
-
-            return {
-                spot,
-                futures
-            };
-
-        })()
-        .finally(() => {
-
-            binanceResolverPromise =
-                null;
-
-        });
-
+  if (binanceResolverPromise) {
     return binanceResolverPromise;
+  }
+
+  binanceResolverPromise =
+    (async () => {
+
+      const [
+        spotResponse,
+        futuresResponse
+      ] = await Promise.all([
+
+        fetch(
+          "https://api.binance.com/api/v3/exchangeInfo"
+        ),
+
+        fetch(
+          "https://fapi.binance.com/fapi/v1/exchangeInfo"
+        )
+
+      ]);
+
+      if (
+        !spotResponse.ok
+      ) {
+
+        throw new Error(
+          `Binance Spot exchangeInfo failed: ${spotResponse.status}`
+        );
+
+      }
+
+      if (
+        !futuresResponse.ok
+      ) {
+
+        throw new Error(
+          `Binance Futures exchangeInfo failed: ${futuresResponse.status}`
+        );
+
+      }
+
+      const [
+        spotData,
+        futuresData
+      ] =
+        await Promise.all([
+          spotResponse.json() as Promise<BinanceExchangeInfo>,
+          futuresResponse.json() as Promise<BinanceExchangeInfo>
+        ]);
+
+      const spot =
+        new Set<string>();
+
+      const futures =
+        new Set<string>();
+
+      for (
+        const item
+        of spotData?.symbols ?? []
+      ) {
+
+        const symbolName =
+          normalizeBinanceSymbol(
+            item?.symbol
+          );
+
+        if (
+          symbolName &&
+          (
+            !item.status ||
+            item.status === "TRADING"
+          )
+        ) {
+
+          spot.add(
+            symbolName
+          );
+
+        }
+
+      }
+
+      for (
+        const item
+        of futuresData?.symbols ?? []
+      ) {
+
+        const symbolName =
+          normalizeBinanceSymbol(
+            item?.symbol
+          );
+
+        if (
+          symbolName &&
+          (
+            !item.status ||
+            item.status === "TRADING"
+          )
+        ) {
+
+          futures.add(
+            symbolName
+          );
+
+        }
+
+      }
+
+      binanceInstrumentCache = {
+
+        spot,
+
+        futures,
+
+        loadedAt:
+          Date.now()
+
+      };
+
+      return {
+        spot,
+        futures
+      };
+
+    })()
+      .finally(() => {
+
+        binanceResolverPromise =
+          null;
+
+      });
+
+  return binanceResolverPromise;
 
 }
 
 async function resolveBinanceInstrument(
-    requestedSymbol: string
+  requestedSymbol: string
 ): Promise<BinanceResolvedInstrument> {
 
-    const candidates =
-        getBinanceCandidates(
-            requestedSymbol
-        );
+  const candidates =
+    getBinanceCandidates(
+      requestedSymbol
+    );
 
-    if (!candidates.length) {
-
-        throw new Error(
-            "Invalid Binance symbol."
-        );
-
-    }
-
-    const catalogue =
-        await loadBinanceExchangeInfo();
-
-    //--------------------------------------------------
-    // SPOT FIRST
-    //
-    // Preserves the existing Binance behaviour for
-    // BTCUSDT / ETHUSDT / SOLUSDT.
-    //--------------------------------------------------
-
-    for (
-        const candidate
-        of candidates
-    ) {
-
-        if (
-            catalogue.spot.has(
-                candidate
-            )
-        ) {
-
-            return {
-
-                requestedSymbol,
-
-                binanceSymbol:
-                    candidate,
-
-                market:
-                    "spot"
-
-            };
-
-        }
-
-    }
-
-    //--------------------------------------------------
-    // FUTURES SECOND
-    //
-    // Automatically catches instruments such as
-    // XAUUSDT which are not Binance Spot symbols.
-    //--------------------------------------------------
-
-    for (
-        const candidate
-        of candidates
-    ) {
-
-        if (
-            catalogue.futures.has(
-                candidate
-            )
-        ) {
-
-            return {
-
-                requestedSymbol,
-
-                binanceSymbol:
-                    candidate,
-
-                market:
-                    "futures"
-
-            };
-
-        }
-
-    }
+  if (!candidates.length) {
 
     throw new Error(
-        `Binance instrument not found in Spot or Futures: ${requestedSymbol}`
+      "Invalid Binance symbol."
     );
+
+  }
+
+  const catalogue =
+    await loadBinanceExchangeInfo();
+
+  // SPOT FIRST
+  // Preserves the existing Binance behaviour for
+  // BTCUSDT / ETHUSDT / SOLUSDT.
+
+  for (
+    const candidate
+    of candidates
+  ) {
+
+    if (
+      catalogue.spot.has(
+        candidate
+      )
+    ) {
+
+      return {
+
+        requestedSymbol,
+
+        binanceSymbol:
+          candidate,
+
+        market:
+          "spot"
+
+      };
+
+    }
+
+  }
+
+  // FUTURES SECOND
+  // Automatically catches instruments such as
+  // XAUUSDT which are not Binance Spot symbols.
+
+  for (
+    const candidate
+    of candidates
+  ) {
+
+    if (
+      catalogue.futures.has(
+        candidate
+      )
+    ) {
+
+      return {
+
+        requestedSymbol,
+
+        binanceSymbol:
+          candidate,
+
+        market:
+          "futures"
+
+      };
+
+    }
+
+  }
+
+  throw new Error(
+    `Binance instrument not found in Spot or Futures: ${requestedSymbol}`
+  );
 
 }
 
-//======================================================
 // OPTION SYMBOL CANONICALIZATION
-//======================================================
 
 const OPTION_MONTHS: Record<string, string> = {
-    "01": "JAN",
-    "02": "FEB",
-    "03": "MAR",
-    "04": "APR",
-    "05": "MAY",
-    "06": "JUN",
-    "07": "JUL",
-    "08": "AUG",
-    "09": "SEP",
-    "10": "OCT",
-    "11": "NOV",
-    "12": "DEC"
+  "01": "JAN",
+  "02": "FEB",
+  "03": "MAR",
+  "04": "APR",
+  "05": "MAY",
+  "06": "JUN",
+  "07": "JUL",
+  "08": "AUG",
+  "09": "SEP",
+  "10": "OCT",
+  "11": "NOV",
+  "12": "DEC"
 };
 
 function normalizeOptionExpiry(
-    value: unknown
+  value: unknown
 ): string {
 
-    const raw =
-        String(value ?? "")
-            .trim()
-            .toUpperCase();
+  const raw =
+    String(value ?? "")
+      .trim()
+      .toUpperCase();
 
-    if (!raw) {
-        return "";
+  if (!raw) {
+    return "";
+  }
+
+  // 29SEP / 29 SEP / 29-SEP
+  const compact =
+    raw.match(
+      /^(\d{1,2})[\s-]*([A-Z]{3})$/
+    );
+
+  if (compact) {
+    return `${String(Number(compact[1])).padStart(2, "0")}${compact[2]}`;
+  }
+
+  // MM/DD/YYYY [HH:MM]
+  const usDate =
+    raw.match(
+      /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/
+    );
+
+  if (usDate) {
+    const month =
+      OPTION_MONTHS[
+      String(usDate[1]).padStart(2, "0")
+      ];
+
+    if (month) {
+      return `${String(Number(usDate[2])).padStart(2, "0")}${month}`;
     }
+  }
 
-    // 29SEP / 29 SEP / 29-SEP
-    const compact =
-        raw.match(
-            /^(\d{1,2})[\s-]*([A-Z]{3})$/
-        );
+  // ISO date/time
+  const isoDate =
+    raw.match(
+      /^(\d{4})-(\d{1,2})-(\d{1,2})/
+    );
 
-    if (compact) {
-        return `${String(Number(compact[1])).padStart(2, "0")}${compact[2]}`;
+  if (isoDate) {
+    const month =
+      OPTION_MONTHS[
+      String(isoDate[2]).padStart(2, "0")
+      ];
+
+    if (month) {
+      return `${String(Number(isoDate[3])).padStart(2, "0")}${month}`;
     }
+  }
 
-    // MM/DD/YYYY [HH:MM]
-    const usDate =
-        raw.match(
-            /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/
-        );
+  // DD/MM/YYYY
+  const indianDate =
+    raw.match(
+      /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/
+    );
 
-    if (usDate) {
-        const month =
-            OPTION_MONTHS[
-                String(usDate[1]).padStart(2, "0")
-            ];
+  if (indianDate) {
+    const month =
+      OPTION_MONTHS[
+      String(indianDate[2]).padStart(2, "0")
+      ];
 
-        if (month) {
-            return `${String(Number(usDate[2])).padStart(2, "0")}${month}`;
-        }
+    if (month) {
+      return `${String(Number(indianDate[1])).padStart(2, "0")}${month}`;
     }
+  }
 
-    // ISO date/time
-    const isoDate =
-        raw.match(
-            /^(\d{4})-(\d{1,2})-(\d{1,2})/
-        );
-
-    if (isoDate) {
-        const month =
-            OPTION_MONTHS[
-                String(isoDate[2]).padStart(2, "0")
-            ];
-
-        if (month) {
-            return `${String(Number(isoDate[3])).padStart(2, "0")}${month}`;
-        }
-    }
-
-    // DD/MM/YYYY
-    const indianDate =
-        raw.match(
-            /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/
-        );
-
-    if (indianDate) {
-        const month =
-            OPTION_MONTHS[
-                String(indianDate[2]).padStart(2, "0")
-            ];
-
-        if (month) {
-            return `${String(Number(indianDate[1])).padStart(2, "0")}${month}`;
-        }
-    }
-
-    return raw
-        .replace(/[\s-]+/g, "")
-        .replace(/\d{4}$/, "");
+  return raw
+    .replace(/[\s-]+/g, "")
+    .replace(/\d{4}$/, "");
 }
 
 function parseOptionSymbol(
-    value: unknown
+  value: unknown
 ): {
-    underlying: string;
-    expiry: string;
-    strike: number;
-    optionType: string;
-    symbol: string;
+  underlying: string;
+  expiry: string;
+  strike: number;
+  optionType: string;
+  symbol: string;
 } | null {
 
-    const raw =
-        String(value ?? "")
-            .trim()
-            .toUpperCase()
-            .replace(/\s+/g, " ");
+  const raw =
+    String(value ?? "")
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, " ");
 
-    if (!raw) {
-        return null;
-    }
+  if (!raw) {
+    return null;
+  }
 
-    const match =
-        raw.match(
-            /^(.*?)\s+(.+?)\s+(\d+(?:\.\d+)?)\s*(CE|PE)$/
-        );
+  const match =
+    raw.match(
+      /^(.*?)\s+(.+?)\s+(\d+(?:\.\d+)?)\s*(CE|PE)$/
+    );
 
-    if (!match) {
-        return null;
-    }
+  if (!match) {
+    return null;
+  }
 
-    const parsedUnderlying =
-        match[1].trim();
+  const parsedUnderlying =
+    match[1].trim();
 
-    const parsedExpiry =
-        normalizeOptionExpiry(
-            match[2]
-        );
+  const parsedExpiry =
+    normalizeOptionExpiry(
+      match[2]
+    );
 
-    const parsedStrike =
-        Number(match[3]);
+  const parsedStrike =
+    Number(match[3]);
 
-    const parsedOptionType =
-        match[4].toUpperCase();
+  const parsedOptionType =
+    match[4].toUpperCase();
 
-    if (
-        !parsedUnderlying ||
-        !parsedExpiry ||
-        !Number.isFinite(parsedStrike) ||
-        !/^(CE|PE)$/.test(parsedOptionType)
-    ) {
-        return null;
-    }
+  if (
+    !parsedUnderlying ||
+    !parsedExpiry ||
+    !Number.isFinite(parsedStrike) ||
+    !/^(CE|PE)$/.test(parsedOptionType)
+  ) {
+    return null;
+  }
 
-    const canonicalSymbol =
-        `${parsedUnderlying} ${parsedExpiry} ${parsedStrike} ${parsedOptionType}`;
+  const canonicalSymbol =
+    `${parsedUnderlying} ${parsedExpiry} ${parsedStrike} ${parsedOptionType}`;
 
-    return {
-        underlying:
-            parsedUnderlying,
+  return {
+    underlying:
+      parsedUnderlying,
 
-        expiry:
-            parsedExpiry,
+    expiry:
+      parsedExpiry,
 
-        strike:
-            parsedStrike,
+    strike:
+      parsedStrike,
 
-        optionType:
-            parsedOptionType,
+    optionType:
+      parsedOptionType,
 
-        symbol:
-            canonicalSymbol
-    };
+    symbol:
+      canonicalSymbol
+  };
 }
 
 function canonicalizeOptionData(
-    symbolValue: unknown,
-    underlyingValue: unknown,
-    expiryValue: unknown,
-    strikeValue: unknown,
-    optionTypeValue: unknown
+  symbolValue: unknown,
+  underlyingValue: unknown,
+  expiryValue: unknown,
+  strikeValue: unknown,
+  optionTypeValue: unknown
 ): {
-    symbol: string;
-    underlying: string;
-    expiry: string;
-    strike: number;
-    optionType: string;
-    isOptionChart: boolean;
+  symbol: string;
+  underlying: string;
+  expiry: string;
+  strike: number;
+  optionType: string;
+  isOptionChart: boolean;
 } {
 
-    const parsed =
-        parseOptionSymbol(
-            symbolValue
-        );
+  const parsed =
+    parseOptionSymbol(
+      symbolValue
+    );
 
-    const normalizedUnderlying =
-        String(
-            underlyingValue ??
-            parsed?.underlying ??
-            ""
-        )
-            .trim()
-            .toUpperCase();
+  const normalizedUnderlying =
+    String(
+      underlyingValue ??
+      parsed?.underlying ??
+      ""
+    )
+      .trim()
+      .toUpperCase();
 
-    const normalizedExpiry =
-        normalizeOptionExpiry(
-            expiryValue ??
-            parsed?.expiry ??
-            ""
-        );
+  const normalizedExpiry =
+    normalizeOptionExpiry(
+      expiryValue ??
+      parsed?.expiry ??
+      ""
+    );
 
-    const numericStrike =
-        Number.isFinite(
-            Number(strikeValue)
-        )
-            ? Number(strikeValue)
-            : (
-                parsed?.strike ??
-                0
-            );
+  const numericStrike =
+    Number.isFinite(
+      Number(strikeValue)
+    )
+      ? Number(strikeValue)
+      : (
+        parsed?.strike ??
+        0
+      );
 
-    const normalizedOptionType =
-        String(
-            optionTypeValue ??
-            parsed?.optionType ??
-            ""
-        )
-            .trim()
-            .toUpperCase();
+  const normalizedOptionType =
+    String(
+      optionTypeValue ??
+      parsed?.optionType ??
+      ""
+    )
+      .trim()
+      .toUpperCase();
 
-    const isOptionChart =
-        Boolean(
-            normalizedUnderlying &&
-            normalizedExpiry &&
-            Number.isFinite(numericStrike) &&
-            numericStrike > 0 &&
-            /^(CE|PE)$/.test(
-                normalizedOptionType
-            )
-        );
+  const isOptionChart =
+    Boolean(
+      normalizedUnderlying &&
+      normalizedExpiry &&
+      Number.isFinite(numericStrike) &&
+      numericStrike > 0 &&
+      /^(CE|PE)$/.test(
+        normalizedOptionType
+      )
+    );
 
-    const canonicalSymbol =
-        isOptionChart
-            ? `${normalizedUnderlying} ${normalizedExpiry} ${numericStrike} ${normalizedOptionType}`
-            : String(symbolValue ?? "").trim();
+  const canonicalSymbol =
+    isOptionChart
+      ? `${normalizedUnderlying} ${normalizedExpiry} ${numericStrike} ${normalizedOptionType}`
+      : String(symbolValue ?? "").trim();
 
-    return {
-        symbol:
-            canonicalSymbol,
+  return {
+    symbol:
+      canonicalSymbol,
 
-        underlying:
-            normalizedUnderlying,
+    underlying:
+      normalizedUnderlying,
 
-        expiry:
-            normalizedExpiry,
+    expiry:
+      normalizedExpiry,
 
-        strike:
-            numericStrike,
+    strike:
+      numericStrike,
 
-        optionType:
-            normalizedOptionType,
+    optionType:
+      normalizedOptionType,
 
-        isOptionChart
-    };
+    isOptionChart
+  };
 }
 
-//======================================================
 // COMPONENT
-//======================================================
 
 export default function ChartWindow({
-    chartId,
-    administrativeTerminal = false,
-    symbol,
-    displayName,
-    yahooSymbol,
-    datasource,
-    timeframe,
-    indicators,
-    chartStyle = "candles",
-    exchange,
-    feedSource,
-    underlying,
-    expiry,
-    strike,
-    optionType,
-    signalPublisher,
-    isActive,
-    onActivate,
-    candleColors,
-    onCandleColorsChange,
-    backgroundColor,
-    onBackgroundColorChange,
-    onBackgroundReset,
-    chartTimezone,
-    themeOverride,
-    onChartTimezoneChange,
-    
-    institutionalDashboardEnabled = true,
-    onInstitutionalDashboardChange,onIndicatorSnapshot,
+  chartId,
+  administrativeTerminal = false,
+  symbol,
+  displayName,
+  yahooSymbol,
+  datasource,
+  timeframe,
+  indicators,
+  chartStyle = "candles",
+  exchange,
+  feedSource,
+  underlying,
+  expiry,
+  strike,
+  optionType,
+  signalPublisher,
+  isActive,
+  onActivate,
+  candleColors,
+  onCandleColorsChange,
+  backgroundColor,
+  onBackgroundColorChange,
+  onBackgroundReset,
+  chartTimezone,
+  themeOverride,
+  onChartTimezoneChange,
+
+  institutionalDashboardEnabled = true,
+  onInstitutionalDashboardChange, onIndicatorSnapshot,
 }: Props) {
-	
-	//--------------------------------------------------
-    // CANONICAL OPTION IDENTITY
-    //--------------------------------------------------
 
-    const optionIdentity =
-        useMemo(
-            () =>
-                canonicalizeOptionData(
-                    symbol,
-                    underlying,
-                    expiry,
-                    strike,
-                    optionType
-                ),
-            [
-                symbol,
-                underlying,
-                expiry,
-                strike,
-                optionType
-            ]
-        );
+  // CANONICAL OPTION IDENTITY
 
-    const chartSymbol =
-        optionIdentity.symbol;
-		
-	const runtimeSymbol =
+  const optionIdentity =
+    useMemo(
+      () =>
+        canonicalizeOptionData(
+          symbol,
+          underlying,
+          expiry,
+          strike,
+          optionType
+        ),
+      [
+        symbol,
+        underlying,
+        expiry,
+        strike,
+        optionType
+      ]
+    );
+
+  const chartSymbol =
+    optionIdentity.symbol;
+
+  const runtimeSymbol =
     useMemo(() => {
 
-        const BROKER_KEY =
-            /^(NSE|BSE|NFO|BFO|MCX|CDS)_\d+$/i;
+      const BROKER_KEY =
+        /^(NSE|BSE|NFO|BFO|MCX|CDS)_\d+$/i;
 
-        if (
-            optionIdentity.isOptionChart ||
-            !BROKER_KEY.test(chartSymbol)
-        ) {
-            return chartSymbol;
-        }
+      if (
+        optionIdentity.isOptionChart ||
+        !BROKER_KEY.test(chartSymbol)
+      ) {
+        return chartSymbol;
+      }
 
-        const friendly =
-            String(
-                displayName ??
-                underlying ??
-                ""
-            )
-                .trim()
-                .toUpperCase();
-
-        return (
-            friendly &&
-            !BROKER_KEY.test(friendly)
+      const friendly =
+        String(
+          displayName ??
+          underlying ??
+          ""
         )
-            ? friendly
-            : chartSymbol;
+          .trim()
+          .toUpperCase();
+
+      return (
+        friendly &&
+        !BROKER_KEY.test(friendly)
+      )
+        ? friendly
+        : chartSymbol;
 
     }, [
-        chartSymbol,
-        optionIdentity.isOptionChart,
-        displayName,
-        underlying
+      chartSymbol,
+      optionIdentity.isOptionChart,
+      displayName,
+      underlying
     ]);
 
-    //--------------------------------------------------
-    // CANDLES
-    //--------------------------------------------------
+  // CANDLES
 
-    const [
-        candles,
-        setCandles
-    ] = useState<Candle[]>([]);
+  const [
+    candles,
+    setCandles
+  ] = useState<Candle[]>([]);
 
-	const [
-		feedError,
-		setFeedError
-	] = useState<string | null>(null);
-	
+  const [
+    feedError,
+    setFeedError
+  ] = useState<string | null>(null);
+
   // AlgoHome NIFTY 50 illustrative preview.
   // Synthetic candles are display-only and never enter live signal state.
   const previewCandles = useMemo<Candle[]>(() => {
@@ -1221,77 +1174,67 @@ export default function ChartWindow({
     return result;
   }, []);
 
+  // ALICE BLUE STORE FRESHNESS
+  // Populated from getHistory()'s freshness field.
+  // This drives the "last synced Xm ago" badge instead
+  // of blocking the chart on a hard error whenever the
+  // store has anything at all.
 
-	//--------------------------------------------------
-	// ALICE BLUE STORE FRESHNESS
-	//
-	// Populated from getHistory()'s freshness field.
-	// This drives the "last synced Xm ago" badge instead
-	// of blocking the chart on a hard error whenever the
-	// store has anything at all.
-	//--------------------------------------------------
+  const [
+    ,
+    setAliceBlueFreshness
+  ] = useState<AliceBlueFreshness | null>(null);
 
-	const [
-		,
-		setAliceBlueFreshness
-	] = useState<AliceBlueFreshness | null>(null);
+  const [
+    zerodhaLoggedIn,
+    setZerodhaLoggedIn
+  ] = useState(false);
 
-	const [
-		zerodhaLoggedIn,
-		setZerodhaLoggedIn
-	] = useState(false);
-	
-	const [
-		checkingSession,
-		setCheckingSession
-	] = useState(false);
-	
-	//--------------------------------------------------
-	// ALICE BLUE AUTH STATE
-	//--------------------------------------------------
-	
-	const [
-		aliceBlueLoggedIn,
-		setAliceBlueLoggedIn
-	] = useState(false);
-	
-	const [
-		aliceBlueStatus,
-		setAliceBlueStatus
-	] = useState("checking");
-	
-	const [
-		aliceBlueMessage,
-		setAliceBlueMessage
-	] = useState("");
-	
-	//--------------------------------------------------
-	// FYERS AUTH STATUS
-	//--------------------------------------------------
-	
-	const [
-		fyersLoggedIn,
-		setFyersLoggedIn
-	] = useState(false);
-	
-	const [
-		fyersStatus,
-		setFyersStatus
-	] = useState("login_required");
-	
-	const [
-		fyersMessage,
-		setFyersMessage
-	] = useState("");
-	
-	//--------------------------------------------------
-	// ZERODHA AUTH STATUS
-	//--------------------------------------------------
-	
-	const [
-		zerodhaStatus,
-		setZerodhaStatus
-	] = useState("checking");
+  const [
+    checkingSession,
+    setCheckingSession
+  ] = useState(false);
+
+  // ALICE BLUE AUTH STATE
+
+  const [
+    aliceBlueLoggedIn,
+    setAliceBlueLoggedIn
+  ] = useState(false);
+
+  const [
+    aliceBlueStatus,
+    setAliceBlueStatus
+  ] = useState("checking");
+
+  const [
+    aliceBlueMessage,
+    setAliceBlueMessage
+  ] = useState("");
+
+  // FYERS AUTH STATUS
+
+  const [
+    fyersLoggedIn,
+    setFyersLoggedIn
+  ] = useState(false);
+
+  const [
+    fyersStatus,
+    setFyersStatus
+  ] = useState("login_required");
+
+  const [
+    fyersMessage,
+    setFyersMessage
+  ] = useState("");
+
+  // ZERODHA AUTH STATUS
+
+  const [
+    zerodhaStatus,
+    setZerodhaStatus
+  ] = useState("checking");
 
   const previewBroker = String(datasource ?? "").toLowerCase();
   const needsBrokerLogin =
@@ -1307,980 +1250,940 @@ export default function ChartWindow({
     candles.length === 0 &&
     (!hasLoginStep || needsBrokerLogin);
 
-  const displayCandles = isDemoPreview ? previewCandles : candles;	
-	const [
-		zerodhaMessage,
-		setZerodhaMessage
-	] = useState("");
-	
-    //--------------------------------------------------
-    // RUNTIME
-    //--------------------------------------------------
+  const displayCandles = isDemoPreview ? previewCandles : candles;
+  const [
+    zerodhaMessage,
+    setZerodhaMessage
+  ] = useState("");
 
-    const [
-        runtimeResult,
-        setRuntimeResult
-    ] = useState<RuntimeResult | null>(
-        null
+  // RUNTIME
+
+  const [
+    runtimeResult,
+    setRuntimeResult
+  ] = useState<RuntimeResult | null>(
+    null
+  );
+
+  // HOST
+
+  const [
+    hostResult,
+    setHostResult
+  ] = useState<HostResult | null>(
+    null
+  );
+
+  // RUNTIME ENGINE
+
+  const runtimeEngineRef =
+    useRef(
+
+      new RuntimeEngine()
+
     );
 
-    //--------------------------------------------------
-    // HOST
-    //--------------------------------------------------
+  // AJ SPOT SMC + SNIPER (separate toggle, own host)
+  const ajSpotSniperResult = useAJSpotSniper({
+    enabled: Boolean(indicators.ajspotsniper) && !isDemoPreview,
+    chartId,
+    candles,
+    datasource: String(datasource ?? ""),
+    timeframe: String(timeframe ?? ""),
+    symbol: runtimeSymbol,
+    expiry: optionIdentity.expiry,
+    strike: optionIdentity.strike,
+    isOptionChart: optionIdentity.isOptionChart,
+    underlying: optionIdentity.underlying,
+    optionType: optionIdentity.optionType,
+    signalPublisher,
+  });
 
-    const [
-        hostResult,
-        setHostResult
-    ] = useState<HostResult | null>(
-        null
-    );
-
-    //--------------------------------------------------
-    // RUNTIME ENGINE
-    //--------------------------------------------------
-
-    const runtimeEngineRef =
-        useRef(
-
-            new RuntimeEngine()
-
-        );
-
-    //--------------------------------------------------
-    // AJ SPOT SMC + SNIPER (separate toggle, own host)
-    //--------------------------------------------------
-    const ajSpotSniperResult = useAJSpotSniper({
-        enabled: Boolean(indicators.ajspotsniper) && !isDemoPreview,
-        chartId,
-        candles,
-        datasource: String(datasource ?? ""),
-        timeframe: String(timeframe ?? ""),
-        symbol: runtimeSymbol,
-        expiry: optionIdentity.expiry,
-        strike: optionIdentity.strike,
+  useEffect(() => {
+    if (isDemoPreview) {
+      onIndicatorSnapshot?.({
+        ajIndicator: null,
+        ajSpotSniper: null,
+        signalTimestamp: null,
+        chartSymbol: runtimeSymbol,
+        chartSpotPrice: null,
+        chartSpotTimestamp: null,
         isOptionChart: optionIdentity.isOptionChart,
-        underlying: optionIdentity.underlying,
-        optionType: optionIdentity.optionType,
-        signalPublisher,
+      });
+      return;
+    }
+
+    const rawTime = candles[candles.length - 1]?.time;
+    const numericTime = Number(rawTime);
+    const signalTimestamp = Number.isFinite(numericTime) && numericTime > 0
+      ? (numericTime > 1e12 ? numericTime : numericTime * 1000)
+      : Number.isFinite(Date.parse(String(rawTime ?? "")))
+        ? Date.parse(String(rawTime))
+        : null;
+    onIndicatorSnapshot?.({
+      ajIndicator: indicators.ajindicator ? hostResult : null,
+      ajSpotSniper: indicators.ajspotsniper ? ajSpotSniperResult : null,
+      signalTimestamp,
+      chartSymbol: runtimeSymbol,
+      chartSpotPrice: optionIdentity.isOptionChart ? null : Number(candles[candles.length - 1]?.close) > 0 ? Number(candles[candles.length - 1]?.close) : null,
+      chartSpotTimestamp: optionIdentity.isOptionChart ? null : signalTimestamp,
+      isOptionChart: optionIdentity.isOptionChart,
     });
+  }, [isDemoPreview, onIndicatorSnapshot, indicators.ajindicator, indicators.ajspotsniper, hostResult, ajSpotSniperResult, candles, runtimeSymbol, optionIdentity.isOptionChart]);
 
-    useEffect(() => {
-        if (isDemoPreview) {
-            onIndicatorSnapshot?.({
-                ajIndicator: null,
-                ajSpotSniper: null,
-                signalTimestamp: null,
-                chartSymbol: runtimeSymbol,
-                chartSpotPrice: null,
-                chartSpotTimestamp: null,
-                isOptionChart: optionIdentity.isOptionChart,
-            });
-            return;
-        }
+  const combinedIndicatorHost = useMemo(() => {
+    if (isDemoPreview) return null;
 
-        const rawTime = candles[candles.length - 1]?.time;
-        const numericTime = Number(rawTime);
-        const signalTimestamp = Number.isFinite(numericTime) && numericTime > 0
-            ? (numericTime > 1e12 ? numericTime : numericTime * 1000)
-            : Number.isFinite(Date.parse(String(rawTime ?? "")))
-                ? Date.parse(String(rawTime))
-                : null;
-        onIndicatorSnapshot?.({
-            ajIndicator: indicators.ajindicator ? hostResult : null,
-            ajSpotSniper: indicators.ajspotsniper ? ajSpotSniperResult : null,
-            signalTimestamp,
-            chartSymbol: runtimeSymbol,
-            chartSpotPrice: optionIdentity.isOptionChart ? null : Number(candles[candles.length - 1]?.close) > 0 ? Number(candles[candles.length - 1]?.close) : null,
-            chartSpotTimestamp: optionIdentity.isOptionChart ? null : signalTimestamp,
-            isOptionChart: optionIdentity.isOptionChart,
-        });
-    }, [isDemoPreview, onIndicatorSnapshot, indicators.ajindicator, indicators.ajspotsniper, hostResult, ajSpotSniperResult, candles, runtimeSymbol, optionIdentity.isOptionChart]);
+    const aj = indicators.ajindicator ? hostResult : null;
+    const sniper = indicators.ajspotsniper ? ajSpotSniperResult : null;
+    if (!aj) return sniper as unknown as ChartHostResult | null;
+    if (!sniper) return aj as ChartHostResult;
+    const ajPayload = aj as unknown as Record<string, unknown>;
+    const sniperPayload = sniper as unknown as Record<string, unknown>;
+    const merge = (key: string): unknown[] => [
+      ...(Array.isArray(ajPayload[key]) ? ajPayload[key] as unknown[] : []),
+      ...(Array.isArray(sniperPayload[key]) ? sniperPayload[key] as unknown[] : []),
+    ];
+    const ajPanel = ajPayload.runtimePanel as Record<string, unknown> | null | undefined;
+    const sniperPanel = sniperPayload.runtimePanel as Record<string, unknown> | null | undefined;
+    const runtimePanel = ajPanel?.executionAllowed === true
+      ? ajPanel
+      : sniperPanel?.executionAllowed === true
+        ? sniperPanel
+        : ajPanel ?? sniperPanel;
+    return {
+      ...ajPayload,
+      markers: merge("markers"),
+      tradeLevels: merge("tradeLevels"),
+      demandZones: merge("demandZones"),
+      supplyZones: merge("supplyZones"),
+      fvgZones: merge("fvgZones"),
+      liquidityZones: merge("liquidityZones"),
+      orderBlockZones: merge("orderBlockZones"),
+      targetZones: merge("targetZones"),
+      neutralZones: merge("neutralZones"),
+      runtimePanel,
+      spotDashboard: sniperPayload.spotDashboard ?? ajPayload.spotDashboard,
+      sniper: sniperPayload.sniper ?? ajPayload.sniper,
+      spot: sniperPayload.spot ?? ajPayload.spot,
+    } as unknown as ChartHostResult;
+  }, [indicators.ajindicator, indicators.ajspotsniper, hostResult, ajSpotSniperResult, isDemoPreview]);
 
-    const combinedIndicatorHost = useMemo(() => {
-        if (isDemoPreview) return null;
+  const chartTradePanel = combinedIndicatorHost?.runtimePanel as Record<string, unknown> | null | undefined;
+  const latestSignalCandleTime = candles[candles.length - 1]?.time;
+  const latestSignalCandleNumber = Number(latestSignalCandleTime);
+  const latestSignalTimestamp = Number.isFinite(latestSignalCandleNumber)
+    ? (latestSignalCandleNumber > 1e12 ? latestSignalCandleNumber : latestSignalCandleNumber * 1000)
+    : Number.isFinite(Date.parse(String(latestSignalCandleTime ?? "")))
+      ? Date.parse(String(latestSignalCandleTime))
+      : 0;
+  const timeframeMinutes = Number(String(timeframe).match(/\d+/)?.[0] ?? 1);
+  const chartSignalPlan = chartTradePanel ? {
+    direction: String(chartTradePanel.direction ?? "").toUpperCase(),
+    state: String(chartTradePanel.engineState ?? "").toUpperCase(),
+    entry: Number(chartTradePanel.entryPrice),
+    stopLoss: Number(chartTradePanel.stopLoss),
+    tp1: Number(chartTradePanel.tp1),
+    tp2: Number(chartTradePanel.tp2),
+    tp3: Number(chartTradePanel.tp3),
+    timestamp: latestSignalTimestamp,
+    maxAgeMs: Math.max(60_000, timeframeMinutes * 2 * 60_000),
+  } : null;
+  const selectedInstrumentLabel = `${String(symbol ?? "")} ${String(displayName ?? "")}`.toUpperCase();
+  const isPlainIndexChart = !optionIdentity.isOptionChart && (
+    signalPublisher?.tradable === false ||
+    /(?:^|[^A-Z0-9])INDEX(?:$|[^A-Z0-9])/.test(selectedInstrumentLabel) ||
+    /(?:^|[^A-Z0-9])(?:NIFTY(?:\s?(?:50|100|200|500|IT|MNC|PHARMA|AUTO|NEXT\s?50))?|BANK\s?NIFTY|NIFTY\s?BANK|SENSEX|BANKEX)(?:$|[^A-Z0-9])/.test(selectedInstrumentLabel)
+  );
 
-        const aj = indicators.ajindicator ? hostResult : null;
-        const sniper = indicators.ajspotsniper ? ajSpotSniperResult : null;
-        if (!aj) return sniper as unknown as ChartHostResult | null;
-        if (!sniper) return aj as ChartHostResult;
-        const ajPayload = aj as unknown as Record<string, unknown>;
-        const sniperPayload = sniper as unknown as Record<string, unknown>;
-        const merge = (key: string): unknown[] => [
-            ...(Array.isArray(ajPayload[key]) ? ajPayload[key] as unknown[] : []),
-            ...(Array.isArray(sniperPayload[key]) ? sniperPayload[key] as unknown[] : []),
-        ];
-        const ajPanel = ajPayload.runtimePanel as Record<string, unknown> | null | undefined;
-        const sniperPanel = sniperPayload.runtimePanel as Record<string, unknown> | null | undefined;
-        const runtimePanel = ajPanel?.executionAllowed === true
-            ? ajPanel
-            : sniperPanel?.executionAllowed === true
-                ? sniperPanel
-                : ajPanel ?? sniperPanel;
-        return {
-            ...ajPayload,
-            markers: merge("markers"),
-            tradeLevels: merge("tradeLevels"),
-            demandZones: merge("demandZones"),
-            supplyZones: merge("supplyZones"),
-            fvgZones: merge("fvgZones"),
-            liquidityZones: merge("liquidityZones"),
-            orderBlockZones: merge("orderBlockZones"),
-            targetZones: merge("targetZones"),
-            neutralZones: merge("neutralZones"),
-            runtimePanel,
-            spotDashboard: sniperPayload.spotDashboard ?? ajPayload.spotDashboard,
-            sniper: sniperPayload.sniper ?? ajPayload.sniper,
-            spot: sniperPayload.spot ?? ajPayload.spot,
-        } as unknown as ChartHostResult;
-    }, [indicators.ajindicator, indicators.ajspotsniper, hostResult, ajSpotSniperResult, isDemoPreview]);
+  // BINANCE RESOLVED INSTRUMENT
+  // Keeps the same resolved symbol/market for both
+  // historical REST data and live WebSocket data.
 
-    const chartTradePanel = combinedIndicatorHost?.runtimePanel as Record<string, unknown> | null | undefined;
-    const latestSignalCandleTime = candles[candles.length - 1]?.time;
-    const latestSignalCandleNumber = Number(latestSignalCandleTime);
-    const latestSignalTimestamp = Number.isFinite(latestSignalCandleNumber)
-        ? (latestSignalCandleNumber > 1e12 ? latestSignalCandleNumber : latestSignalCandleNumber * 1000)
-        : Number.isFinite(Date.parse(String(latestSignalCandleTime ?? "")))
-            ? Date.parse(String(latestSignalCandleTime))
-            : 0;
-    const timeframeMinutes = Number(String(timeframe).match(/\d+/)?.[0] ?? 1);
-    const chartSignalPlan = chartTradePanel ? {
-        direction: String(chartTradePanel.direction ?? "").toUpperCase(),
-        state: String(chartTradePanel.engineState ?? "").toUpperCase(),
-        entry: Number(chartTradePanel.entryPrice),
-        stopLoss: Number(chartTradePanel.stopLoss),
-        tp1: Number(chartTradePanel.tp1),
-        tp2: Number(chartTradePanel.tp2),
-        tp3: Number(chartTradePanel.tp3),
-        timestamp: latestSignalTimestamp,
-        maxAgeMs: Math.max(60_000, timeframeMinutes * 2 * 60_000),
-    } : null;
-    const selectedInstrumentLabel = `${String(symbol ?? "")} ${String(displayName ?? "")}`.toUpperCase();
-    const isPlainIndexChart = !optionIdentity.isOptionChart && (
-        signalPublisher?.tradable === false ||
-        /(?:^|[^A-Z0-9])INDEX(?:$|[^A-Z0-9])/.test(selectedInstrumentLabel) ||
-        /(?:^|[^A-Z0-9])(?:NIFTY(?:\s?(?:50|100|200|500|IT|MNC|PHARMA|AUTO|NEXT\s?50))?|BANK\s?NIFTY|NIFTY\s?BANK|SENSEX|BANKEX)(?:$|[^A-Z0-9])/.test(selectedInstrumentLabel)
+  const binanceResolvedRef =
+    useRef<BinanceResolvedInstrument | null>(
+      null
     );
 
-    //--------------------------------------------------
-    // BINANCE RESOLVED INSTRUMENT
-    //
-    // Keeps the same resolved symbol/market for both
-    // historical REST data and live WebSocket data.
-    //--------------------------------------------------
+  // BUILD RUNTIME CONTEXT
 
-    const binanceResolvedRef =
-        useRef<BinanceResolvedInstrument | null>(
-            null
+  const runtimeContext =
+    useMemo<RuntimeContext | null>(() => {
+
+      if (
+        candles.length < 2
+      ) {
+        return null;
+      }
+
+      const current =
+        candles[
+        candles.length - 1
+        ];
+
+      const previous =
+        candles[
+        candles.length - 2
+        ];
+
+      return {
+
+        chartId,
+
+        // ALWAYS use canonical option symbol.
+        symbol:
+          runtimeSymbol,
+
+        timeframe,
+        datasource,
+        candles,
+        current,
+        previous,
+
+        barIndex:
+          candles.length - 1,
+
+        timestamp:
+          current.time,
+
+        open:
+          current.open,
+
+        high:
+          current.high,
+
+        low:
+          current.low,
+
+        close:
+          current.close,
+
+        volume:
+          current.volume ?? 0,
+
+        tradeDirection: 0,
+
+        entryPrice:
+          current.close,
+
+        stopLoss:
+          current.close,
+
+        slPrice:
+          current.close,
+
+        takeProfit1:
+          current.close,
+
+        takeProfit2:
+          current.close,
+
+        takeProfit3:
+          current.close,
+
+        tp1:
+          current.close,
+
+        tp2:
+          current.close,
+
+        tp3:
+          current.close,
+
+        currentPrice:
+          current.close,
+
+        positionSize: 0,
+        positionOpen: false,
+        inPosition: false,
+
+        atr: 0,
+        riskATR: 0,
+        slBuffer: 0,
+
+        tp1RR: 1,
+        tp2RR: 2,
+        tp3RR: 3,
+
+        // OPTION STATE
+
+        isOptionsMode:
+          optionIdentity.isOptionChart,
+
+        isOptionChart:
+          optionIdentity.isOptionChart,
+
+        isMirrorOptionChart:
+          false,
+
+        underlying:
+          optionIdentity.underlying,
+
+        expiry:
+          optionIdentity.expiry,
+
+        strike:
+          optionIdentity.strike,
+
+        strikeStep:
+          50,
+
+        currentOptionType:
+          optionIdentity.optionType,
+
+        optionSymbol:
+          optionIdentity.isOptionChart
+            ? chartSymbol
+            : "",
+
+        optionUnderlying:
+          optionIdentity.underlying,
+
+        optionExpiry:
+          optionIdentity.expiry,
+
+        optionType:
+          optionIdentity.optionType,
+
+        optionStrike:
+          optionIdentity.strike,
+
+        greekExecOk:
+          false,
+
+        greekOptionMode:
+          optionIdentity.isOptionChart,
+
+        enableAITradeSafety:
+          true,
+
+        enableAISMCMode:
+          true,
+
+        tradeLifecycleLocked:
+          false,
+
+        useVWAP:
+          true,
+
+        useCVD:
+          true,
+
+        sessionName:
+          "",
+
+        sessionOpen:
+          true,
+
+        sessionHigh:
+          current.high,
+
+        sessionLow:
+          current.low,
+
+        dayHigh:
+          current.high,
+
+        dayLow:
+          current.low,
+
+        marketOpen:
+          true,
+
+        marketClose:
+          false,
+
+        exchange:
+          exchange || "",
+
+        broker:
+          feedSource ||
+          datasource ||
+          "",
+
+        accountId:
+          "",
+
+        currency:
+          "INR",
+
+        tickSize:
+          0.05,
+
+        lotSize:
+          1,
+
+        pointValue:
+          1,
+
+        pricePrecision:
+          2,
+
+        quantityPrecision:
+          0,
+
+        orderId:
+          "",
+
+        orderActive:
+          false,
+
+        orderFilled:
+          false,
+
+        orderCancelled:
+          false,
+
+        positionSide:
+          0,
+
+        unrealizedPnL:
+          0,
+
+        realizedPnL:
+          0,
+
+        state:
+          0 as unknown as RuntimeContext["state"],
+
+        engineState:
+          0 as unknown as RuntimeContext["engineState"],
+
+        metadata:
+          {},
+
+        tags:
+          []
+
+      };
+
+    }, [
+      chartId,
+      candles,
+      chartSymbol,
+      runtimeSymbol,
+      timeframe,
+      datasource,
+      exchange,
+      feedSource,
+      optionIdentity
+    ]);
+
+  // BROKER AUTHENTICATION STATUS
+
+  useEffect(() => {
+
+    // FYERS
+
+    if (
+      (datasource as string) === "Fyers"
+    ) {
+      let cancelled = false;
+      queueMicrotask(() => {
+        if (cancelled) return;
+        setZerodhaLoggedIn(false);
+        setFyersLoggedIn(false);
+        setFyersStatus("login_required");
+        setFyersMessage("Login to Fyers to enable the Fyers market-data feed.");
+      });
+      return () => { cancelled = true; };
+    }
+
+    // NON-ZERODHA DATASOURCES
+
+    if (
+      datasource !== "Zerodha" &&
+      datasource !== "zerodha"
+    ) {
+      queueMicrotask(() => setZerodhaLoggedIn(false));
+      return;
+    }
+
+    // ZERODHA
+
+    async function checkZerodhaSession() {
+
+      setCheckingSession(true);
+
+      try {
+
+        const response =
+          await fetch(
+            "/api/zerodha/session"
+          );
+
+        const session =
+          await response.json();
+
+        setZerodhaLoggedIn(
+          session.loggedIn === true
         );
 
-    //--------------------------------------------------
-    // BUILD RUNTIME CONTEXT
-    //--------------------------------------------------
+        setZerodhaStatus(
+          session.status ??
+          "login_required"
+        );
 
-    const runtimeContext =
-        useMemo<RuntimeContext | null>(() => {
+        setZerodhaMessage(
+          session.message ??
+          ""
+        );
 
-            if (
-                candles.length < 2
-            ) {
-                return null;
-            }
+      }
+      catch {
 
-            const current =
-                candles[
-                    candles.length - 1
-                ];
+        setZerodhaLoggedIn(false);
 
-            const previous =
-                candles[
-                    candles.length - 2
-                ];
+        setZerodhaStatus(
+          "server_unavailable"
+        );
 
-            return {
+        setZerodhaMessage(
+          "Unable to contact Zerodha service."
+        );
 
-                chartId,
+      }
+      finally {
 
-                // ALWAYS use canonical option symbol.
-                symbol:
-                    runtimeSymbol,
+        setCheckingSession(false);
 
-                timeframe,
-                datasource,
-                candles,
-                current,
-                previous,
+      }
 
-                barIndex:
-                    candles.length - 1,
+    }
 
-                timestamp:
-                    current.time,
+    checkZerodhaSession();
 
-                open:
-                    current.open,
+  }, [
+    datasource
+  ]);
 
-                high:
-                    current.high,
+  // FYERS SESSION STATUS
 
-                low:
-                    current.low,
+  useEffect(() => {
 
-                close:
-                    current.close,
+    if (
+      datasource !== "Fyers"
+    ) {
+      return;
+    }
 
-                volume:
-                    current.volume ?? 0,
+    let mounted = true;
+    async function checkFyersSession() {
 
-                tradeDirection: 0,
+      setFyersStatus(
+        "checking"
+      );
 
-                entryPrice:
-                    current.close,
+      setFyersMessage(
+        "Checking Fyers session..."
+      );
 
-                stopLoss:
-                    current.close,
+      try {
 
-                slPrice:
-                    current.close,
+        const response =
+          await fetch(
+            "/api/fyers/status", { credentials: "include", headers: { Accept: "application/json" } }
+          );
 
-                takeProfit1:
-                    current.close,
+        if (
+          !response.ok
+        ) {
 
-                takeProfit2:
-                    current.close,
+          throw new Error(
+            `Fyers status request failed: ${response.status}`
+          );
 
-                takeProfit3:
-                    current.close,
-
-                tp1:
-                    current.close,
-
-                tp2:
-                    current.close,
-
-                tp3:
-                    current.close,
-
-                currentPrice:
-                    current.close,
-
-                positionSize: 0,
-                positionOpen: false,
-                inPosition: false,
-
-                atr: 0,
-                riskATR: 0,
-                slBuffer: 0,
-
-                tp1RR: 1,
-                tp2RR: 2,
-                tp3RR: 3,
-
-                //--------------------------------------------------
-                // OPTION STATE
-                //--------------------------------------------------
-
-                isOptionsMode:
-                    optionIdentity.isOptionChart,
-
-                isOptionChart:
-                    optionIdentity.isOptionChart,
-
-                isMirrorOptionChart:
-                    false,
-
-                underlying:
-                    optionIdentity.underlying,
-
-                expiry:
-                    optionIdentity.expiry,
-
-                strike:
-                    optionIdentity.strike,
-
-                strikeStep:
-                    50,
-
-                currentOptionType:
-                    optionIdentity.optionType,
-
-                optionSymbol:
-                    optionIdentity.isOptionChart
-                        ? chartSymbol
-                        : "",
-
-                optionUnderlying:
-                    optionIdentity.underlying,
-
-                optionExpiry:
-                    optionIdentity.expiry,
-
-                optionType:
-                    optionIdentity.optionType,
-
-                optionStrike:
-                    optionIdentity.strike,
-
-                greekExecOk:
-                    false,
-
-                greekOptionMode:
-                    optionIdentity.isOptionChart,
-
-                enableAITradeSafety:
-                    true,
-
-                enableAISMCMode:
-                    true,
-
-                tradeLifecycleLocked:
-                    false,
-
-                useVWAP:
-                    true,
-
-                useCVD:
-                    true,
-
-                sessionName:
-                    "",
-
-                sessionOpen:
-                    true,
-
-                sessionHigh:
-                    current.high,
-
-                sessionLow:
-                    current.low,
-
-                dayHigh:
-                    current.high,
-
-                dayLow:
-                    current.low,
-
-                marketOpen:
-                    true,
-
-                marketClose:
-                    false,
-
-                exchange:
-                    exchange || "",
-
-                broker:
-                    feedSource ||
-                    datasource ||
-                    "",
-
-                accountId:
-                    "",
-
-                currency:
-                    "INR",
-
-                tickSize:
-                    0.05,
-
-                lotSize:
-                    1,
-
-                pointValue:
-                    1,
-
-                pricePrecision:
-                    2,
-
-                quantityPrecision:
-                    0,
-
-                orderId:
-                    "",
-
-                orderActive:
-                    false,
-
-                orderFilled:
-                    false,
-
-                orderCancelled:
-                    false,
-
-                positionSide:
-                    0,
-
-                unrealizedPnL:
-                    0,
-
-                realizedPnL:
-                    0,
-
-                state:
-                    0 as unknown as RuntimeContext["state"],
-
-                engineState:
-                    0 as unknown as RuntimeContext["engineState"],
-
-                metadata:
-                    {},
-
-                tags:
-                    []
-
-            };
-
-        }, [
-            chartId,
-            candles,
-            chartSymbol,
-			runtimeSymbol,
-            timeframe,
-            datasource,
-            exchange,
-            feedSource,
-            optionIdentity
-        ]);
-		
-	//--------------------------------------------------
-	// BROKER AUTHENTICATION STATUS
-	//--------------------------------------------------
-	
-	useEffect(() => {
-	
-		//------------------------------------------------
-		// FYERS
-		//------------------------------------------------
-	
-		if (
-			(datasource as string) === "Fyers"
-		) {
-            let cancelled = false;
-            queueMicrotask(() => {
-                if (cancelled) return;
-                setZerodhaLoggedIn(false);
-                setFyersLoggedIn(false);
-                setFyersStatus("login_required");
-                setFyersMessage("Login to Fyers to enable the Fyers market-data feed.");
-            });
-            return () => { cancelled = true; };
-		}
-	
-		//------------------------------------------------
-		// NON-ZERODHA DATASOURCES
-		//------------------------------------------------
-	
-		if (
-			datasource !== "Zerodha" &&
-			datasource !== "zerodha"
-		) {
-            queueMicrotask(() => setZerodhaLoggedIn(false));
-            return;
         }
-	
-		//------------------------------------------------
-		// ZERODHA
-		//------------------------------------------------
-	
-		async function checkZerodhaSession() {
-	
-			setCheckingSession(true);
-	
-			try {
-	
-				const response =
-					await fetch(
-						"/api/zerodha/session"
-					);
-	
-				const session =
-					await response.json();
-	
-				setZerodhaLoggedIn(
-					session.loggedIn === true
-				);
-	
-				setZerodhaStatus(
-					session.status ??
-					"login_required"
-				);
-	
-				setZerodhaMessage(
-					session.message ??
-					""
-				);
-	
-			}
-			catch {
-	
-				setZerodhaLoggedIn(false);
-	
-				setZerodhaStatus(
-					"server_unavailable"
-				);
-	
-				setZerodhaMessage(
-					"Unable to contact Zerodha service."
-				);
-	
-			}
-			finally {
-	
-				setCheckingSession(false);
-	
-			}
-	
-		}
-	
-		checkZerodhaSession();
-	
-	}, [
-		datasource
-	]);
-	
-	//--------------------------------------------------
-	// FYERS SESSION STATUS
-	//--------------------------------------------------
-	
-	useEffect(() => {
-	
-		if (
-			datasource !== "Fyers"
-		) {
-			return;
-		}
-	
-		let mounted = true;
-		async function checkFyersSession() {
-	
-			setFyersStatus(
-				"checking"
-			);
-	
-			setFyersMessage(
-				"Checking Fyers session..."
-			);
-	
-			try {
-	
-				const response =
-					await fetch(
-						"/api/fyers/status", { credentials: "include", headers: { Accept: "application/json" } }
-					);
-	
-				if (
-					!response.ok
-				) {
-	
-					throw new Error(
-						`Fyers status request failed: ${response.status}`
-					);
-	
-				}
-	
-				const status =
-					await response.json();
-	
-				if (!mounted) {
-					return;
-				}
-	
-				const loggedIn =
-					status?.loggedIn === true;
-	
-				setFyersLoggedIn(
-					loggedIn
-				);
-	
-				setFyersStatus(
-					loggedIn
-						? "connected"
-						: "login_required"
-				);
-	
-				setFyersMessage(
-					loggedIn
-						? "Fyers authentication is active."
-						: "Login to Fyers to enable the Fyers market-data feed."
-				);
-	
-			}
-			catch (error: unknown) {
-	
-				if (!mounted) {
-					return;
-				}
-	
-				setFyersLoggedIn(
-					false
-				);
-	
-				setFyersStatus(
-					"server_unavailable"
-				);
-	
-				setFyersMessage(
-					(error instanceof Error ? error.message : undefined) ?? "Unable to contact Fyers service."
-				);
-	
-			}
-	
-		}
-	
-		checkFyersSession();
-	
-		return () => {
-	
-			mounted = false;
-	
-		};
-	
-	}, [
-		datasource
-	]);
 
-	//--------------------------------------------------
-	// ALICE BLUE SESSION STATUS
-	//--------------------------------------------------
-	
-	useEffect(() => {
-	
-		if (
-			datasource !== "AliceBlue" &&
-			datasource !== "aliceblue"
-		) {
-			return;
-		}
+        const status =
+          await response.json();
 
-		let mounted = true;
-		async function checkAliceBlueSession() {
-	
-			setAliceBlueStatus(
-				"checking"
-			);
-	
-			setAliceBlueMessage(
-				"Checking Alice Blue session..."
-			);
-	
-			try {
-	
-				const response =
-					await fetch(
-						"/api/aliceblue/status"
-					);
-	
-				if (
-					!response.ok
-				) {
-	
-					throw new Error(
-						`Alice Blue status request failed: ${response.status}`
-					);
-	
-				}
-	
-				const status =
-					await response.json();
-	
-				if (
-					!mounted
-				) {
-	
-					return;
-	
-				}
-	
-				const loggedIn =
-					status?.loggedIn === true;
-	
-				setAliceBlueLoggedIn(
-					loggedIn
-				);
-	
-				setAliceBlueStatus(
-					loggedIn
-						? "connected"
-						: "login_required"
-				);
-	
-				setAliceBlueMessage(
-	
-					loggedIn
-	
-						? "Alice Blue authentication is active."
-	
-						: "Login to Alice Blue to enable the market-data feed."
-	
-				);
-	
-			}
-	
-			catch (error: unknown) {
-			
-				if (!mounted) {
-					return;
-				}
-			
-				setAliceBlueLoggedIn(false);
-			
-				setAliceBlueStatus(
-					"server_unavailable"
-				);
-			
-				setAliceBlueMessage(
-					error instanceof Error
-						? error.message
-						: "Unable to contact Alice Blue service."
-				);
-			}
-	
-		}
-	
-		checkAliceBlueSession();
-	
-		return () => {
-	
-			mounted = false;
-	
-		};
-	
-	}, [
-		datasource
-	]);
+        if (!mounted) {
+          return;
+        }
 
-//--------------------------------------------------
-// MARKET DATA HISTORY
-//
-// Each datasource has its own historical-data path.
-// Do not allow broker feeds to fall through into Yahoo.
-//--------------------------------------------------
-useEffect(() => {
+        const loggedIn =
+          status?.loggedIn === true;
+
+        setFyersLoggedIn(
+          loggedIn
+        );
+
+        setFyersStatus(
+          loggedIn
+            ? "connected"
+            : "login_required"
+        );
+
+        setFyersMessage(
+          loggedIn
+            ? "Fyers authentication is active."
+            : "Login to Fyers to enable the Fyers market-data feed."
+        );
+
+      }
+      catch (error: unknown) {
+
+        if (!mounted) {
+          return;
+        }
+
+        setFyersLoggedIn(
+          false
+        );
+
+        setFyersStatus(
+          "server_unavailable"
+        );
+
+        setFyersMessage(
+          (error instanceof Error ? error.message : undefined) ?? "Unable to contact Fyers service."
+        );
+
+      }
+
+    }
+
+    checkFyersSession();
+
+    return () => {
+
+      mounted = false;
+
+    };
+
+  }, [
+    datasource
+  ]);
+
+  // ALICE BLUE SESSION STATUS
+
+  useEffect(() => {
+
+    if (
+      datasource !== "AliceBlue" &&
+      datasource !== "aliceblue"
+    ) {
+      return;
+    }
+
+    let mounted = true;
+    async function checkAliceBlueSession() {
+
+      setAliceBlueStatus(
+        "checking"
+      );
+
+      setAliceBlueMessage(
+        "Checking Alice Blue session..."
+      );
+
+      try {
+
+        const response =
+          await fetch(
+            "/api/aliceblue/status"
+          );
+
+        if (
+          !response.ok
+        ) {
+
+          throw new Error(
+            `Alice Blue status request failed: ${response.status}`
+          );
+
+        }
+
+        const status =
+          await response.json();
+
+        if (
+          !mounted
+        ) {
+
+          return;
+
+        }
+
+        const loggedIn =
+          status?.loggedIn === true;
+
+        setAliceBlueLoggedIn(
+          loggedIn
+        );
+
+        setAliceBlueStatus(
+          loggedIn
+            ? "connected"
+            : "login_required"
+        );
+
+        setAliceBlueMessage(
+
+          loggedIn
+
+            ? "Alice Blue authentication is active."
+
+            : "Login to Alice Blue to enable the market-data feed."
+
+        );
+
+      }
+
+      catch (error: unknown) {
+
+        if (!mounted) {
+          return;
+        }
+
+        setAliceBlueLoggedIn(false);
+
+        setAliceBlueStatus(
+          "server_unavailable"
+        );
+
+        setAliceBlueMessage(
+          error instanceof Error
+            ? error.message
+            : "Unable to contact Alice Blue service."
+        );
+      }
+
+    }
+
+    checkAliceBlueSession();
+
+    return () => {
+
+      mounted = false;
+
+    };
+
+  }, [
+    datasource
+  ]);
+
+  // MARKET DATA HISTORY
+  // Each datasource has its own historical-data path.
+  // Do not allow broker feeds to fall through into Yahoo.
+  useEffect(() => {
 
     let mounted = true;
 
     // Defer datasource resets until after the effect body. This avoids
     // synchronous React state updates during effect execution.
     const resetFeedState = (resetAliceBlueFreshness = false) => {
-        queueMicrotask(() => {
-            if (!mounted) return;
-            setCandles([]);
-            setFeedError(null);
-            if (resetAliceBlueFreshness) setAliceBlueFreshness(null);
-        });
+      queueMicrotask(() => {
+        if (!mounted) return;
+        setCandles([]);
+        setFeedError(null);
+        if (resetAliceBlueFreshness) setAliceBlueFreshness(null);
+      });
     };
 
-    //--------------------------------------------------
     // Reset Binance resolution whenever the selected
     // symbol changes.
-    //--------------------------------------------------
 
     if (
-        String(datasource ?? "")
-            .trim()
-            .toLowerCase() === "binance"
+      String(datasource ?? "")
+        .trim()
+        .toLowerCase() === "binance"
     ) {
 
-        binanceResolvedRef.current =
-            null;
+      binanceResolvedRef.current =
+        null;
 
     }
-	
-    //--------------------------------------------------
+
     // ZERODHA
-    //--------------------------------------------------
 
     if (
-        datasource === "zerodha" ||
-        datasource === "Zerodha"
+      datasource === "zerodha" ||
+      datasource === "Zerodha"
     ) {
 
-        resetFeedState();
+      resetFeedState();
 
-        if (!zerodhaLoggedIn) {
-            return () => {
-                mounted = false;
-            };
-        }
-
-        loadZerodhaHistory();
-
-        const timer =
-            window.setInterval(
-                () => {
-                    // MARKET SESSION GATE: no polling while the market is closed
-                    if (getMarketStateFor(runtimeSymbol, exchange).open) {
-                        void loadZerodhaHistory();
-                    }
-                },
-                15000
-            );
-
+      if (!zerodhaLoggedIn) {
         return () => {
-            mounted = false;
-            window.clearInterval(timer);
+          mounted = false;
         };
+      }
+
+      loadZerodhaHistory();
+
+      const timer =
+        window.setInterval(
+          () => {
+            // MARKET SESSION GATE: no polling while the market is closed
+            if (getMarketStateFor(runtimeSymbol, exchange).open) {
+              void loadZerodhaHistory();
+            }
+          },
+          15000
+        );
+
+      return () => {
+        mounted = false;
+        window.clearInterval(timer);
+      };
     }
 
-    //--------------------------------------------------
     // FYERS HISTORY
-    //
     // Fyers authentication and historical data are
     // separate operations.
-    //--------------------------------------------------
 
     async function loadFyersHistory() {
 
-        if (datasource !== "Fyers") {
-            return;
-        }
+      if (datasource !== "Fyers") {
+        return;
+      }
 
-        if (!fyersLoggedIn) {
+      if (!fyersLoggedIn) {
 
-            console.log(
-                "[ChartWindow] FYERS history skipped - not logged in."
+        console.log(
+          "[ChartWindow] FYERS history skipped - not logged in."
+        );
+
+        return;
+
+      }
+
+      if (!symbol) {
+
+        console.log(
+          "[ChartWindow] FYERS history skipped - no symbol."
+        );
+
+        return;
+
+      }
+
+      // FYERS SYMBOL
+      // For option contracts, resolve the canonical
+      // identity (underlying + expiry + strike + type)
+      // to the real broker symbol via the server-side
+      // OptionContractResolver before requesting history.
+      // Non-option symbols pass through unchanged.
+
+      try {
+
+        let fyersSymbol =
+          String(symbol ?? "")
+            .trim()
+            .toUpperCase()
+            .replace(/\s+/g, "");
+
+        if (
+          underlying &&
+          expiry &&
+          Number.isFinite(strike) &&
+          optionType &&
+          /^(CE|PE)$/i.test(optionType)
+        ) {
+
+          const resolveResponse = await fetch(
+            `/api/fyers/options/resolve?underlying=${encodeURIComponent(
+              underlying!
+            )}&expiry=${encodeURIComponent(
+              expiry!
+            )}&strike=${encodeURIComponent(
+              String(strike)
+            )}&type=${encodeURIComponent(
+              optionType!.toUpperCase()
+            )}`
+          );
+
+          if (!resolveResponse.ok) {
+            throw new Error(
+              `FYERS option resolution failed: ${resolveResponse.status}`
             );
+          }
 
-            return;
+          const resolved = await resolveResponse.json();
 
-        }
+          const nativeSymbol =
+            resolved?.symbolTicker ??
+            resolved?.symbol ??
+            resolved?.result?.symbolTicker ??
+            resolved?.result?.symbol ??
+            resolved?.contract?.symbolTicker ??
+            resolved?.contract?.symbol;
 
-        if (!symbol) {
-
-            console.log(
-                "[ChartWindow] FYERS history skipped - no symbol."
+          if (!nativeSymbol) {
+            throw new Error(
+              "FYERS option resolution returned no native broker symbol."
             );
+          }
 
-            return;
+          fyersSymbol = String(nativeSymbol)
+            .trim()
+            .toUpperCase();
 
         }
-
-        //--------------------------------------------------
-        // FYERS SYMBOL
-        //
-        // For option contracts, resolve the canonical
-        // identity (underlying + expiry + strike + type)
-        // to the real broker symbol via the server-side
-        // OptionContractResolver before requesting history.
-        // Non-option symbols pass through unchanged.
-        //--------------------------------------------------
-
-        try {
-
-		let fyersSymbol =
-			String(symbol ?? "")
-				.trim()
-				.toUpperCase()
-				.replace(/\s+/g, "");
-
-		if (
-			underlying &&
-			expiry &&
-			Number.isFinite(strike) &&
-			optionType &&
-			/^(CE|PE)$/i.test(optionType)
-		) {
-
-			const resolveResponse = await fetch(
-				`/api/fyers/options/resolve?underlying=${encodeURIComponent(
-					underlying!
-				)}&expiry=${encodeURIComponent(
-					expiry!
-				)}&strike=${encodeURIComponent(
-					String(strike)
-				)}&type=${encodeURIComponent(
-					optionType!.toUpperCase()
-				)}`
-			);
-
-			if (!resolveResponse.ok) {
-				throw new Error(
-					`FYERS option resolution failed: ${resolveResponse.status}`
-				);
-			}
-
-			const resolved = await resolveResponse.json();
-
-			const nativeSymbol =
-				resolved?.symbolTicker ??
-				resolved?.symbol ??
-				resolved?.result?.symbolTicker ??
-				resolved?.result?.symbol ??
-				resolved?.contract?.symbolTicker ??
-				resolved?.contract?.symbol;
-
-			if (!nativeSymbol) {
-				throw new Error(
-					"FYERS option resolution returned no native broker symbol."
-				);
-			}
-
-			fyersSymbol = String(nativeSymbol)
-				.trim()
-				.toUpperCase();
-
-		}
 
         const response =
-            await fetch(
-                `/api/fyers/history?symbol=${encodeURIComponent(
-                    fyersSymbol
-                )}&timeframe=${encodeURIComponent(
-                    timeframe
-                )}`
-            );
+          await fetch(
+            `/api/fyers/history?symbol=${encodeURIComponent(
+              fyersSymbol
+            )}&timeframe=${encodeURIComponent(
+              timeframe
+            )}`
+          );
 
         if (!response.ok) {
 
-            const errorText =
-                await response.text();
+          const errorText =
+            await response.text();
 
-            throw new Error(
-                `FYERS history HTTP ${response.status}: ${errorText}`
-            );
+          throw new Error(
+            `FYERS history HTTP ${response.status}: ${errorText}`
+          );
 
         }
 
         const data =
-            await response.json();
+          await response.json();
 
         const history =
-            Array.isArray(data?.candles)
-                ? data.candles
-                : Array.isArray(data)
-                    ? data
-                    : [];
+          Array.isArray(data?.candles)
+            ? data.candles
+            : Array.isArray(data)
+              ? data
+              : [];
 
         console.log(
-            "[ChartWindow] FYERS history response",
-            {
-                requestedSymbol: symbol,
-                fyersSymbol,
-                timeframe,
-                count: history.length,
-                first: history[0],
-                last:
-                    history[
-                        history.length - 1
-                    ]
-            }
+          "[ChartWindow] FYERS history response",
+          {
+            requestedSymbol: symbol,
+            fyersSymbol,
+            timeframe,
+            count: history.length,
+            first: history[0],
+            last:
+              history[
+              history.length - 1
+              ]
+          }
         );
 
         if (!mounted) {
-            return;
+          return;
         }
 
         if (history.length === 0) {
 
-            console.warn(
-                "[ChartWindow] FYERS returned zero candles."
-            );
+          console.warn(
+            "[ChartWindow] FYERS returned zero candles."
+          );
 
-            setCandles([]);
-            setFeedError(
-                "FYERS returned no historical candles."
-            );
+          setCandles([]);
+          setFeedError(
+            "FYERS returned no historical candles."
+          );
 
-            return;
+          return;
 
         }
 
@@ -2289,45 +2192,42 @@ useEffect(() => {
         setFeedError(null);
 
         console.log(
-            "[ChartWindow] FYERS candles pushed to ChartEngine",
-            {
-                count: history.length
-            }
+          "[ChartWindow] FYERS candles pushed to ChartEngine",
+          {
+            count: history.length
+          }
         );
 
-    }
-    catch (error) {
+      }
+      catch (error) {
 
         if (!mounted) {
-            return;
+          return;
         }
 
         console.error(
-            "[ChartWindow] FYERS history FAILED",
-            error
+          "[ChartWindow] FYERS history FAILED",
+          error
         );
 
         setCandles([]);
 
         setFeedError(
-            error instanceof Error
-                ? error.message
-                : "Unable to load FYERS historical data."
+          error instanceof Error
+            ? error.message
+            : "Unable to load FYERS historical data."
         );
+
+      }
 
     }
 
-}
-
-    //--------------------------------------------------
     // ALICE BLUE HISTORY
-    //
     // Store-first backend now: this call is almost always
     // an instant local read, not a broker round-trip. The
     // response carries a `freshness` field describing the
     // store copy, independent of whether history.length is
     // 0 or not.
-    //
     // - history.length > 0            -> render candles,
     //   show a "synced Xm ago" badge, never a hard error.
     // - history.length === 0 AND the
@@ -2336,280 +2236,273 @@ useEffect(() => {
     //   broker/session genuinely has nothing). Show a
     //   soft "waiting for first sync" message, not the old
     //   alarming red error box.
-    //--------------------------------------------------
 
     async function loadAliceBlueHistory() {
 
-        if (
-            datasource !== "AliceBlue" &&
-            datasource !== "aliceblue"
-        ) {
-            return;
+      if (
+        datasource !== "AliceBlue" &&
+        datasource !== "aliceblue"
+      ) {
+        return;
+      }
+
+      if (!aliceBlueLoggedIn) {
+
+        console.log(
+          "[ChartWindow] Alice Blue history skipped - not logged in."
+        );
+
+        return;
+
+      }
+
+      if (!symbol) {
+
+        console.log(
+          "[ChartWindow] Alice Blue history skipped - no symbol."
+        );
+
+        return;
+
+      }
+
+      try {
+
+        console.log(
+          "[ChartWindow] Loading Alice Blue history",
+          {
+            symbol,
+            chartSymbol,
+            underlying,
+            expiry,
+            strike,
+            optionType,
+            timeframe
+          }
+        );
+
+        // ALICEBLUE OPTION RESOLUTION
+
+        let aliceBlueHistorySymbol =
+          String(symbol ?? "").trim();
+
+        const aliceBlueUnderlying =
+          String(underlying ?? "")
+            .trim()
+            .toUpperCase()
+            .replace(/-EQ$/i, "");
+
+        const isAliceBlueOption =
+          Boolean(
+            aliceBlueUnderlying &&
+            expiry &&
+            Number.isFinite(strike) &&
+            optionType &&
+            /^(CE|PE)$/i.test(optionType)
+          );
+
+        if (isAliceBlueOption) {
+
+          const resolveResponse =
+            await fetch(
+              `/api/aliceblue/options/resolve?underlying=${encodeURIComponent(
+                aliceBlueUnderlying
+              )}&expiry=${encodeURIComponent(
+                expiry ?? ""
+              )}&strike=${encodeURIComponent(
+                String(strike)
+              )}&type=${encodeURIComponent(
+                String(optionType).toUpperCase()
+              )}`
+            );
+
+          const resolved =
+            await resolveResponse.json();
+
+          if (!resolveResponse.ok) {
+            throw new Error(
+              resolved?.error ??
+              `Alice Blue option resolution failed: ${resolveResponse.status}`
+            );
+          }
+
+          const contract =
+            resolved?.result ??
+            resolved?.contract ??
+            resolved;
+
+          const token =
+            contract?.token ??
+            contract?.instrumentToken ??
+            contract?.instrument_token;
+
+          const exchange =
+            contract?.exchange ??
+            "NFO";
+
+          if (!token) {
+            throw new Error(
+              `Unable to resolve ${symbol} to an Alice Blue instrument token`
+            );
+          }
+
+          aliceBlueHistorySymbol =
+            `${exchange}|${token}`;
+
+          console.log(
+            "[ChartWindow] Alice Blue option resolved",
+            {
+              requestedSymbol: symbol,
+              underlying: aliceBlueUnderlying,
+              expiry,
+              strike,
+              optionType,
+              nativeSymbol: aliceBlueHistorySymbol,
+              token
+            }
+          );
         }
 
-        if (!aliceBlueLoggedIn) {
+        const optionParams =
+          isAliceBlueOption
+            ? `&underlying=${encodeURIComponent(aliceBlueUnderlying)}&expiry=${encodeURIComponent(expiry ?? "")}&strike=${encodeURIComponent(String(strike))}&optionType=${encodeURIComponent(String(optionType).toUpperCase())}`
+            : "";
 
-            console.log(
-                "[ChartWindow] Alice Blue history skipped - not logged in."
-            );
+        const response =
+          await fetch(
+            `/api/aliceblue/history?symbol=${encodeURIComponent(
+              aliceBlueHistorySymbol
+            )}&timeframe=${encodeURIComponent(
+              timeframe
+            )}${optionParams}`
+          );
+        if (!response.ok) {
 
-            return;
+          let reason: string | undefined;
+          let details: string | undefined;
+
+          try {
+            const errorBody = await response.json();
+            reason = errorBody?.reason;
+            details = errorBody?.details ?? errorBody?.error;
+          } catch {
+            // response body wasn't JSON — fall through to generic message
+          }
+
+          const FRIENDLY_REASONS: Record<string, string> = {
+            RESOLUTION_NOT_SUPPORTED:
+              "AliceBlue only supports 1-minute and Daily candles. Switch this chart to 1m or 1D.",
+            EXCHANGE_NOT_SUPPORTED:
+              "AliceBlue doesn't provide chart data for this exchange yet (e.g. SENSEX/BANKEX). Try another feed for this symbol.",
+            SESSION_EXPIRED:
+              "AliceBlue session has expired. Log in again via /api/aliceblue/login."
+          };
+
+          throw new Error(
+            (reason && FRIENDLY_REASONS[reason]) ||
+            details ||
+            `Alice Blue history request failed: ${response.status}`
+          );
+        }
+
+        const data =
+          await response.json();
+
+        // Response shape is now { candles, freshness }.
+        // Stay tolerant of a bare array too, in case an
+        // older cached bundle or a different code path
+        // ever returns one.
+
+        const history =
+          Array.isArray(data)
+            ? data
+            : Array.isArray(data?.candles)
+              ? data.candles
+              : [];
+
+        const freshness: AliceBlueFreshness | null =
+          Array.isArray(data)
+            ? null
+            : (data?.freshness ?? null);
+
+        console.log(
+          "[ChartWindow] Alice Blue history received",
+          {
+            symbol,
+            timeframe,
+            count: history.length,
+            freshness,
+            first: history[0],
+            last:
+              history[
+              history.length - 1
+              ]
+          }
+        );
+
+        if (!mounted) {
+          return;
+        }
+
+        setCandles((previous) => (sameCandles(previous, history) ? previous : history));
+
+        setAliceBlueFreshness(freshness);
+
+        if (history.length > 0) {
+
+          // Store has candles — never a hard error, the
+          // freshness badge in the UI carries the "how
+          // current is this" signal instead.
+          setFeedError(null);
+
+        }
+        else if (freshness?.hasCache) {
+
+          // Shouldn't normally happen (the store only
+          // ever holds non-empty candle arrays), but if
+          // it does, don't scare the user — just say
+          // syncing is in progress.
+          setFeedError(null);
+
+        }
+        else {
+
+          // Truly nothing yet: first-ever request for
+          // this symbol/timeframe, cold-start fetch
+          // hasn't landed anything.
+          setFeedError(
+            "Waiting for first Alice Blue sync for this symbol..."
+          );
 
         }
 
-        if (!symbol) {
+      }
+      catch (error: unknown) {
 
-            console.log(
-                "[ChartWindow] Alice Blue history skipped - no symbol."
-            );
-
-            return;
-
+        if (!mounted) {
+          return;
         }
 
-        try {
+        console.error(
+          "[ChartWindow] Alice Blue history failed",
+          error
+        );
 
-            console.log(
-                "[ChartWindow] Loading Alice Blue history",
-                {
-                    symbol,
-                    chartSymbol,
-                    underlying,
-                    expiry,
-                    strike,
-                    optionType,
-                    timeframe
-                }
-            );
+        // A request failure (network/HTTP error) doesn't
+        // necessarily mean there's nothing to show — keep
+        // whatever candles are already on screen and only
+        // surface the error banner if we have nothing.
+        setFeedError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load Alice Blue historical data."
+        );
 
-            //--------------------------------------------------
-            // ALICEBLUE OPTION RESOLUTION
-            //--------------------------------------------------
-
-            let aliceBlueHistorySymbol =
-                String(symbol ?? "").trim();
-
-            const aliceBlueUnderlying =
-                String(underlying ?? "")
-                    .trim()
-                    .toUpperCase()
-                    .replace(/-EQ$/i, "");
-
-            const isAliceBlueOption =
-                Boolean(
-                    aliceBlueUnderlying &&
-                    expiry &&
-                    Number.isFinite(strike) &&
-                    optionType &&
-                    /^(CE|PE)$/i.test(optionType)
-                );
-
-            if (isAliceBlueOption) {
-
-                const resolveResponse =
-                    await fetch(
-                        `/api/aliceblue/options/resolve?underlying=${encodeURIComponent(
-                            aliceBlueUnderlying
-                        )}&expiry=${encodeURIComponent(
-                            expiry ?? ""
-                        )}&strike=${encodeURIComponent(
-                            String(strike)
-                        )}&type=${encodeURIComponent(
-                            String(optionType).toUpperCase()
-                        )}`
-                    );
-
-                const resolved =
-                    await resolveResponse.json();
-
-                if (!resolveResponse.ok) {
-                    throw new Error(
-                        resolved?.error ??
-                        `Alice Blue option resolution failed: ${resolveResponse.status}`
-                    );
-                }
-
-                const contract =
-                    resolved?.result ??
-                    resolved?.contract ??
-                    resolved;
-
-                const token =
-                    contract?.token ??
-                    contract?.instrumentToken ??
-                    contract?.instrument_token;
-
-                const exchange =
-                    contract?.exchange ??
-                    "NFO";
-
-                if (!token) {
-                    throw new Error(
-                        `Unable to resolve ${symbol} to an Alice Blue instrument token`
-                    );
-                }
-
-                aliceBlueHistorySymbol =
-                    `${exchange}|${token}`;
-
-                console.log(
-                    "[ChartWindow] Alice Blue option resolved",
-                    {
-                        requestedSymbol: symbol,
-                        underlying: aliceBlueUnderlying,
-                        expiry,
-                        strike,
-                        optionType,
-                        nativeSymbol: aliceBlueHistorySymbol,
-                        token
-                    }
-                );
-            }
-
-            const optionParams =
-                isAliceBlueOption
-                    ? `&underlying=${encodeURIComponent(aliceBlueUnderlying)}&expiry=${encodeURIComponent(expiry ?? "")}&strike=${encodeURIComponent(String(strike))}&optionType=${encodeURIComponent(String(optionType).toUpperCase())}`
-                    : "";
-
-            const response =
-                await fetch(
-                    `/api/aliceblue/history?symbol=${encodeURIComponent(
-                        aliceBlueHistorySymbol
-                    )}&timeframe=${encodeURIComponent(
-                        timeframe
-                    )}${optionParams}`
-                );
-              if (!response.ok) {
-
-                  let reason: string | undefined;
-                  let details: string | undefined;
-
-                  try {
-                      const errorBody = await response.json();
-                      reason = errorBody?.reason;
-                      details = errorBody?.details ?? errorBody?.error;
-                  } catch {
-                      // response body wasn't JSON — fall through to generic message
-                  }
-
-                  const FRIENDLY_REASONS: Record<string, string> = {
-                      RESOLUTION_NOT_SUPPORTED:
-                          "AliceBlue only supports 1-minute and Daily candles. Switch this chart to 1m or 1D.",
-                      EXCHANGE_NOT_SUPPORTED:
-                          "AliceBlue doesn't provide chart data for this exchange yet (e.g. SENSEX/BANKEX). Try another feed for this symbol.",
-                      SESSION_EXPIRED:
-                          "AliceBlue session has expired. Log in again via /api/aliceblue/login."
-                  };
-
-                  throw new Error(
-                      (reason && FRIENDLY_REASONS[reason]) ||
-                      details ||
-                      `Alice Blue history request failed: ${response.status}`
-                  );
-              }
-
-              const data =
-                  await response.json();
-
-            //--------------------------------------------------
-            // Response shape is now { candles, freshness }.
-            // Stay tolerant of a bare array too, in case an
-            // older cached bundle or a different code path
-            // ever returns one.
-            //--------------------------------------------------
-
-            const history =
-                Array.isArray(data)
-                    ? data
-                    : Array.isArray(data?.candles)
-                        ? data.candles
-                        : [];
-
-            const freshness: AliceBlueFreshness | null =
-                Array.isArray(data)
-                    ? null
-                    : (data?.freshness ?? null);
-
-            console.log(
-                "[ChartWindow] Alice Blue history received",
-                {
-                    symbol,
-                    timeframe,
-                    count: history.length,
-                    freshness,
-                    first: history[0],
-                    last:
-                        history[
-                            history.length - 1
-                        ]
-                }
-            );
-
-            if (!mounted) {
-                return;
-            }
-
-            setCandles((previous) => (sameCandles(previous, history) ? previous : history));
-
-            setAliceBlueFreshness(freshness);
-
-            if (history.length > 0) {
-
-                // Store has candles — never a hard error, the
-                // freshness badge in the UI carries the "how
-                // current is this" signal instead.
-                setFeedError(null);
-
-            }
-            else if (freshness?.hasCache) {
-
-                // Shouldn't normally happen (the store only
-                // ever holds non-empty candle arrays), but if
-                // it does, don't scare the user — just say
-                // syncing is in progress.
-                setFeedError(null);
-
-            }
-            else {
-
-                // Truly nothing yet: first-ever request for
-                // this symbol/timeframe, cold-start fetch
-                // hasn't landed anything.
-                setFeedError(
-                    "Waiting for first Alice Blue sync for this symbol..."
-                );
-
-            }
-
-        }
-        catch (error: unknown) {
-
-            if (!mounted) {
-                return;
-            }
-
-            console.error(
-                "[ChartWindow] Alice Blue history failed",
-                error
-            );
-
-            // A request failure (network/HTTP error) doesn't
-            // necessarily mean there's nothing to show — keep
-            // whatever candles are already on screen and only
-            // surface the error banner if we have nothing.
-            setFeedError(
-                error instanceof Error
-                    ? error.message
-                    : "Unable to load Alice Blue historical data."
-            );
-
-        }
+      }
 
     }
 
-    //--------------------------------------------------
     // ZERODHA HISTORY
-    //
     // Zerodha REST market data currently returns 403 for
     // this account (subscription gate, not a code issue -
     // verified against the official untouched SDK too).
@@ -2619,958 +2512,927 @@ useEffect(() => {
     // identity is sent as extra params so the backend can
     // resolve options via FYERS directly, without needing
     // Zerodha's own native compact symbol text.
-    //--------------------------------------------------
 
     async function loadZerodhaHistory() {
 
-        if (datasource !== "zerodha" && datasource !== "Zerodha") {
-            return;
+      if (datasource !== "zerodha" && datasource !== "Zerodha") {
+        return;
+      }
+
+      if (!zerodhaLoggedIn) {
+        return;
+      }
+
+      if (!symbol) {
+        return;
+      }
+
+      try {
+
+        const isZerodhaOption =
+          Boolean(
+            underlying &&
+            expiry &&
+            Number.isFinite(strike) &&
+            optionType &&
+            /^(CE|PE)$/i.test(optionType)
+          );
+
+        const optionParams =
+          isZerodhaOption
+            ? `&underlying=${encodeURIComponent(underlying!)}&expiry=${encodeURIComponent(expiry!)}&strike=${encodeURIComponent(String(strike))}&optionType=${encodeURIComponent(String(optionType).toUpperCase())}`
+            : "";
+
+        const zerodhaSymbol =
+          String(symbol ?? "").trim().toUpperCase();
+
+        const response =
+          await fetch(
+            `/api/zerodha/history/${encodeURIComponent(zerodhaSymbol)}?timeframe=${encodeURIComponent(timeframe)}${optionParams}`
+          );
+
+        if (!response.ok) {
+
+          let details: string | undefined;
+
+          try {
+            const errorBody = await response.json();
+            details = errorBody?.details ?? errorBody?.error;
+          } catch {
+            // not JSON
+          }
+
+          throw new Error(details || `Zerodha history request failed: ${response.status}`);
         }
 
-        if (!zerodhaLoggedIn) {
-            return;
+        const data = await response.json();
+
+        const history =
+          Array.isArray(data)
+            ? data
+            : Array.isArray(data?.candles)
+              ? data.candles
+              : [];
+
+        if (!mounted) {
+          return;
         }
 
-        if (!symbol) {
-            return;
+        setCandles((previous) => (sameCandles(previous, history) ? previous : history));
+
+        setFeedError(
+          history.length > 0
+            ? null
+            : "Zerodha returned no historical candles."
+        );
+
+      }
+      catch (error: unknown) {
+
+        if (!mounted) {
+          return;
         }
 
-        try {
+        console.error("[ChartWindow] Zerodha history failed", error);
 
-            const isZerodhaOption =
-                Boolean(
-                    underlying &&
-                    expiry &&
-                    Number.isFinite(strike) &&
-                    optionType &&
-                    /^(CE|PE)$/i.test(optionType)
-                );
-
-            const optionParams =
-                isZerodhaOption
-                    ? `&underlying=${encodeURIComponent(underlying!)}&expiry=${encodeURIComponent(expiry!)}&strike=${encodeURIComponent(String(strike))}&optionType=${encodeURIComponent(String(optionType).toUpperCase())}`
-                    : "";
-
-            const zerodhaSymbol =
-                String(symbol ?? "").trim().toUpperCase();
-
-            const response =
-                await fetch(
-                    `/api/zerodha/history/${encodeURIComponent(zerodhaSymbol)}?timeframe=${encodeURIComponent(timeframe)}${optionParams}`
-                );
-
-            if (!response.ok) {
-
-                let details: string | undefined;
-
-                try {
-                    const errorBody = await response.json();
-                    details = errorBody?.details ?? errorBody?.error;
-                } catch {
-                    // not JSON
-                }
-
-                throw new Error(details || `Zerodha history request failed: ${response.status}`);
-            }
-
-            const data = await response.json();
-
-            const history =
-                Array.isArray(data)
-                    ? data
-                    : Array.isArray(data?.candles)
-                        ? data.candles
-                        : [];
-
-            if (!mounted) {
-                return;
-            }
-
-            setCandles((previous) => (sameCandles(previous, history) ? previous : history));
-
-            setFeedError(
-                history.length > 0
-                    ? null
-                    : "Zerodha returned no historical candles."
-            );
-
-        }
-        catch (error: unknown) {
-
-            if (!mounted) {
-                return;
-            }
-
-            console.error("[ChartWindow] Zerodha history failed", error);
-
-            setFeedError(
-                error instanceof Error
-                    ? error.message
-                    : "Unable to load Zerodha historical data."
-            );
-        }
+        setFeedError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load Zerodha historical data."
+        );
+      }
     }
 
-    //--------------------------------------------------
     // INDSTOCKS HISTORY
-    //
     // No login/OAuth step - token refresh is fully
     // server-side via TOTP. Always attempt directly.
-    //--------------------------------------------------
 
     async function loadIndstocksHistory() {
 
-        if (datasource !== "IndStocks" && datasource !== "indstocks") {
-            return;
-        }
+      if (datasource !== "IndStocks" && datasource !== "indstocks") {
+        return;
+      }
 
-        if (!symbol) {
-            return;
-        }
+      if (!symbol) {
+        return;
+      }
 
-        try {
+      try {
 
-            console.log(
-                "[ChartWindow] Loading IndStocks history",
-                {
-                    requestedSymbol:
-                        symbol,
+        console.log(
+          "[ChartWindow] Loading IndStocks history",
+          {
+            requestedSymbol:
+              symbol,
 
-                    canonicalSymbol:
-                        chartSymbol,
-						displayName,
-						underlying,
-						timeframe
-                }
-            );
+            canonicalSymbol:
+              chartSymbol,
+            displayName,
+            underlying,
+            timeframe
+          }
+        );
 
-            const indstocksSymbol =
-                chartSymbol;
+        const indstocksSymbol =
+          chartSymbol;
 
-            const response =
-                await fetch(
-                    `/api/indstocks/history?symbol=${encodeURIComponent(
-                        indstocksSymbol
-                    )}&timeframe=${encodeURIComponent(
-                        timeframe
-                    )}`
-                );
+        const response =
+          await fetch(
+            `/api/indstocks/history?symbol=${encodeURIComponent(
+              indstocksSymbol
+            )}&timeframe=${encodeURIComponent(
+              timeframe
+            )}`
+          );
 
-            if (!response.ok) {
+        if (!response.ok) {
 
-                let details: string | undefined;
+          let details: string | undefined;
 
-                try {
-                    const errorBody = await response.json();
-                    details = errorBody?.details ?? errorBody?.error;
-                } catch {
-                    // not JSON
-                }
+          try {
+            const errorBody = await response.json();
+            details = errorBody?.details ?? errorBody?.error;
+          } catch {
+            // not JSON
+          }
 
-                throw new Error(details || `IndStocks history request failed: ${response.status}`);
-
-            }
-
-            const data = await response.json();
-
-            const history =
-                Array.isArray(data)
-                    ? data
-                    : Array.isArray(data?.candles)
-                        ? data.candles
-                        : [];
-
-            if (!mounted) {
-                return;
-            }
-
-            setCandles(
-                history
-            );
-
-            setFeedError(
-                history.length > 0
-                    ? null
-                    : "IndStocks returned no historical candles."
-            );
+          throw new Error(details || `IndStocks history request failed: ${response.status}`);
 
         }
-        catch (error: unknown) {
 
-            if (!mounted) {
-                return;
-            }
+        const data = await response.json();
 
-            console.error("[ChartWindow] IndStocks history failed", error);
+        const history =
+          Array.isArray(data)
+            ? data
+            : Array.isArray(data?.candles)
+              ? data.candles
+              : [];
 
-            setFeedError(
-                error instanceof Error
-                    ? error.message
-                    : "Unable to load IndStocks historical data."
-            );
-
+        if (!mounted) {
+          return;
         }
+
+        setCandles(
+          history
+        );
+
+        setFeedError(
+          history.length > 0
+            ? null
+            : "IndStocks returned no historical candles."
+        );
+
+      }
+      catch (error: unknown) {
+
+        if (!mounted) {
+          return;
+        }
+
+        console.error("[ChartWindow] IndStocks history failed", error);
+
+        setFeedError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load IndStocks historical data."
+        );
+
+      }
 
     }
 
-  async function loadDhanHistory() {
+    async function loadDhanHistory() {
 
-        if (datasource !== "Dhan" && datasource !== "dhan") {
-            return;
-        }
+      if (datasource !== "Dhan" && datasource !== "dhan") {
+        return;
+      }
 
-        if (!symbol) {
-            return;
-        }
+      if (!symbol) {
+        return;
+      }
 
-        try {
+      try {
 
-            console.log(
-                "[ChartWindow] Loading Dhan history",
-                {
-                    requestedSymbol:
-                        symbol,
+        console.log(
+          "[ChartWindow] Loading Dhan history",
+          {
+            requestedSymbol:
+              symbol,
 
-                    canonicalSymbol:
-                        chartSymbol,
-						displayName,
-						underlying,
-						timeframe
-                }
-            );
+            canonicalSymbol:
+              chartSymbol,
+            displayName,
+            underlying,
+            timeframe
+          }
+        );
 
-            const dhanSymbol =
-                chartSymbol;
+        const dhanSymbol =
+          chartSymbol;
 
-            const response =
-                await fetch(
-                    `/api/dhan/history?symbol=${encodeURIComponent(
-                        dhanSymbol
-                    )}&timeframe=${encodeURIComponent(
-                        timeframe
-                    )}`
-                );
+        const response =
+          await fetch(
+            `/api/dhan/history?symbol=${encodeURIComponent(
+              dhanSymbol
+            )}&timeframe=${encodeURIComponent(
+              timeframe
+            )}`
+          );
 
-            if (!response.ok) {
+        if (!response.ok) {
 
-                let details: string | undefined;
+          let details: string | undefined;
 
-                try {
-                    const errorBody = await response.json();
-                    details = errorBody?.details ?? errorBody?.error;
-                } catch {
-                    // not JSON
-                }
+          try {
+            const errorBody = await response.json();
+            details = errorBody?.details ?? errorBody?.error;
+          } catch {
+            // not JSON
+          }
 
-                throw new Error(details || `Dhan history request failed: ${response.status}`);
-
-            }
-
-            const data = await response.json();
-
-            const history =
-                Array.isArray(data)
-                    ? data
-                    : Array.isArray(data?.candles)
-                        ? data.candles
-                        : [];
-
-            if (!mounted) {
-                return;
-            }
-
-            setCandles(
-                history
-            );
-
-            setFeedError(
-                history.length > 0
-                    ? null
-                    : "Dhan returned no historical candles."
-            );
+          throw new Error(details || `Dhan history request failed: ${response.status}`);
 
         }
-        catch (error: unknown) {
 
-            if (!mounted) {
-                return;
-            }
+        const data = await response.json();
 
-            console.error("[ChartWindow] Dhan history failed", error);
+        const history =
+          Array.isArray(data)
+            ? data
+            : Array.isArray(data?.candles)
+              ? data.candles
+              : [];
 
-            setFeedError(
-                error instanceof Error
-                    ? error.message
-                    : "Unable to load Dhan historical data."
-            );
-
+        if (!mounted) {
+          return;
         }
+
+        setCandles(
+          history
+        );
+
+        setFeedError(
+          history.length > 0
+            ? null
+            : "Dhan returned no historical candles."
+        );
+
+      }
+      catch (error: unknown) {
+
+        if (!mounted) {
+          return;
+        }
+
+        console.error("[ChartWindow] Dhan history failed", error);
+
+        setFeedError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load Dhan historical data."
+        );
+
+      }
 
     }
 
-    //--------------------------------------------------
     // BINANCE HISTORY
-    //
     // Automatically resolves:
-    //
     // BTCUSDT -> BTCUSDT / spot
     // ETHUSDT -> ETHUSDT / spot
     // SOLUSDT -> SOLUSDT / spot
     // XAUUSD  -> XAUUSDT / futures
-    //
     // No Futures selector is required in the UI.
-    //--------------------------------------------------
 
     async function loadBinanceHistory() {
 
-        if (!symbol) {
+      if (!symbol) {
+        return;
+      }
+
+      try {
+
+        let resolved =
+          binanceResolvedRef.current;
+
+        if (
+          !resolved ||
+          resolved.requestedSymbol !== symbol
+        ) {
+
+          resolved =
+            await resolveBinanceInstrument(
+              symbol
+            );
+
+          if (!mounted) {
             return;
-        }
+          }
 
-        try {
-
-            let resolved =
-                binanceResolvedRef.current;
-
-            if (
-                !resolved ||
-                resolved.requestedSymbol !== symbol
-            ) {
-
-                resolved =
-                    await resolveBinanceInstrument(
-                        symbol
-                    );
-
-                if (!mounted) {
-                    return;
-                }
-
-                binanceResolvedRef.current =
-                    resolved;
-
-            }
-
-            console.log(
-                "[BINANCE RESOLVER]",
-                {
-                    requestedSymbol:
-                        symbol,
-
-                    binanceSymbol:
-                        resolved.binanceSymbol,
-
-                    market:
-                        resolved.market
-                }
-            );
-
-            const response =
-                await fetch(
-                    `/api/binance/${encodeURIComponent(
-                        resolved.binanceSymbol
-                    )}?timeframe=${encodeURIComponent(
-                        timeframe
-                    )}&market=${encodeURIComponent(
-                        resolved.market
-                    )}`
-                );
-
-            if (!response.ok) {
-
-                const errorText =
-                    await response.text();
-
-                throw new Error(
-                    `Binance history request failed: ${response.status} ${errorText}`
-                );
-
-            }
-
-            const raw =
-                await response.json();
-
-            const history =
-                Array.isArray(raw)
-                    ? raw
-                        .map((rawKline: unknown) => {
-                            const kline: unknown[] = Array.isArray(rawKline) ? rawKline : [];
-                            return ({
-                                time: Math.floor(Number(kline[0]) / 1000),
-                                open: Number(kline[1]),
-                                high: Number(kline[2]),
-                                low: Number(kline[3]),
-                                close: Number(kline[4]),
-                                volume: Number(kline[5]) || 0
-                            });
-                        })
-                        .filter(
-                            (c: Candle) =>
-                                Number.isFinite(c.time) &&
-                                Number.isFinite(c.open) &&
-                                Number.isFinite(c.high) &&
-                                Number.isFinite(c.low) &&
-                                Number.isFinite(c.close)
-                        )
-                    : [];
-
-            if (!mounted) {
-                return;
-            }
-
-            if (!history.length) {
-
-                console.warn(
-                    "[BINANCE] No historical candles",
-                    {
-                        requestedSymbol:
-                            symbol,
-
-                        binanceSymbol:
-                            resolved.binanceSymbol,
-
-                        market:
-                            resolved.market
-                    }
-                );
-
-                setCandles([]);
-
-                return;
-
-            }
-
-            setCandles(
-                history
-            );
-
-            setFeedError(
-                null
-            );
+          binanceResolvedRef.current =
+            resolved;
 
         }
-        catch (error) {
 
-            if (!mounted) {
-                return;
-            }
+        console.log(
+          "[BINANCE RESOLVER]",
+          {
+            requestedSymbol:
+              symbol,
 
-            console.error(
-                "[BINANCE HISTORY ERROR]",
-                error
-            );
+            binanceSymbol:
+              resolved.binanceSymbol,
 
-            setCandles([]);
+            market:
+              resolved.market
+          }
+        );
 
-            setFeedError(
-                error instanceof Error
-                    ? error.message
-                    : "Unable to load Binance historical data."
-            );
+        const response =
+          await fetch(
+            `/api/binance/${encodeURIComponent(
+              resolved.binanceSymbol
+            )}?timeframe=${encodeURIComponent(
+              timeframe
+            )}&market=${encodeURIComponent(
+              resolved.market
+            )}`
+          );
+
+        if (!response.ok) {
+
+          const errorText =
+            await response.text();
+
+          throw new Error(
+            `Binance history request failed: ${response.status} ${errorText}`
+          );
 
         }
+
+        const raw =
+          await response.json();
+
+        const history =
+          Array.isArray(raw)
+            ? raw
+              .map((rawKline: unknown) => {
+                const kline: unknown[] = Array.isArray(rawKline) ? rawKline : [];
+                return ({
+                  time: Math.floor(Number(kline[0]) / 1000),
+                  open: Number(kline[1]),
+                  high: Number(kline[2]),
+                  low: Number(kline[3]),
+                  close: Number(kline[4]),
+                  volume: Number(kline[5]) || 0
+                });
+              })
+              .filter(
+                (c: Candle) =>
+                  Number.isFinite(c.time) &&
+                  Number.isFinite(c.open) &&
+                  Number.isFinite(c.high) &&
+                  Number.isFinite(c.low) &&
+                  Number.isFinite(c.close)
+              )
+            : [];
+
+        if (!mounted) {
+          return;
+        }
+
+        if (!history.length) {
+
+          console.warn(
+            "[BINANCE] No historical candles",
+            {
+              requestedSymbol:
+                symbol,
+
+              binanceSymbol:
+                resolved.binanceSymbol,
+
+              market:
+                resolved.market
+            }
+          );
+
+          setCandles([]);
+
+          return;
+
+        }
+
+        setCandles(
+          history
+        );
+
+        setFeedError(
+          null
+        );
+
+      }
+      catch (error) {
+
+        if (!mounted) {
+          return;
+        }
+
+        console.error(
+          "[BINANCE HISTORY ERROR]",
+          error
+        );
+
+        setCandles([]);
+
+        setFeedError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load Binance historical data."
+        );
+
+      }
 
     }
 
-    //--------------------------------------------------
     // DELTA EXCHANGE HISTORY
-    //--------------------------------------------------
 
     async function loadDeltaHistory() {
 
-        if (!symbol) {
-            return;
+      if (!symbol) {
+        return;
+      }
+
+      try {
+
+        // Delta perps are quoted directly (BTCUSD, ETHUSD,
+        // XRPUSD) - the symbol IS the Delta product symbol,
+        // so there is no instrument resolution step here.
+        // Map the app symbol through the registry first
+        // (BTCUSDT -> BTCUSD); fall back to the raw symbol.
+
+        const registryEntry =
+          (SymbolRegistry as Record<string, Record<string, string>>)[
+          String(chartSymbol || symbol).trim().toUpperCase()
+          ];
+
+        let deltaSymbol =
+          registryEntry?.deltaexchange ??
+          (chartSymbol || symbol);
+
+        if (
+          optionIdentity.isOptionChart &&
+          underlying &&
+          expiry &&
+          Number.isFinite(strike) &&
+          optionType
+        ) {
+
+          const resolveResponse = await fetch(
+            `/api/deltaexchange/options/resolve?underlying=${encodeURIComponent(
+              underlying!
+            )}&expiry=${encodeURIComponent(
+              expiry!
+            )}&strike=${encodeURIComponent(
+              String(strike)
+            )}&type=${encodeURIComponent(
+              optionType!.toUpperCase()
+            )}`
+          );
+
+          if (!resolveResponse.ok) {
+
+            throw new Error(
+              `Delta option resolution failed: ${resolveResponse.status}`
+            );
+
+          }
+
+          const resolvedOption = await resolveResponse.json();
+
+          if (!resolvedOption?.symbol) {
+
+            throw new Error(
+              "Delta option resolution returned no contract symbol."
+            );
+
+          }
+
+          deltaSymbol = String(resolvedOption.symbol)
+            .trim()
+            .toUpperCase();
+
         }
 
-        try {
+        const response =
+          await fetch(
+            `/api/deltaexchange/${encodeURIComponent(
+              deltaSymbol
+            )}?timeframe=${encodeURIComponent(
+              timeframe
+            )}`
+          );
 
-            // Delta perps are quoted directly (BTCUSD, ETHUSD,
-            // XRPUSD) - the symbol IS the Delta product symbol,
-            // so there is no instrument resolution step here.
-            // Map the app symbol through the registry first
-            // (BTCUSDT -> BTCUSD); fall back to the raw symbol.
+        if (!response.ok) {
 
-            const registryEntry =
-                (SymbolRegistry as Record<string, Record<string, string>>)[
-                    String(chartSymbol || symbol).trim().toUpperCase()
-                ];
+          const errorText =
+            await response.text();
 
-            let deltaSymbol =
-                registryEntry?.deltaexchange ??
-                (chartSymbol || symbol);
-
-            if (
-                optionIdentity.isOptionChart &&
-                underlying &&
-                expiry &&
-                Number.isFinite(strike) &&
-                optionType
-            ) {
-
-                const resolveResponse = await fetch(
-                    `/api/deltaexchange/options/resolve?underlying=${encodeURIComponent(
-                        underlying!
-                    )}&expiry=${encodeURIComponent(
-                        expiry!
-                    )}&strike=${encodeURIComponent(
-                        String(strike)
-                    )}&type=${encodeURIComponent(
-                        optionType!.toUpperCase()
-                    )}`
-                );
-
-                if (!resolveResponse.ok) {
-
-                    throw new Error(
-                        `Delta option resolution failed: ${resolveResponse.status}`
-                    );
-
-                }
-
-                const resolvedOption = await resolveResponse.json();
-
-                if (!resolvedOption?.symbol) {
-
-                    throw new Error(
-                        "Delta option resolution returned no contract symbol."
-                    );
-
-                }
-
-                deltaSymbol = String(resolvedOption.symbol)
-                    .trim()
-                    .toUpperCase();
-
-            }
-
-            const response =
-                await fetch(
-                    `/api/deltaexchange/${encodeURIComponent(
-                        deltaSymbol
-                    )}?timeframe=${encodeURIComponent(
-                        timeframe
-                    )}`
-                );
-
-            if (!response.ok) {
-
-                const errorText =
-                    await response.text();
-
-                throw new Error(
-                    `Delta Exchange history request failed: ${response.status} ${errorText}`
-                );
-
-            }
-
-            const raw =
-                await response.json();
-
-            const history =
-                Array.isArray(raw)
-                    ? raw
-                        .map((rawKline: unknown) => {
-                            const kline = rawKline && typeof rawKline === "object"
-                                ? rawKline as Record<string, unknown>
-                                : {};
-                            return ({
-                                time: Number(kline.time) > 1e12
-                                    ? Math.floor(Number(kline.time) / 1000)
-                                    : Math.floor(Number(kline.time)),
-                                open: Number(kline.open),
-                                high: Number(kline.high),
-                                low: Number(kline.low),
-                                close: Number(kline.close),
-                                volume: Number(kline.volume) || 0
-                            });
-                        })
-                        .filter(
-                            (c: Candle) =>
-                                Number.isFinite(c.time) &&
-                                Number.isFinite(c.open) &&
-                                Number.isFinite(c.high) &&
-                                Number.isFinite(c.low) &&
-                                Number.isFinite(c.close)
-                        )
-                    : [];
-
-            if (!mounted) {
-                return;
-            }
-
-            if (!history.length) {
-
-                console.warn(
-                    "[DELTA] No historical candles",
-                    {
-                        requestedSymbol:
-                            symbol,
-
-                        deltaSymbol
-                    }
-                );
-
-                setCandles([]);
-
-                return;
-
-            }
-
-            setCandles(
-                history
-            );
-
-            setFeedError(
-                null
-            );
+          throw new Error(
+            `Delta Exchange history request failed: ${response.status} ${errorText}`
+          );
 
         }
-        catch (error) {
 
-            if (!mounted) {
-                return;
+        const raw =
+          await response.json();
+
+        const history =
+          Array.isArray(raw)
+            ? raw
+              .map((rawKline: unknown) => {
+                const kline = rawKline && typeof rawKline === "object"
+                  ? rawKline as Record<string, unknown>
+                  : {};
+                return ({
+                  time: Number(kline.time) > 1e12
+                    ? Math.floor(Number(kline.time) / 1000)
+                    : Math.floor(Number(kline.time)),
+                  open: Number(kline.open),
+                  high: Number(kline.high),
+                  low: Number(kline.low),
+                  close: Number(kline.close),
+                  volume: Number(kline.volume) || 0
+                });
+              })
+              .filter(
+                (c: Candle) =>
+                  Number.isFinite(c.time) &&
+                  Number.isFinite(c.open) &&
+                  Number.isFinite(c.high) &&
+                  Number.isFinite(c.low) &&
+                  Number.isFinite(c.close)
+              )
+            : [];
+
+        if (!mounted) {
+          return;
+        }
+
+        if (!history.length) {
+
+          console.warn(
+            "[DELTA] No historical candles",
+            {
+              requestedSymbol:
+                symbol,
+
+              deltaSymbol
             }
+          );
 
-            console.error(
-                "[DELTA HISTORY ERROR]",
-                error
-            );
+          setCandles([]);
 
-            setCandles([]);
-
-            setFeedError(
-                error instanceof Error
-                    ? error.message
-                    : "Unable to load Delta Exchange historical data."
-            );
+          return;
 
         }
+
+        setCandles(
+          history
+        );
+
+        setFeedError(
+          null
+        );
+
+      }
+      catch (error) {
+
+        if (!mounted) {
+          return;
+        }
+
+        console.error(
+          "[DELTA HISTORY ERROR]",
+          error
+        );
+
+        setCandles([]);
+
+        setFeedError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load Delta Exchange historical data."
+        );
+
+      }
 
     }
 
-    //--------------------------------------------------
     // YAHOO HISTORY
-    //--------------------------------------------------
 
     async function loadYahooHistory() {
 
-        if (!yahooSymbol) {
+      if (!yahooSymbol) {
 
-            if (mounted) {
+        if (mounted) {
 
-                setCandles([]);
+          setCandles([]);
 
-                setFeedError(
-                    "No Yahoo symbol resolved."
-                );
-
-            }
-
-            return;
+          setFeedError(
+            "No Yahoo symbol resolved."
+          );
 
         }
 
-        const resolvedYahooSymbol =
-            yahooSymbol;
+        return;
 
-        try {
+      }
 
-            const response =
-                await fetch(
-                    `/api/yahoo/${encodeURIComponent(
-                        resolvedYahooSymbol
-                    )}?timeframe=${encodeURIComponent(
-                        timeframe
-                    )}`
-                );
+      const resolvedYahooSymbol =
+        yahooSymbol;
 
-            if (!response.ok) {
+      try {
 
-                throw new Error(
-                    `Yahoo history request failed: ${response.status}`
-                );
+        const response =
+          await fetch(
+            `/api/yahoo/${encodeURIComponent(
+              resolvedYahooSymbol
+            )}?timeframe=${encodeURIComponent(
+              timeframe
+            )}`
+          );
 
-            }
+        if (!response.ok) {
 
-            const data =
-                await response.json();
-
-            const history =
-                Array.isArray(data)
-                    ? data
-                    : Array.isArray(data?.candles)
-                        ? data.candles
-                        : [];
-
-            if (!mounted) {
-                return;
-            }
-
-            setCandles((previous) => (sameCandles(previous, history) ? previous : history));
-
-            setFeedError(
-                history.length > 0
-                    ? null
-                    : "Yahoo returned no historical candles."
-            );
+          throw new Error(
+            `Yahoo history request failed: ${response.status}`
+          );
 
         }
-        catch (error: unknown) {
 
-            if (!mounted) {
-                return;
-            }
+        const data =
+          await response.json();
 
-            AJLoggingGate.error(
-                "[ChartWindow]",
-                error
-            );
+        const history =
+          Array.isArray(data)
+            ? data
+            : Array.isArray(data?.candles)
+              ? data.candles
+              : [];
 
-            setFeedError(
-                error instanceof Error
-                    ? error.message
-                    : "Unable to load Yahoo data."
-            );
-
+        if (!mounted) {
+          return;
         }
+
+        setCandles((previous) => (sameCandles(previous, history) ? previous : history));
+
+        setFeedError(
+          history.length > 0
+            ? null
+            : "Yahoo returned no historical candles."
+        );
+
+      }
+      catch (error: unknown) {
+
+        if (!mounted) {
+          return;
+        }
+
+        AJLoggingGate.error(
+          "[ChartWindow]",
+          error
+        );
+
+        setFeedError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load Yahoo data."
+        );
+
+      }
 
     }
 
-    //--------------------------------------------------
     // DATASOURCE ROUTING
-    //--------------------------------------------------
 
     const normalizedDatasource =
-        String(datasource ?? "")
-            .trim()
-            .toLowerCase();
+      String(datasource ?? "")
+        .trim()
+        .toLowerCase();
 
-    //--------------------------------------------------
     // FYERS
-    //--------------------------------------------------
 
     if (
-        normalizedDatasource === "fyers"
+      normalizedDatasource === "fyers"
     ) {
-        resetFeedState();
+      resetFeedState();
 
-        if (!fyersLoggedIn) {
-
-            return () => {
-
-                mounted = false;
-
-            };
-
-        }
-
-        loadFyersHistory();
-
-        const timer =
-            window.setInterval(
-                () => {
-                    // MARKET SESSION GATE: no polling while the market is closed
-                    if (getMarketStateFor(runtimeSymbol, exchange).open) {
-                        void loadFyersHistory();
-                    }
-                },
-                15000
-            );
+      if (!fyersLoggedIn) {
 
         return () => {
-            mounted = false;
-            window.clearInterval(timer);
+
+          mounted = false;
+
         };
+
+      }
+
+      loadFyersHistory();
+
+      const timer =
+        window.setInterval(
+          () => {
+            // MARKET SESSION GATE: no polling while the market is closed
+            if (getMarketStateFor(runtimeSymbol, exchange).open) {
+              void loadFyersHistory();
+            }
+          },
+          15000
+        );
+
+      return () => {
+        mounted = false;
+        window.clearInterval(timer);
+      };
     }
 
-    //--------------------------------------------------
     // ALICE BLUE
-    //--------------------------------------------------
 
     if (
-        normalizedDatasource === "aliceblue"
+      normalizedDatasource === "aliceblue"
     ) {
 
-        resetFeedState(true);
+      resetFeedState(true);
 
-        if (!aliceBlueLoggedIn) {
-
-            return () => {
-
-                mounted = false;
-
-            };
-
-        }
-
-        loadAliceBlueHistory();
-
-        //--------------------------------------------------
-        // Poll every 10s. This is still cheap now that
-        // getAliceBlueHistory is store-first — most of
-        // these ticks are a local disk read, not a broker
-        // call, so there's no reason to reduce frequency.
-        //--------------------------------------------------
-
-        const timer =
-            window.setInterval(
-                () => {
-                    // MARKET SESSION GATE: no polling while the market is closed
-                    if (getMarketStateFor(runtimeSymbol, exchange).open) {
-                        void loadAliceBlueHistory();
-                    }
-                },
-                10000
-            );
+      if (!aliceBlueLoggedIn) {
 
         return () => {
-            mounted = false;
-            window.clearInterval(timer);
+
+          mounted = false;
+
         };
+
+      }
+
+      loadAliceBlueHistory();
+
+      // Poll every 10s. This is still cheap now that
+      // getAliceBlueHistory is store-first — most of
+      // these ticks are a local disk read, not a broker
+      // call, so there's no reason to reduce frequency.
+
+      const timer =
+        window.setInterval(
+          () => {
+            // MARKET SESSION GATE: no polling while the market is closed
+            if (getMarketStateFor(runtimeSymbol, exchange).open) {
+              void loadAliceBlueHistory();
+            }
+          },
+          10000
+        );
+
+      return () => {
+        mounted = false;
+        window.clearInterval(timer);
+      };
     }
 
-    //--------------------------------------------------
     // INDSTOCKS
-    //--------------------------------------------------
 
     if (
-        normalizedDatasource === "indstocks"
+      normalizedDatasource === "indstocks"
     ) {
 
-        resetFeedState();
+      resetFeedState();
 
-        loadIndstocksHistory();
+      loadIndstocksHistory();
 
-        const timer =
-            window.setInterval(
-                () => {
-                    // MARKET SESSION GATE: no polling while the market is closed
-                    if (getMarketStateFor(runtimeSymbol, exchange).open) {
-                        void loadIndstocksHistory();
-                    }
-                },
-                10000
-            );
+      const timer =
+        window.setInterval(
+          () => {
+            // MARKET SESSION GATE: no polling while the market is closed
+            if (getMarketStateFor(runtimeSymbol, exchange).open) {
+              void loadIndstocksHistory();
+            }
+          },
+          10000
+        );
 
-        return () => {
-            mounted = false;
-            window.clearInterval(timer);
-        };
+      return () => {
+        mounted = false;
+        window.clearInterval(timer);
+      };
     } else if (
-        normalizedDatasource === "dhan"
+      normalizedDatasource === "dhan"
     ) {
 
-        resetFeedState();
+      resetFeedState();
 
-        loadDhanHistory();
+      loadDhanHistory();
 
-        const timer =
-            window.setInterval(
-                () => {
-                    // MARKET SESSION GATE: no polling while the market is closed
-                    if (getMarketStateFor(runtimeSymbol, exchange).open) {
-                        void loadDhanHistory();
-                    }
-                },
-                10000
-            );
+      const timer =
+        window.setInterval(
+          () => {
+            // MARKET SESSION GATE: no polling while the market is closed
+            if (getMarketStateFor(runtimeSymbol, exchange).open) {
+              void loadDhanHistory();
+            }
+          },
+          10000
+        );
 
-        return () => {
-            mounted = false;
-            window.clearInterval(timer);
-        };
+      return () => {
+        mounted = false;
+        window.clearInterval(timer);
+      };
     }
 
-    //--------------------------------------------------
     // BINANCE
-    //--------------------------------------------------
 
     if (
-        normalizedDatasource === "binance"
+      normalizedDatasource === "binance"
     ) {
 
-        resetFeedState();
+      resetFeedState();
 
-        loadBinanceHistory();
+      loadBinanceHistory();
 
-        const timer =
-            window.setInterval(
-                loadBinanceHistory,
-                5000
-            );
+      const timer =
+        window.setInterval(
+          loadBinanceHistory,
+          5000
+        );
 
-        return () => {
-            mounted = false;
-            window.clearInterval(timer);
-        };
+      return () => {
+        mounted = false;
+        window.clearInterval(timer);
+      };
     }
 
-    //--------------------------------------------------
     // DELTA EXCHANGE
-    //--------------------------------------------------
 
     if (
-        normalizedDatasource === "deltaexchange"
+      normalizedDatasource === "deltaexchange"
     ) {
 
-        resetFeedState();
+      resetFeedState();
 
-        loadDeltaHistory();
+      loadDeltaHistory();
 
-        const timer =
-            window.setInterval(
-                loadDeltaHistory,
-                5000
-            );
+      const timer =
+        window.setInterval(
+          loadDeltaHistory,
+          5000
+        );
 
-        return () => {
-            mounted = false;
-            window.clearInterval(timer);
-        };
+      return () => {
+        mounted = false;
+        window.clearInterval(timer);
+      };
     }
 
-    //--------------------------------------------------
     // ONLY YAHOO USES THIS DIRECT HTTP PATH
-    //--------------------------------------------------
 
     if (
-        normalizedDatasource !== "yahoo"
+      normalizedDatasource !== "yahoo"
     ) {
 
-        resetFeedState();
+      resetFeedState();
 
-        return () => {
+      return () => {
 
-            mounted = false;
+        mounted = false;
 
-        };
+      };
 
     }
 
-    //--------------------------------------------------
     // YAHOO
-    //--------------------------------------------------
 
     resetFeedState();
 
     loadYahooHistory();
 
     const timer =
-        window.setInterval(
-                () => {
-                    // MARKET SESSION GATE: no polling while the market is closed
-                    if (getMarketStateFor(runtimeSymbol, exchange).open) {
-                        void loadYahooHistory();
-                    }
-                },
-                15000
-            );
+      window.setInterval(
+        () => {
+          // MARKET SESSION GATE: no polling while the market is closed
+          if (getMarketStateFor(runtimeSymbol, exchange).open) {
+            void loadYahooHistory();
+          }
+        },
+        15000
+      );
 
     return () => {
-        mounted = false;
-        window.clearInterval(timer);
+      mounted = false;
+      window.clearInterval(timer);
     };
-}, [
+  }, [
     yahooSymbol,
     timeframe,
     datasource,
@@ -3587,1171 +3449,1132 @@ useEffect(() => {
     exchange,
     optionIdentity.isOptionChart,
     runtimeSymbol
-]);
+  ]);
 
-    //--------------------------------------------------
-    // RUNTIME ENGINE
-    //--------------------------------------------------
-    useEffect(() => {
-        let cancelled = false;
+  // RUNTIME ENGINE
+  useEffect(() => {
+    let cancelled = false;
 
-        if (!runtimeContext) {
-            DebugEngine.clear(chartId);
-            queueMicrotask(() => {
-                if (!cancelled) {
-                    setRuntimeResult(null);
-                    setHostResult(null);
-                }
-            });
-            return () => { cancelled = true; };
+    if (!runtimeContext) {
+      DebugEngine.clear(chartId);
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setRuntimeResult(null);
+          setHostResult(null);
         }
-        const runtime =
-            runtimeEngineRef
-                .current
-                .evaluate(
-                    runtimeContext
-                );
-        setRuntimeResult(
-            runtime
+      });
+      return () => { cancelled = true; };
+    }
+    const runtime =
+      runtimeEngineRef
+        .current
+        .evaluate(
+          runtimeContext
         );
-    }, [
-        runtimeContext,
-        chartId
-    ]);
+    setRuntimeResult(
+      runtime
+    );
+  }, [
+    runtimeContext,
+    chartId
+  ]);
 
-    //--------------------------------------------------
-    // HOST ADAPTER + AJ DEBUG FEED
-    //--------------------------------------------------
-    
-    useEffect(() => {
-        let cancelled = false;
+  // HOST ADAPTER + AJ DEBUG FEED
 
-        if (!runtimeResult) {
-            queueMicrotask(() => {
-                if (!cancelled) setHostResult(null);
-            });
-            return () => { cancelled = true; };
-        }
- 
-    //--------------------------------------------------
-    // AJ DISABLED ON THIS CHART
-    // DO NOT CLEAR GLOBAL DEBUG
-    //--------------------------------------------------
-    
-    if (!indicators.ajindicator) {
-        DebugEngine.clear(chartId);
-        queueMicrotask(() => {
-            if (!cancelled) setHostResult(null);
-        });
-        return () => { cancelled = true; };
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!runtimeResult) {
+      queueMicrotask(() => {
+        if (!cancelled) setHostResult(null);
+      });
+      return () => { cancelled = true; };
     }
 
-    //--------------------------------------------------
+    // AJ DISABLED ON THIS CHART
+    // DO NOT CLEAR GLOBAL DEBUG
+
+    if (!indicators.ajindicator) {
+      DebugEngine.clear(chartId);
+      queueMicrotask(() => {
+        if (!cancelled) setHostResult(null);
+      });
+      return () => { cancelled = true; };
+    }
+
     // AJ INDICATOR PIPELINE
-    //--------------------------------------------------
-    
+
     const host =
-        AJHost.run(
-            runtimeResult
-        );
+      AJHost.run(
+        runtimeResult
+      );
     queueMicrotask(() => setHostResult(host));
-    
-    //--------------------------------------------------
+
     // GLOBAL DEBUG FEED
-    //--------------------------------------------------
-    
+
     DebugEngine.update(
-        chartId,
-        host
+      chartId,
+      host
     );
-    },[
-        runtimeResult,
-        indicators.ajindicator,
-        chartId
-    ]);
-	
-	//--------------------------------------------------
-    // ACTIVE CHART CONTEXT
-    //--------------------------------------------------
+  }, [
+    runtimeResult,
+    indicators.ajindicator,
+    chartId
+  ]);
 
-    useEffect(()=>{
-        if (!isActive) {
-            return;
-        }
-        ActiveChartStore.setActiveChart(chartId);
-        DebugEngine.setActiveChart(chartId);
-        AJDashboardAdapter.setActiveChart(chartId);
-    }, [
-        chartId,
-        isActive
-    ]);
+  // ACTIVE CHART CONTEXT
 
-    //--------------------------------------------------
-    // DEVELOPMENT LOGGING
-    //--------------------------------------------------
+  useEffect(() => {
+    if (!isActive) {
+      return;
+    }
+    ActiveChartStore.setActiveChart(chartId);
+    DebugEngine.setActiveChart(chartId);
+    AJDashboardAdapter.setActiveChart(chartId);
+  }, [
+    chartId,
+    isActive
+  ]);
 
-    useEffect(() => {
+  // DEVELOPMENT LOGGING
 
-        if (
-            !import.meta.env.DEV
-        ) {
-            return;
-        }
+  useEffect(() => {
 
-        AJLoggingGate.log(
-            "[RuntimeResult]",
-            runtimeResult
+    if (
+      !import.meta.env.DEV
+    ) {
+      return;
+    }
+
+    AJLoggingGate.log(
+      "[RuntimeResult]",
+      runtimeResult
+    );
+
+    AJLoggingGate.log(
+      "[HostResult]",
+      hostResult
+    );
+  }, [
+    runtimeResult,
+    hostResult
+  ]);
+
+  // FYERS LOGIN
+
+  function loginToFyers() {
+
+    setFyersStatus(
+      "connecting"
+    );
+
+    setFyersMessage(
+      "Opening Fyers authentication..."
+    );
+
+    // IMPORTANT:
+    // Open Fyers OAuth in a NEW WINDOW.
+    // The callback uses window.opener.postMessage()
+    // to return the authentication result to this
+    // existing ChartWindow.
+
+    openBrokerLoginWithRelay("fyers", "/api/fyers/login");
+
+  }
+
+  // ALICE BLUE LOGIN
+
+  function loginToAliceBlue() {
+
+    setAliceBlueStatus(
+      "connecting"
+    );
+
+    setAliceBlueMessage(
+      "Opening Alice Blue authentication..."
+    );
+
+    openBrokerLoginWithRelay("aliceblue", "/api/aliceblue/login?force=1");
+
+  }
+
+  // FYERS LOGIN SUCCESS
+
+  useEffect(() => {
+
+    function onMessage(
+      event: MessageEvent
+    ) {
+
+      if (
+        event.data?.type !== "AJ_BROKER_AUTH" ||
+        event.data?.provider !== "fyers"
+      ) {
+        return;
+      }
+
+      if (event.data?.status !== "success") {
+        setFyersLoggedIn(false);
+        setFyersStatus("login_required");
+        setFyersMessage(
+          typeof event.data?.message === "string"
+            ? event.data.message
+            : "FYERS authentication failed."
         );
+        return;
+      }
 
-        AJLoggingGate.log(
-            "[HostResult]",
-            hostResult
-        );
-    }, [
-        runtimeResult,
-        hostResult
-    ]);
+      setFyersStatus("checking");
+      setFyersMessage(
+        "Login completed. Verifying FYERS API access..."
+      );
 
-	//=================================================
-	// FYERS LOGIN
-	//=================================================
-	
-	function loginToFyers() {
-	
-		setFyersStatus(
-			"connecting"
-		);
-	
-		setFyersMessage(
-			"Opening Fyers authentication..."
-		);
-	
-		//------------------------------------------------
-		// IMPORTANT:
-		//
-		// Open Fyers OAuth in a NEW WINDOW.
-		//
-		// The callback uses window.opener.postMessage()
-		// to return the authentication result to this
-		// existing ChartWindow.
-		//------------------------------------------------
-	
-		openBrokerLoginWithRelay("fyers", "/api/fyers/login");
-	
-	}
-
-	//=================================================
-	// ALICE BLUE LOGIN
-	//=================================================
-	
-	function loginToAliceBlue() {
-	
-		setAliceBlueStatus(
-			"connecting"
-		);
-	
-		setAliceBlueMessage(
-			"Opening Alice Blue authentication..."
-		);
-	
-		openBrokerLoginWithRelay("aliceblue", "/api/aliceblue/login?force=1");
-	
-	}
-	
-	//=================================================
-	// FYERS LOGIN SUCCESS
-	//=================================================
-	
-	useEffect(() => {
-	
-		function onMessage(
-			event: MessageEvent
-		) {
-	
-			if (
-                    event.data?.type !== "AJ_BROKER_AUTH" ||
-                    event.data?.provider !== "fyers"
-            ) {
-                    return;
+      void (async () => {
+        try {
+          const response = await fetch(
+            "/api/fyers/status",
+            {
+              method: "GET",
+              credentials: "include",
+              headers: {
+                Accept: "application/json"
+              }
             }
+          );
 
-            if (event.data?.status !== "success") {
-                    setFyersLoggedIn(false);
-                    setFyersStatus("login_required");
-                    setFyersMessage(
-                            typeof event.data?.message === "string"
-                                    ? event.data.message
-                                    : "FYERS authentication failed."
-                    );
-                    return;
-            }
+          if (!response.ok) {
+            throw new Error(
+              `FYERS status request failed: ${response.status}`
+            );
+          }
 
-            setFyersStatus("checking");
-            setFyersMessage(
-                    "Login completed. Verifying FYERS API access..."
+          const status = await response.json();
+          const verified =
+            status?.loggedIn === true &&
+            status?.apiVerified === true;
+
+          setFyersLoggedIn(verified);
+          setFyersStatus(
+            verified ? "connected" : "login_required"
+          );
+          setFyersMessage(
+            verified
+              ? "FYERS API access verified."
+              : "FYERS login completed, but API access is not verified."
+          );
+        } catch (error: unknown) {
+          setFyersLoggedIn(false);
+          setFyersStatus("server_unavailable");
+          setFyersMessage(
+            (error instanceof Error ? error.message : undefined) ?? "Unable to verify FYERS API access."
+          );
+        }
+      })();
+
+    }
+
+    window.addEventListener(
+      "message",
+      onMessage
+    );
+
+    return () =>
+      window.removeEventListener(
+        "message",
+        onMessage
+      );
+
+  }, []);
+
+  // ALICE BLUE LOGIN SUCCESS
+
+  useEffect(() => {
+
+    function onMessage(
+      event: MessageEvent
+    ) {
+
+      if (
+        event.data?.type !== "AJ_BROKER_AUTH" ||
+        event.data?.provider !== "aliceblue"
+      ) {
+        return;
+      }
+
+      if (event.data?.status !== "success") {
+        setAliceBlueLoggedIn(false);
+        setAliceBlueStatus("login_required");
+        setAliceBlueMessage("Alice Blue authentication failed.");
+        return;
+      }
+
+      fetch(
+        "/api/aliceblue/status"
+      )
+
+        .then(
+          response =>
+            response.json()
+        )
+
+        .then(
+          status => {
+
+            const loggedIn =
+              status?.loggedIn === true;
+
+            setAliceBlueLoggedIn(
+              loggedIn
             );
 
-            void (async () => {
-                    try {
-                            const response = await fetch(
-                                    "/api/fyers/status",
-                                    {
-                                            method: "GET",
-                                            credentials: "include",
-                                            headers: {
-                                                    Accept: "application/json"
-                                            }
-                                    }
-                            );
+            setAliceBlueStatus(
+              loggedIn
+                ? "connected"
+                : "login_required"
+            );
 
-                            if (!response.ok) {
-                                    throw new Error(
-                                            `FYERS status request failed: ${response.status}`
-                                    );
-                            }
+            setAliceBlueMessage(
 
-                            const status = await response.json();
-                            const verified =
-                                    status?.loggedIn === true &&
-                                    status?.apiVerified === true;
+              loggedIn
 
-                            setFyersLoggedIn(verified);
-                            setFyersStatus(
-                                    verified ? "connected" : "login_required"
-                            );
-                            setFyersMessage(
-                                    verified
-                                            ? "FYERS API access verified."
-                                            : "FYERS login completed, but API access is not verified."
-                            );
-                    } catch (error: unknown) {
-                            setFyersLoggedIn(false);
-                            setFyersStatus("server_unavailable");
-                            setFyersMessage(
-                                    (error instanceof Error ? error.message : undefined) ?? "Unable to verify FYERS API access."
-                            );
-                    }
-            })();
-	
-		}
-	
-		window.addEventListener(
-			"message",
-			onMessage
-		);
-	
-		return () =>
-			window.removeEventListener(
-				"message",
-				onMessage
-			);
-	
-	}, []);
-	
-	//=================================================
-	// ALICE BLUE LOGIN SUCCESS
-	//=================================================
-	
-	useEffect(() => {
-	
-		function onMessage(
-			event: MessageEvent
-		) {
-	
-			if (
-    event.data?.type !== "AJ_BROKER_AUTH" ||
-    event.data?.provider !== "aliceblue"
-) {
-    return;
-}
+                ? "Alice Blue authentication successful."
 
-if (event.data?.status !== "success") {
-    setAliceBlueLoggedIn(false);
-    setAliceBlueStatus("login_required");
-    setAliceBlueMessage("Alice Blue authentication failed.");
-    return;
-}
-	
-			fetch(
-				"/api/aliceblue/status"
-			)
-	
-			.then(
-				response =>
-					response.json()
-			)
-	
-			.then(
-				status => {
-	
-					const loggedIn =
-						status?.loggedIn === true;
-	
-					setAliceBlueLoggedIn(
-						loggedIn
-					);
-	
-					setAliceBlueStatus(
-						loggedIn
-							? "connected"
-							: "login_required"
-					);
-	
-					setAliceBlueMessage(
-	
-						loggedIn
-	
-							? "Alice Blue authentication successful."
-	
-							: "Alice Blue authentication failed."
-	
-					);
-	
-				}
-			)
-	
-			.catch(
-				() => {
-	
-					setAliceBlueLoggedIn(
-						false
-					);
-	
-					setAliceBlueStatus(
-						"server_unavailable"
-					);
-	
-					setAliceBlueMessage(
-						"Unable to contact Alice Blue service."
-					);
-	
-				}
-			);
-	
-		}
-	
-		window.addEventListener(
-			"message",
-			onMessage
-		);
-	
-		return () => {
-	
-			window.removeEventListener(
-				"message",
-				onMessage
-			);
-	
-		};
-	
-	}, []);
+                : "Alice Blue authentication failed."
 
-	//=================================================
-	// Zerodha Login successful
-	//================================================
-	
-	useEffect(() => {
+            );
 
-		function onMessage(event: MessageEvent) {
-			if (
-				event.data?.type !==
-				"ZERODHA_LOGIN_SUCCESS"
-			) {
-				return;
-			}
-			fetch(
-				"/api/zerodha/session"
-			)
-			.then(r => r.json())
-			.then(session => {
-				setZerodhaLoggedIn(
-					session.loggedIn === true
-				);
-			});
-		}
-		window.addEventListener(
-			"message",
-			onMessage
-		);
-	
-		return () =>
-			window.removeEventListener(
-				"message",
-				onMessage
-			);
-	}, []);
-		
-    //==================================================
-    // BINANCE LIVE STREAM
-    //
-    // Uses EXACTLY the same automatic resolver as the
-    // historical REST path.
-    //
-    // Spot:
-    //   wss://stream.binance.com:9443/ws/...
-    //
-    // Futures:
-    //   wss://fstream.binance.com/ws/...
-    //==================================================
+          }
+        )
 
-    useEffect(() => {
+        .catch(
+          () => {
 
-        const normalized =
-            String(datasource ?? "")
-                .trim()
-                .toLowerCase();
+            setAliceBlueLoggedIn(
+              false
+            );
+
+            setAliceBlueStatus(
+              "server_unavailable"
+            );
+
+            setAliceBlueMessage(
+              "Unable to contact Alice Blue service."
+            );
+
+          }
+        );
+
+    }
+
+    window.addEventListener(
+      "message",
+      onMessage
+    );
+
+    return () => {
+
+      window.removeEventListener(
+        "message",
+        onMessage
+      );
+
+    };
+
+  }, []);
+
+  // Zerodha Login successful
+
+  useEffect(() => {
+
+    function onMessage(event: MessageEvent) {
+      if (
+        event.data?.type !==
+        "ZERODHA_LOGIN_SUCCESS"
+      ) {
+        return;
+      }
+      fetch(
+        "/api/zerodha/session"
+      )
+        .then(r => r.json())
+        .then(session => {
+          setZerodhaLoggedIn(
+            session.loggedIn === true
+          );
+        });
+    }
+    window.addEventListener(
+      "message",
+      onMessage
+    );
+
+    return () =>
+      window.removeEventListener(
+        "message",
+        onMessage
+      );
+  }, []);
+
+  // BINANCE LIVE STREAM
+  // Uses EXACTLY the same automatic resolver as the
+  // historical REST path.
+  // Spot:
+  //   wss://stream.binance.com:9443/ws/...
+  // Futures:
+  //   wss://fstream.binance.com/ws/...
+
+  useEffect(() => {
+
+    const normalized =
+      String(datasource ?? "")
+        .trim()
+        .toLowerCase();
+
+    if (
+      normalized !== "binance"
+    ) {
+
+      return;
+
+    }
+
+    if (!symbol) {
+      return;
+    }
+
+    let cancelled =
+      false;
+
+    let ws:
+      WebSocket | null =
+      null;
+
+    async function connectBinanceWebSocket() {
+
+      try {
+
+        // Reuse the exact resolution obtained by history
+        // whenever available.
+
+        let resolved =
+          binanceResolvedRef.current;
 
         if (
-            normalized !== "binance"
+          !resolved ||
+          resolved.requestedSymbol !== symbol
         ) {
 
+          resolved =
+            await resolveBinanceInstrument(
+              symbol
+            );
+
+          if (
+            cancelled
+          ) {
+
             return;
+
+          }
+
+          binanceResolvedRef.current =
+            resolved;
 
         }
 
-        if (!symbol) {
-            return;
+        if (
+          cancelled
+        ) {
+
+          return;
+
         }
 
-        let cancelled =
-            false;
+        const binanceSymbol =
+          resolved.binanceSymbol
+            .toLowerCase();
 
-        let ws:
-            WebSocket | null =
-            null;
+        const binanceInterval =
+          String(
+            timeframe ?? "1m"
+          )
+            .trim()
+            .toLowerCase();
 
-        async function connectBinanceWebSocket() {
+        const websocketBase =
+          resolved.market === "futures"
+
+            ? "wss://fstream.binance.com/ws"
+
+            : "wss://stream.binance.com:9443/ws";
+
+        const websocketUrl =
+          `${websocketBase}/${binanceSymbol}@kline_${binanceInterval}`;
+
+        console.log(
+          "[BINANCE WS CONNECT]",
+          {
+            requestedSymbol:
+              symbol,
+
+            binanceSymbol:
+              resolved.binanceSymbol,
+
+            market:
+              resolved.market,
+
+            websocketUrl
+          }
+        );
+
+        ws =
+          new WebSocket(
+            websocketUrl
+          );
+
+        ws.onmessage =
+          event => {
 
             try {
 
-                //--------------------------------------------------
-                // Reuse the exact resolution obtained by history
-                // whenever available.
-                //--------------------------------------------------
-
-                let resolved =
-                    binanceResolvedRef.current;
-
-                if (
-                    !resolved ||
-                    resolved.requestedSymbol !== symbol
-                ) {
-
-                    resolved =
-                        await resolveBinanceInstrument(
-                            symbol
-                        );
-
-                    if (
-                        cancelled
-                    ) {
-
-                        return;
-
-                    }
-
-                    binanceResolvedRef.current =
-                        resolved;
-
-                }
-
-                if (
-                    cancelled
-                ) {
-
-                    return;
-
-                }
-
-                const binanceSymbol =
-                    resolved.binanceSymbol
-                        .toLowerCase();
-
-                const binanceInterval =
-                    String(
-                        timeframe ?? "1m"
-                    )
-                        .trim()
-                        .toLowerCase();
-
-                const websocketBase =
-                    resolved.market === "futures"
-
-                        ? "wss://fstream.binance.com/ws"
-
-                        : "wss://stream.binance.com:9443/ws";
-
-                const websocketUrl =
-                    `${websocketBase}/${binanceSymbol}@kline_${binanceInterval}`;
-
-                console.log(
-                    "[BINANCE WS CONNECT]",
-                    {
-                        requestedSymbol:
-                            symbol,
-
-                        binanceSymbol:
-                            resolved.binanceSymbol,
-
-                        market:
-                            resolved.market,
-
-                        websocketUrl
-                    }
+              const message =
+                JSON.parse(
+                  String(
+                    event.data
+                  )
                 );
 
-                ws =
-                    new WebSocket(
-                        websocketUrl
-                    );
+              const k =
+                message?.k;
 
-                ws.onmessage =
-                    event => {
+              if (!k) {
+                return;
+              }
 
-                        try {
+              const candle: Candle = {
 
-                            const message =
-                                JSON.parse(
-                                    String(
-                                        event.data
-                                    )
-                                );
+                time:
+                  Math.floor(
+                    Number(k.t) / 1000
+                  ),
 
-                            const k =
-                                message?.k;
+                open:
+                  Number(k.o),
 
-                            if (!k) {
-                                return;
-                            }
+                high:
+                  Number(k.h),
 
-                            const candle: Candle = {
+                low:
+                  Number(k.l),
 
-                                time:
-                                    Math.floor(
-                                        Number(k.t) / 1000
-                                    ),
+                close:
+                  Number(k.c),
 
-                                open:
-                                    Number(k.o),
+                volume:
+                  Number(k.v) || 0
 
-                                high:
-                                    Number(k.h),
+              };
 
-                                low:
-                                    Number(k.l),
+              setCandles(
+                previous => {
 
-                                close:
-                                    Number(k.c),
+                  if (
+                    !previous.length
+                  ) {
 
-                                volume:
-                                    Number(k.v) || 0
+                    return [
+                      candle
+                    ];
 
-                            };
+                  }
 
-                            setCandles(
-                                previous => {
+                  const last =
+                    previous[
+                    previous.length - 1
+                    ];
 
-                                    if (
-                                        !previous.length
-                                    ) {
+                  if (
+                    last.time ===
+                    candle.time
+                  ) {
 
-                                        return [
-                                            candle
-                                        ];
+                    return [
 
-                                    }
+                      ...previous.slice(
+                        0,
+                        -1
+                      ),
 
-                                    const last =
-                                        previous[
-                                            previous.length - 1
-                                        ];
+                      candle
 
-                                    if (
-                                        last.time ===
-                                        candle.time
-                                    ) {
+                    ];
 
-                                        return [
+                  }
 
-                                            ...previous.slice(
-                                                0,
-                                                -1
-                                            ),
+                  if (
+                    candle.time >
+                    last.time
+                  ) {
 
-                                            candle
+                    return [
 
-                                        ];
+                      ...previous,
 
-                                    }
+                      candle
 
-                                    if (
-                                        candle.time >
-                                        last.time
-                                    ) {
+                    ];
 
-                                        return [
+                  }
 
-                                            ...previous,
+                  return previous;
 
-                                            candle
-
-                                        ];
-
-                                    }
-
-                                    return previous;
-
-                                }
-                            );
-
-                        }
-                        catch (error) {
-
-                            console.error(
-                                "[BINANCE WS ERROR]",
-                                error
-                            );
-
-                        }
-
-                    };
-
-                ws.onerror =
-                    error => {
-
-                        console.error(
-                            "[BINANCE WS CONNECTION ERROR]",
-                            {
-                                requestedSymbol:
-                                    symbol,
-
-                                binanceSymbol:
-                                    resolved?.binanceSymbol,
-
-                                market:
-                                    resolved?.market,
-
-                                error
-                            }
-                        );
-
-                    };
+                }
+              );
 
             }
             catch (error) {
 
-                if (
-                    cancelled
-                ) {
-
-                    return;
-
-                }
-
-                console.error(
-                    "[BINANCE WS RESOLUTION ERROR]",
-                    error
-                );
-
-                setFeedError(
-                    error instanceof Error
-                        ? error.message
-                        : "Unable to resolve Binance market."
-                );
+              console.error(
+                "[BINANCE WS ERROR]",
+                error
+              );
 
             }
+
+          };
+
+        ws.onerror =
+          error => {
+
+            console.error(
+              "[BINANCE WS CONNECTION ERROR]",
+              {
+                requestedSymbol:
+                  symbol,
+
+                binanceSymbol:
+                  resolved?.binanceSymbol,
+
+                market:
+                  resolved?.market,
+
+                error
+              }
+            );
+
+          };
+
+      }
+      catch (error) {
+
+        if (
+          cancelled
+        ) {
+
+          return;
 
         }
 
-        connectBinanceWebSocket();
+        console.error(
+          "[BINANCE WS RESOLUTION ERROR]",
+          error
+        );
 
-        return () => {
+        setFeedError(
+          error instanceof Error
+            ? error.message
+            : "Unable to resolve Binance market."
+        );
 
-            cancelled = true;
+      }
 
-            if (ws) {
+    }
 
-                try {
-                    ws.close();
-                }
-                catch {
-                    // ignore
-                }
+    connectBinanceWebSocket();
 
-                ws = null;
+    return () => {
 
-            }
+      cancelled = true;
 
-        };
+      if (ws) {
 
-    }, [
-        datasource,
-        symbol,
-        timeframe
-    ]);
+        try {
+          ws.close();
+        }
+        catch {
+          // ignore
+        }
 
-    //--------------------------------------------------
-    // UI
-    //--------------------------------------------------
-	
-	    return (
+        ws = null;
 
-        <div
-            style={{
-                width: "100%",
-                height: "100%",
-                minWidth: 0,
-                minHeight: 0,
-                alignSelf: "stretch",
-                display: "flex",
-                flexDirection: "column",
-                background: "var(--bg-panel)",
-                border: chartId === "aj-algo-home-chart" ? "none" : isActive ? "1px solid var(--success)" : "1px solid var(--border-primary)",
-                boxShadow: chartId === "aj-algo-home-chart" ? "none" : isActive ? "inset 0 0 0 1px rgba(76,175,80,0.18)" : "none",
-                overflow: "hidden",
-                cursor: "default"
-            }}
-            onClick={onActivate}
-        >
+      }
 
-            {/*==========================================
+    };
+
+  }, [
+    datasource,
+    symbol,
+    timeframe
+  ]);
+
+  // UI
+
+  return (
+
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        minWidth: 0,
+        minHeight: 0,
+        alignSelf: "stretch",
+        display: "flex",
+        flexDirection: "column",
+        background: "var(--bg-panel)",
+        border: chartId === "aj-algo-home-chart" ? "none" : isActive ? "1px solid var(--success)" : "1px solid var(--border-primary)",
+        boxShadow: chartId === "aj-algo-home-chart" ? "none" : isActive ? "inset 0 0 0 1px rgba(76,175,80,0.18)" : "none",
+        overflow: "hidden",
+        cursor: "default"
+      }}
+      onClick={onActivate}
+    >
+
+      {/*==========================================
                 CHART HEADER
             ==========================================*/}
 
-            <div
-                style={{
-                    height: 24,
-                    minHeight: 24,
-                    display: "flex",
-                    alignItems: "center",
-                    padding: "0 8px",
-                    background: "var(--bg-chart-header)",
-                    borderBottom: "1px solid var(--border-primary)",
-                    color: "var(--text-primary)",
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    userSelect: "none",
-                    flexShrink: 0,
-                    minWidth: 0,
-                    overflow: "hidden",
-                    whiteSpace: "nowrap",
-                    gap: 8
-                }}
-                onClick={onActivate}
-                title={`${datasource}:${displayName || chartSymbol}:${timeframe}:${getIndicatorHeader(indicators)}`}
-			>
-				<span style={{ flex: "0 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-					{datasource}:{displayName || chartSymbol}:{timeframe}
-				</span>
-				<span style={{ flex: "1 1 50%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "right", color: "var(--text-secondary)" }}>
-					{getIndicatorHeader(indicators)}
-				</span>
-			</div>
+      <div
+        style={{
+          height: 24,
+          minHeight: 24,
+          display: "flex",
+          alignItems: "center",
+          padding: "0 8px",
+          background: "var(--bg-chart-header)",
+          borderBottom: "1px solid var(--border-primary)",
+          color: "var(--text-primary)",
+          fontSize: 12,
+          fontWeight: 700,
+          cursor: "pointer",
+          userSelect: "none",
+          flexShrink: 0,
+          minWidth: 0,
+          overflow: "hidden",
+          whiteSpace: "nowrap",
+          gap: 8
+        }}
+        onClick={onActivate}
+        title={`${datasource}:${displayName || chartSymbol}:${timeframe}:${getIndicatorHeader(indicators)}`}
+      >
+        <span style={{ flex: "0 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {datasource}:{displayName || chartSymbol}:{timeframe}
+        </span>
+        <span style={{ flex: "1 1 50%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "right", color: "var(--text-secondary)" }}>
+          {getIndicatorHeader(indicators)}
+        </span>
+      </div>
 
-            {/*==========================================
+      {/*==========================================
                 CHART
             ==========================================*/}
 
+      <div
+
+        style={{
+          flex: 1,
+          minWidth: 0,
+          minHeight: 0,
+          position: "relative",
+          overflow: "hidden"
+        }}
+
+      >
+        {
+          feedError && (
             <div
-
-                style={{
-                    flex:1,
-                    minWidth:0,
-                    minHeight:0,
-                    position:"relative",
-                    overflow:"hidden"
-                }}
-
+              style={{
+                position: "absolute",
+                top: 10,
+                right: 10,
+                zIndex: 9999,
+                padding: "8px 12px",
+                background: "#5c1f1f",
+                color: "#fff",
+                fontSize: 12,
+                borderRadius: 4
+              }}
             >
-				{
-					feedError && (
-						<div
-							style={{
-								position: "absolute",
-								top: 10,
-								right: 10,
-								zIndex: 9999,
-								padding: "8px 12px",
-								background: "#5c1f1f",
-								color: "#fff",
-								fontSize: 12,
-								borderRadius: 4
-							}}
-						>
-							{feedError}
-						</div>
-					)
-				}
+              {feedError}
+            </div>
+          )
+        }
 
-                {/* AJ_ALICEBLUE_FRESHNESS_BADGE_REMOVED_V1: live quote/feed status remains elsewhere. */}
+        {/* live quote/feed status remains elsewhere. */}
 
-								{/*================================================
+        {/*================================================
 					ZERODHA AUTH UI
 				================================================*/}
-				
-				{
-					(
-						datasource === "zerodha" ||
-						datasource === "Zerodha"
-					) && !zerodhaLoggedIn && !isDemoPreview && (
-						<div
-							style={{
-								padding: 20,
-								display: "flex",
-								flexDirection: "column",
-								alignItems: "center",
-								justifyContent: "center",
-								gap: 10
-							}}
-						>
-							{
-								checkingSession ? (
-									<div>
-										Checking Zerodha session...
-									</div>
-								) : (
-									<>
-										<div
-											style={{
-												textAlign: "center",
-												lineHeight: 1.6
-											}}
-										>
-											<div
-												style={{
-													fontWeight: "bold",
-													fontSize: 16
-												}}
-											>
-												Zerodha
-											</div>
-				
-											<div>
-												Status:
-												<b>
-													{
-														zerodhaStatus === "connected"
-															? " Connected"
-															: zerodhaStatus === "subscription_required"
-																? " Subscription Required"
-																: zerodhaStatus === "oauth_failed"
-																	? " OAuth Failed"
-																	: zerodhaStatus === "session_expired"
-																		? " Session Expired"
-																		: zerodhaStatus === "login_required"
-																			? " Login Required"
-																			: zerodhaStatus === "server_unavailable"
-																				? " Server Unavailable"
-																				: ` ${zerodhaStatus}`
-													}
-												</b>
-											</div>
-				
-											{
-												zerodhaMessage && (
-													<div
-														style={{
-															color: "#ffb366",
-															maxWidth: 320
-														}}
-													>
-														{zerodhaMessage}
-													</div>
-												)
-											}
-										</div>
-				
-										<button
-											onClick={() =>
-												openBrokerLoginWithRelay("zerodha", "/api/zerodha/login")
-											}
-										>
-											Login to Zerodha
-										</button>
-									</>
-								)
-							}
-						</div>
-					)
-				}
-				
-				{/*================================================
+
+        {
+          (
+            datasource === "zerodha" ||
+            datasource === "Zerodha"
+          ) && !zerodhaLoggedIn && !isDemoPreview && (
+            <div
+              style={{
+                padding: 20,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 10
+              }}
+            >
+              {
+                checkingSession ? (
+                  <div>
+                    Checking Zerodha session...
+                  </div>
+                ) : (
+                  <>
+                    <div
+                      style={{
+                        textAlign: "center",
+                        lineHeight: 1.6
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontWeight: "bold",
+                          fontSize: 16
+                        }}
+                      >
+                        Zerodha
+                      </div>
+
+                      <div>
+                        Status:
+                        <b>
+                          {
+                            zerodhaStatus === "connected"
+                              ? " Connected"
+                              : zerodhaStatus === "subscription_required"
+                                ? " Subscription Required"
+                                : zerodhaStatus === "oauth_failed"
+                                  ? " OAuth Failed"
+                                  : zerodhaStatus === "session_expired"
+                                    ? " Session Expired"
+                                    : zerodhaStatus === "login_required"
+                                      ? " Login Required"
+                                      : zerodhaStatus === "server_unavailable"
+                                        ? " Server Unavailable"
+                                        : ` ${zerodhaStatus}`
+                          }
+                        </b>
+                      </div>
+
+                      {
+                        zerodhaMessage && (
+                          <div
+                            style={{
+                              color: "#ffb366",
+                              maxWidth: 320
+                            }}
+                          >
+                            {zerodhaMessage}
+                          </div>
+                        )
+                      }
+                    </div>
+
+                    <button
+                      onClick={() =>
+                        openBrokerLoginWithRelay("zerodha", "/api/zerodha/login")
+                      }
+                    >
+                      Login to Zerodha
+                    </button>
+                  </>
+                )
+              }
+            </div>
+          )
+        }
+
+        {/*================================================
 					FYERS AUTH UI
 				================================================*/}
-				
-				{
-					datasource === "Fyers" &&
-					!fyersLoggedIn && !isDemoPreview && (
-						<div
-							style={{
-								padding: 20,
-								display: "flex",
-								flexDirection: "column",
-								alignItems: "center",
-								justifyContent: "center",
-								gap: 12
-							}}
-						>
-							<div
-								style={{
-									textAlign: "center",
-									lineHeight: 1.6
-								}}
-							>
-								<div
-									style={{
-										fontWeight: "bold",
-										fontSize: 16
-									}}
-								>
-									Fyers
-								</div>
-				
-								<div>
-									Status:
-									<b>
-										{
-											fyersStatus === "connecting"
-												? " Connecting..."
-												: fyersStatus === "checking"
-													? " Checking..."
-													: fyersStatus === "connected"
-														? " Connected"
-														: fyersStatus === "server_unavailable"
-															? " Server Unavailable"
-															: " Login Required"
-										}
-									</b>
-								</div>
-				
-								{
-									fyersMessage && (
-										<div
-											style={{
-												color: "#ffb366",
-												maxWidth: 360
-											}}
-										>
-											{fyersMessage}
-										</div>
-									)
-								}
-							</div>
-				
-							<button
-								onClick={loginToFyers}
-								disabled={
-									fyersStatus === "connecting"
-								}
-							>
-								{
-									fyersStatus === "connecting"
-										? "Opening Fyers..."
-										: "Login to Fyers"
-								}
-							</button>
-						</div>
-					)
-				}
-				
-				{/*================================================
+
+        {
+          datasource === "Fyers" &&
+          !fyersLoggedIn && !isDemoPreview && (
+            <div
+              style={{
+                padding: 20,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 12
+              }}
+            >
+              <div
+                style={{
+                  textAlign: "center",
+                  lineHeight: 1.6
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: "bold",
+                    fontSize: 16
+                  }}
+                >
+                  Fyers
+                </div>
+
+                <div>
+                  Status:
+                  <b>
+                    {
+                      fyersStatus === "connecting"
+                        ? " Connecting..."
+                        : fyersStatus === "checking"
+                          ? " Checking..."
+                          : fyersStatus === "connected"
+                            ? " Connected"
+                            : fyersStatus === "server_unavailable"
+                              ? " Server Unavailable"
+                              : " Login Required"
+                    }
+                  </b>
+                </div>
+
+                {
+                  fyersMessage && (
+                    <div
+                      style={{
+                        color: "#ffb366",
+                        maxWidth: 360
+                      }}
+                    >
+                      {fyersMessage}
+                    </div>
+                  )
+                }
+              </div>
+
+              <button
+                onClick={loginToFyers}
+                disabled={
+                  fyersStatus === "connecting"
+                }
+              >
+                {
+                  fyersStatus === "connecting"
+                    ? "Opening Fyers..."
+                    : "Login to Fyers"
+                }
+              </button>
+            </div>
+          )
+        }
+
+        {/*================================================
 					ALICE BLUE AUTH UI
 				================================================*/}
-				
-				{
-					(
-						datasource === "AliceBlue" ||
-						datasource === "aliceblue"
-					) &&
-					!aliceBlueLoggedIn && !isDemoPreview && (
-						<div
-							style={{
-								padding: 20,
-								display: "flex",
-								flexDirection: "column",
-								alignItems: "center",
-								justifyContent: "center",
-								gap: 12
-							}}
-						>
-							{
-								aliceBlueStatus === "checking" ? (
-									<div>
-										Checking Alice Blue session...
-									</div>
-								) : (
-									<>
-										<div
-											style={{
-												textAlign: "center",
-												lineHeight: 1.6
-											}}
-										>
-											<div
-												style={{
-													fontWeight: "bold",
-													fontSize: 16
-												}}
-											>
-												Alice Blue
-											</div>
-				
-											<div>
-												Status:
-												<b>
-													{
-														aliceBlueStatus === "connecting"
-															? " Connecting..."
-															: aliceBlueStatus === "server_unavailable"
-																? " Server Unavailable"
-																: " Login Required"
-													}
-												</b>
-											</div>
-				
-											{
-												aliceBlueMessage && (
-													<div
-														style={{
-															color: "#ffb366",
-															maxWidth: 360
-														}}
-													>
-														{aliceBlueMessage}
-													</div>
-												)
-											}
-										</div>
-				
-										<button
-											onClick={loginToAliceBlue}
-											disabled={
-												aliceBlueStatus === "connecting"
-											}
-										>
-											{
-												aliceBlueStatus === "connecting"
-													? "Opening Alice Blue..."
-													: "Login to Alice Blue"
-											}
-										</button>
-									</>
-								)
-							}
-						</div>
-					)
-				}
-				
-				{/*================================================
+
+        {
+          (
+            datasource === "AliceBlue" ||
+            datasource === "aliceblue"
+          ) &&
+          !aliceBlueLoggedIn && !isDemoPreview && (
+            <div
+              style={{
+                padding: 20,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 12
+              }}
+            >
+              {
+                aliceBlueStatus === "checking" ? (
+                  <div>
+                    Checking Alice Blue session...
+                  </div>
+                ) : (
+                  <>
+                    <div
+                      style={{
+                        textAlign: "center",
+                        lineHeight: 1.6
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontWeight: "bold",
+                          fontSize: 16
+                        }}
+                      >
+                        Alice Blue
+                      </div>
+
+                      <div>
+                        Status:
+                        <b>
+                          {
+                            aliceBlueStatus === "connecting"
+                              ? " Connecting..."
+                              : aliceBlueStatus === "server_unavailable"
+                                ? " Server Unavailable"
+                                : " Login Required"
+                          }
+                        </b>
+                      </div>
+
+                      {
+                        aliceBlueMessage && (
+                          <div
+                            style={{
+                              color: "#ffb366",
+                              maxWidth: 360
+                            }}
+                          >
+                            {aliceBlueMessage}
+                          </div>
+                        )
+                      }
+                    </div>
+
+                    <button
+                      onClick={loginToAliceBlue}
+                      disabled={
+                        aliceBlueStatus === "connecting"
+                      }
+                    >
+                      {
+                        aliceBlueStatus === "connecting"
+                          ? "Opening Alice Blue..."
+                          : "Login to Alice Blue"
+                      }
+                    </button>
+                  </>
+                )
+              }
+            </div>
+          )
+        }
+
+        {/*================================================
 					AUTHENTICATED STATUS
 				================================================*/}
-				
-				{/* Fyers connected status intentionally hidden.
+
+        {/* Fyers connected status intentionally hidden.
 					Feed green-light indicator is the only connection status UI. */}
-				
-				{/*================================================
+
+        {/*================================================
 					CHART ENGINE
 				================================================*/}
-				
-				{
-					(
-						isDemoPreview ||
-(
-							datasource !== "zerodha" &&
-							datasource !== "Zerodha" &&
-							datasource !== "Fyers" &&
-							datasource !== "AliceBlue" &&
-							datasource !== "aliceblue"
-						)
-						||
-						(
-							(
-								datasource === "zerodha" ||
-								datasource === "Zerodha"
-							) &&
-							zerodhaLoggedIn
-						)
-						||
-						(
-							datasource === "Fyers" &&
-							fyersLoggedIn
-						)
-						||
-						(
-							(
-								datasource === "AliceBlue" ||
-								datasource === "aliceblue"
-							) &&
-							aliceBlueLoggedIn
-						)
-					) && (
-						<ChartErrorBoundary key={`${chartId}:${chartSymbol}:${datasource}`}>{/* AJ-CHART-REMOUNT-V1 */}
-<div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", minHeight: 0 }}>
-    {isDemoPreview && (
-        <div style={{ flex: "0 0 auto", padding: "3px 8px 5px", color: "#d6a84b", fontSize: 9, fontWeight: 600, letterSpacing: "0.35px", lineHeight: "13px" }}>
-            DEMO · SAMPLE DATA · NOT LIVE MARKET DATA{" "}<a href={`?page=brokers&feed=${previewBroker}`} style={{ color: "#60a5fa", marginLeft: 8 }}>Connect your broker</a>
-        </div>
-    )}
-    <div style={{ position: "relative", width: "100%", flex: 1, minHeight: 0 }}>
-<ChartEngine
-								key={`${chartId}:${chartStyle}`}
-								chartId={chartId}
-								chartStyle={chartStyle}
-								administrativeTerminal={administrativeTerminal}
-							    themeOverride={themeOverride}
-								candles={displayCandles}
-								symbol={chartSymbol}
-								marketSymbol={runtimeSymbol}
-								marketExchange={exchange}
-								timeframe={timeframe}
-								indicators={indicators}
-								hostResult={combinedIndicatorHost}
-								candleColors={candleColors}
-								onCandleColorsChange={onCandleColorsChange}
-								chartTimezone={chartTimezone}
-								onChartTimezoneChange={onChartTimezoneChange}
-                                institutionalDashboardEnabled={institutionalDashboardEnabled}
-                                onInstitutionalDashboardChange={onInstitutionalDashboardChange}
-							
+
+        {
+          (
+            isDemoPreview ||
+            (
+              datasource !== "zerodha" &&
+              datasource !== "Zerodha" &&
+              datasource !== "Fyers" &&
+              datasource !== "AliceBlue" &&
+              datasource !== "aliceblue"
+            )
+            ||
+            (
+              (
+                datasource === "zerodha" ||
+                datasource === "Zerodha"
+              ) &&
+              zerodhaLoggedIn
+            )
+            ||
+            (
+              datasource === "Fyers" &&
+              fyersLoggedIn
+            )
+            ||
+            (
+              (
+                datasource === "AliceBlue" ||
+                datasource === "aliceblue"
+              ) &&
+              aliceBlueLoggedIn
+            )
+          ) && (
+            <ChartErrorBoundary key={`${chartId}:${chartSymbol}:${datasource}`}>{}
+              <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", minHeight: 0 }}>
+                {isDemoPreview && (
+                  <div style={{ flex: "0 0 auto", padding: "3px 8px 5px", color: "#d6a84b", fontSize: 9, fontWeight: 600, letterSpacing: "0.35px", lineHeight: "13px" }}>
+                    DEMO · SAMPLE DATA · NOT LIVE MARKET DATA{" "}<a href="/brokers/" style={{ color: "#60a5fa", marginLeft: 8 }}>Connect your broker</a>
+                  </div>
+                )}
+                <div style={{ position: "relative", width: "100%", flex: 1, minHeight: 0 }}>
+                  <ChartEngine
+                    key={`${chartId}:${chartStyle}`}
+                    chartId={chartId}
+                    chartStyle={chartStyle}
+                    administrativeTerminal={administrativeTerminal}
+                    themeOverride={themeOverride}
+                    candles={displayCandles}
+                    symbol={chartSymbol}
+                    marketSymbol={runtimeSymbol}
+                    marketExchange={exchange}
+                    timeframe={timeframe}
+                    indicators={indicators}
+                    hostResult={combinedIndicatorHost}
+                    candleColors={candleColors}
+                    onCandleColorsChange={onCandleColorsChange}
+                    chartTimezone={chartTimezone}
+                    onChartTimezoneChange={onChartTimezoneChange}
+                    institutionalDashboardEnabled={institutionalDashboardEnabled}
+                    onInstitutionalDashboardChange={onInstitutionalDashboardChange}
+
                     backgroundColor={backgroundColor}
 
                     onBackgroundColorChange={onBackgroundColorChange}
                     onBackgroundReset={onBackgroundReset}
                     quickTrade={{
-                        symbol: chartSymbol,
-                        datasource: String(datasource ?? ""),
-                        exchange: signalPublisher?.exchange || exchange,
-                        brokerSymbol: signalPublisher?.brokerSymbol || symbol,
-                        instrumentId: signalPublisher?.instrumentId,
-                        lotSize: signalPublisher?.lotSize,
-                        tickSize: signalPublisher?.tickSize,
-                        accountKey: signalPublisher?.accountKey || "primary",
-                        tradeMode: signalPublisher?.tradeMode ?? null,
-                        product: signalPublisher?.product || "MIS",
-                        tradable: !isDemoPreview && signalPublisher?.tradable !== false && !isPlainIndexChart,
-                        underlying: optionIdentity.underlying || underlying,
-                        expiry: optionIdentity.expiry || expiry,
-                        strike: optionIdentity.strike || strike,
-                        optionType: optionIdentity.optionType || optionType,
-                        isOptionChart: optionIdentity.isOptionChart,
-                        premiumPrice: Number(candles[candles.length - 1]?.close) || undefined,
-                        signalPlan: chartSignalPlan,
+                      symbol: chartSymbol,
+                      datasource: String(datasource ?? ""),
+                      exchange: signalPublisher?.exchange || exchange,
+                      brokerSymbol: signalPublisher?.brokerSymbol || symbol,
+                      instrumentId: signalPublisher?.instrumentId,
+                      lotSize: signalPublisher?.lotSize,
+                      tickSize: signalPublisher?.tickSize,
+                      accountKey: signalPublisher?.accountKey || "primary",
+                      tradeMode: signalPublisher?.tradeMode ?? null,
+                      product: signalPublisher?.product || "MIS",
+                      tradable: !isDemoPreview && signalPublisher?.tradable !== false && !isPlainIndexChart,
+                      underlying: optionIdentity.underlying || underlying,
+                      expiry: optionIdentity.expiry || expiry,
+                      strike: optionIdentity.strike || strike,
+                      optionType: optionIdentity.optionType || optionType,
+                      isOptionChart: optionIdentity.isOptionChart,
+                      premiumPrice: Number(candles[candles.length - 1]?.close) || undefined,
+                      signalPlan: chartSignalPlan,
                     }}
-/>
-            </div>
-            </div>
-						</ChartErrorBoundary>
-					)
-				}
+                  />
+                </div>
+              </div>
+            </ChartErrorBoundary>
+          )
+        }
 
-            </div>
+      </div>
 
+    </div>
 
-
-        </div>
-
-    );
+  );
 
 }
 function sameCandles(a: object[], b: object[]) {

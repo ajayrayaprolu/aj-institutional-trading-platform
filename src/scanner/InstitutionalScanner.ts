@@ -1,13 +1,12 @@
-// File : src/scanner/InstitutionalScanner.ts
 import type {
   ScanResult
 }
-from "./ScannerTypes";
+  from "./ScannerTypes";
 
 import {
   AICandidateEngine
 }
-from "./AICandidateEngine";
+  from "./AICandidateEngine";
 
 export class InstitutionalScanner {
 

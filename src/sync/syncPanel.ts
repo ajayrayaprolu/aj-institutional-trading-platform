@@ -1,4 +1,3 @@
-// File : src/sync/syncPanel.ts
 export interface SyncPanelData {
 
   leftPrimary: string;

@@ -1,4 +1,3 @@
-// File : src/indicators/Openalgo/types.ts
 /** Array-based OHLCV interface for the OpenAlgo TypeScript port. */
 export interface OHLCV {
   open?: readonly number[];

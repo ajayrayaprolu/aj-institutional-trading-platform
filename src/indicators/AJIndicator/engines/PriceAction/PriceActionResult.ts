@@ -1,18 +1,14 @@
 /****************************************************************************************
- * File:
- * PriceActionResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/PriceAction/PriceActionResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Price Action Engine.
+ * Canonical output contract for the AJ Institutional Price Action Engine.
  *
  * This contract exposes raw institutional candle analytics only.
  * No confidence aggregation, trade qualification or execution
  * logic belongs in this file.
  *
- * AJ v2 Architecture
+ * AJ Institutional Architecture
  *
  * MarketState
  *      │
@@ -37,165 +33,145 @@
 
 export interface PriceActionResult {
 
-    //--------------------------------------------------
-    // CANDLE QUALITY
-    //--------------------------------------------------
+  // CANDLE QUALITY
 
-    strongBull: boolean;
+  strongBull: boolean;
 
-    strongBear: boolean;
+  strongBear: boolean;
 
-    weakBull: boolean;
+  weakBull: boolean;
 
-    weakBear: boolean;
+  weakBear: boolean;
 
-    neutral: boolean;
+  neutral: boolean;
 
-    candleQuality: number;
+  candleQuality: number;
 
-    confidence: number;
+  confidence: number;
 
-    //--------------------------------------------------
-    // BODY / WICK ANALYSIS
-    //--------------------------------------------------
+  // BODY / WICK ANALYSIS
 
-    bodyPercent: number;
+  bodyPercent: number;
 
-    upperWickPercent: number;
+  upperWickPercent: number;
 
-    lowerWickPercent: number;
+  lowerWickPercent: number;
 
-    bodyDominance: number;
+  bodyDominance: number;
 
-    wickDominance: number;
+  wickDominance: number;
 
-    longUpperWick: boolean;
+  longUpperWick: boolean;
 
-    longLowerWick: boolean;
+  longLowerWick: boolean;
 
-    balancedWick: boolean;
+  balancedWick: boolean;
 
-    exhaustionWick: boolean;
+  exhaustionWick: boolean;
 
-    //--------------------------------------------------
-    // CANDLE POSITION
-    //--------------------------------------------------
+  // CANDLE POSITION
 
-    closePosition: number;
+  closePosition: number;
 
-    openPosition: number;
+  openPosition: number;
 
-    relativeCandleSize: number;
+  relativeCandleSize: number;
 
-    averageCandleRatio: number;
+  averageCandleRatio: number;
 
-    //--------------------------------------------------
-    // REJECTION ANALYSIS
-    //--------------------------------------------------
+  // REJECTION ANALYSIS
 
-    bullishRejection: boolean;
+  bullishRejection: boolean;
 
-    bearishRejection: boolean;
+  bearishRejection: boolean;
 
-    doubleRejection: boolean;
+  doubleRejection: boolean;
 
-    tripleRejection: boolean;
+  tripleRejection: boolean;
 
-    //--------------------------------------------------
-    // CANDLE PATTERNS
-    //--------------------------------------------------
+  // CANDLE PATTERNS
 
-    bullishEngulfing: boolean;
+  bullishEngulfing: boolean;
 
-    bearishEngulfing: boolean;
+  bearishEngulfing: boolean;
 
-    pinBar: boolean;
+  pinBar: boolean;
 
-    hammer: boolean;
+  hammer: boolean;
 
-    invertedHammer: boolean;
+  invertedHammer: boolean;
 
-    shootingStar: boolean;
+  shootingStar: boolean;
 
-    doji: boolean;
+  doji: boolean;
 
-    insideBar: boolean;
+  insideBar: boolean;
 
-    outsideBar: boolean;
+  outsideBar: boolean;
 
-    //--------------------------------------------------
-    // VOLATILITY STRUCTURE
-    //--------------------------------------------------
+  // VOLATILITY STRUCTURE
 
-    compression: boolean;
+  compression: boolean;
 
-    tightRange: boolean;
+  tightRange: boolean;
 
-    atrCompression: boolean;
+  atrCompression: boolean;
 
-    expansion: boolean;
+  expansion: boolean;
 
-    impulseCandle: boolean;
+  impulseCandle: boolean;
 
-    expansionAfterCompression: boolean;
+  expansionAfterCompression: boolean;
 
-    expansionStrength: number;
+  expansionStrength: number;
 
-    //--------------------------------------------------
-    // REVERSAL EVIDENCE
-    //--------------------------------------------------
+  // REVERSAL EVIDENCE
 
-    bullishExhaustion: boolean;
+  bullishExhaustion: boolean;
 
-    bearishExhaustion: boolean;
+  bearishExhaustion: boolean;
 
-    buyingClimax: boolean;
+  buyingClimax: boolean;
 
-    sellingClimax: boolean;
+  sellingClimax: boolean;
 
-    //--------------------------------------------------
-    // PRICE ACTION CLASSIFICATION
-    //--------------------------------------------------
+  // PRICE ACTION CLASSIFICATION
 
-    marketBias:
-        | -1
-        | 0
-        | 1;
+  marketBias:
+  | -1
+  | 0
+  | 1;
 
-    priceActionState:
-        | "NEUTRAL"
-        | "BULLISH"
-        | "BEARISH"
-        | "COMPRESSION"
-        | "EXPANSION"
-        | "REVERSAL";
+  priceActionState:
+  | "NEUTRAL"
+  | "BULLISH"
+  | "BEARISH"
+  | "COMPRESSION"
+  | "EXPANSION"
+  | "REVERSAL";
 
-    dominantPattern:
-        | "NONE"
-        | "ENGULFING"
-        | "PINBAR"
-        | "HAMMER"
-        | "SHOOTING_STAR"
-        | "DOJI"
-        | "INSIDE_BAR"
-        | "OUTSIDE_BAR";
+  dominantPattern:
+  | "NONE"
+  | "ENGULFING"
+  | "PINBAR"
+  | "HAMMER"
+  | "SHOOTING_STAR"
+  | "DOJI"
+  | "INSIDE_BAR"
+  | "OUTSIDE_BAR";
 
-    //--------------------------------------------------
-    // ANALYTICS
-    //--------------------------------------------------
+  // ANALYTICS
 
-    momentumBodyPercent?: number;
+  momentumBodyPercent?: number;
 
-    rejectionStrength?: number;
+  rejectionStrength?: number;
 
-    expansionRatio?: number;
+  expansionRatio?: number;
 
-    compressionRatio?: number;
+  compressionRatio?: number;
 
-    //--------------------------------------------------
-    // FUTURE EXTENSIONS
-    //--------------------------------------------------
+  // FUTURE EXTENSIONS
 
-    notes?: string[];
+  notes?: string[];
 
 }

@@ -1,6 +1,3 @@
-// File : src/indicators/ADX/ADXTypes.ts
-// src/indicators/AJIndicator/authority/ADXTypes.ts
-
 export interface ADXInput {
   high: number;
   low: number;
@@ -38,4 +35,3 @@ export interface ADXInput {
   isBankNifty: boolean;
   isSensex: boolean;
 }
-

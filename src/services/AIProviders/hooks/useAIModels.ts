@@ -1,9 +1,3 @@
-//===============================================================
-// File: src\services\AIProviders\hooks\useAIModels.ts
-//===============================================================
-//===============================================================
-// File: src\services\AIProviders\hooks\useAIModels.ts
-//===============================================================
 import { useEffect, useState } from "react";
 import type { AIModel } from "../types/aiModeltypes";
 import { providerConfigService } from "../storage/providerConfigService";

@@ -1,4 +1,3 @@
-// File : src/scanner/smc/SMCScoringEngine.ts
 export class SMCScoringEngine {
 
   static calculate(

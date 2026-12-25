@@ -1,77 +1,59 @@
 //\src\indicators\AJIndicator\core\StateMachineResult.ts
-//======================================================
 // StateMachineResult.ts
 // Complete Replacement
 // Canonical State Machine Output Contract
-//======================================================
 
 import { EngineState } from "../core/EngineState";
 
 export interface StateMachineResult {
 
-    //--------------------------------------------------
-    // ROUTING
-    //--------------------------------------------------
+  // ROUTING
 
-    routeAISMC: boolean;
-    routeAI: boolean;
-    routeOriginal: boolean;
+  routeAISMC: boolean;
+  routeAI: boolean;
+  routeOriginal: boolean;
 
-    //--------------------------------------------------
-    // READINESS
-    //--------------------------------------------------
+  // READINESS
 
-    stateScanReady: boolean;
-    stateConfirmReady: boolean;
-    confirmEvent: boolean;
-    genericReady: boolean;
+  stateScanReady: boolean;
+  stateConfirmReady: boolean;
+  confirmEvent: boolean;
+  genericReady: boolean;
 
-    //--------------------------------------------------
-    // MARKET ROUTING
-    //--------------------------------------------------
+  // MARKET ROUTING
 
-    cryptoReady_SCAN: boolean;
-    cryptoReady_CONFIRM: boolean;
-    indiaReady_SCAN: boolean;
-    indiaReady_CONFIRM: boolean;
+  cryptoReady_SCAN: boolean;
+  cryptoReady_CONFIRM: boolean;
+  indiaReady_SCAN: boolean;
+  indiaReady_CONFIRM: boolean;
 
-    //--------------------------------------------------
-    // OPTION MIRROR
-    //--------------------------------------------------
+  // OPTION MIRROR
 
-    indexTradeRunning: boolean;
-    masterTradeMirror: boolean;
+  indexTradeRunning: boolean;
+  masterTradeMirror: boolean;
 
-    //--------------------------------------------------
-    // ENGINE STATE
-    //--------------------------------------------------
+  // ENGINE STATE
 
-    engineState: EngineState;
+  engineState: EngineState;
 
-    //--------------------------------------------------
-    // STATE MEMORY
-    //--------------------------------------------------
+  // STATE MEMORY
 
-    signalBar: number | null;
-    lastBias: number;
-    bias: number;
+  signalBar: number | null;
+  lastBias: number;
+  bias: number;
 
-    //--------------------------------------------------
-    // STATE TRANSITIONS
-    //--------------------------------------------------
+  // STATE TRANSITIONS
 
-    enteredScan: boolean;
-    enteredArmed: boolean;
-    enteredConfirmed: boolean;
-    enteredExecuted: boolean;
-    enteredManage: boolean;
-    enteredClosed: boolean;
+  enteredScan: boolean;
+  enteredArmed: boolean;
+  enteredConfirmed: boolean;
+  enteredExecuted: boolean;
+  enteredManage: boolean;
+  enteredClosed: boolean;
 
-    //--------------------------------------------------
-    // FINAL STATUS
-    //--------------------------------------------------
+  // FINAL STATUS
 
-    stateChanged: boolean;
-    readyForExecution: boolean;
+  stateChanged: boolean;
+  readyForExecution: boolean;
 
 }

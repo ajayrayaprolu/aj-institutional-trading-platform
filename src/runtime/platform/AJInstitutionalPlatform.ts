@@ -1,10 +1,5 @@
-//====================================================
-//src/runtime/platform/AJInstitutionalPlatform.ts
-//=====================================================
-
-import type {ScanResult} from "../../scanner/ScannerTypes";
-import {AIHost} from "../../scanner/AIHost";
-
+import type { ScanResult } from "../../scanner/ScannerTypes";
+import { AIHost } from "../../scanner/AIHost";
 
 export class AJInstitutionalPlatform {
 
@@ -15,14 +10,14 @@ export class AJInstitutionalPlatform {
     const ranked = AIHost.run(scans);
     const symbols =
       ranked
-        .slice(0,10)
+        .slice(0, 10)
         .map(
           x => x.symbol
         );
 
     const portfolio = {
-        symbols,
-        capital
+      symbols,
+      capital
     };
 
     return {
@@ -31,4 +26,3 @@ export class AJInstitutionalPlatform {
     };
   }
 }
-

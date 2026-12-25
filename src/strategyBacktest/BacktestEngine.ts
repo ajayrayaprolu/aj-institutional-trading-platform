@@ -1,9 +1,7 @@
-//================================
 // \src\strategyBacktest\BacktestEngine.ts
-//=================================
-import type {Signal} from "../runtime/signals/Signal";
-import type {Trade} from "./Trade";
-import {PerformanceMetrics} from "./PerformanceMetrics";
+import type { Signal } from "../runtime/signals/Signal";
+import type { Trade } from "./Trade";
+import { PerformanceMetrics } from "./PerformanceMetrics";
 
 export class BacktestEngine {
 

@@ -1,9 +1,5 @@
 /****************************************************************************************
- * File:
- * RuntimeEngine.ts
  *
- * Path:
- * src/runtime/RuntimeEngine.ts
  *
  * Purpose:
  * Central runtime orchestration engine for the AJ Institutional Trading Platform.
@@ -14,7 +10,6 @@
  * platform runtime model.
  *
  * Responsibilities:
- * -----------------
  * • Build the institutional runtime context.
  * • Construct the AJ Indicator execution payload.
  * • Execute the complete AJ Decision Engine pipeline.
@@ -32,7 +27,6 @@
  * Those responsibilities belong to the individual AJ engines.
  *
  * AJ Runtime Architecture
- * -----------------------
  *
  *                RuntimeContext
  *                       │
@@ -64,7 +58,6 @@
  *                RuntimeResult
  *
  * Design Principles:
- * ------------------
  * • Stateless orchestration.
  * • Modular institutional architecture.
  * • Single responsibility.
@@ -75,11 +68,9 @@
  * • Compile-time contract validation.
  *
  * Phase:
- * -------
  * Phase 15.5 – Runtime Integration Layer
  *
  * Future Enhancements:
- * --------------------
  * Phase 16:
  * • Dashboard synchronization.
  * • Visualization overlays.
@@ -95,8 +86,8 @@ import type { RuntimeResult } from "./RuntimeResult";
 import type { AJRuntimeContext } from "../indicators/AJIndicator/AJRuntimeContext";
 
 import type {
-    AJIndicatorPayload,
-    AJIndicatorResult
+  AJIndicatorPayload,
+  AJIndicatorResult
 } from "../indicators/AJIndicator/AJTypes";
 
 import { AJRuntimeContextBuilder } from "../indicators/AJIndicator/AJRuntimeContextBuilder";
@@ -104,188 +95,162 @@ import { AJPayloadBuilder } from "../indicators/AJIndicator/AJPayloadBuilder";
 import { AJRuntimeEngine } from "../indicators/AJIndicator/AJRuntimeEngine";
 import { AJDecisionEngine } from "../indicators/AJIndicator/AJDecisionEngine";
 
-//=================================================================================
 export class RuntimeEngine {
 
-    //--------------------------------------------------
-    // CORE PIPELINE ENGINE
-    //--------------------------------------------------
+  // CORE PIPELINE ENGINE
 
-    private readonly decisionEngine =
-        new AJDecisionEngine();
+  private readonly decisionEngine =
+    new AJDecisionEngine();
 
-    //--------------------------------------------------
-    // PRIMARY RUNTIME ENTRY POINT
-    //--------------------------------------------------
+  // PRIMARY RUNTIME ENTRY POINT
 
-    evaluate(
-        runtime: RuntimeContext
-    ): RuntimeResult {
+  evaluate(
+    runtime: RuntimeContext
+  ): RuntimeResult {
 
-        //--------------------------------------------------
-        // BUILD INSTITUTIONAL RUNTIME CONTEXT
-        //--------------------------------------------------
+    // BUILD INSTITUTIONAL RUNTIME CONTEXT
 
-        const ajRuntime: AJRuntimeContext =
-            AJRuntimeContextBuilder.build(
-                runtime
-            );
+    const ajRuntime: AJRuntimeContext =
+      AJRuntimeContextBuilder.build(
+        runtime
+      );
 
-        //--------------------------------------------------
-        // BUILD AJ EXECUTION PAYLOAD
-        //--------------------------------------------------
+    // BUILD AJ EXECUTION PAYLOAD
 
-        const payload: AJIndicatorPayload =
-            AJPayloadBuilder.build(
-                runtime,
-                ajRuntime
-            );
+    const payload: AJIndicatorPayload =
+      AJPayloadBuilder.build(
+        runtime,
+        ajRuntime
+      );
 
-        //--------------------------------------------------
-        // EXECUTE AJ DECISION PIPELINE
-        //--------------------------------------------------
+    // EXECUTE AJ DECISION PIPELINE
 
-        const indicatorResult: AJIndicatorResult =
-            this.decisionEngine.evaluate(
-                payload
-            );
+    const indicatorResult: AJIndicatorResult =
+      this.decisionEngine.evaluate(
+        payload
+      );
 
-        //--------------------------------------------------
-        // ADAPT PLATFORM RUNTIME RESULT
-        //--------------------------------------------------
+    // ADAPT PLATFORM RUNTIME RESULT
 
-        const runtimeResult: RuntimeResult =
-            AJRuntimeEngine.buildRuntimeResult(
-                runtime,
-                ajRuntime,
-                indicatorResult
-            );
-		
-		//--------------------------------------------------
-        // RETURN FINAL RESULT
-        //--------------------------------------------------
+    const runtimeResult: RuntimeResult =
+      AJRuntimeEngine.buildRuntimeResult(
+        runtime,
+        ajRuntime,
+        indicatorResult
+      );
 
-        return runtimeResult;
-    }
+    // RETURN FINAL RESULT
 
-    //--------------------------------------------------
-    // CONVENIENCE API
-    //--------------------------------------------------
+    return runtimeResult;
+  }
 
-    run(
-        runtime: RuntimeContext
-    ): RuntimeResult {
+  // CONVENIENCE API
 
-        return this.evaluate(runtime);
+  run(
+    runtime: RuntimeContext
+  ): RuntimeResult {
 
-    }
+    return this.evaluate(runtime);
 
-    //--------------------------------------------------
-    // PIPELINE API
-    //--------------------------------------------------
+  }
 
-    evaluateIndicator(
-        runtime: RuntimeContext
-    ): AJIndicatorResult {
+  // PIPELINE API
 
-        const ajRuntime: AJRuntimeContext =
-            AJRuntimeContextBuilder.build(
-                runtime
-            );
+  evaluateIndicator(
+    runtime: RuntimeContext
+  ): AJIndicatorResult {
 
-        const payload: AJIndicatorPayload =
-            AJPayloadBuilder.build(
-                runtime,
-                ajRuntime
-            );
+    const ajRuntime: AJRuntimeContext =
+      AJRuntimeContextBuilder.build(
+        runtime
+      );
 
-        const indicatorResult: AJIndicatorResult =
-            this.decisionEngine.evaluate(
-                payload
-            );return indicatorResult;
+    const payload: AJIndicatorPayload =
+      AJPayloadBuilder.build(
+        runtime,
+        ajRuntime
+      );
 
-    }
+    const indicatorResult: AJIndicatorResult =
+      this.decisionEngine.evaluate(
+        payload
+      ); return indicatorResult;
 
-    //--------------------------------------------------
-    // PAYLOAD API
-    //--------------------------------------------------
+  }
 
-    buildPayload(
-        runtime: RuntimeContext
-    ): AJIndicatorPayload {
+  // PAYLOAD API
 
-        const ajRuntime: AJRuntimeContext =
-            AJRuntimeContextBuilder.build(
-                runtime
-            );
+  buildPayload(
+    runtime: RuntimeContext
+  ): AJIndicatorPayload {
 
-        return AJPayloadBuilder.build(
-            runtime,
-            ajRuntime
-        );
+    const ajRuntime: AJRuntimeContext =
+      AJRuntimeContextBuilder.build(
+        runtime
+      );
 
-    }
-	//--------------------------------------------------
-    // AJ RUNTIME API
-    //--------------------------------------------------
+    return AJPayloadBuilder.build(
+      runtime,
+      ajRuntime
+    );
 
-    buildAJRuntime(
-        runtime: RuntimeContext
-    ): AJRuntimeContext {
+  }
+  // AJ RUNTIME API
 
-        return AJRuntimeContextBuilder.build(
-            runtime
-        );
+  buildAJRuntime(
+    runtime: RuntimeContext
+  ): AJRuntimeContext {
 
-    }
+    return AJRuntimeContextBuilder.build(
+      runtime
+    );
 
-    //--------------------------------------------------
-    // FULL PIPELINE EXECUTION API
-    //--------------------------------------------------
+  }
 
-    executePipeline(
-        runtime: RuntimeContext
-    ): {
-        ajRuntime: AJRuntimeContext;
-        payload: AJIndicatorPayload;
-        indicatorResult: AJIndicatorResult;
-        runtimeResult: RuntimeResult;
-    } {
+  // FULL PIPELINE EXECUTION API
 
-        const ajRuntime: AJRuntimeContext =
-            AJRuntimeContextBuilder.build(
-                runtime
-            );
+  executePipeline(
+    runtime: RuntimeContext
+  ): {
+    ajRuntime: AJRuntimeContext;
+    payload: AJIndicatorPayload;
+    indicatorResult: AJIndicatorResult;
+    runtimeResult: RuntimeResult;
+  } {
 
-        const payload: AJIndicatorPayload =
-            AJPayloadBuilder.build(
-                runtime,
-                ajRuntime
-            );
+    const ajRuntime: AJRuntimeContext =
+      AJRuntimeContextBuilder.build(
+        runtime
+      );
 
-        const indicatorResult: AJIndicatorResult =
-            this.decisionEngine.evaluate(
-                payload
-            );
+    const payload: AJIndicatorPayload =
+      AJPayloadBuilder.build(
+        runtime,
+        ajRuntime
+      );
 
-        const runtimeResult: RuntimeResult =
-            AJRuntimeEngine.buildRuntimeResult(
-                runtime,
-                ajRuntime,
-                indicatorResult
-            );return {
+    const indicatorResult: AJIndicatorResult =
+      this.decisionEngine.evaluate(
+        payload
+      );
 
-            ajRuntime,
+    const runtimeResult: RuntimeResult =
+      AJRuntimeEngine.buildRuntimeResult(
+        runtime,
+        ajRuntime,
+        indicatorResult
+      ); return {
 
-            payload,
+        ajRuntime,
 
-            indicatorResult,
+        payload,
 
-            runtimeResult
+        indicatorResult,
 
-        };
+        runtimeResult
 
-    }
+      };
+
+  }
 
 }
-

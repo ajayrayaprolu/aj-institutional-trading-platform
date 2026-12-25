@@ -1,6 +1,3 @@
-//================================
-// src/pages/BrokersIntegrationsPage.tsx
-//===================================
 import { callbackPlaceholder, loadCallbackDefaults } from "../utils/brokerCallbackRelay";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
@@ -25,7 +22,7 @@ import { useTheme } from "../theme/ThemeContext";
 import { connectPuterAccount, getPuterAuthStatus, signOutPuterAccount } from "../services/puterAI";
 import CustomAIProvidersPanel from "../components/CustomAIProvidersPanel";
 
-type ConfigKeyStatus = { configured?: boolean; saved?: boolean; source?: string };
+type ConfigKeyStatus = { configured?: boolean; saved?: boolean; source?: string; };
 type ConfigResponse = {
   success?: boolean;
   error?: string;
@@ -36,7 +33,7 @@ type ConfigResponse = {
   message?: string;
 };
 
-type FieldDefinition = { key: string; label: string; placeholder?: string; secret?: boolean };
+type FieldDefinition = { key: string; label: string; placeholder?: string; secret?: boolean; };
 
 type IntegrationDefinition = {
   id: string;
@@ -136,11 +133,11 @@ export default function BrokersIntegrationsPage() {
       id: string;
       name: string;
       enabled: boolean;
-      models: Array<{ id: string; name?: string; enabled?: boolean }>;
+      models: Array<{ id: string; name?: string; enabled?: boolean; }>;
     }>
   >([]);
   const [providerSources, setProviderSources] = useState<
-    Partial<Record<"openai" | "anthropic" | "gemini", { sourceId: string; model: string }>>
+    Partial<Record<"openai" | "anthropic" | "gemini", { sourceId: string; model: string; }>>
   >({});
   const [providerRoutingBusy, setProviderRoutingBusy] = useState(false);
   const [providerRoutingStatus, setProviderRoutingStatus] = useState("");
@@ -166,19 +163,19 @@ export default function BrokersIntegrationsPage() {
 
         const connections = Array.isArray(data.connections)
           ? data.connections.filter(
-              (item: unknown): item is Record<string, unknown> & { enabled: true } =>
-                typeof item === "object" &&
-                item !== null &&
-                "enabled" in item &&
-                item.enabled === true
-            )
+            (item: unknown): item is Record<string, unknown> & { enabled: true; } =>
+              typeof item === "object" &&
+              item !== null &&
+              "enabled" in item &&
+              item.enabled === true
+          )
           : [];
 
         setProviderRoutingConnections(connections);
         setProviderSources(
           data.providerSources &&
-          typeof data.providerSources === "object" &&
-          !Array.isArray(data.providerSources)
+            typeof data.providerSources === "object" &&
+            !Array.isArray(data.providerSources)
             ? data.providerSources
             : {}
         );
@@ -201,7 +198,7 @@ export default function BrokersIntegrationsPage() {
 
   function updateProviderMapping(
     providerId: "openai" | "anthropic" | "gemini",
-    mapping: { sourceId: string; model: string } | null
+    mapping: { sourceId: string; model: string; } | null
   ) {
     setProviderSources((current) => {
       const next = { ...current };
@@ -343,20 +340,18 @@ export default function BrokersIntegrationsPage() {
   // This is the current browser account status shown on this user's Integrations page.
   useEffect(() => { void refreshPuterStatus(); }, []);
 
-
-
   async function connectPuter() {
     if (puterConnecting || puterDisconnecting) return;
     setPuterConnecting(true);
     setError("");
-    
+
     try {
       await connectPuterAccount();
       // The SDK status is the source of truth; do not OR it with the sign-in result.
       const signedIn = await getPuterAuthStatus();
       setPuterConnected(signedIn);
       if (!signedIn) throw new Error("Puter sign-in window completed, but this AJ Institutional origin still reports signed out. Check the popup result and browser privacy settings, then retry.");
-      
+
     } catch (e) {
       setPuterConnected(false);
       setError(e instanceof Error ? e.message : "Unable to connect the Puter account.");
@@ -370,13 +365,13 @@ export default function BrokersIntegrationsPage() {
     if (puterDisconnecting || puterConnecting) return;
     setPuterDisconnecting(true);
     setError("");
-    
+
     try {
       await signOutPuterAccount();
       const signedIn = await getPuterAuthStatus();
       setPuterConnected(signedIn);
       if (signedIn) throw new Error("Puter sign-out was called, but the SDK still reports signed in.");
-      
+
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to sign out of Puter.");
       // Re-read state on error so the badge never pretends sign-out succeeded.
@@ -410,13 +405,13 @@ export default function BrokersIntegrationsPage() {
     );
     if (!Object.keys(values).length) {
       setError("Enter at least one value in this integration before saving. Blank fields keep existing credentials.");
-      
+
       return;
     }
 
     setSavingId(integration.id);
     setError("");
-    
+
     try {
       const response = await fetch("/api/config/brokers", {
         method: "PUT", credentials: "include",
@@ -439,19 +434,18 @@ export default function BrokersIntegrationsPage() {
     }
   }
 
-
   async function deleteIntegration(integration: IntegrationDefinition) {
     if (savingId) return;
     const configured = integration.fields.some((field) => statuses[field.key]?.configured);
     if (!configured) {
-      
+
       setError("");
       return;
     }
     if (!window.confirm(`Delete saved credentials for ${integration.name}? This only clears this account's saved configuration.`)) return;
     setSavingId(integration.id);
     setError("");
-    
+
     try {
       const response = await fetch("/api/config/brokers", {
         method: "DELETE",
@@ -468,7 +462,7 @@ export default function BrokersIntegrationsPage() {
         return next;
       });
       setExpandedId(null);
-      
+
     } catch (e) {
       setError(e instanceof Error ? e.message : `Unable to clear ${integration.name} credentials.`);
     } finally {
@@ -572,7 +566,7 @@ export default function BrokersIntegrationsPage() {
             ].map((account) => <article key={account.id} style={{ border: `1px solid ${colors.border}`, borderRadius: 17, padding: 14, background: colors.panelSolid, minWidth: 0, display: "flex", flexDirection: "column", height: "100%", boxSizing: "border-box" }}>
               <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                  <div style={{ width: 54, height: 54, flex: "0 0 54px", display: "grid", placeItems: "center", borderRadius: 16, color: account.accent, background: account.soft, border: `1px solid ${account.accent}75` }}>{account.id === "chatgpt" ? <svg width="34" height="34" viewBox="0 0 40 40" role="img" aria-label="OpenAI logo" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 5.5a8 8 0 0 1 7.1 4.3l2.5 4.3a8 8 0 0 1 0 8l-2.5 4.3a8 8 0 0 1-7.1 4.3 8 8 0 0 1-7.1-4.3l-2.5-4.3a8 8 0 0 1 0-8l2.5-4.3A8 8 0 0 1 20 5.5Z"/><path d="m16 8 8 4.6v9.1l-8 4.6-8-4.6v-9.1L16 8Zm8 4.6 8-4.6M24 21.7l8 4.6M16 26.3v8.2M8 12.6 1.5 8.9M8 21.7 1.5 25.4M16 8l-4-2.3" transform="translate(4 1) scale(.8)"/></svg> : <account.Icon size={34} strokeWidth={1.8} />}</div>
+                  <div style={{ width: 54, height: 54, flex: "0 0 54px", display: "grid", placeItems: "center", borderRadius: 16, color: account.accent, background: account.soft, border: `1px solid ${account.accent}75` }}>{account.id === "chatgpt" ? <svg width="34" height="34" viewBox="0 0 40 40" role="img" aria-label="OpenAI logo" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 5.5a8 8 0 0 1 7.1 4.3l2.5 4.3a8 8 0 0 1 0 8l-2.5 4.3a8 8 0 0 1-7.1 4.3 8 8 0 0 1-7.1-4.3l-2.5-4.3a8 8 0 0 1 0-8l2.5-4.3A8 8 0 0 1 20 5.5Z" /><path d="m16 8 8 4.6v9.1l-8 4.6-8-4.6v-9.1L16 8Zm8 4.6 8-4.6M24 21.7l8 4.6M16 26.3v8.2M8 12.6 1.5 8.9M8 21.7 1.5 25.4M16 8l-4-2.3" transform="translate(4 1) scale(.8)" /></svg> : <account.Icon size={34} strokeWidth={1.8} />}</div>
                   <div style={{ minWidth: 0 }}><h3 style={{ margin: "0 0 7px", fontSize: 19, lineHeight: 1.2 }}>{account.name}</h3><p style={{ margin: 0, color: colors.muted, fontSize: 12, lineHeight: 1.55 }}>{account.subtitle}</p></div>
                 </div>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 7, borderRadius: 999, padding: "8px 11px", fontSize: 11, fontWeight: 800, whiteSpace: "nowrap", color: account.status === "Connected" ? (light ? "#047857" : "#6ee7b7") : (light ? "#b91c1c" : "#f87171"), background: account.status === "Connected" ? (light ? "#ecfdf5" : "rgba(6,95,70,.2)") : (light ? "#fff1f2" : "rgba(127,29,29,.16)"), border: `1px solid ${account.status === "Connected" ? (light ? "#a7f3d0" : "rgba(52,211,153,.3)") : (light ? "#fecdd3" : "rgba(248,113,113,.2)")}` }}><span style={{ width: 8, height: 8, borderRadius: 99, background: account.status === "Connected" ? "#34d399" : "#f87171" }} />{account.status}</span>
@@ -586,7 +580,7 @@ export default function BrokersIntegrationsPage() {
                   const popup = window.open(url, name, "popup=yes,width=520,height=760,resizable=yes,scrollbars=yes");
                   if (!popup) { setError("The login popup was blocked. Allow popups for this site and try again."); return; }
                   setWebsiteLoginBusy(id);
-                  
+
                   const poll = window.setInterval(() => {
                     if (popup.closed) {
                       window.clearInterval(poll);
@@ -594,10 +588,10 @@ export default function BrokersIntegrationsPage() {
                       const confirmed = window.confirm(`Did you successfully sign in to ${account.name} in the popup?`);
                       if (confirmed) {
                         setWebsiteLoginStatus(previous => ({ ...previous, [id]: true }));
-                        
+
                       } else {
                         setWebsiteLoginStatus(previous => ({ ...previous, [id]: false }));
-                        
+
                       }
                     }
                   }, 500);
@@ -625,125 +619,125 @@ export default function BrokersIntegrationsPage() {
         </section>}
 
         {filter !== "broker" && <section style={{ margin: "16px 0", padding: 16, border: "1px solid var(--border, #29415f)", borderRadius: 12 }}>
-  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-    <div>
-      <h3 style={{ margin: "0 0 5px" }}>Provider-specific AI gateway routing</h3>
-      <p style={{ margin: 0, fontSize: 12, opacity: 0.75 }}>
-        Select Native API Key or an enabled custom gateway independently for each provider.
-      </p>
-    </div>
-    <button type="button" onClick={() => void saveProviderRouting()} disabled={providerRoutingBusy}
-      style={{ padding: "9px 14px", borderRadius: 8, cursor: providerRoutingBusy ? "wait" : "pointer" }}>
-      {providerRoutingBusy ? "Saving…" : "Save provider routing"}
-    </button>
-  </div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <div>
+              <h3 style={{ margin: "0 0 5px" }}>Provider-specific AI gateway routing</h3>
+              <p style={{ margin: 0, fontSize: 12, opacity: 0.75 }}>
+                Select Native API Key or an enabled custom gateway independently for each provider.
+              </p>
+            </div>
+            <button type="button" onClick={() => void saveProviderRouting()} disabled={providerRoutingBusy}
+              style={{ padding: "9px 14px", borderRadius: 8, cursor: providerRoutingBusy ? "wait" : "pointer" }}>
+              {providerRoutingBusy ? "Saving…" : "Save provider routing"}
+            </button>
+          </div>
 
-  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12, marginTop: 14 }}>
-    {(["openai", "anthropic", "gemini"] as const).map((providerId) => {
-      const mapping = providerSources[providerId];
-      const connection = providerRoutingConnections.find((item) => item.id === mapping?.sourceId);
-      const enabledModels = (connection?.models || []).filter((item) => item.enabled !== false);
-      const mode = mapping ? "gateway" : "native";
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12, marginTop: 14 }}>
+            {(["openai", "anthropic", "gemini"] as const).map((providerId) => {
+              const mapping = providerSources[providerId];
+              const connection = providerRoutingConnections.find((item) => item.id === mapping?.sourceId);
+              const enabledModels = (connection?.models || []).filter((item) => item.enabled !== false);
+              const mode = mapping ? "gateway" : "native";
 
-      return (
-        <div key={providerId} style={{ border: "1px solid var(--border, #29415f)", borderRadius: 9, padding: 12, minWidth: 0 }}>
-          <strong style={{ display: "block", marginBottom: 9 }}>
-            {providerId === "openai" ? "OpenAI" : providerId === "anthropic" ? "Anthropic" : "Gemini"}
-          </strong>
+              return (
+                <div key={providerId} style={{ border: "1px solid var(--border, #29415f)", borderRadius: 9, padding: 12, minWidth: 0 }}>
+                  <strong style={{ display: "block", marginBottom: 9 }}>
+                    {providerId === "openai" ? "OpenAI" : providerId === "anthropic" ? "Anthropic" : "Gemini"}
+                  </strong>
 
-          <label style={{ display: "block", fontSize: 12, marginBottom: 5 }}>Connection mode</label>
-          <select
-            value={mode}
-            onChange={(event) => {
-              if (event.target.value === "native") {
-                updateProviderMapping(providerId, null);
-                return;
-              }
+                  <label style={{ display: "block", fontSize: 12, marginBottom: 5 }}>Connection mode</label>
+                  <select
+                    value={mode}
+                    onChange={(event) => {
+                      if (event.target.value === "native") {
+                        updateProviderMapping(providerId, null);
+                        return;
+                      }
 
-              const firstConnection = providerRoutingConnections[0];
-              const firstModel = firstConnection?.models?.find((item) => item.enabled !== false);
-              if (!firstConnection || !firstModel) {
-                setProviderRoutingStatus("Enable a custom gateway and discover at least one enabled model first.");
-                return;
-              }
+                      const firstConnection = providerRoutingConnections[0];
+                      const firstModel = firstConnection?.models?.find((item) => item.enabled !== false);
+                      if (!firstConnection || !firstModel) {
+                        setProviderRoutingStatus("Enable a custom gateway and discover at least one enabled model first.");
+                        return;
+                      }
 
-              updateProviderMapping(providerId, {
-                sourceId: firstConnection.id,
-                model: firstModel.id,
-              });
-            }}
-            style={{ width: "100%", padding: 8, marginBottom: 9 }}
-          >
-            <option value="native">Native API Key</option>
-            <option value="gateway">Custom AI Gateway</option>
-          </select>
+                      updateProviderMapping(providerId, {
+                        sourceId: firstConnection.id,
+                        model: firstModel.id,
+                      });
+                    }}
+                    style={{ width: "100%", padding: 8, marginBottom: 9 }}
+                  >
+                    <option value="native">Native API Key</option>
+                    <option value="gateway">Custom AI Gateway</option>
+                  </select>
 
-          {mode === "gateway" && (
-            <>
-              <label style={{ display: "block", fontSize: 12, marginBottom: 5 }}>Gateway connection</label>
-              <select
-                value={mapping?.sourceId || ""}
-                onChange={(event) => {
-                  const selected = providerRoutingConnections.find((item) => item.id === event.target.value);
-                  const firstModel = selected?.models?.find((item) => item.enabled !== false);
-                  updateProviderMapping(providerId, selected && firstModel
-                    ? { sourceId: selected.id, model: firstModel.id }
-                    : null);
-                }}
-                style={{ width: "100%", padding: 8, marginBottom: 9 }}
-              >
-                {providerRoutingConnections.map((item) => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </select>
+                  {mode === "gateway" && (
+                    <>
+                      <label style={{ display: "block", fontSize: 12, marginBottom: 5 }}>Gateway connection</label>
+                      <select
+                        value={mapping?.sourceId || ""}
+                        onChange={(event) => {
+                          const selected = providerRoutingConnections.find((item) => item.id === event.target.value);
+                          const firstModel = selected?.models?.find((item) => item.enabled !== false);
+                          updateProviderMapping(providerId, selected && firstModel
+                            ? { sourceId: selected.id, model: firstModel.id }
+                            : null);
+                        }}
+                        style={{ width: "100%", padding: 8, marginBottom: 9 }}
+                      >
+                        {providerRoutingConnections.map((item) => (
+                          <option key={item.id} value={item.id}>{item.name}</option>
+                        ))}
+                      </select>
 
-              <label style={{ display: "block", fontSize: 12, marginBottom: 5 }}>Enabled model</label>
-              <select
-                value={mapping?.model || ""}
-                onChange={(event) => {
-                  if (mapping) updateProviderMapping(providerId, { ...mapping, model: event.target.value });
-                }}
-                style={{ width: "100%", padding: 8 }}
-                disabled={!connection || enabledModels.length === 0}
-              >
-                {enabledModels.map((item) => (
-                  <option key={item.id} value={item.id}>{item.name || item.id}</option>
-                ))}
-              </select>
+                      <label style={{ display: "block", fontSize: 12, marginBottom: 5 }}>Enabled model</label>
+                      <select
+                        value={mapping?.model || ""}
+                        onChange={(event) => {
+                          if (mapping) updateProviderMapping(providerId, { ...mapping, model: event.target.value });
+                        }}
+                        style={{ width: "100%", padding: 8 }}
+                        disabled={!connection || enabledModels.length === 0}
+                      >
+                        {enabledModels.map((item) => (
+                          <option key={item.id} value={item.id}>{item.name || item.id}</option>
+                        ))}
+                      </select>
 
-              {(!connection || enabledModels.length === 0) && (
-                <p style={{ fontSize: 11, color: "#d97706" }}>
-                  Select an enabled connection with at least one enabled discovered model.
-                </p>
-              )}
-            </>
+                      {(!connection || enabledModels.length === 0) && (
+                        <p style={{ fontSize: 11, color: "#d97706" }}>
+                          Select an enabled connection with at least one enabled discovered model.
+                        </p>
+                      )}
+                    </>
+                  )}
+
+                  <p style={{ fontSize: 11, opacity: 0.7, marginBottom: 0 }}>
+                    {mode === "native" ? "Uses the existing provider API-key configuration." : "Uses the selected gateway credential stored server-side."}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+
+          {providerRoutingStatus && (
+            <p
+              role="status"
+              style={{
+                marginBottom: 0,
+                marginTop: 10,
+                fontSize: 12,
+                color: providerRoutingStatus === "Provider-specific AI gateway routing saved."
+                  ? (light ? "#000000" : "#54e0b3")
+                  : undefined,
+                fontWeight: 400
+              }}
+            >
+              {providerRoutingStatus}
+            </p>
           )}
-
-          <p style={{ fontSize: 11, opacity: 0.7, marginBottom: 0 }}>
-            {mode === "native" ? "Uses the existing provider API-key configuration." : "Uses the selected gateway credential stored server-side."}
-          </p>
-        </div>
-      );
-    })}
-  </div>
-
-  {providerRoutingStatus && (
-    <p
-      role="status"
-      style={{
-        marginBottom: 0,
-        marginTop: 10,
-        fontSize: 12,
-        color: providerRoutingStatus === "Provider-specific AI gateway routing saved."
-          ? (light ? "#000000" : "#54e0b3")
-          : undefined,
-        fontWeight: 400
-      }}
-    >
-      {providerRoutingStatus}
-    </p>
-  )}
-</section>}
+        </section>}
         <CustomAIProvidersPanel />
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 315px), 1fr))", gap: 15, alignItems: "start" }}>
           {visible.map((item) => {
@@ -776,7 +770,7 @@ export default function BrokersIntegrationsPage() {
                       background: expanded ? (light ? "#f1f5f9" : "rgba(148,163,184,.1)") : colors.blueSoft,
                       borderColor: expanded ? colors.border : (light ? "#bfdbfe" : "rgba(96,165,250,.32)"),
                       color: expanded ? colors.text : colors.blue,
-                    }} onClick={() => { setError("");  setExpandedId(expanded ? null : item.id); }}>
+                    }} onClick={() => { setError(""); setExpandedId(expanded ? null : item.id); }}>
                       {expanded ? "Close" : "Configure"} <ChevronDown size={14} style={{ transform: expanded ? "rotate(180deg)" : undefined, transition: "transform .18s ease" }} />
                     </button>
                   </div>
@@ -815,35 +809,35 @@ export default function BrokersIntegrationsPage() {
                       });
                     }} disabled={savingId === item.id}>Clear draft</button>
                     <button
-  type="button"
-  style={{
-    ...styles.button,
-    background: item.accent,
-    color: "#07111f",
-    borderColor: item.accent,
-    opacity: savingId === item.id ? .7 : 1,
-  }}
-  onClick={() => void saveIntegration(item)}
-  disabled={savingId !== null || loading}
->
-  <Save size={14} /> {savingId === item.id ? "Saving…" : "Save configuration"}
-</button>
-{savedId === item.id && (
-  <span
-    role="status"
-    style={{
-      display: "inline-flex",
-      alignItems: "center",
-      gap: 5,
-      color: light ? "#047857" : "#6ee7b7",
-      fontSize: 11,
-      fontWeight: 800,
-      whiteSpace: "nowrap",
-    }}
-  >
-    <CheckCircle2 size={14} /> Saved
-  </span>
-)}
+                      type="button"
+                      style={{
+                        ...styles.button,
+                        background: item.accent,
+                        color: "#07111f",
+                        borderColor: item.accent,
+                        opacity: savingId === item.id ? .7 : 1,
+                      }}
+                      onClick={() => void saveIntegration(item)}
+                      disabled={savingId !== null || loading}
+                    >
+                      <Save size={14} /> {savingId === item.id ? "Saving…" : "Save configuration"}
+                    </button>
+                    {savedId === item.id && (
+                      <span
+                        role="status"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          color: light ? "#047857" : "#6ee7b7",
+                          fontSize: 11,
+                          fontWeight: 800,
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        <CheckCircle2 size={14} /> Saved
+                      </span>
+                    )}
                     <button type="button" style={{ ...styles.button, color: light ? "#b91c1c" : "#fca5a5" }} onClick={() => void deleteIntegration(item)} disabled={savingId !== null || loading || !item.fields.some((field) => statuses[field.key]?.configured)}>
                       <X size={14} /> Clear saved keys
                     </button>
@@ -865,4 +859,3 @@ export default function BrokersIntegrationsPage() {
     </main>
   );
 }
-

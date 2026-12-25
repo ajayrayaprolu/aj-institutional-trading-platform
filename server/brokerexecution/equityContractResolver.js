@@ -1,4 +1,3 @@
-// File : server/brokerexecution/equityContractResolver.js
 const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
 const EXCHANGES = new Set(["NSE", "BSE"]);
 
@@ -43,15 +42,17 @@ export function normalizeEquityContract(broker, row, requestedExchange) {
     quoteSymbol = symbol;
   }
   if (!BROKERS.has(name) || !EXCHANGES.has(exchange) || !symbol || !brokerSymbol || !quoteSymbol ||
-      !Number.isFinite(tickSize) || tickSize <= 0 ||
-      (name !== "fyers" && !instrumentId) || (name === "aliceblue" && !/^\d+$/.test(instrumentId))) {
+    !Number.isFinite(tickSize) || tickSize <= 0 ||
+    (name !== "fyers" && !instrumentId) || (name === "aliceblue" && !/^\d+$/.test(instrumentId))) {
     throw fail("EQUITY_CONTRACT_INVALID", `The ${name} equity master did not provide a complete broker-native contract identity.`);
   }
   if (row?.optionType || ["CE", "PE"].includes(String(row?.instrument_type ?? "").toUpperCase())) {
     throw fail("EQUITY_CONTRACT_INVALID", "An option contract cannot be used in the equity proposal workflow.");
   }
-  return { broker: name, symbol, exchange, brokerSymbol, instrumentId, quoteSymbol,
-    tickSize: Number.isFinite(tickSize) && tickSize > 0 ? tickSize : null };
+  return {
+    broker: name, symbol, exchange, brokerSymbol, instrumentId, quoteSymbol,
+    tickSize: Number.isFinite(tickSize) && tickSize > 0 ? tickSize : null
+  };
 }
 
 async function findBrokerMasterContract(broker, instrument, selectedSymbol, exchange) {

@@ -1,16 +1,11 @@
 /****************************************************************************************
- * File:
- * ExecutionTypes.ts
  *
- * Path:
- * src/runtime/execution/ExecutionTypes.ts
  *
- * AJ v2 - Execution Context Contract
+ * AJ Institutional - Execution Context Contract
  *
  * Purpose
- * -------
  * ExecutionTypes defines the canonical execution contracts used throughout
- * the AJ v2 Institutional Trading Framework.
+ * the AJ Institutional Institutional Trading Framework.
  *
  * This file provides the shared execution context exchanged between the
  * runtime, execution, lifecycle and trade management layers. It
@@ -22,7 +17,6 @@
  * lifecycle information and strategy configuration.
  *
  * Responsibilities
- * ----------------
  * • Define execution state contracts.
  * • Define position management metadata.
  * • Define execution price contracts.
@@ -39,7 +33,6 @@
  * • Provide immutable execution contracts.
  *
  * Functional Areas
- * ----------------
  *
  * Engine Context
  * • EngineState.
@@ -111,14 +104,12 @@
  * • Paper trading mode.
  *
  * Inputs
- * ------
  * ExecutionTypes does not consume runtime data.
  *
  * It defines shared contracts populated by the runtime and execution
  * pipeline.
  *
  * Outputs
- * -------
  * ExecutionTypes exports:
  *
  * Shared Runtime Contract
@@ -168,7 +159,6 @@
  * • Trading mode flags
  *
  * Upstream Dependencies
- * ---------------------
  * ExecutionContext is populated from outputs produced by:
  *
  * • RuntimeContextBuilder
@@ -182,7 +172,6 @@
  * • RuntimeExecutionEngine
  *
  * Downstream Consumers
- * --------------------
  * ExecutionContext is consumed by:
  *
  * • RuntimeExecutionEngine
@@ -196,7 +185,6 @@
  * • Runtime Dashboard
  *
  * Design Principles
- * -----------------
  * • Single Responsibility Principle.
  * • Contract-only implementation.
  * • Immutable execution context.
@@ -209,7 +197,7 @@
  * • Strongly typed runtime contract.
  * • Backward-compatible execution interface.
  *
- * AJ v2 Execution Pipeline
+ * AJ Institutional Execution Pipeline
  *
  * RuntimeContextBuilder
  *        │
@@ -247,7 +235,6 @@
  * ExitEngine
  *
  * Notes
- * -----
  * • ExecutionTypes defines execution contracts only.
  * • It performs no calculations.
  * • It performs no market analysis.
@@ -258,128 +245,100 @@
  * • It performs no position management.
  * • It transports execution state between runtime components.
  * • ExecutionContext represents the canonical execution transport contract
- *   used throughout the AJ v2 Institutional Trading Framework.
+ *   used throughout the AJ Institutional Institutional Trading Framework.
  ****************************************************************************************/
 
 import { EngineState } from "../../core/EngineState";
 
 export interface ExecutionContext {
 
-    //--------------------------------------------------
-    // ENGINE
-    //--------------------------------------------------
+  // ENGINE
 
-    state: EngineState;
-    tradeDir: number;
+  state: EngineState;
+  tradeDir: number;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  // POSITION
 
-    positionSize: number;
-    remainingPosition?: number;
+  positionSize: number;
+  remainingPosition?: number;
 
-    //--------------------------------------------------
-    // PRICES
-    //--------------------------------------------------
+  // PRICES
 
-    entryPrice: number;
-    currentPrice: number;
-    high: number;
-    low: number;
-    close?: number;
+  entryPrice: number;
+  currentPrice: number;
+  high: number;
+  low: number;
+  close?: number;
 
-    //--------------------------------------------------
-    // RISK
-    //--------------------------------------------------
+  // RISK
 
-    slPrice: number;
-    tp1: number;
-    tp2: number;
-    tp3: number;
+  slPrice: number;
+  tp1: number;
+  tp2: number;
+  tp3: number;
 
-    //--------------------------------------------------
-    // VOLATILITY
-    //--------------------------------------------------
+  // VOLATILITY
 
-    atr: number;
+  atr: number;
 
-    //--------------------------------------------------
-    // BREAKOUT
-    //--------------------------------------------------
+  // BREAKOUT
 
-    breakoutConfirmed?: boolean;
-    breakoutStrength?: number;
-    failedBreakout?: boolean;
+  breakoutConfirmed?: boolean;
+  breakoutStrength?: number;
+  failedBreakout?: boolean;
 
-    //--------------------------------------------------
-    // MARKET STRUCTURE
-    //--------------------------------------------------
+  // MARKET STRUCTURE
 
-    bosBull?: boolean;
-    bosBear?: boolean;
-    chochBull?: boolean;
-    chochBear?: boolean;
-    oppositeBos?: boolean;
-    oppositeChoch?: boolean;
+  bosBull?: boolean;
+  bosBear?: boolean;
+  chochBull?: boolean;
+  chochBear?: boolean;
+  oppositeBos?: boolean;
+  oppositeChoch?: boolean;
 
-    //--------------------------------------------------
-    // CVD
-    //--------------------------------------------------
+  // CVD
 
-    cvdBull?: boolean;
-    cvdBear?: boolean;
-    cvdStrength?: number;
+  cvdBull?: boolean;
+  cvdBear?: boolean;
+  cvdStrength?: number;
 
-    //--------------------------------------------------
-    // EMA / VWAP
-    //--------------------------------------------------
+  // EMA / VWAP
 
-    emaBull?: boolean;
-    emaBear?: boolean;
-    emaSlope?: number;
-    vwapBull?: boolean;
-    vwapBear?: boolean;
+  emaBull?: boolean;
+  emaBear?: boolean;
+  emaSlope?: number;
+  vwapBull?: boolean;
+  vwapBear?: boolean;
 
-    //--------------------------------------------------
-    // AI
-    //--------------------------------------------------
+  // AI
 
-    aiConfidence?: number;
-    institutionalScore?: number;
+  aiConfidence?: number;
+  institutionalScore?: number;
 
-    //--------------------------------------------------
-    // RE-ENTRY
-    //--------------------------------------------------
+  // RE-ENTRY
 
-    reEntryCount?: number;
-    reEntryCooldown?: number;
-    barsSinceExit?: number;
+  reEntryCount?: number;
+  reEntryCooldown?: number;
+  barsSinceExit?: number;
 
-    //--------------------------------------------------
-    // TRADE LIFECYCLE
-    //--------------------------------------------------
+  // TRADE LIFECYCLE
 
-    barsInTrade?: number;
-    maxHoldingBars?: number;
-    tradeAge?: number;
+  barsInTrade?: number;
+  maxHoldingBars?: number;
+  tradeAge?: number;
 
-    //--------------------------------------------------
-    // SESSION
-    //--------------------------------------------------
+  // SESSION
 
-    sessionHigh?: number;
-    sessionLow?: number;
-    dayHigh?: number;
-    dayLow?: number;
+  sessionHigh?: number;
+  sessionLow?: number;
+  dayHigh?: number;
+  dayLow?: number;
 
-    //--------------------------------------------------
-    // FLAGS
-    //--------------------------------------------------
+  // FLAGS
 
-    isOptionsTrade?: boolean;
-    isScalping?: boolean;
-    isSwingTrade?: boolean;
-    isPaperTrade?: boolean;
+  isOptionsTrade?: boolean;
+  isScalping?: boolean;
+  isSwingTrade?: boolean;
+  isPaperTrade?: boolean;
 
 }

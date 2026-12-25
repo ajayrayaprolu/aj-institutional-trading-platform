@@ -1,56 +1,46 @@
-//======================================================
-// server/zerodha/instruments/instruments.js
-//
 // Responsibilities
-//
 // ✓ Download Zerodha instrument master
 // ✓ Parse CSV
 // ✓ Build in-memory cache
 // ✓ Build fast lookup indexes
 // ✓ Load instrument cache from SQLite
 // ✓ No JSON file dependency
-//
-//======================================================
 
 import axios from "axios";
 
 import {
-    getAuthorizationHeader
+  getAuthorizationHeader
 } from "../token.js";
 
 import {
-    getInstrumentDatabase
+  getInstrumentDatabase
 } from "./InstrumentDatabase.js";
 
-//======================================================
 // CACHE
-//======================================================
 
 let instruments = [];
 
 const tokenIndex =
-    new Map();
+  new Map();
 
 const tradingSymbolIndex =
-    new Map();
+  new Map();
 
 const exchangeIndex =
-    new Map();
+  new Map();
 
 const exchangeTradingSymbolIndex =
-    new Map();
+  new Map();
 
-//======================================================
 // LOAD FROM SQLITE
-//======================================================
 
 function loadFromDatabase() {
 
-    const db =
-        getInstrumentDatabase();
+  const db =
+    getInstrumentDatabase();
 
-    const rows =
-        db.prepare(`
+  const rows =
+    db.prepare(`
             SELECT
                 exchange,
                 segment,
@@ -73,651 +63,606 @@ function loadFromDatabase() {
             ORDER BY id
         `).all();
 
-    instruments =
-        rows.map(
-            row => ({
+  instruments =
+    rows.map(
+      row => ({
 
-                instrument_token:
-                    row.token_identifier == null
-                        ? null
-                        : Number(
-                            row.token_identifier
-                        ),
+        instrument_token:
+          row.token_identifier == null
+            ? null
+            : Number(
+              row.token_identifier
+            ),
 
-                exchange_token:
-                    0,
+        exchange_token:
+          0,
 
-                tradingsymbol:
-                    row.trading_symbol,
+        tradingsymbol:
+          row.trading_symbol,
 
-                name:
-                    row.display_name ?? "",
+        name:
+          row.display_name ?? "",
 
-                exchange:
-                    row.exchange,
+        exchange:
+          row.exchange,
 
-                segment:
-                    row.segment,
+        segment:
+          row.segment,
 
-                instrument_type:
-                    row.instrument_type ?? "",
+        instrument_type:
+          row.instrument_type ?? "",
 
-                expiry:
-                    row.expiry ?? "",
+        expiry:
+          row.expiry ?? "",
 
-                strike:
-                    row.strike == null
-                        ? 0
-                        : Number(
-                            row.strike
-                        ),
+        strike:
+          row.strike == null
+            ? 0
+            : Number(
+              row.strike
+            ),
 
-                option_type:
-                    row.option_type ?? null,
+        option_type:
+          row.option_type ?? null,
 
-                tick_size:
-                    Number(row.tick_size) || 0,
+        tick_size:
+          Number(row.tick_size) || 0,
 
-                lot_size:
-                    Number(row.lot_size) || 0,
+        lot_size:
+          Number(row.lot_size) || 0,
 
-                underlying:
-                    row.underlying ?? "",
+        underlying:
+          row.underlying ?? "",
 
-                active_status:
-                    row.active_status
+        active_status:
+          row.active_status
 
-            })
-        );
-
-    buildIndexes();
-
-    console.log(
-        "[ZERODHA MASTER]",
-        "SQLite DB cache loaded:",
-        instruments.length
+      })
     );
 
-    return instruments.length;
+  buildIndexes();
+
+  console.log(
+    "[ZERODHA MASTER]",
+    "SQLite DB cache loaded:",
+    instruments.length
+  );
+
+  return instruments.length;
 }
 
-//======================================================
 // DOWNLOAD MASTER
-//======================================================
 
 export async function downloadInstruments(scope) {
 
-    console.log();
+  console.log();
 
-    console.log(
-        "======================================"
+  console.log(
+    "======================================"
+  );
+
+  console.log(
+    "ZERODHA MASTER CONTRACT DOWNLOAD"
+  );
+
+  console.log(
+    "======================================"
+  );
+
+  const response =
+    await axios.get(
+
+      "https://api.kite.trade/instruments",
+
+      {
+
+        headers:
+          getAuthorizationHeader(scope),
+
+        responseType:
+          "text",
+
+        timeout:
+          60000
+
+      }
+
     );
 
-    console.log(
-        "ZERODHA MASTER CONTRACT DOWNLOAD"
-    );
+  const csv = response.data;
 
-    console.log(
-        "======================================"
-    );
+  //    console.log(
+  //        "CSV Size:",
+  //        Math.round(
+  //            csv.length / 1024
+  //        ),
+  //        "KB"
+  //    );
 
-    const response =
-        await axios.get(
+  const parsedInstruments = parseCSV(csv);
 
-            "https://api.kite.trade/instruments",
+  // Never replace a usable in-memory master with an empty/invalid response.
+  if (!Array.isArray(parsedInstruments) || parsedInstruments.length === 0) {
+    throw new Error("Zerodha returned an empty instrument master; existing cache was retained.");
+  }
 
-            {
+  instruments = parsedInstruments;
+  buildIndexes();
 
-                headers:
-                    getAuthorizationHeader(scope),
+  //    console.log(
+  //        "Loaded:",
+  //        instruments.length,
+  //        "instruments"
+  //    );
 
-                responseType:
-                    "text",
+  //    console.log(
+  //        "======================================"
+  //    );
 
-                timeout:
-                    60000
+  //    console.log();
 
-            }
-
-        );
-
-    const csv = response.data;
-
-//    console.log(
-//        "CSV Size:",
-//        Math.round(
-//            csv.length / 1024
-//        ),
-//        "KB"
-//    );
-
-    const parsedInstruments = parseCSV(csv);
-
-    // Never replace a usable in-memory master with an empty/invalid response.
-    if (!Array.isArray(parsedInstruments) || parsedInstruments.length === 0) {
-        throw new Error("Zerodha returned an empty instrument master; existing cache was retained.");
-    }
-
-    instruments = parsedInstruments;
-    buildIndexes();
-
-//    console.log(
-//        "Loaded:",
-//        instruments.length,
-//        "instruments"
-//    );
-
-//    console.log(
-//        "======================================"
-//    );
-
-//    console.log();
-
-    return instruments;
+  return instruments;
 
 }
 
-//======================================================
 // CSV PARSER
-//======================================================
 
 function parseCSV(
-    csv
+  csv
 ) {
 
-    const rows =
-        csv
-            .trim()
-            .split(/\r?\n/);
+  const rows =
+    csv
+      .trim()
+      .split(/\r?\n/);
 
-    const headers =
-        rows[0]
-            .split(",");
+  const headers =
+    rows[0]
+      .split(",");
 
-    const output = [];
+  const output = [];
 
-    for (
+  for (
 
-        let i = 1;
+    let i = 1;
 
-        i < rows.length;
+    i < rows.length;
 
-        i++
+    i++
 
+  ) {
+
+    const cols =
+      rows[i]
+        .split(",");
+
+    const item = {};
+
+    headers.forEach(
+
+      (
+        h,
+        index
+      ) => {
+
+        item[h] =
+          cols[index];
+
+      }
+
+    );
+
+    // NUMBERS
+
+    item.instrument_token =
+      Number(
+        item.instrument_token
+      );
+
+    item.exchange_token =
+      Number(
+        item.exchange_token
+      );
+
+    item.tick_size =
+      Number(
+        item.tick_size
+      );
+
+    item.lot_size =
+      Number(
+        item.lot_size
+      );
+
+    if (
+      item.strike !== undefined &&
+      item.strike !== ""
     ) {
 
-        const cols =
-            rows[i]
-                .split(",");
-
-        const item = {};
-
-        headers.forEach(
-
-            (
-                h,
-                index
-            ) => {
-
-                item[h] =
-                    cols[index];
-
-            }
-
-        );
-
-        //--------------------------------------------------
-        // NUMBERS
-        //--------------------------------------------------
-
-        item.instrument_token =
-            Number(
-                item.instrument_token
-            );
-
-        item.exchange_token =
-            Number(
-                item.exchange_token
-            );
-
-        item.tick_size =
-            Number(
-                item.tick_size
-            );
-
-        item.lot_size =
-            Number(
-                item.lot_size
-            );
-
-        if (
-            item.strike !== undefined &&
-            item.strike !== ""
-        ) {
-
-            item.strike =
-                Number(
-                    item.strike
-                );
-
-        }
-
-        output.push(
-            item
+      item.strike =
+        Number(
+          item.strike
         );
 
     }
 
-    return output;
+    output.push(
+      item
+    );
+
+  }
+
+  return output;
 
 }
 
-//======================================================
 // BUILD LOOKUP INDEXES
-//======================================================
 
 function buildIndexes() {
 
-    tokenIndex.clear();
+  tokenIndex.clear();
 
-    tradingSymbolIndex.clear();
+  tradingSymbolIndex.clear();
 
-    exchangeIndex.clear();
+  exchangeIndex.clear();
 
-    exchangeTradingSymbolIndex.clear();
+  exchangeTradingSymbolIndex.clear();
 
-    for (
+  for (
 
-        const item
+    const item
 
-        of instruments
+    of instruments
 
+  ) {
+
+    // TOKEN
+
+    if (
+      item.instrument_token != null
     ) {
 
-        //--------------------------------------------------
-        // TOKEN
-        //--------------------------------------------------
+      tokenIndex.set(
 
-        if (
-            item.instrument_token != null
-        ) {
+        Number(
+          item.instrument_token
+        ),
 
-            tokenIndex.set(
+        item
 
-                Number(
-                    item.instrument_token
-                ),
-
-                item
-
-            );
-
-        }
-
-        //--------------------------------------------------
-        // SYMBOL
-        //--------------------------------------------------
-
-        const tradingSymbol =
-            String(
-                item.tradingsymbol ?? ""
-            ).toUpperCase();
-
-        if (tradingSymbol) {
-
-            tradingSymbolIndex.set(
-                tradingSymbol,
-                item
-            );
-
-        }
-
-        //--------------------------------------------------
-        // EXCHANGE
-        //--------------------------------------------------
-
-        const exchange =
-            String(
-                item.exchange ?? ""
-            ).toUpperCase();
-
-        if (
-            !exchangeIndex.has(
-                exchange
-            )
-        ) {
-
-            exchangeIndex.set(
-                exchange,
-                []
-            );
-
-        }
-
-        exchangeIndex
-            .get(
-                exchange
-            )
-            .push(item);
-
-        //--------------------------------------------------
-        // EXCHANGE + SYMBOL
-        //--------------------------------------------------
-
-        exchangeTradingSymbolIndex.set(
-
-            `${exchange}:${tradingSymbol}`,
-
-            item
-
-        );
+      );
 
     }
 
+    // SYMBOL
+
+    const tradingSymbol =
+      String(
+        item.tradingsymbol ?? ""
+      ).toUpperCase();
+
+    if (tradingSymbol) {
+
+      tradingSymbolIndex.set(
+        tradingSymbol,
+        item
+      );
+
+    }
+
+    // EXCHANGE
+
+    const exchange =
+      String(
+        item.exchange ?? ""
+      ).toUpperCase();
+
+    if (
+      !exchangeIndex.has(
+        exchange
+      )
+    ) {
+
+      exchangeIndex.set(
+        exchange,
+        []
+      );
+
+    }
+
+    exchangeIndex
+      .get(
+        exchange
+      )
+      .push(item);
+
+    // EXCHANGE + SYMBOL
+
+    exchangeTradingSymbolIndex.set(
+
+      `${exchange}:${tradingSymbol}`,
+
+      item
+
+    );
+
+  }
+
 }
 
-//======================================================
 // LOAD CACHE FROM SQLITE
-//======================================================
 
 export function loadCache() {
 
-    try {
+  try {
 
-        const count =
-            loadFromDatabase();
+    const count =
+      loadFromDatabase();
 
-        return count > 0;
+    return count > 0;
 
-    }
+  }
 
-    catch (error) {
+  catch (error) {
 
-        console.warn(
-            "[ZERODHA]",
-            "Unable to load SQLite DB cache:",
-            error?.message
-        );
+    console.warn(
+      "[ZERODHA]",
+      "Unable to load SQLite DB cache:",
+      error?.message
+    );
 
-        instruments = [];
+    instruments = [];
 
-        buildIndexes();
+    buildIndexes();
 
-        return false;
+    return false;
 
-    }
+  }
 
 }
 
-//======================================================
 // CACHE STATUS
-//======================================================
 
 export function instrumentCount() {
 
-    return instruments.length;
+  return instruments.length;
 
 }
 
 export function getAllInstruments() {
 
-    return instruments;
+  return instruments;
 
 }
 
-//======================================================
 // LOOKUP BY TOKEN
-//======================================================
 
 export function getByInstrumentToken(
-    instrumentToken
+  instrumentToken
 ) {
 
-    return (
+  return (
 
-        tokenIndex.get(
-            Number(instrumentToken)
-        )
+    tokenIndex.get(
+      Number(instrumentToken)
+    )
 
-        ||
+    ||
 
-        null
+    null
 
-    );
+  );
 
 }
 
-//======================================================
 // LOOKUP BY TRADING SYMBOL
-//======================================================
 
 export function getByTradingSymbol(
-    tradingSymbol
+  tradingSymbol
 ) {
 
-    return (
+  return (
 
-        tradingSymbolIndex.get(
+    tradingSymbolIndex.get(
 
-            String(tradingSymbol)
-                .toUpperCase()
+      String(tradingSymbol)
+        .toUpperCase()
 
-        )
+    )
 
-        ||
+    ||
 
-        null
+    null
 
-    );
+  );
 
 }
 
-//======================================================
 // LOOKUP BY EXCHANGE + SYMBOL
-//======================================================
 
 export function getInstrument(
 
-    exchange,
+  exchange,
 
-    tradingSymbol
+  tradingSymbol
 
 ) {
 
-    return (
+  return (
 
-        exchangeTradingSymbolIndex.get(
+    exchangeTradingSymbolIndex.get(
 
-            `${String(exchange).toUpperCase()}:${String(tradingSymbol).toUpperCase()}`
+      `${String(exchange).toUpperCase()}:${String(tradingSymbol).toUpperCase()}`
 
-        )
+    )
 
-        ||
+    ||
 
-        null
+    null
 
-    );
+  );
 
 }
 
-//======================================================
 // GET ALL IN EXCHANGE
-//======================================================
 
 export function getExchangeInstruments(
-    exchange
+  exchange
 ) {
 
-    return (
+  return (
 
-        exchangeIndex.get(
+    exchangeIndex.get(
 
-            String(exchange)
-                .toUpperCase()
+      String(exchange)
+        .toUpperCase()
 
-        )
+    )
 
-        ||
+    ||
 
-        []
+    []
 
-    );
+  );
 
 }
 
-//======================================================
 // SIMPLE TEXT SEARCH
-//======================================================
 
 export function searchInstrument(
-    keyword
+  keyword
 ) {
 
-    const text =
-        String(keyword)
-            .trim()
-            .toUpperCase();
+  const text =
+    String(keyword)
+      .trim()
+      .toUpperCase();
 
-    if (!text.length) {
+  if (!text.length) {
 
-        return [];
+    return [];
 
-    }
+  }
 
-    return instruments.filter(
+  return instruments.filter(
 
-        item =>
+    item =>
 
-            item.tradingsymbol
-                ?.toUpperCase()
-                .includes(text)
+      item.tradingsymbol
+        ?.toUpperCase()
+        .includes(text)
 
-            ||
+      ||
 
-            item.name
-                ?.toUpperCase()
-                .includes(text)
+      item.name
+        ?.toUpperCase()
+        .includes(text)
 
-            ||
+      ||
 
-            item.exchange
-                ?.toUpperCase()
-                .includes(text)
+      item.exchange
+        ?.toUpperCase()
+        .includes(text)
 
-    );
+  );
 
 }
 
-//======================================================
 // CACHE REFRESH
-//======================================================
 
 export async function refreshInstrumentCache(scope) {
 
-    console.log(
-        "[ZERODHA] Refreshing DB cache..."
-    );
+  console.log(
+    "[ZERODHA] Refreshing DB cache..."
+  );
 
-    return await downloadInstruments(scope);
+  return await downloadInstruments(scope);
 
 }
 
-//======================================================
 // INITIALIZE
-//
 // Order:
-//
 // 1. Load existing SQLite cache
 // 2. If SQLite cache missing/empty
 //    download from Zerodha
-//
-//======================================================
 
 export async function initializeInstrumentCache(scope = null) {
 
-    //--------------------------------------------------
-    // Existing SQLite cache?
-    //--------------------------------------------------
+  // Existing SQLite cache?
 
-    if (loadCache()) {
+  if (loadCache()) {
 
-        return;
+    return;
 
-    }
+  }
+
+  console.log(
+    "[ZERODHA] No local SQLite DB cache found."
+  );
+
+  // Startup has no authenticated account scope. Do not attempt an
+  // unscoped Kite request; the first successful login performs the download.
+  if (!scope) {
+    console.info("[ZERODHA] Instrument download deferred until an account logs in.");
+    return 0;
+  }
+
+  // Try download
+
+  try {
 
     console.log(
-        "[ZERODHA] No local SQLite DB cache found."
+      "[ZERODHA] Downloading master Contract DB..."
     );
 
-    // Startup has no authenticated account scope. Do not attempt an
-    // unscoped Kite request; the first successful login performs the download.
-    if (!scope) {
-        console.info("[ZERODHA] Instrument download deferred until an account logs in.");
-        return 0;
-    }
+    await downloadInstruments(scope);
 
-    //--------------------------------------------------
-    // Try download
-    //--------------------------------------------------
+  }
 
-    try {
+  catch (err) {
 
-        console.log(
-            "[ZERODHA] Downloading master Contract DB..."
-        );
+    console.warn(
+      "[ZERODHA] Instrument cache unavailable."
+    );
 
-        await downloadInstruments(scope);
+    console.warn(
+      "[ZERODHA] Server will continue without Zerodha instruments."
+    );
 
-    }
+    console.warn(
+      err.message
+    );
 
-    catch (err) {
-
-        console.warn(
-            "[ZERODHA] Instrument cache unavailable."
-        );
-
-        console.warn(
-            "[ZERODHA] Server will continue without Zerodha instruments."
-        );
-
-        console.warn(
-            err.message
-        );
-
-    }
+  }
 
 }
 
-//======================================================
 // DEFAULT EXPORT
-//======================================================
 
 export default {
 
-    initializeInstrumentCache,
+  initializeInstrumentCache,
 
-    refreshInstrumentCache,
+  refreshInstrumentCache,
 
-    downloadInstruments,
+  downloadInstruments,
 
-    loadCache,
+  loadCache,
 
-    instrumentCount,
+  instrumentCount,
 
-    getAllInstruments,
+  getAllInstruments,
 
-    getByInstrumentToken,
+  getByInstrumentToken,
 
-    getByTradingSymbol,
+  getByTradingSymbol,
 
-    getInstrument,
+  getInstrument,
 
-    getExchangeInstruments,
+  getExchangeInstruments,
 
-    searchInstrument
+  searchInstrument
 
 };
 
-//======================================================
 // END OF FILE
-//======================================================

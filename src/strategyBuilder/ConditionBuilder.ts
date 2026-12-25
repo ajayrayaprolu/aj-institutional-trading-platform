@@ -1,4 +1,3 @@
-// File : src/strategyBuilder/ConditionBuilder.ts
 export class ConditionBuilder {
 
   static EMACross() {

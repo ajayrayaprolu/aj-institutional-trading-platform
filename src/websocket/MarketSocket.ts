@@ -1,5 +1,4 @@
-// src/websocket/MarketSocket.ts
-// AJ_DIAG_20261104: adds reportMarketDiag() (browser -> backend log) and lifecycle reporting. Behaviour is otherwise unchanged.
+// adds reportMarketDiag() (browser -> backend log) and lifecycle reporting. Behaviour is otherwise unchanged.
 import { AJLoggingGate } from "@/indicators/AJIndicator/debug/AJLoggingGate";
 
 declare global {
@@ -8,8 +7,8 @@ declare global {
   }
 }
 
-export type MarketQuoteSubscription = { requestId: string; provider: string; symbol: string; exchange?: string; accountKey?: string };
-export type MarketQuote = { type: "quote"; requestId: string; provider: string; accountKey?: string; symbol: string; providerSymbol?: string; exchange?: string; ltp: number; price: number; timestamp: number; verified: true };
+export type MarketQuoteSubscription = { requestId: string; provider: string; symbol: string; exchange?: string; accountKey?: string; };
+export type MarketQuote = { type: "quote"; requestId: string; provider: string; accountKey?: string; symbol: string; providerSymbol?: string; exchange?: string; ltp: number; price: number; timestamp: number; verified: true; };
 
 type QuoteHandler = (quote: MarketQuote) => void;
 
@@ -74,7 +73,7 @@ export class MarketSocket {
         throw new Error(`WebSocket ticket request failed (${ticketResponse.status}).`);
       }
 
-      const payload = await ticketResponse.json() as { success?: boolean; ticket?: string };
+      const payload = await ticketResponse.json() as { success?: boolean; ticket?: string; };
       const ticket = String(payload?.ticket || "");
       if (payload?.success !== true || !/^[A-Za-z0-9_-]{40,60}$/.test(ticket)) {
         throw new Error("The server returned an invalid WebSocket ticket.");

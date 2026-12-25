@@ -1,4 +1,3 @@
-// File : server/fyers/token.js
 import { resolveBrokerCallbackUrl } from "../utils/publicOrigin.js";
 import { getSettings } from "../uiauth/sqliteUserSettings.js";
 import { getScopedBrokerSession, saveScopedBrokerSession, clearScopedBrokerSession } from "../brokerexecution/scopedBrokerSessions.js";
@@ -66,8 +65,10 @@ export function saveAccessToken(accessToken, extra = {}, scope) {
   if (!accessToken) throw new Error("[FYERS TOKEN] Cannot save an empty access token.");
   const previous = loadSession(s) || {};
   const now = new Date().toISOString();
-  return saveSession({ ...previous, ...extra, appId: getAppId(s) || previous.appId || "", accessToken,
-    generatedAt: now, lastRefreshAt: now, expiresAt: Date.now() + 23 * 60 * 60 * 1000 }, s);
+  return saveSession({
+    ...previous, ...extra, appId: getAppId(s) || previous.appId || "", accessToken,
+    generatedAt: now, lastRefreshAt: now, expiresAt: Date.now() + 23 * 60 * 60 * 1000
+  }, s);
 }
 export function getFullAccessToken(scope) {
   const s = requireScope(scope), appId = getAppId(s), accessToken = getAccessToken(s);
@@ -80,12 +81,16 @@ export function getTokenStatus(scope) {
   const rawExpiry = typeof session?.expiresAt === "number" ? session.expiresAt : Date.parse(session?.expiresAt ?? "");
   const generated = Date.parse(session?.lastRefreshAt || session?.generatedAt || "");
   const effectiveExpiry = Number.isFinite(rawExpiry) ? rawExpiry : (Number.isFinite(generated) ? generated + 23 * 60 * 60 * 1000 : 0);
-  return { provider: "fyers", configured: Boolean(getAppId(s) && getSecretId(s) && getRedirectUri(s)),
+  return {
+    provider: "fyers", configured: Boolean(getAppId(s) && getSecretId(s) && getRedirectUri(s)),
     loggedIn: Boolean(getAppId(s) && accessToken), appId: getAppId(s), hasAccessToken: Boolean(accessToken),
     hasRefreshToken: Boolean(session?.refreshToken), generatedAt: session?.generatedAt || null,
     lastRefreshAt: session?.lastRefreshAt || null, expiresAt: effectiveExpiry ? new Date(effectiveExpiry).toISOString() : null,
     minutesRemaining: accessToken && effectiveExpiry ? Math.max(0, Math.floor((effectiveExpiry - Date.now()) / 60000)) : 0,
-    lastAuthError: session?.lastAuthError || null };
+    lastAuthError: session?.lastAuthError || null
+  };
 }
-export default { loadSession, saveSession, clearSession, getSessionPath, getAppId, getSecretId, getRedirectUri,
-  getPin, getAccessToken, getRefreshToken, saveAccessToken, getFullAccessToken, isLoggedIn, getTokenStatus };
+export default {
+  loadSession, saveSession, clearSession, getSessionPath, getAppId, getSecretId, getRedirectUri,
+  getPin, getAccessToken, getRefreshToken, saveAccessToken, getFullAccessToken, isLoggedIn, getTokenStatus
+};

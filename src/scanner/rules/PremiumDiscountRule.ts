@@ -1,6 +1,5 @@
-// File : src/scanner/rules/PremiumDiscountRule.ts
 import type { Candle }
-from "../../types/Candle";
+  from "../../types/Candle";
 
 export function PremiumDiscountRule(
   candles: Candle[]
@@ -35,7 +34,7 @@ export function PremiumDiscountRule(
 
   const last =
     candles[
-      candles.length - 1
+    candles.length - 1
     ];
 
   if (

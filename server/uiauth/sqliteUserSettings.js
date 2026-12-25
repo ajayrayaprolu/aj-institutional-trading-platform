@@ -1,4 +1,3 @@
-// File : server/uiauth/sqliteUserSettings.js
 // SQLite-backed, encrypted user/tenant settings. Requires AJ_CONFIG_ENCRYPTION_KEY
 // as 64 hex chars (32 bytes) or base64 encoding of exactly 32 bytes.
 import path from 'node:path';
@@ -55,13 +54,13 @@ export function scopeForRequest(req, { allowPlatformSelection = false } = {}) {
   const dbi = database();
   let membership = user.tenantMembership || user.tenantMemberships?.[0] || null;
   if (!membership) {
-    try { membership = dbi.prepare(`SELECT m.tenant_id AS tenantId, m.role FROM aj_tenant_memberships m JOIN aj_tenants t ON t.id=m.tenant_id WHERE m.user_id=? AND m.status='active' AND t.status='active' ORDER BY m.created_at LIMIT 1`).get(userId) || null; } catch {}
+    try { membership = dbi.prepare(`SELECT m.tenant_id AS tenantId, m.role FROM aj_tenant_memberships m JOIN aj_tenants t ON t.id=m.tenant_id WHERE m.user_id=? AND m.status='active' AND t.status='active' ORDER BY m.created_at LIMIT 1`).get(userId) || null; } catch { }
   }
   let platformAdmin = String(user.role || '').toLowerCase() === 'admin';
   try {
     const role = dbi.prepare('SELECT role FROM aj_platform_roles WHERE user_id=?').get(userId)?.role;
-    if (['primary_admin','secondary_admin'].includes(String(role || '').toLowerCase())) platformAdmin = true;
-  } catch {}
+    if (['primary_admin', 'secondary_admin'].includes(String(role || '').toLowerCase())) platformAdmin = true;
+  } catch { }
   if (platformAdmin) {
     const requested = allowPlatformSelection ? String(req.query?.tenantId ?? req.body?.tenantId ?? '').trim() : '';
     return requested ? { type: 'tenant', id: requested } : { type: 'platform', id: 'platform' };

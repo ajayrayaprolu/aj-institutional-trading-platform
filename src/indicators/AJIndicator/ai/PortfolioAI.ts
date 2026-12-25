@@ -1,270 +1,231 @@
-// File : src/indicators/AJIndicator/ai/PortfolioAI.ts
-//======================================================
 // PortfolioAI.ts — Part 1
 // Phase 12 AI Layer
 // Portfolio Intelligence Engine
 // Converts portfolio + risk signals into AI allocation intent
-//======================================================
 
 import type { PortfolioEngineResult } from "../../../runtime/portfolio/PortfolioEngine";
 
 import type { AllocationSignal } from "../../../runtime/portfolio/AllocationTypes";
 
 import type { RiskAIResult } from "./RiskAI";
-//======================================================
 // PORTFOLIO AI RESULT
-//======================================================
 
 export interface PortfolioAIResult {
 
-    allocationBias: "AGGRESSIVE" | "MODERATE" | "CONSERVATIVE" | "DEFENSIVE";
+  allocationBias: "AGGRESSIVE" | "MODERATE" | "CONSERVATIVE" | "DEFENSIVE";
 
-    capitalDeployment: number;
+  capitalDeployment: number;
 
-    riskAppetite: number;
+  riskAppetite: number;
 
-    diversificationPreference: number;
+  diversificationPreference: number;
 
-    convictionScore: number;
+  convictionScore: number;
 
-    executionPriority: number;
+  executionPriority: number;
 
-    portfolioHealthScore: number;
+  portfolioHealthScore: number;
 
-    aiAllocationAllowed: boolean;
+  aiAllocationAllowed: boolean;
 
 }
 
-//======================================================
 // PORTFOLIO AI ENGINE
-//======================================================
 
 export class PortfolioAI {
 
-    //--------------------------------------------------
-    // CLAMP
-    //--------------------------------------------------
+  // CLAMP
 
-    protected static clamp(value: number, min: number, max: number): number {
-        return Math.max(min, Math.min(max, value));
-    }
+  protected static clamp(value: number, min: number, max: number): number {
+    return Math.max(min, Math.min(max, value));
+  }
 
-    //--------------------------------------------------
-    // PORTFOLIO HEALTH MODEL
-    //--------------------------------------------------
+  // PORTFOLIO HEALTH MODEL
 
-    protected static portfolioHealth(
-        portfolio: PortfolioEngineResult
-    ): number {
+  protected static portfolioHealth(
+    portfolio: PortfolioEngineResult
+  ): number {
 
-        const base =
-            portfolio.portfolioScore * 0.5 +
-            portfolio.safetyScore * 0.5;
+    const base =
+      portfolio.portfolioScore * 0.5 +
+      portfolio.safetyScore * 0.5;
 
-        return this.clamp(base, 0, 100);
-    }
+    return this.clamp(base, 0, 100);
+  }
 
-    //--------------------------------------------------
-    // RISK APPETITE MODEL
-    //--------------------------------------------------
+  // RISK APPETITE MODEL
 
-    protected static riskAppetite(
-        riskAI: RiskAIResult
-    ): number {
+  protected static riskAppetite(
+    riskAI: RiskAIResult
+  ): number {
 
-        return this.clamp(
-            100 - riskAI.riskScoreAI,
-            0,
-            100
-        );
-    }
+    return this.clamp(
+      100 - riskAI.riskScoreAI,
+      0,
+      100
+    );
+  }
 
-    //--------------------------------------------------
-    // CONVICTION MODEL
-    //--------------------------------------------------
+  // CONVICTION MODEL
 
-    protected static convictionScore(
-        portfolio: PortfolioEngineResult,
-        riskAI: RiskAIResult
-    ): number {
+  protected static convictionScore(
+    portfolio: PortfolioEngineResult,
+    riskAI: RiskAIResult
+  ): number {
 
-        const base =
-            portfolio.executionEligibility ? 60 : 30;
+    const base =
+      portfolio.executionEligibility ? 60 : 30;
 
-        const riskBonus =
-            riskAI.riskAdjustedAllowed ? 25 : 0;
+    const riskBonus =
+      riskAI.riskAdjustedAllowed ? 25 : 0;
 
-        const stabilityBonus =
-            100 - riskAI.volatilityStress;
+    const stabilityBonus =
+      100 - riskAI.volatilityStress;
 
-        return this.clamp(
-            base + riskBonus + (stabilityBonus * 0.2),
-            0,
-            100
-        );
-    }
+    return this.clamp(
+      base + riskBonus + (stabilityBonus * 0.2),
+      0,
+      100
+    );
+  }
 
-    //--------------------------------------------------
-    // ALLOCATION BIAS CLASSIFIER
-    //--------------------------------------------------
+  // ALLOCATION BIAS CLASSIFIER
 
-    protected static allocationBias(
-        health: number,
-        riskAppetite: number,
-        conviction: number
-    ): PortfolioAIResult["allocationBias"] {
+  protected static allocationBias(
+    health: number,
+    riskAppetite: number,
+    conviction: number
+  ): PortfolioAIResult["allocationBias"] {
 
-        const score = (health * 0.4) + (riskAppetite * 0.3) + (conviction * 0.3);
+    const score = (health * 0.4) + (riskAppetite * 0.3) + (conviction * 0.3);
 
-        if (score >= 75) return "AGGRESSIVE";
-        if (score >= 55) return "MODERATE";
-        if (score >= 35) return "CONSERVATIVE";
-        return "DEFENSIVE";
-    }
+    if (score >= 75) return "AGGRESSIVE";
+    if (score >= 55) return "MODERATE";
+    if (score >= 35) return "CONSERVATIVE";
+    return "DEFENSIVE";
+  }
 
-    //--------------------------------------------------
-    // MAIN ENGINE (Part 2 expands gating + deployment logic)
-    //--------------------------------------------------
+  // MAIN ENGINE (Part 2 expands gating + deployment logic)
 
-    static evaluate(
-        portfolio: PortfolioEngineResult,
-        riskAI: RiskAIResult,
-        _signal: AllocationSignal
-    ): PortfolioAIResult {
-        void _signal;
+  static evaluate(
+    portfolio: PortfolioEngineResult,
+    riskAI: RiskAIResult,
+    _signal: AllocationSignal
+  ): PortfolioAIResult {
+    void _signal;
 
-        const health = this.portfolioHealth(portfolio);
+    const health = this.portfolioHealth(portfolio);
 
-        const riskAppetite = this.riskAppetite(riskAI);
+    const riskAppetite = this.riskAppetite(riskAI);
 
-        const conviction = this.convictionScore(portfolio, riskAI);
+    const conviction = this.convictionScore(portfolio, riskAI);
 
-        const bias = this.allocationBias(health, riskAppetite, conviction);
+    const bias = this.allocationBias(health, riskAppetite, conviction);
 
-        //--------------------------------------------------
-        // CAPITAL DEPLOYMENT MODEL
-        //--------------------------------------------------
+    // CAPITAL DEPLOYMENT MODEL
 
-        const baseDeployment =
-            bias === "AGGRESSIVE" ? 90 :
-            bias === "MODERATE" ? 70 :
-            bias === "CONSERVATIVE" ? 45 : 20;
+    const baseDeployment =
+      bias === "AGGRESSIVE" ? 90 :
+        bias === "MODERATE" ? 70 :
+          bias === "CONSERVATIVE" ? 45 : 20;
 
-        const capitalDeployment =
-            this.clamp(
-                baseDeployment *
-                (conviction / 100),
-                0,
-                100
-            );
+    const capitalDeployment =
+      this.clamp(
+        baseDeployment *
+        (conviction / 100),
+        0,
+        100
+      );
 
-        //--------------------------------------------------
-        // OTHER METRICS (Part 2 refinement)
-        //--------------------------------------------------
+    // OTHER METRICS (Part 2 refinement)
 
-        const diversificationPreference = 0;
+    const diversificationPreference = 0;
 
-        const executionPriority = 0;
+    const executionPriority = 0;
 
-        const aiAllocationAllowed = false;
+    const aiAllocationAllowed = false;
 
-        return {
-            allocationBias: bias,
-            capitalDeployment,
-            riskAppetite,
-            diversificationPreference,
-            convictionScore: conviction,
-            executionPriority,
-            portfolioHealthScore: health,
-            aiAllocationAllowed
-        };
-    }
+    return {
+      allocationBias: bias,
+      capitalDeployment,
+      riskAppetite,
+      diversificationPreference,
+      convictionScore: conviction,
+      executionPriority,
+      portfolioHealthScore: health,
+      aiAllocationAllowed
+    };
+  }
 }
 
-//======================================================
 // PortfolioAI.ts — Part 2
 // Institutional Allocation Gate + Deployment Control
-//======================================================
 
-//======================================================
 // EXTENDED ENGINE
-//======================================================
 
 export class PortfolioAIExtended extends PortfolioAI {
 
-    //--------------------------------------------------
-    // DIVERSIFICATION MODEL
-    //--------------------------------------------------
+  // DIVERSIFICATION MODEL
 
-    private static diversificationPreference(
-        portfolio: PortfolioEngineResult,
-        riskAI: RiskAIResult
-    ): number {
+  private static diversificationPreference(
+    portfolio: PortfolioEngineResult,
+    riskAI: RiskAIResult
+  ): number {
 
-        const base =
-            (100 - portfolio.exposure.exposureRisk) * 0.5 +
-            (100 - riskAI.correlationStress) * 0.5;
+    const base =
+      (100 - portfolio.exposure.exposureRisk) * 0.5 +
+      (100 - riskAI.correlationStress) * 0.5;
 
-        return this.clamp(base, 0, 100);
-    }
+    return this.clamp(base, 0, 100);
+  }
 
-    //--------------------------------------------------
-    // EXECUTION PRIORITY MODEL
-    //--------------------------------------------------
+  // EXECUTION PRIORITY MODEL
 
-    private static executionPriority(
-        conviction: number,
-        riskAppetite: number
-    ): number {
+  private static executionPriority(
+    conviction: number,
+    riskAppetite: number
+  ): number {
 
-        return this.clamp(
-            (conviction * 0.6) + (riskAppetite * 0.4),
-            0,
-            100
-        );
-    }
+    return this.clamp(
+      (conviction * 0.6) + (riskAppetite * 0.4),
+      0,
+      100
+    );
+  }
 
-    //--------------------------------------------------
-    // FINAL GATE
-    //--------------------------------------------------
+  // FINAL GATE
 
-    static override evaluate(
-        portfolio: PortfolioEngineResult,
-        riskAI: RiskAIResult,
-        signal: AllocationSignal
-    ) {
+  static override evaluate(
+    portfolio: PortfolioEngineResult,
+    riskAI: RiskAIResult,
+    signal: AllocationSignal
+  ) {
 
-        const base = super.evaluate(portfolio, riskAI, signal);
+    const base = super.evaluate(portfolio, riskAI, signal);
 
-        //--------------------------------------------------
-        // FINAL METRICS
-        //--------------------------------------------------
+    // FINAL METRICS
 
-        const diversificationPreference =
-            this.diversificationPreference(portfolio, riskAI);
+    const diversificationPreference =
+      this.diversificationPreference(portfolio, riskAI);
 
-        const executionPriority =
-            this.executionPriority(base.convictionScore, base.riskAppetite);
+    const executionPriority =
+      this.executionPriority(base.convictionScore, base.riskAppetite);
 
-        //--------------------------------------------------
-        // ALLOCATION GATE
-        //--------------------------------------------------
+    // ALLOCATION GATE
 
-        const aiAllocationAllowed =
-            base.portfolioHealthScore >= 55 &&
-            base.convictionScore >= 50 &&
-            riskAI.riskAdjustedAllowed &&
-            executionPriority >= 50;
+    const aiAllocationAllowed =
+      base.portfolioHealthScore >= 55 &&
+      base.convictionScore >= 50 &&
+      riskAI.riskAdjustedAllowed &&
+      executionPriority >= 50;
 
-        //--------------------------------------------------
-        // FINAL ADJUSTMENT
-        //--------------------------------------------------
+    // FINAL ADJUSTMENT
 
-        return {
-            ...base,
-            diversificationPreference,
-            executionPriority,
-            aiAllocationAllowed
-        };
-    }
+    return {
+      ...base,
+      diversificationPreference,
+      executionPriority,
+      aiAllocationAllowed
+    };
+  }
 }

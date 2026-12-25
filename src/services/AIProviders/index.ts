@@ -1,6 +1,3 @@
-//==========================================================
-// File :src\services\AIProviders\index.ts
-//===========================================================
 export * from "./types/aiProtocoltypes";
 export * from "./types/aiModeltypes";
 export * from "./types/aiProvidertypes";

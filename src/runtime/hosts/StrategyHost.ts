@@ -1,9 +1,5 @@
 /****************************************************************************************
- * File:
- * StrategyHost.ts
  *
- * Path:
- * src/runtime/hosts/StrategyHost.ts
  *
  * Purpose:
  * Runtime host responsible for orchestrating the execution of the
@@ -14,7 +10,6 @@
  * the platform runtime and the institutional trading engines.
  *
  * Responsibilities:
- * -----------------
  * • Initialize runtime host resources.
  * • Execute the AJ indicator pipeline.
  * • Coordinate runtime lifecycle callbacks.
@@ -22,7 +17,6 @@
  * • Manage runtime initialization and shutdown.
  *
  * This host does NOT:
- * -------------------
  * • Calculate trading signals.
  * • Build runtime context.
  * • Perform market analysis.
@@ -55,7 +49,6 @@
  * ExecutionResult
  *
  * Design Principles:
- * ------------------
  * • Stateless orchestration.
  * • Lifecycle management.
  * • Platform-independent host.
@@ -63,11 +56,9 @@
  * • Extension-ready runtime.
  *
  * Phase:
- * -------
  * Phase 15.5 – Runtime Host Layer
  *
  * Future Enhancements:
- * --------------------
  * Phase 16:
  * • Portfolio synchronization.
  * • Dashboard notifications.
@@ -80,114 +71,90 @@ import type { RuntimeResult } from "../RuntimeResult";
 
 import { AJHost } from "../../indicators/AJIndicator/hosts";
 
-//======================================================
 // STRATEGY HOST
-//======================================================
 
 export class StrategyHost extends AJHost {
 
-    //--------------------------------------------------
-    // PORTFOLIO STATS
-    //--------------------------------------------------
+  // PORTFOLIO STATS
 
-    private activePositions = 0;
-    private closedPositions = 0;
-    private totalPnL = 0;
+  private activePositions = 0;
+  private closedPositions = 0;
+  private totalPnL = 0;
 
-    //--------------------------------------------------
-    // INITIALIZE
-    //--------------------------------------------------
+  // INITIALIZE
 
-    initialize(): void {
+  initialize(): void {
 
-        this.reset();
+    this.reset();
 
+  }
+
+  // SHUTDOWN
+
+  shutdown(): void {
+
+    this.reset();
+
+  }
+
+  // PROCESS BAR
+
+  processBar(
+    runtimeResult: RuntimeResult
+  ) {
+
+    const result =
+      this.execute(
+        runtimeResult
+      );
+
+    // Local portfolio bookkeeping
+    if (result.runtimePanel.executionAllowed) {
+      this.activePositions++;
     }
 
-    //--------------------------------------------------
-    // SHUTDOWN
-    //--------------------------------------------------
+    return result;
+  }
 
-    shutdown(): void {
+  // BEFORE
 
-        this.reset();
+  protected override beforeProcess(): void {
+    // Reserved for future portfolio synchronization
+  }
 
-    }
+  // AFTER
 
-    //--------------------------------------------------
-    // PROCESS BAR
-    //--------------------------------------------------
+  protected override afterProcess(): void {
 
-    processBar(
-        runtimeResult: RuntimeResult
-    ) {
-    
-        const result =
-            this.execute(
-                runtimeResult
-            );
-        
-        // Local portfolio bookkeeping
-        if (result.runtimePanel.executionAllowed) {
-            this.activePositions++;
-        }
-        
-        return result;
-    }
+    // Reserved for future portfolio synchronization
 
-    //--------------------------------------------------
-    // BEFORE
-    //--------------------------------------------------
+  }
 
-    protected override beforeProcess(): void {
-        // Reserved for future portfolio synchronization
-    }
+  // ACTIVE
 
-    //--------------------------------------------------
-    // AFTER
-    //--------------------------------------------------
+  getActivePositions(): number {
+    return this.activePositions;
+  }
 
-    protected override afterProcess(): void {
-    
-        //--------------------------------------------------
-        // Reserved for future portfolio synchronization
-        //--------------------------------------------------
-    
-    }
+  // CLOSED
 
-    //--------------------------------------------------
-    // ACTIVE
-    //--------------------------------------------------
+  getClosedPositions(): number {
+    return this.closedPositions;
+  }
 
-    getActivePositions(): number {
-        return this.activePositions;
-    }
+  // PNL
 
-    //--------------------------------------------------
-    // CLOSED
-    //--------------------------------------------------
+  getTotalPnL(): number {
+    return this.totalPnL;
+  }
 
-    getClosedPositions(): number {
-        return this.closedPositions;
-    }
+  // RESET
 
-    //--------------------------------------------------
-    // PNL
-    //--------------------------------------------------
-
-    getTotalPnL(): number {
-        return this.totalPnL;
-    }
-
-    //--------------------------------------------------
-    // RESET
-    //--------------------------------------------------
-
-    override reset(): void {
-        super.reset();
-        this.activePositions = 0;
-        this.closedPositions = 0;
-        this.totalPnL = 0;
-    }
+  override reset(): void {
+    super.reset();
+    this.activePositions = 0;
+    this.closedPositions = 0;
+    this.totalPnL = 0;
+  }
 
 }

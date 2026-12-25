@@ -1,8 +1,7 @@
-// File : src/runtime/types/Indicator.ts
 import type {
   Candle
 }
-from "../../types/Candle";
+  from "../../types/Candle";
 
 export interface Indicator {
 
@@ -23,4 +22,3 @@ export interface Indicator {
   }[];
 
 }
-

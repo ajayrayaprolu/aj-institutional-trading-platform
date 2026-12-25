@@ -1,10 +1,5 @@
-//======================================================
-// server/aliceblue/websocket.js
-//
 // Alice Blue Market Data WebSocket
-//
 // AJ Institutional Terminal
-//
 // Authentication:
 //   userSession
 //       ↓
@@ -13,1235 +8,1174 @@
 //   SHA256
 //       ↓
 //   susertoken
-//
 // WebSocket:
 //   wss://ws1.aliceblueonline.com/NorenWS/
-//
 // Authentication acknowledgement:
 //   {"t":"cf","k":"OK"}
-//
 // Market data:
 //   {"t":"tk", ...}
 //   {"t":"tf", ...}
-//
 // Subscription:
 //   {"k":"NSE|26000","t":"t"}
-//
 // Heartbeat:
 //   {"k":"","t":"h"}
 //   every 50 seconds
-//======================================================
 
 import crypto from "crypto";
 import WebSocket from "ws";
 import { logMarketDataEvent } from "../utils/AJMarketDataLogger.js";
 
 import {
-    loadSession,
-    getUserId,
-    getSessionId
+  loadSession,
+  getUserId,
+  getSessionId
 } from "./token.js";
 
-//======================================================
 // CONSTANTS
-//======================================================
 
 const WS_URL =
-    "wss://ws1.aliceblueonline.com/NorenWS/";
+  "wss://ws1.aliceblueonline.com/NorenWS/";
 
 const CREATE_WS_SESSION_URL =
-    "https://a3.aliceblueonline.com/open-api/od/v1/profile/createWsSess";
+  "https://a3.aliceblueonline.com/open-api/od/v1/profile/createWsSess";
 
 const RECONNECT_DELAY =
-    3000;
+  3000;
 
 const HEARTBEAT_INTERVAL =
-    50000;
+  50000;
 
-//======================================================
 // STATE
-//======================================================
 export function createAliceBlueWebSocket(scope) {
 
-    if (!scope?.tenantId || !scope?.userId) throw new Error("[ALICEBLUE WS] Authenticated tenant/user scope is required; unscoped sockets are disabled.");
-    scope = { ...scope, accountKey: String(scope.accountKey || "primary") };
-    const scopeKey = `${String(scope?.tenantId || "platform")}:${String(scope?.userId || "platform")}:${String(scope?.accountKey || "primary")}`;
+  if (!scope?.tenantId || !scope?.userId) throw new Error("[ALICEBLUE WS] Authenticated tenant/user scope is required; unscoped sockets are disabled.");
+  scope = { ...scope, accountKey: String(scope.accountKey || "primary") };
+  const scopeKey = `${String(scope?.tenantId || "platform")}:${String(scope?.userId || "platform")}:${String(scope?.accountKey || "primary")}`;
 
+  let ws = null;
 
-let ws = null;
+  let connected = false;
 
-let connected = false;
+  let connecting = false;
 
-let connecting = false;
+  let authenticated = false;
 
-let authenticated = false;
+  let wsSession = null;
 
-let wsSession = null;
+  let reconnectTimer = null;
 
-let reconnectTimer = null;
+  let heartbeatTimer = null;
 
-let heartbeatTimer = null;
+  let tickHandler = null;
 
-let tickHandler = null;
+  // SUBSCRIPTIONS
 
-//======================================================
-// SUBSCRIPTIONS
-//======================================================
-
-const subscriptions =
+  const subscriptions =
     new Set();
 
-const pendingSubscriptions =
+  const pendingSubscriptions =
     new Set();
 
-//======================================================
-// SHA256
-//======================================================
+  // SHA256
 
-function sha256(value) {
+  function sha256(value) {
 
     return crypto
-        .createHash("sha256")
-        .update(String(value))
-        .digest("hex");
+      .createHash("sha256")
+      .update(String(value))
+      .digest("hex");
 
-}
+  }
 
-//======================================================
-// DOUBLE SHA256
-//======================================================
+  // DOUBLE SHA256
 
-function doubleSha256(value) {
+  function doubleSha256(value) {
 
     return sha256(
-        sha256(value)
+      sha256(value)
     );
 
-}
+  }
 
-//======================================================
-// CREATE / VALIDATE WS SESSION
-//======================================================
+  // CREATE / VALIDATE WS SESSION
 
-async function createWsSession() {
+  async function createWsSession() {
 
     const session =
-        loadSession(scope);
+      loadSession(scope);
 
     const userId =
-        session?.userId ??
-        getUserId(scope);
+      session?.userId ??
+      getUserId(scope);
 
     const userSession =
-        session?.userSession ??
-        getSessionId(scope);
+      session?.userSession ??
+      getSessionId(scope);
 
     if (!userId) {
 
-        throw new Error(
-            "[ALICEBLUE WS] userId missing."
-        );
+      throw new Error(
+        "[ALICEBLUE WS] userId missing."
+      );
 
     }
 
     if (!userSession) {
 
-        throw new Error(
-            "[ALICEBLUE WS] userSession missing."
-        );
+      throw new Error(
+        "[ALICEBLUE WS] userSession missing."
+      );
 
     }
 
     console.log(
-        "[ALICEBLUE WS] Creating WebSocket session..."
+      "[ALICEBLUE WS] Creating WebSocket session..."
     );
 
     const response =
-        await fetch(
-            CREATE_WS_SESSION_URL,
-            {
-                method: "POST",
+      await fetch(
+        CREATE_WS_SESSION_URL,
+        {
+          method: "POST",
 
-                headers: {
+          headers: {
 
-                    "Content-Type":
-                        "application/json",
+            "Content-Type":
+              "application/json",
 
-                    "Authorization":
-                        `Bearer ${userSession}`
+            "Authorization":
+              `Bearer ${userSession}`
 
-                },
+          },
 
-                body:
-                    JSON.stringify({
+          body:
+            JSON.stringify({
 
-                        source:
-                            "API",
+              source:
+                "API",
 
-                        userId:
-                            String(userId)
+              userId:
+                String(userId)
 
-                    })
+            })
 
-            }
-        );
+        }
+      );
 
     const text =
-        await response.text();
+      await response.text();
 
     let data;
 
     try {
 
-        data =
-            JSON.parse(text);
+      data =
+        JSON.parse(text);
 
     }
     catch {
 
-        throw Object.assign(new Error("[ALICEBLUE WS] createWsSess returned a non-JSON response (HTTP " + response.status + "): " + String(text || "").slice(0, 160).replace(/[\r\n\t]+/g, " ")), {
-            code: "ALICEBLUE_WS_SESSION_NON_JSON",
-            httpStatus: response.status,
-            responsePreview: String(text || "").slice(0, 120).replace(/[\r\n\t]+/g, " ")
-        });
+      throw Object.assign(new Error("[ALICEBLUE WS] createWsSess returned a non-JSON response (HTTP " + response.status + "): " + String(text || "").slice(0, 160).replace(/[\r\n\t]+/g, " ")), {
+        code: "ALICEBLUE_WS_SESSION_NON_JSON",
+        httpStatus: response.status,
+        responsePreview: String(text || "").slice(0, 120).replace(/[\r\n\t]+/g, " ")
+      });
 
     }
 
     console.info("[ALICEBLUE WS] createWsSess response received.", {
-        httpStatus: response.status,
-        providerStatus: String(data?.status ?? data?.stat ?? "unknown").slice(0, 40),
-        hasWebSocketToken: Boolean(data?.result?.[0]?.susertoken || data?.susertoken || data?.result?.[0]?.token)
+      httpStatus: response.status,
+      providerStatus: String(data?.status ?? data?.stat ?? "unknown").slice(0, 40),
+      hasWebSocketToken: Boolean(data?.result?.[0]?.susertoken || data?.susertoken || data?.result?.[0]?.token)
     });
 
     if (!response.ok) {
 
-        throw new Error(
-            `[ALICEBLUE WS] createWsSess HTTP ${response.status}`
-        );
+      throw new Error(
+        `[ALICEBLUE WS] createWsSess HTTP ${response.status}`
+      );
 
     }
 
     const status =
-        String(
-            data?.status ??
-            data?.stat ??
-            ""
-        )
+      String(
+        data?.status ??
+        data?.stat ??
+        ""
+      )
         .trim()
         .toLowerCase();
 
     const resultStatus =
-        String(
-            data?.result?.[0]?.Status ??
-            ""
-        )
+      String(
+        data?.result?.[0]?.Status ??
+        ""
+      )
         .trim()
         .toUpperCase();
 
     if (
-        status !== "ok" &&
-        resultStatus !== "OK"
+      status !== "ok" &&
+      resultStatus !== "OK"
     ) {
 
-        throw new Error(
-            `[ALICEBLUE WS] createWsSess failed: ${JSON.stringify(data)}`
-        );
+      throw new Error(
+        `[ALICEBLUE WS] createWsSess failed: ${JSON.stringify(data)}`
+      );
 
     }
 
-    //==================================================
     // IMPORTANT
-    //
     // Current Alice Blue API does not return wsSess.
-    //
     // The WebSocket authentication uses the existing
     // User Session Id and hashes it twice.
-    //==================================================
 
     wsSession =
-        userSession;
+      userSession;
 
     console.log(
-        "[ALICEBLUE WS] WebSocket session validated."
+      "[ALICEBLUE WS] WebSocket session validated."
     );
 
     return wsSession;
 
-}
+  }
 
-//======================================================
-// BUILD AUTH MESSAGE
-//======================================================
+  // BUILD AUTH MESSAGE
 
-function buildAuthMessage() {
+  function buildAuthMessage() {
 
     const session =
-        loadSession(scope);
+      loadSession(scope);
 
     const userId =
-        session?.userId ??
-        getUserId(scope);
+      session?.userId ??
+      getUserId(scope);
 
     const clientId =
-        session?.clientId ??
-        userId;
+      session?.clientId ??
+      userId;
 
     if (!wsSession) {
 
-        throw new Error(
-            "[ALICEBLUE WS] WebSocket session missing."
-        );
+      throw new Error(
+        "[ALICEBLUE WS] WebSocket session missing."
+      );
 
     }
 
     const apiClientId =
-        `${clientId}_API`;
+      `${clientId}_API`;
 
     const auth = {
 
-        susertoken:
-            doubleSha256(
-                wsSession
-            ),
+      susertoken:
+        doubleSha256(
+          wsSession
+        ),
 
-        t:
-            "c",
+      t:
+        "c",
 
-        actid:
-            apiClientId,
+      actid:
+        apiClientId,
 
-        uid:
-            apiClientId,
+      uid:
+        apiClientId,
 
-        source:
-            "API"
+      source:
+        "API"
 
     };
 
     console.log(
-        "[ALICEBLUE WS] Authentication message prepared."
+      "[ALICEBLUE WS] Authentication message prepared."
     );
 
     return auth;
 
-}
+  }
 
-//======================================================
-// CONNECT
-//======================================================
+  // CONNECT
 
-async function connectAliceBlue() {
+  async function connectAliceBlue() {
 
     if (
-        connected ||
-        connecting
+      connected ||
+      connecting
     ) {
 
-        return;
+      return;
 
     }
 
     if (
-        ws &&
-        (
-            ws.readyState ===
-            WebSocket.OPEN ||
+      ws &&
+      (
+        ws.readyState ===
+        WebSocket.OPEN ||
 
-            ws.readyState ===
-            WebSocket.CONNECTING
-        )
+        ws.readyState ===
+        WebSocket.CONNECTING
+      )
     ) {
 
-        return;
+      return;
 
     }
 
     connecting =
-        true;
+      true;
 
     authenticated =
-        false;
+      false;
 
     try {
 
-        await createWsSession();
+      await createWsSession();
 
-        const auth =
-            buildAuthMessage();
+      const auth =
+        buildAuthMessage();
 
-        console.log(
-            "[ALICEBLUE WS] Opening socket..."
+      console.log(
+        "[ALICEBLUE WS] Opening socket..."
+      );
+
+      ws =
+        new WebSocket(
+          WS_URL
         );
 
-        ws =
-            new WebSocket(
-                WS_URL
-            );
+      ws.on(
+        "open",
+        () => {
 
-        ws.on(
-            "open",
-            () => {
+          console.log(
+            "[ALICEBLUE WS] Socket opened."
+          );
+          logMarketDataEvent("ALICEBLUE", "socket_open", { transport: "websocket" }, scope);
 
-                console.log(
-                    "[ALICEBLUE WS] Socket opened."
-                );
-                logMarketDataEvent("ALICEBLUE", "socket_open", { transport: "websocket" }, scope);
+          connecting =
+            false;
 
-                connecting =
-                    false;
+          connected =
+            true;
 
-                connected =
-                    true;
+          console.log(
+            "[ALICEBLUE WS] Sending authentication..."
+          );
 
-                console.log(
-                    "[ALICEBLUE WS] Sending authentication..."
-                );
+          ws.send(
+            JSON.stringify(
+              auth
+            )
+          );
 
-                ws.send(
-                    JSON.stringify(
-                        auth
-                    )
-                );
+        }
+      );
 
-            }
-        );
+      ws.on(
+        "message",
+        data => {
 
-        ws.on(
-            "message",
-            data => {
+          handleMessage(
+            data
+          );
 
-                handleMessage(
-                    data
-                );
+        }
+      );
 
-            }
-        );
+      ws.on(
+        "close",
+        (code, reason) => {
 
-        ws.on(
-            "close",
-            (code, reason) => {
+          connected =
+            false;
 
-                connected =
-                    false;
+          authenticated =
+            false;
 
-                authenticated =
-                    false;
+          connecting =
+            false;
 
-                connecting =
-                    false;
+          stopHeartbeat();
 
-                stopHeartbeat();
+          ws =
+            null;
 
-                ws =
-                    null;
+          // Preserve active subscriptions for the next authenticated socket.
+          for (const symbol of subscriptions) pendingSubscriptions.add(symbol);
+          subscriptions.clear();
+          logMarketDataEvent("ALICEBLUE", "disconnected", { transport: "websocket", code, reason: String(reason?.toString?.() ?? "").slice(0, 160) }, scope);
 
-                // Preserve active subscriptions for the next authenticated socket.
-                for (const symbol of subscriptions) pendingSubscriptions.add(symbol);
-                subscriptions.clear();
-                logMarketDataEvent("ALICEBLUE", "disconnected", { transport: "websocket", code, reason: String(reason?.toString?.() ?? "").slice(0, 160) }, scope);
+          console.warn(
+            "[ALICEBLUE WS] Closed:",
+            code,
+            reason?.toString?.() ?? ""
+          );
 
-                console.warn(
-                    "[ALICEBLUE WS] Closed:",
-                    code,
-                    reason?.toString?.() ?? ""
-                );
+          scheduleReconnect();
 
-                scheduleReconnect();
+        }
+      );
 
-            }
-        );
+      ws.on(
+        "error",
+        error => {
+          logMarketDataEvent("ALICEBLUE", "socket_error", { message: String(error?.message ?? error).slice(0, 240) }, scope);
 
-        ws.on(
-            "error",
-            error => {
-                logMarketDataEvent("ALICEBLUE", "socket_error", { message: String(error?.message ?? error).slice(0, 240) }, scope);
+          console.error(
+            "[ALICEBLUE WS] Error:",
+            error?.message ??
+            error
+          );
 
-                console.error(
-                    "[ALICEBLUE WS] Error:",
-                    error?.message ??
-                    error
-                );
-
-            }
-        );
+        }
+      );
 
     }
     catch (error) {
 
-        connecting =
-            false;
+      connecting =
+        false;
 
-        connected =
-            false;
+      connected =
+        false;
 
-        authenticated =
-            false;
+      authenticated =
+        false;
 
-        console.error(
-            "[ALICEBLUE WS] Connect failed:",
-            error?.message ??
-            error
-        );
+      console.error(
+        "[ALICEBLUE WS] Connect failed:",
+        error?.message ??
+        error
+      );
 
-        throw error;
+      throw error;
 
     }
 
-}
+  }
 
-//======================================================
-// MESSAGE
-//======================================================
+  // MESSAGE
 
-function handleMessage(data) {
+  function handleMessage(data) {
 
     let message;
 
     try {
 
-        const text =
-            Buffer
-                .from(data)
-                .toString();
+      const text =
+        Buffer
+          .from(data)
+          .toString();
 
-        message =
-            JSON.parse(
-                text
-            );
+      message =
+        JSON.parse(
+          text
+        );
 
     }
     catch (error) {
 
-        console.error(
-            "[ALICEBLUE WS] Invalid message:",
-            error?.message ??
-            error
-        );
+      console.error(
+        "[ALICEBLUE WS] Invalid message:",
+        error?.message ??
+        error
+      );
 
-        return;
+      return;
 
     }
 
-    //--------------------------------------------------
     // DEBUG
-    //--------------------------------------------------
 
     if (process.env.AJ_DEBUG_TICKS === "1" || !["tk", "tf", "dk", "df"].includes(message?.t)) console.log("[ALICEBLUE WS] MESSAGE:",
-        message
+      message
     );
 
-    //--------------------------------------------------
     // CONNECTION / AUTH ACK
-    //--------------------------------------------------
 
     if (
-        (message?.t === "cf" || message?.t === "ck")
+      (message?.t === "cf" || message?.t === "ck")
     ) {
 
-        const result =
-            String(
-                message?.k ?? message?.s ??
-                ""
-            )
-            .trim()
-            .toUpperCase();
+      const result =
+        String(
+          message?.k ?? message?.s ??
+          ""
+        )
+          .trim()
+          .toUpperCase();
 
-        if (
-            result === "OK"
-        ) {
+      if (
+        result === "OK"
+      ) {
 
-            authenticated =
-                true;
+        authenticated =
+          true;
 
-            connected =
-                true;
-            logMarketDataEvent("ALICEBLUE", "connected", { transport: "websocket" }, scope);
-            logMarketDataEvent("ALICEBLUE", "authenticated", { protocolAck: "cf/ck OK" }, scope);
+        connected =
+          true;
+        logMarketDataEvent("ALICEBLUE", "connected", { transport: "websocket" }, scope);
+        logMarketDataEvent("ALICEBLUE", "authenticated", { protocolAck: "cf/ck OK" }, scope);
 
-            console.log(
-                "[ALICEBLUE WS] Authentication successful."
-            );
+        console.log(
+          "[ALICEBLUE WS] Authentication successful."
+        );
 
-            startHeartbeat();
+        startHeartbeat();
 
-            flushSubscriptions();
+        flushSubscriptions();
 
-        }
-        else {
+      }
+      else {
 
-            authenticated =
-                false;
-            logMarketDataEvent("ALICEBLUE", "authentication_rejected", { result: String(result || "UNKNOWN").slice(0, 80) }, scope);
+        authenticated =
+          false;
+        logMarketDataEvent("ALICEBLUE", "authentication_rejected", { result: String(result || "UNKNOWN").slice(0, 80) }, scope);
 
-            console.error(
-                "[ALICEBLUE WS] Authentication FAILED:",
-                message
-            );
+        console.error(
+          "[ALICEBLUE WS] Authentication FAILED:",
+          message
+        );
 
-        }
+      }
 
-        return;
+      return;
 
     }
 
-    //--------------------------------------------------
     // MARKET DATA
-    //--------------------------------------------------
 
     if (
-        message?.t === "tk" ||
-        message?.t === "tf" ||
-        message?.t === "dk" ||
-        message?.t === "df"
+      message?.t === "tk" ||
+      message?.t === "tf" ||
+      message?.t === "dk" ||
+      message?.t === "df"
     ) {
 
-        const normalized =
-            normalizeTick(
-                message
-            );
+      const normalized =
+        normalizeTick(
+          message
+        );
 
-        if (normalized) {
-            normalized.scopeKey = scopeKey;
-            normalized.scope = { ...scope };
-        }
+      if (normalized) {
+        normalized.scopeKey = scopeKey;
+        normalized.scope = { ...scope };
+      }
 
-        if (
-            normalized &&
-            typeof tickHandler ===
-            "function"
-        ) {
+      if (
+        normalized &&
+        typeof tickHandler ===
+        "function"
+      ) {
 
-            tickHandler(
-                normalized
-            );
+        tickHandler(
+          normalized
+        );
 
-        }
+      }
 
-        return;
+      return;
 
     }
 
-}
+  }
 
-//======================================================
-// SUBSCRIBE
-//======================================================
+  // SUBSCRIBE
 
-async function subscribe(symbol) {
+  async function subscribe(symbol) {
 
     const value =
-        String(
-            symbol ??
-            ""
-        )
+      String(
+        symbol ??
+        ""
+      )
         .trim();
 
     if (!value) {
 
-        return;
+      return;
 
     }
 
     pendingSubscriptions.add(
-        value
+      value
     );
 
     console.log(
-        "[ALICEBLUE WS] Subscription queued:",
-        value
+      "[ALICEBLUE WS] Subscription queued:",
+      value
     );
 
-    //--------------------------------------------------
     // Not authenticated yet.
-    //
     // connectAliceBlue() will eventually receive
     // cf/OK and flush the pending subscription.
-    //--------------------------------------------------
 
     if (
-        !connected ||
-        !authenticated
+      !connected ||
+      !authenticated
     ) {
 
-        try {
+      try {
 
-            await connectAliceBlue();
+        await connectAliceBlue();
 
-        }
-        catch (error) {
+      }
+      catch (error) {
 
-            console.error(
-                "[ALICEBLUE WS] Subscription connection failed:",
-                error?.message ??
-                error
-            );
+        console.error(
+          "[ALICEBLUE WS] Subscription connection failed:",
+          error?.message ??
+          error
+        );
 
-        }
+      }
 
-        return;
+      return;
 
     }
 
     sendSubscription(
-        value
+      value
     );
 
-}
+  }
 
-//======================================================
-// SEND SUBSCRIPTION
-//======================================================
+  // SEND SUBSCRIPTION
 
-function sendSubscription(symbol) {
+  function sendSubscription(symbol) {
 
     if (
-        !ws ||
-        ws.readyState !==
-        WebSocket.OPEN ||
-        !authenticated
+      !ws ||
+      ws.readyState !==
+      WebSocket.OPEN ||
+      !authenticated
     ) {
 
-        return;
+      return;
 
     }
 
     const payload = {
 
-        k:
-            symbol,
+      k:
+        symbol,
 
-        t:
-            "t"
+      t:
+        "t"
 
     };
 
     console.log(
-        "[ALICEBLUE WS] SUBSCRIBE:",
-        JSON.stringify(
-            payload
-        )
+      "[ALICEBLUE WS] SUBSCRIBE:",
+      JSON.stringify(
+        payload
+      )
     );
 
     ws.send(
-        JSON.stringify(
-            payload
-        )
+      JSON.stringify(
+        payload
+      )
     );
     logMarketDataEvent("ALICEBLUE", "subscribe_sent", { subscription: payload?.k ?? null, mode: payload?.t ?? null }, scope);
 
     subscriptions.add(
-        symbol
+      symbol
     );
 
     pendingSubscriptions.delete(
-        symbol
+      symbol
     );
 
-}
+  }
 
-//======================================================
-// FLUSH SUBSCRIPTIONS
-//======================================================
+  // FLUSH SUBSCRIPTIONS
 
-function flushSubscriptions() {
+  function flushSubscriptions() {
 
     if (
-        !authenticated
+      !authenticated
     ) {
 
-        return;
+      return;
 
     }
 
     console.log(
-        "[ALICEBLUE WS] Flushing subscriptions:",
-        [
-            ...pendingSubscriptions
-        ]
+      "[ALICEBLUE WS] Flushing subscriptions:",
+      [
+        ...pendingSubscriptions
+      ]
     );
 
     for (
-        const symbol
-        of pendingSubscriptions
+      const symbol
+      of pendingSubscriptions
     ) {
 
-        sendSubscription(
-            symbol
-        );
+      sendSubscription(
+        symbol
+      );
 
     }
 
-}
+  }
 
-//======================================================
-// UNSUBSCRIBE
-//======================================================
+  // UNSUBSCRIBE
 
-async function unsubscribe(symbol) {
+  async function unsubscribe(symbol) {
 
     const value =
-        String(
-            symbol ??
-            ""
-        )
+      String(
+        symbol ??
+        ""
+      )
         .trim();
 
     if (!value) {
 
-        return;
+      return;
 
     }
 
     pendingSubscriptions.delete(
-        value
+      value
     );
 
     subscriptions.delete(
-        value
+      value
     );
 
     if (
-        !ws ||
-        ws.readyState !==
-        WebSocket.OPEN ||
-        !authenticated
+      !ws ||
+      ws.readyState !==
+      WebSocket.OPEN ||
+      !authenticated
     ) {
 
-        return;
+      return;
 
     }
 
     const payload = {
 
-        k:
-            value,
+      k:
+        value,
 
-        t:
-            "u"
+      t:
+        "u"
 
     };
 
     console.log(
-        "[ALICEBLUE WS] UNSUBSCRIBE:",
-        JSON.stringify(
-            payload
-        )
+      "[ALICEBLUE WS] UNSUBSCRIBE:",
+      JSON.stringify(
+        payload
+      )
     );
 
     ws.send(
-        JSON.stringify(
-            payload
-        )
+      JSON.stringify(
+        payload
+      )
     );
 
-}
+  }
 
-//======================================================
-// HEARTBEAT
-//======================================================
+  // HEARTBEAT
 
-function startHeartbeat() {
+  function startHeartbeat() {
 
     stopHeartbeat();
 
     heartbeatTimer =
-        setInterval(
-            () => {
+      setInterval(
+        () => {
 
-                if (
-                    !ws ||
-                    ws.readyState !==
-                    WebSocket.OPEN ||
-                    !authenticated
-                ) {
+          if (
+            !ws ||
+            ws.readyState !==
+            WebSocket.OPEN ||
+            !authenticated
+          ) {
 
-                    return;
+            return;
 
-                }
+          }
 
-                const payload = {
+          const payload = {
 
-                    k:
-                        "",
+            k:
+              "",
 
-                    t:
-                        "h"
+            t:
+              "h"
 
-                };
+          };
 
-                try {
+          try {
 
-                    ws.send(
-                        JSON.stringify(
-                            payload
-                        )
-                    );
+            ws.send(
+              JSON.stringify(
+                payload
+              )
+            );
 
-                    logMarketDataEvent("ALICEBLUE", "heartbeat_sent", {}, scope);
-                    console.log(
-                        "[ALICEBLUE WS] Heartbeat sent."
-                    );
+            logMarketDataEvent("ALICEBLUE", "heartbeat_sent", {}, scope);
+            console.log(
+              "[ALICEBLUE WS] Heartbeat sent."
+            );
 
-                }
-                catch (error) {
-                    logMarketDataEvent("ALICEBLUE", "heartbeat_failed", { message: String(error?.message ?? error).slice(0, 200) }, scope);
+          }
+          catch (error) {
+            logMarketDataEvent("ALICEBLUE", "heartbeat_failed", { message: String(error?.message ?? error).slice(0, 200) }, scope);
 
-                    console.error(
-                        "[ALICEBLUE WS] Heartbeat failed:",
-                        error?.message ??
-                        error
-                    );
+            console.error(
+              "[ALICEBLUE WS] Heartbeat failed:",
+              error?.message ??
+              error
+            );
 
-                }
+          }
 
-            },
-            HEARTBEAT_INTERVAL
-        );
+        },
+        HEARTBEAT_INTERVAL
+      );
 
-}
+  }
 
-//======================================================
-// STOP HEARTBEAT
-//======================================================
+  // STOP HEARTBEAT
 
-function stopHeartbeat() {
+  function stopHeartbeat() {
 
     if (
-        heartbeatTimer
+      heartbeatTimer
     ) {
 
-        clearInterval(
-            heartbeatTimer
-        );
+      clearInterval(
+        heartbeatTimer
+      );
 
-        heartbeatTimer =
-            null;
+      heartbeatTimer =
+        null;
 
     }
 
-}
+  }
 
-//======================================================
-// DISCONNECT
-//======================================================
+  // DISCONNECT
 
-async function disconnect() {
+  async function disconnect() {
 
     if (
-        reconnectTimer
+      reconnectTimer
     ) {
 
-        clearTimeout(
-            reconnectTimer
-        );
+      clearTimeout(
+        reconnectTimer
+      );
 
-        reconnectTimer =
-            null;
+      reconnectTimer =
+        null;
 
     }
 
     stopHeartbeat();
 
     connected =
-        false;
+      false;
 
     connecting =
-        false;
+      false;
 
     authenticated =
-        false;
+      false;
 
     wsSession =
-        null;
+      null;
 
     if (ws) {
 
-        try {
+      try {
 
-            ws.removeAllListeners();
+        ws.removeAllListeners();
 
-            ws.close();
+        ws.close();
 
-        }
-        catch {}
+      }
+      catch { }
 
     }
 
     ws =
-        null;
+      null;
 
     subscriptions.clear();
 
     pendingSubscriptions.clear();
 
-}
+  }
 
-//======================================================
-// RECONNECT
-//======================================================
+  // RECONNECT
 
-function scheduleReconnect() {
+  function scheduleReconnect() {
 
     if (
-        reconnectTimer ||
-        (pendingSubscriptions.size === 0 && subscriptions.size === 0)
+      reconnectTimer ||
+      (pendingSubscriptions.size === 0 && subscriptions.size === 0)
     ) {
 
-        return;
+      return;
 
     }
 
     logMarketDataEvent("ALICEBLUE", "reconnect_scheduled", {
-        delayMs: RECONNECT_DELAY, pendingSubscriptions: pendingSubscriptions.size
+      delayMs: RECONNECT_DELAY, pendingSubscriptions: pendingSubscriptions.size
     }, scope);
     reconnectTimer =
-        setTimeout(
-            async () => {
+      setTimeout(
+        async () => {
 
-                reconnectTimer =
-                    null;
+          reconnectTimer =
+            null;
 
-                try {
+          try {
 
-                    await connectAliceBlue();
+            await connectAliceBlue();
 
-                }
-                catch (error) {
+          }
+          catch (error) {
 
-                    console.error(
-                        "[ALICEBLUE WS] Reconnect failed:",
-                        error?.message ??
-                        error
-                    );
+            console.error(
+              "[ALICEBLUE WS] Reconnect failed:",
+              error?.message ??
+              error
+            );
 
-                }
+          }
 
-            },
-            RECONNECT_DELAY
-        );
+        },
+        RECONNECT_DELAY
+      );
 
-}
+  }
 
-//======================================================
-// TICK NORMALIZATION
-//======================================================
+  // TICK NORMALIZATION
 
-function normalizeExchange(value) {
+  function normalizeExchange(value) {
 
     const exchange = String(value ?? "").trim().toUpperCase();
 
     return exchange.replace(/_(?:CM|FO|IDX|INDEX)$/, "") || null;
 
-}
+  }
 
-function normalizeTick(message) {
+  function normalizeTick(message) {
 
     if (
-        !message ||
-        typeof message !==
-        "object"
+      !message ||
+      typeof message !==
+      "object"
     ) {
 
-        return null;
+      return null;
 
     }
 
     const price =
-        Number(
-            message?.lp ??
-            message?.ltp ??
-            message?.LTP ??
-            message?.price
-        );
+      Number(
+        message?.lp ??
+        message?.ltp ??
+        message?.LTP ??
+        message?.price
+      );
 
     const open =
-        Number(
-            message?.o
-        );
+      Number(
+        message?.o
+      );
 
     const high =
-        Number(
-            message?.h
-        );
+      Number(
+        message?.h
+      );
 
     const low =
-        Number(
-            message?.l
-        );
+      Number(
+        message?.l
+      );
 
     const close =
-        Number(
-            message?.c
-        );
+      Number(
+        message?.c
+      );
 
     const volume =
-        Number(
-            message?.v
-        );
+      Number(
+        message?.v
+      );
 
     const averagePrice =
-        Number(
-            message?.ap
-        );
+      Number(
+        message?.ap
+      );
 
     const bid =
-        Number(
-            message?.bp1
-        );
+      Number(
+        message?.bp1
+      );
 
     const ask =
-        Number(
-            message?.sp1
-        );
+      Number(
+        message?.sp1
+      );
 
     const timestamp =
-        Number(
-            message?.ft
-        );
+      Number(
+        message?.ft
+      );
 
     return {
 
-        feedSource:
-            "aliceblue",
+      feedSource:
+        "aliceblue",
 
-        provider:
-            "aliceblue",
+      provider:
+        "aliceblue",
 
-        exchange:
-            normalizeExchange(message?.e) ??
-            null,
+      exchange:
+        normalizeExchange(message?.e) ??
+        null,
 
-        token:
-            message?.tk ??
-            null,
+      token:
+        message?.tk ??
+        null,
 
-        symbol:
-            message?.ts ??
-            message?.symbol ??
-            null,
+      symbol:
+        message?.ts ??
+        message?.symbol ??
+        null,
 
-        providerSymbol:
-            message?.ts ??
-            message?.symbol ??
-            null,
+      providerSymbol:
+        message?.ts ??
+        message?.symbol ??
+        null,
 
-        tradable:
-            true,
+      tradable:
+        true,
 
-        ltp:
-            Number.isFinite(price)
-                ? price
-                : null,
+      ltp:
+        Number.isFinite(price)
+          ? price
+          : null,
 
-        lastPrice:
-            Number.isFinite(price)
-                ? price
-                : null,
+      lastPrice:
+        Number.isFinite(price)
+          ? price
+          : null,
 
-        open:
-            Number.isFinite(open)
-                ? open
-                : null,
+      open:
+        Number.isFinite(open)
+          ? open
+          : null,
 
-        high:
-            Number.isFinite(high)
-                ? high
-                : null,
+      high:
+        Number.isFinite(high)
+          ? high
+          : null,
 
-        low:
-            Number.isFinite(low)
-                ? low
-                : null,
+      low:
+        Number.isFinite(low)
+          ? low
+          : null,
 
-        close:
-            Number.isFinite(close)
-                ? close
-                : null,
+      close:
+        Number.isFinite(close)
+          ? close
+          : null,
 
-        volume:
-            Number.isFinite(volume)
-                ? volume
-                : 0,
+      volume:
+        Number.isFinite(volume)
+          ? volume
+          : 0,
 
-        averagePrice:
-            Number.isFinite(averagePrice)
-                ? averagePrice
-                : 0,
+      averagePrice:
+        Number.isFinite(averagePrice)
+          ? averagePrice
+          : 0,
 
-        bid:
-            Number.isFinite(bid)
-                ? bid
-                : null,
+      bid:
+        Number.isFinite(bid)
+          ? bid
+          : null,
 
-        ask:
-            Number.isFinite(ask)
-                ? ask
-                : null,
+      ask:
+        Number.isFinite(ask)
+          ? ask
+          : null,
 
-        timestamp:
-            Number.isFinite(timestamp)
-                ? timestamp * 1000
-                : Date.now(),
+      timestamp:
+        Number.isFinite(timestamp)
+          ? timestamp * 1000
+          : Date.now(),
 
-        raw:
-            message
+      raw:
+        message
 
     };
 
-}
+  }
 
-//======================================================
-// TICK HANDLER
-//======================================================
+  // TICK HANDLER
 
-function setTickHandler(handler) {
+  function setTickHandler(handler) {
 
     tickHandler =
-        typeof handler ===
+      typeof handler ===
         "function"
-            ? handler
-            : null;
+        ? handler
+        : null;
 
-}
+  }
 
-//======================================================
-// STATUS
-//======================================================
+  // STATUS
 
-function getStatus() {
+  function getStatus() {
 
     return {
 
-        connected,
+      connected,
 
-        connecting,
+      connecting,
 
-        authenticated,
-        reconnecting: Boolean(reconnectTimer),
-        reconnectDelayMs: reconnectTimer ? RECONNECT_DELAY : null,
+      authenticated,
+      reconnecting: Boolean(reconnectTimer),
+      reconnectDelayMs: reconnectTimer ? RECONNECT_DELAY : null,
 
-        subscriptions:
-            subscriptions.size,
+      subscriptions:
+        subscriptions.size,
 
-        pendingSubscriptions:
-            pendingSubscriptions.size,
+      pendingSubscriptions:
+        pendingSubscriptions.size,
 
-        subscribedSymbols:
-            [
-                ...subscriptions
-            ],
+      subscribedSymbols:
+        [
+          ...subscriptions
+        ],
 
-        pendingSymbols:
-            [
-                ...pendingSubscriptions
-            ]
+      pendingSymbols:
+        [
+          ...pendingSubscriptions
+        ]
 
     };
 
-}
+  }
 
-
-    return { connectAliceBlue, disconnect, subscribe, unsubscribe, setTickHandler, getStatus, scopeKey };
+  return { connectAliceBlue, disconnect, subscribe, unsubscribe, setTickHandler, getStatus, scopeKey };
 }
 
 // No process-global/default socket: every AliceBlue connection must be created

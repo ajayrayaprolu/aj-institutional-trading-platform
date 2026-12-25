@@ -1,48 +1,47 @@
-// File : src/findings/CriticalBugs.ts
 export const CriticalBugs = [
 
-{
+  {
     severity: "CRITICAL",
 
     title:
-    "EXECUTED requires lifecycle lock before entry",
+      "EXECUTED requires lifecycle lock before entry",
 
     evidence: [
 
-        "Section17 => EXECUTED created when !tradeLifecycleLocked",
+      "Section17 => EXECUTED created when !tradeLifecycleLocked",
 
-        "Section17A => strategy.entry requires tradeLifecycleLocked"
+      "Section17A => strategy.entry requires tradeLifecycleLocked"
     ]
-},
+  },
 
-{
+  {
     severity: "CRITICAL",
 
     title:
-    "No lifecycle assignment observed",
+      "No lifecycle assignment observed",
 
     evidence: [
 
-        "No tradeLifecycleLocked := true",
+      "No tradeLifecycleLocked := true",
 
-        "No tradeLifecycleLocked := false"
+      "No tradeLifecycleLocked := false"
     ]
-},
+  },
 
-{
+  {
     severity: "HIGH",
 
     title:
-    "Dashboard PnL may diverge from strategy report",
+      "Dashboard PnL may diverge from strategy report",
 
     evidence: [
 
-        "EntryPrice manually maintained",
+      "EntryPrice manually maintained",
 
-        "Risk manually maintained",
+      "Risk manually maintained",
 
-        "TP manually maintained"
+      "TP manually maintained"
     ]
-}
+  }
 
-]
+];

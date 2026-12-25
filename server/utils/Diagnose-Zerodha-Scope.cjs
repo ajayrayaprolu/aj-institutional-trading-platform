@@ -74,7 +74,7 @@ try {
     try {
       const brokers = JSON.parse(u?.brokers_json || "[]");
       assigned = assigned || brokers.includes("zerodha");
-    } catch {}
+    } catch { }
     report.push({
       tenantId, userId, email: u?.email || "(no matching auth user)",
       platformRole: u?.platform_role || null,
@@ -94,10 +94,10 @@ try {
   for (const u of sessions) {
     console.log(JSON.stringify({
       userId: u.id, email: u.email, platformRole: u.platform_role || null,
-      tenantId: u.tenant_id || (["primary_admin","secondary_admin"].includes(String(u.platform_role||"")) ? "platform" : null),
+      tenantId: u.tenant_id || (["primary_admin", "secondary_admin"].includes(String(u.platform_role || "")) ? "platform" : null),
       membership: u.membership_role || null,
-      zerodhaAssigned: ["primary_admin","secondary_admin"].includes(String(u.platform_role||"")) ||
-        (()=>{try{return JSON.parse(u.brokers_json||"[]").includes("zerodha")}catch{return false}})()
+      zerodhaAssigned: ["primary_admin", "secondary_admin"].includes(String(u.platform_role || "")) ||
+        (() => { try { return JSON.parse(u.brokers_json || "[]").includes("zerodha"); } catch { return false; } })()
     }));
   }
   console.log("\nZerodha gate rows grouped by exact tenant/user/account scope:");

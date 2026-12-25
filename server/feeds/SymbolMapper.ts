@@ -1,9 +1,7 @@
-//=======================================
 // .\server\feeds\SymbolMapper.ts
-//======================================
 
 import { SymbolRegistry }
-from "../config/SymbolRegistry";
+  from "../config/SymbolRegistry";
 
 export function mapSymbol(
   symbol: string,
@@ -12,7 +10,7 @@ export function mapSymbol(
 
   const item =
     SymbolRegistry[
-      symbol as keyof typeof SymbolRegistry
+    symbol as keyof typeof SymbolRegistry
     ];
 
   if (!item) {
@@ -24,7 +22,7 @@ export function mapSymbol(
 
   return (
     item[
-      key as keyof typeof item
+    key as keyof typeof item
     ] || symbol
   );
 }

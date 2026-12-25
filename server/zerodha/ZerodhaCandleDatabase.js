@@ -1,88 +1,78 @@
-//======================================================
-// server/zerodha/ZerodhaCandleDatabase.js
-//======================================================
-
 import fs from "fs";
 import path from "path";
 import Database from "better-sqlite3";
 
-//======================================================
 // DATABASE CONFIGURATION
-//======================================================
 
 const DATA_DIR = path.resolve(
-    process.cwd(),
-    "server",
-    "zerodha",
-    "data"
+  process.cwd(),
+  "server",
+  "zerodha",
+  "data"
 );
 
 const DATABASE_FILE = path.join(
-    DATA_DIR,
-    "zerodha-candle-cache.db"
+  DATA_DIR,
+  "zerodha-candle-cache.db"
 );
 
 const RETENTION_DAYS =
-    Math.max(
-        1,
-        Number(
-            process.env.ZERODHA_CANDLE_RETENTION_DAYS ?? 31
-        ) || 31
-    );
+  Math.max(
+    1,
+    Number(
+      process.env.ZERODHA_CANDLE_RETENTION_DAYS ?? 31
+    ) || 31
+  );
 
 const RETENTION_SECONDS =
-    RETENTION_DAYS * 24 * 60 * 60;
+  RETENTION_DAYS * 24 * 60 * 60;
 
 let db = null;
 let cleanupTimer = null;
 
-//======================================================
 // INTERNAL DATABASE INITIALIZATION
-//======================================================
 
 function initializeDatabase() {
 
-    if (db) {
-        return db;
-    }
-
-    fs.mkdirSync(
-        DATA_DIR,
-        {
-            recursive: true
-        }
-    );
-
-    db = new Database(
-        DATABASE_FILE
-    );
-
-    db.pragma(
-        "journal_mode = WAL"
-    );
-
-    db.pragma(
-        "synchronous = NORMAL"
-    );
-
-    db.pragma(
-        "busy_timeout = 5000"
-    );
-
-    migrateLegacySchema(db);
-
-    createSchema(db);
-
+  if (db) {
     return db;
+  }
+
+  fs.mkdirSync(
+    DATA_DIR,
+    {
+      recursive: true
+    }
+  );
+
+  db = new Database(
+    DATABASE_FILE
+  );
+
+  db.pragma(
+    "journal_mode = WAL"
+  );
+
+  db.pragma(
+    "synchronous = NORMAL"
+  );
+
+  db.pragma(
+    "busy_timeout = 5000"
+  );
+
+  migrateLegacySchema(db);
+
+  createSchema(db);
+
+  return db;
 }
 
-//======================================================
 // SCHEMA
-//======================================================
 
 function createSchema(database) {
 
-    database.exec(`
+  database.exec(`
         CREATE TABLE IF NOT EXISTS candles (
 
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -153,61 +143,50 @@ function createSchema(database) {
     `);
 }
 
-//======================================================
 // LEGACY SCHEMA MIGRATION
-//
-// Previous implementation used:
-//
-// candle_time TEXT
-//
-// New implementation uses:
-//
-// candle_time INTEGER
-//
-// Unix timestamp in seconds.
-//======================================================
+// Legacy schema migration: convert text timestamps to integer Unix seconds.
 
 function migrateLegacySchema(database) {
 
-    const table =
-        database
-            .prepare(`
+  const table =
+    database
+      .prepare(`
                 SELECT sql
                 FROM sqlite_master
                 WHERE type = 'table'
                   AND name = 'candles'
             `)
-            .get();
+      .get();
 
-    if (!table?.sql) {
-        return;
-    }
+  if (!table?.sql) {
+    return;
+  }
 
-    const schema =
-        String(table.sql).toLowerCase();
+  const schema =
+    String(table.sql).toLowerCase();
 
-    if (
-        !schema.includes(
-            "candle_time integer"
-        )
-    ) {
+  if (
+    !schema.includes(
+      "candle_time integer"
+    )
+  ) {
 
-//        console.log(
-//            "[ZERODHA CANDLE DB] Migrating candle_time to INTEGER..."
-//        );
+    //        console.log(
+    //            "[ZERODHA CANDLE DB] Migrating candle_time to INTEGER..."
+    //        );
 
-        database.transaction(() => {
+    database.transaction(() => {
 
-            database.exec(`
+      database.exec(`
                 ALTER TABLE candles
                 RENAME TO candles_legacy;
             `);
 
-            createSchema(database);
+      createSchema(database);
 
-            const legacyRows =
-                database
-                    .prepare(`
+      const legacyRows =
+        database
+          .prepare(`
                         SELECT
                             exchange,
                             instrument_token,
@@ -223,10 +202,10 @@ function migrateLegacySchema(database) {
                             last_updated
                         FROM candles_legacy
                     `)
-                    .all();
+          .all();
 
-            const insert =
-                database.prepare(`
+      const insert =
+        database.prepare(`
                     INSERT OR IGNORE INTO candles (
                         exchange,
                         instrument_token,
@@ -257,275 +236,267 @@ function migrateLegacySchema(database) {
                     )
                 `);
 
-            for (const row of legacyRows) {
+      for (const row of legacyRows) {
 
-                const timestamp =
-                    normalizeTimestamp(
-                        row.candle_time
-                    );
+        const timestamp =
+          normalizeTimestamp(
+            row.candle_time
+          );
 
-                if (
-                    !Number.isFinite(
-                        timestamp
-                    )
-                ) {
-                    continue;
-                }
+        if (
+          !Number.isFinite(
+            timestamp
+          )
+        ) {
+          continue;
+        }
 
-                insert.run({
+        insert.run({
 
-                    exchange:
-                        row.exchange,
+          exchange:
+            row.exchange,
 
-                    instrument_token:
-                        String(
-                            row.instrument_token
-                        ),
+          instrument_token:
+            String(
+              row.instrument_token
+            ),
 
-                    trading_symbol:
-                        row.trading_symbol,
+          trading_symbol:
+            row.trading_symbol,
 
-                    interval:
-                        row.interval,
+          interval:
+            row.interval,
 
-                    candle_time:
-                        timestamp,
+          candle_time:
+            timestamp,
 
-                    open:
-                        Number(row.open),
+          open:
+            Number(row.open),
 
-                    high:
-                        Number(row.high),
+          high:
+            Number(row.high),
 
-                    low:
-                        Number(row.low),
+          low:
+            Number(row.low),
 
-                    close:
-                        Number(row.close),
+          close:
+            Number(row.close),
 
-                    volume:
-                        row.volume == null
-                            ? null
-                            : Number(row.volume),
+          volume:
+            row.volume == null
+              ? null
+              : Number(row.volume),
 
-                    open_interest:
-                        row.open_interest == null
-                            ? null
-                            : Number(
-                                row.open_interest
-                            ),
+          open_interest:
+            row.open_interest == null
+              ? null
+              : Number(
+                row.open_interest
+              ),
 
-                    last_updated:
-                        row.last_updated
-                });
-            }
+          last_updated:
+            row.last_updated
+        });
+      }
 
-            database.exec(`
+      database.exec(`
                 DROP TABLE candles_legacy;
             `);
 
-        })();
+    })();
 
-//        console.log(
-//            "[ZERODHA CANDLE DB] candle_time migration completed."
-//        );
-    }
+    //        console.log(
+    //            "[ZERODHA CANDLE DB] candle_time migration completed."
+    //        );
+  }
 }
 
-//======================================================
 // TIMESTAMP NORMALIZATION
-//======================================================
 
 function normalizeTimestamp(value) {
 
-    if (
-        value === undefined ||
-        value === null
-    ) {
-        return NaN;
-    }
+  if (
+    value === undefined ||
+    value === null
+  ) {
+    return NaN;
+  }
+
+  if (
+    typeof value === "number"
+  ) {
 
     if (
-        typeof value === "number"
+      !Number.isFinite(value)
     ) {
-
-        if (
-            !Number.isFinite(value)
-        ) {
-            return NaN;
-        }
-
-        /*
-         * Support milliseconds if encountered.
-         */
-        if (value > 100000000000) {
-            return Math.floor(
-                value / 1000
-            );
-        }
-
-        return Math.floor(value);
+      return NaN;
     }
 
-    const text =
-        String(value).trim();
-
-    if (!text) {
-        return NaN;
+    /*
+     * Support milliseconds if encountered.
+     */
+    if (value > 100000000000) {
+      return Math.floor(
+        value / 1000
+      );
     }
 
-    const numeric =
-        Number(text);
+    return Math.floor(value);
+  }
+
+  const text =
+    String(value).trim();
+
+  if (!text) {
+    return NaN;
+  }
+
+  const numeric =
+    Number(text);
+
+  if (
+    Number.isFinite(numeric)
+  ) {
 
     if (
-        Number.isFinite(numeric)
+      numeric > 100000000000
     ) {
-
-        if (
-            numeric > 100000000000
-        ) {
-            return Math.floor(
-                numeric / 1000
-            );
-        }
-
-        return Math.floor(numeric);
+      return Math.floor(
+        numeric / 1000
+      );
     }
 
-    const parsed =
-        new Date(text).getTime();
+    return Math.floor(numeric);
+  }
 
-    if (
-        !Number.isFinite(parsed)
-    ) {
-        return NaN;
-    }
+  const parsed =
+    new Date(text).getTime();
 
-    return Math.floor(
-        parsed / 1000
-    );
+  if (
+    !Number.isFinite(parsed)
+  ) {
+    return NaN;
+  }
+
+  return Math.floor(
+    parsed / 1000
+  );
 }
 
-//======================================================
 // PUBLIC INITIALIZATION
-//======================================================
 
 export function initializeZerodhaCandleDatabase() {
 
-    const database =
-        initializeDatabase();
+  const database =
+    initializeDatabase();
 
-    cleanupOldCandles();
+  cleanupOldCandles();
 
-    if (!cleanupTimer) {
+  if (!cleanupTimer) {
 
-        cleanupTimer =
-            setInterval(
-                () => {
+    cleanupTimer =
+      setInterval(
+        () => {
 
-                    try {
+          try {
 
-                        cleanupOldCandles();
+            cleanupOldCandles();
 
-                    }
-                    catch (error) {
+          }
+          catch (error) {
 
-                        console.error(
-                            "[ZERODHA CANDLE DB] Retention cleanup failed:",
-                            error?.message ?? error
-                        );
-                    }
-
-                },
-                60 * 60 * 1000
+            console.error(
+              "[ZERODHA CANDLE DB] Retention cleanup failed:",
+              error?.message ?? error
             );
+          }
 
-        if (
-            cleanupTimer.unref
-        ) {
-            cleanupTimer.unref();
-        }
+        },
+        60 * 60 * 1000
+      );
+
+    if (
+      cleanupTimer.unref
+    ) {
+      cleanupTimer.unref();
     }
+  }
 
-    console.log(
-        "[ZERODHA CANDLE DB] SQLite initialized:",
-//        DATABASE_FILE,
-        "retentionDays:",
-        RETENTION_DAYS
-    );
+  console.log(
+    "[ZERODHA CANDLE DB] SQLite initialized:",
+    //        DATABASE_FILE,
+    "retentionDays:",
+    RETENTION_DAYS
+  );
 
-    return database;
+  return database;
 }
 
-//======================================================
 // GET DATABASE
-//======================================================
 
 export function getZerodhaCandleDatabase() {
 
-    return initializeDatabase();
+  return initializeDatabase();
 }
 
-//======================================================
 // UPSERT SINGLE CANDLE
-//======================================================
 
 export function upsertCandle(candle) {
 
-    if (!candle) {
-        return 0;
-    }
+  if (!candle) {
+    return 0;
+  }
 
-    const database =
-        initializeDatabase();
+  const database =
+    initializeDatabase();
 
-    const instrumentToken =
-        String(
-            candle.instrument_token ?? ""
-        ).trim();
+  const instrumentToken =
+    String(
+      candle.instrument_token ?? ""
+    ).trim();
 
-    const interval =
-        String(
-            candle.interval ?? ""
-        ).trim();
+  const interval =
+    String(
+      candle.interval ?? ""
+    ).trim();
 
-    const candleTime =
-        normalizeTimestamp(
-            candle.candle_time ??
-            candle.time
-        );
+  const candleTime =
+    normalizeTimestamp(
+      candle.candle_time ??
+      candle.time
+    );
 
-    if (
-        !instrumentToken ||
-        !interval ||
-        !Number.isFinite(candleTime)
-    ) {
-        return 0;
-    }
+  if (
+    !instrumentToken ||
+    !interval ||
+    !Number.isFinite(candleTime)
+  ) {
+    return 0;
+  }
 
-    const open =
-        Number(candle.open);
+  const open =
+    Number(candle.open);
 
-    const high =
-        Number(candle.high);
+  const high =
+    Number(candle.high);
 
-    const low =
-        Number(candle.low);
+  const low =
+    Number(candle.low);
 
-    const close =
-        Number(candle.close);
+  const close =
+    Number(candle.close);
 
-    if (
-        !Number.isFinite(open) ||
-        !Number.isFinite(high) ||
-        !Number.isFinite(low) ||
-        !Number.isFinite(close)
-    ) {
-        return 0;
-    }
+  if (
+    !Number.isFinite(open) ||
+    !Number.isFinite(high) ||
+    !Number.isFinite(low) ||
+    !Number.isFinite(close)
+  ) {
+    return 0;
+  }
 
-    return database
-        .prepare(`
+  return database
+    .prepare(`
             INSERT INTO candles (
                 exchange,
                 instrument_token,
@@ -588,100 +559,98 @@ export function upsertCandle(candle) {
                 last_updated =
                     CURRENT_TIMESTAMP
         `)
-        .run({
+    .run({
 
-            exchange:
-                String(
-                    candle.exchange ??
-                    "NSE"
-                )
-                    .trim()
-                    .toUpperCase(),
+      exchange:
+        String(
+          candle.exchange ??
+          "NSE"
+        )
+          .trim()
+          .toUpperCase(),
 
-            instrument_token:
-                instrumentToken,
+      instrument_token:
+        instrumentToken,
 
-            trading_symbol:
-                candle.trading_symbol == null
-                    ? null
-                    : String(
-                        candle.trading_symbol
-                    ).trim(),
+      trading_symbol:
+        candle.trading_symbol == null
+          ? null
+          : String(
+            candle.trading_symbol
+          ).trim(),
 
-            interval,
+      interval,
 
-            candle_time:
-                candleTime,
+      candle_time:
+        candleTime,
 
-            open,
+      open,
 
-            high,
+      high,
 
-            low,
+      low,
 
-            close,
+      close,
 
-            volume:
-                candle.volume == null
-                    ? null
-                    : Number(
-                        candle.volume
-                    ),
+      volume:
+        candle.volume == null
+          ? null
+          : Number(
+            candle.volume
+          ),
 
-            open_interest:
-                candle.open_interest == null
-                    ? candle.oi == null
-                        ? null
-                        : Number(candle.oi)
-                    : Number(
-                        candle.open_interest
-                    )
-        });
+      open_interest:
+        candle.open_interest == null
+          ? candle.oi == null
+            ? null
+            : Number(candle.oi)
+          : Number(
+            candle.open_interest
+          )
+    });
 }
 
-//======================================================
 // UPSERT BATCH
-//======================================================
 
 export function upsertCandles(
-    instrumentToken,
-    interval,
-    candles,
-    metadata = {}
+  instrumentToken,
+  interval,
+  candles,
+  metadata = {}
 ) {
 
-    if (
-        instrumentToken === undefined ||
-        instrumentToken === null ||
-        !interval ||
-        !Array.isArray(candles) ||
-        candles.length === 0
-    ) {
-        return 0;
-    }
+  if (
+    instrumentToken === undefined ||
+    instrumentToken === null ||
+    !interval ||
+    !Array.isArray(candles) ||
+    candles.length === 0
+  ) {
+    return 0;
+  }
 
-    const database =
-        initializeDatabase();
+  const database =
+    initializeDatabase();
 
-    const token =
-        String(
-            instrumentToken
-        ).trim();
+  const token =
+    String(
+      instrumentToken
+    ).trim();
 
-    const normalizedInterval =
-        String(
-            interval
-        ).trim();
+  const normalizedInterval =
+    String(
+      interval
+    ).trim();
 
-    if (
-        !token ||
-        !normalizedInterval
-    ) {
-        return 0;
-    }
+  if (
+    !token ||
+    !normalizedInterval
+  ) {
+    return 0;
+  }
 
-    const insert =
-        database.prepare(`
+  const insert =
+    database.prepare(`
             INSERT INTO candles (
                 exchange,
                 instrument_token,
@@ -745,172 +714,170 @@ export function upsertCandles(
                     CURRENT_TIMESTAMP
         `);
 
-    const transaction =
-        database.transaction(rows => {
+  const transaction =
+    database.transaction(rows => {
 
-            let processed = 0;
+      let processed = 0;
 
-            for (const candle of rows) {
+      for (const candle of rows) {
 
-                if (!candle) {
-                    continue;
-                }
+        if (!candle) {
+          continue;
+        }
 
-                const timestamp =
-                    normalizeTimestamp(
-                        candle.candle_time ??
-                        candle.time
-                    );
+        const timestamp =
+          normalizeTimestamp(
+            candle.candle_time ??
+            candle.time
+          );
 
-                if (
-                    !Number.isFinite(
-                        timestamp
-                    )
-                ) {
-                    continue;
-                }
+        if (
+          !Number.isFinite(
+            timestamp
+          )
+        ) {
+          continue;
+        }
 
-                const open =
-                    Number(candle.open);
+        const open =
+          Number(candle.open);
 
-                const high =
-                    Number(candle.high);
+        const high =
+          Number(candle.high);
 
-                const low =
-                    Number(candle.low);
+        const low =
+          Number(candle.low);
 
-                const close =
-                    Number(candle.close);
+        const close =
+          Number(candle.close);
 
-                if (
-                    !Number.isFinite(open) ||
-                    !Number.isFinite(high) ||
-                    !Number.isFinite(low) ||
-                    !Number.isFinite(close)
-                ) {
-                    continue;
-                }
+        if (
+          !Number.isFinite(open) ||
+          !Number.isFinite(high) ||
+          !Number.isFinite(low) ||
+          !Number.isFinite(close)
+        ) {
+          continue;
+        }
 
-                insert.run({
+        insert.run({
 
-                    exchange:
-                        String(
-                            candle.exchange ??
-                            metadata.exchange ??
-                            "NSE"
-                        )
-                            .trim()
-                            .toUpperCase(),
+          exchange:
+            String(
+              candle.exchange ??
+              metadata.exchange ??
+              "NSE"
+            )
+              .trim()
+              .toUpperCase(),
 
-                    instrument_token:
-                        token,
+          instrument_token:
+            token,
 
-                    trading_symbol:
-                        candle.trading_symbol ??
-                        metadata.trading_symbol ??
-                        null,
+          trading_symbol:
+            candle.trading_symbol ??
+            metadata.trading_symbol ??
+            null,
 
-                    interval:
-                        normalizedInterval,
+          interval:
+            normalizedInterval,
 
-                    candle_time:
-                        timestamp,
+          candle_time:
+            timestamp,
 
-                    open,
+          open,
 
-                    high,
+          high,
 
-                    low,
+          low,
 
-                    close,
+          close,
 
-                    volume:
-                        candle.volume == null
-                            ? null
-                            : Number(
-                                candle.volume
-                            ),
+          volume:
+            candle.volume == null
+              ? null
+              : Number(
+                candle.volume
+              ),
 
-                    open_interest:
-                        candle.open_interest == null
-                            ? candle.oi == null
-                                ? null
-                                : Number(candle.oi)
-                            : Number(
-                                candle.open_interest
-                            )
-                });
-
-                processed++;
-            }
-
-            return processed;
+          open_interest:
+            candle.open_interest == null
+              ? candle.oi == null
+                ? null
+                : Number(candle.oi)
+              : Number(
+                candle.open_interest
+              )
         });
 
-    const saved =
-        transaction(candles);
+        processed++;
+      }
 
-    const persisted =
-        database
-            .prepare(`
+      return processed;
+    });
+
+  const saved =
+    transaction(candles);
+
+  const persisted =
+    database
+      .prepare(`
                 SELECT COUNT(*) AS count
                 FROM candles
                 WHERE instrument_token = ?
                   AND interval = ?
             `)
-            .get(
-                token,
-                normalizedInterval
-            );
+      .get(
+        token,
+        normalizedInterval
+      );
 
-    if (
-        saved > 0 &&
-        Number(
-            persisted?.count || 0
-        ) === 0
-    ) {
+  if (
+    saved > 0 &&
+    Number(
+      persisted?.count || 0
+    ) === 0
+  ) {
 
-        throw new Error(
-            `[ZERODHA CANDLE DB] Transaction reported ${saved} rows saved, but SQLite contains 0 rows for token=${token}, interval=${normalizedInterval}.`
-        );
-    }
+    throw new Error(
+      `[ZERODHA CANDLE DB] Transaction reported ${saved} rows saved, but SQLite contains 0 rows for token=${token}, interval=${normalizedInterval}.`
+    );
+  }
 
-    return saved;
+  return saved;
 }
 
-//======================================================
 // GET CANDLES
-//======================================================
 
 export function getCandles(
-    instrumentToken,
-    interval,
-    rangeFrom,
-    rangeTo
+  instrumentToken,
+  interval,
+  rangeFrom,
+  rangeTo
 ) {
 
-    const database =
-        initializeDatabase();
+  const database =
+    initializeDatabase();
 
-    const from =
-        normalizeTimestamp(
-            rangeFrom
-        );
+  const from =
+    normalizeTimestamp(
+      rangeFrom
+    );
 
-    const to =
-        normalizeTimestamp(
-            rangeTo
-        );
+  const to =
+    normalizeTimestamp(
+      rangeTo
+    );
 
-    if (
-        !Number.isFinite(from) ||
-        !Number.isFinite(to)
-    ) {
-        return [];
-    }
+  if (
+    !Number.isFinite(from) ||
+    !Number.isFinite(to)
+  ) {
+    return [];
+  }
 
-    return database
-        .prepare(`
+  return database
+    .prepare(`
             SELECT
                 exchange,
                 instrument_token,
@@ -929,95 +896,93 @@ export function getCandles(
               AND candle_time BETWEEN ? AND ?
             ORDER BY candle_time ASC
         `)
-        .all(
-            String(
-                instrumentToken
-            ).trim(),
+    .all(
+      String(
+        instrumentToken
+      ).trim(),
 
-            String(
-                interval
-            ).trim(),
+      String(
+        interval
+      ).trim(),
 
-            from,
+      from,
 
-            to
-        )
-        .map(row => ({
+      to
+    )
+    .map(row => ({
 
-            time:
-                Number(
-                    row.candle_time
-                ),
+      time:
+        Number(
+          row.candle_time
+        ),
 
-            open:
-                Number(row.open),
+      open:
+        Number(row.open),
 
-            high:
-                Number(row.high),
+      high:
+        Number(row.high),
 
-            low:
-                Number(row.low),
+      low:
+        Number(row.low),
 
-            close:
-                Number(row.close),
+      close:
+        Number(row.close),
 
-            volume:
-                Number(
-                    row.volume ?? 0
-                ),
+      volume:
+        Number(
+          row.volume ?? 0
+        ),
 
-            oi:
-                row.open_interest == null
-                    ? undefined
-                    : Number(
-                        row.open_interest
-                    )
-        }));
+      oi:
+        row.open_interest == null
+          ? undefined
+          : Number(
+            row.open_interest
+          )
+    }));
 }
 
-//======================================================
 // CACHE COVERAGE
-//======================================================
 
 export function getCandleCacheStats(
-    instrumentToken,
-    interval,
-    rangeFrom,
-    rangeTo
+  instrumentToken,
+  interval,
+  rangeFrom,
+  rangeTo
 ) {
 
-    const database =
-        initializeDatabase();
+  const database =
+    initializeDatabase();
 
-    const from =
-        normalizeTimestamp(
-            rangeFrom
-        );
+  const from =
+    normalizeTimestamp(
+      rangeFrom
+    );
 
-    const to =
-        normalizeTimestamp(
-            rangeTo
-        );
+  const to =
+    normalizeTimestamp(
+      rangeTo
+    );
 
-    if (
-        !Number.isFinite(from) ||
-        !Number.isFinite(to)
-    ) {
-        return {
+  if (
+    !Number.isFinite(from) ||
+    !Number.isFinite(to)
+  ) {
+    return {
 
-            count: 0,
+      count: 0,
 
-            minTime: null,
+      minTime: null,
 
-            maxTime: null,
+      maxTime: null,
 
-            complete: false
-        };
-    }
+      complete: false
+    };
+  }
 
-    const row =
-        database
-            .prepare(`
+  const row =
+    database
+      .prepare(`
                 SELECT
                     COUNT(*) AS count,
                     MIN(candle_time) AS min_time,
@@ -1027,301 +992,285 @@ export function getCandleCacheStats(
                   AND interval = ?
                   AND candle_time BETWEEN ? AND ?
             `)
-            .get(
-                String(
-                    instrumentToken
-                ).trim(),
+      .get(
+        String(
+          instrumentToken
+        ).trim(),
 
-                String(
-                    interval
-                ).trim(),
+        String(
+          interval
+        ).trim(),
 
-                from,
+        from,
 
-                to
-            );
+        to
+      );
 
-    const count =
-        Number(
-            row?.count ?? 0
-        );
+  const count =
+    Number(
+      row?.count ?? 0
+    );
 
-    const minTime =
-        row?.min_time == null
-            ? null
-            : Number(
-                row.min_time
-            );
+  const minTime =
+    row?.min_time == null
+      ? null
+      : Number(
+        row.min_time
+      );
 
-    const maxTime =
-        row?.max_time == null
-            ? null
-            : Number(
-                row.max_time
-            );
+  const maxTime =
+    row?.max_time == null
+      ? null
+      : Number(
+        row.max_time
+      );
 
-    /*
-     * We require the cache to span the complete
-     * requested time range.
-     *
-     * The caller additionally controls freshness
-     * for requests ending near "now".
-     */
-    const complete =
-        count > 0 &&
-        minTime !== null &&
-        maxTime !== null &&
-        minTime <= from &&
-        maxTime >= to;
+  /*
+   * We require the cache to span the complete
+   * requested time range.
+   *
+   * The caller additionally controls freshness
+   * for requests ending near "now".
+   */
+  const complete =
+    count > 0 &&
+    minTime !== null &&
+    maxTime !== null &&
+    minTime <= from &&
+    maxTime >= to;
 
-    return {
+  return {
 
-        count,
+    count,
 
-        minTime,
+    minTime,
 
-        maxTime,
+    maxTime,
 
-        complete
-    };
+    complete
+  };
 }
 
-//======================================================
 // TOTAL CANDLE COUNT
-//======================================================
 
 export function countCandles() {
 
-    const row =
-        initializeDatabase()
-            .prepare(`
+  const row =
+    initializeDatabase()
+      .prepare(`
                 SELECT COUNT(*) AS count
                 FROM candles
             `)
-            .get();
+      .get();
 
-    return Number(
-        row?.count ?? 0
-    );
+  return Number(
+    row?.count ?? 0
+  );
 }
 
-//======================================================
 // RETENTION STATS
-//======================================================
 
 export function getRetentionStats() {
 
-    const row =
-        initializeDatabase()
-            .prepare(`
+  const row =
+    initializeDatabase()
+      .prepare(`
                 SELECT
                     COUNT(*) AS count,
                     MIN(candle_time) AS min_time,
                     MAX(candle_time) AS max_time
                 FROM candles
             `)
-            .get();
+      .get();
 
-    return {
+  return {
 
-        count:
-            Number(
-                row?.count ?? 0
-            ),
+    count:
+      Number(
+        row?.count ?? 0
+      ),
 
-        minTime:
-            row?.min_time == null
-                ? null
-                : Number(
-                    row.min_time
-                ),
+    minTime:
+      row?.min_time == null
+        ? null
+        : Number(
+          row.min_time
+        ),
 
-        maxTime:
-            row?.max_time == null
-                ? null
-                : Number(
-                    row.max_time
-                ),
+    maxTime:
+      row?.max_time == null
+        ? null
+        : Number(
+          row.max_time
+        ),
 
-        retentionDays:
-            RETENTION_DAYS,
+    retentionDays:
+      RETENTION_DAYS,
 
-        databaseFile:
-            DATABASE_FILE
-    };
+    databaseFile:
+      DATABASE_FILE
+  };
 }
 
-//======================================================
 // RETENTION CLEANUP
-//======================================================
 
 function cleanupOldCandles() {
 
-    const database =
-        initializeDatabase();
+  const database =
+    initializeDatabase();
 
-    const cutoff =
-        Math.floor(
-            Date.now() / 1000
-        ) -
-        RETENTION_SECONDS;
+  const cutoff =
+    Math.floor(
+      Date.now() / 1000
+    ) -
+    RETENTION_SECONDS;
 
-    const result =
-        database
-            .prepare(`
+  const result =
+    database
+      .prepare(`
                 DELETE FROM candles
                 WHERE candle_time < ?
             `)
-            .run(
-                cutoff
-            );
+      .run(
+        cutoff
+      );
 
-    if (
-        result.changes > 0
-    ) {
+  if (
+    result.changes > 0
+  ) {
 
-        console.log(
-            "[ZERODHA CANDLE DB] Removed old candles:",
-            result.changes,
-            "retentionDays:",
-            RETENTION_DAYS
-        );
+    console.log(
+      "[ZERODHA CANDLE DB] Removed old candles:",
+      result.changes,
+      "retentionDays:",
+      RETENTION_DAYS
+    );
 
-        try {
+    try {
 
-            database.pragma(
-                "wal_checkpoint(TRUNCATE)"
-            );
+      database.pragma(
+        "wal_checkpoint(TRUNCATE)"
+      );
 
-        }
-        catch {
-            // Non-fatal maintenance.
-        }
     }
+    catch {
+      // Non-fatal maintenance.
+    }
+  }
 
-    return result.changes;
+  return result.changes;
 }
 
-//======================================================
 // MANUAL RETENTION CLEANUP
-//======================================================
 
 export function deleteOldCandles(
-    beforeDate
+  beforeDate
 ) {
 
-    const database =
-        initializeDatabase();
+  const database =
+    initializeDatabase();
 
-    const cutoff =
-        normalizeTimestamp(
-            beforeDate
-        );
+  const cutoff =
+    normalizeTimestamp(
+      beforeDate
+    );
 
-    if (
-        !Number.isFinite(cutoff)
-    ) {
-        return 0;
-    }
+  if (
+    !Number.isFinite(cutoff)
+  ) {
+    return 0;
+  }
 
-    const result =
-        database
-            .prepare(`
+  const result =
+    database
+      .prepare(`
                 DELETE FROM candles
                 WHERE candle_time < ?
             `)
-            .run(
-                cutoff
-            );
+      .run(
+        cutoff
+      );
 
-    if (
-        result.changes > 0
-    ) {
+  if (
+    result.changes > 0
+  ) {
 
-        try {
+    try {
 
-            database.pragma(
-                "wal_checkpoint(TRUNCATE)"
-            );
+      database.pragma(
+        "wal_checkpoint(TRUNCATE)"
+      );
 
-        }
-        catch {
-            // Non-fatal maintenance.
-        }
     }
+    catch {
+      // Non-fatal maintenance.
+    }
+  }
 
-    return result.changes;
+  return result.changes;
 }
 
-//======================================================
 // DATABASE PATH
-//======================================================
 
 export function zerodhaCandleDatabasePath() {
 
-    return DATABASE_FILE;
+  return DATABASE_FILE;
 }
 
-//======================================================
 // RETENTION
-//======================================================
 
 export function zerodhaCandleRetentionDays() {
 
-    return RETENTION_DAYS;
+  return RETENTION_DAYS;
 }
 
-//======================================================
 // CLOSE
-//======================================================
 
 export function closeZerodhaCandleDatabase() {
 
-    if (cleanupTimer) {
+  if (cleanupTimer) {
 
-        clearInterval(
-            cleanupTimer
-        );
+    clearInterval(
+      cleanupTimer
+    );
 
-        cleanupTimer = null;
-    }
+    cleanupTimer = null;
+  }
 
-    if (!db) {
-        return;
-    }
+  if (!db) {
+    return;
+  }
 
-    db.close();
+  db.close();
 
-    db = null;
+  db = null;
 }
 
-//======================================================
 // DEFAULT EXPORT
-//======================================================
 
 export default {
 
-    initializeZerodhaCandleDatabase,
+  initializeZerodhaCandleDatabase,
 
-    getZerodhaCandleDatabase,
+  getZerodhaCandleDatabase,
 
-    closeZerodhaCandleDatabase,
+  closeZerodhaCandleDatabase,
 
-    zerodhaCandleDatabasePath,
+  zerodhaCandleDatabasePath,
 
-    zerodhaCandleRetentionDays,
+  zerodhaCandleRetentionDays,
 
-    upsertCandle,
+  upsertCandle,
 
-    upsertCandles,
+  upsertCandles,
 
-    getCandles,
+  getCandles,
 
-    getCandleCacheStats,
+  getCandleCacheStats,
 
-    countCandles,
+  countCandles,
 
-    getRetentionStats,
+  getRetentionStats,
 
-    deleteOldCandles
+  deleteOldCandles
 };

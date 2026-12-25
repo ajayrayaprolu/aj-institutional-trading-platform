@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * MomentumTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Momentum/MomentumTypes.ts
  *
  * Purpose:
- * Canonical input contracts and reusable types for the AJ v2
+ * Canonical input contracts and reusable types for the AJ Institutional
  * Momentum Engine.
  *
  * This file contains only contracts, enums and configuration.
@@ -27,191 +23,157 @@
  * Authority
  ****************************************************************************************/
 
-//======================================================
 // MOMENTUM DIRECTION
-//======================================================
 
 export type MomentumDirection =
-    | "BULLISH"
-    | "BEARISH"
-    | "NEUTRAL";
+  | "BULLISH"
+  | "BEARISH"
+  | "NEUTRAL";
 
-//======================================================
 // MOMENTUM STRENGTH
-//======================================================
 
 export type MomentumStrength =
-    | "WEAK"
-    | "MODERATE"
-    | "STRONG"
-    | "EXTREME";
+  | "WEAK"
+  | "MODERATE"
+  | "STRONG"
+  | "EXTREME";
 
-//======================================================
 // MOMENTUM STAGE
-//======================================================
 
 export type MomentumStage =
-    | "BUILDING"
-    | "ACCELERATING"
-    | "DECELERATING"
-    | "EXHAUSTION";
+  | "BUILDING"
+  | "ACCELERATING"
+  | "DECELERATING"
+  | "EXHAUSTION";
 
-//======================================================
 // BREAKOUT TYPE
-//======================================================
 
 export type BreakoutType =
-    | "NONE"
-    | "BULLISH"
-    | "BEARISH";
+  | "NONE"
+  | "BULLISH"
+  | "BEARISH";
 
-//======================================================
 // IMPULSE TYPE
-//======================================================
 
 export type ImpulseType =
-    | "NONE"
-    | "BULLISH"
-    | "BEARISH";
+  | "NONE"
+  | "BULLISH"
+  | "BEARISH";
 
-//======================================================
 // RSI INFORMATION
-//======================================================
 
 export interface RSIInformation {
 
-    rsi: number;
+  rsi: number;
 
-    overbought: boolean;
+  overbought: boolean;
 
-    oversold: boolean;
+  oversold: boolean;
 
 }
 
-//======================================================
 // MOMENTUM METRICS
-//======================================================
 
 export interface MomentumMetrics {
 
-    currentMomentum: number;
+  currentMomentum: number;
 
-    previousMomentum: number;
+  previousMomentum: number;
 
-    acceleration: number;
+  acceleration: number;
 
-    momentumSlope?: number;
+  momentumSlope?: number;
 
 }
 
-//======================================================
 // BREAKOUT INFORMATION
-//======================================================
 
 export interface BreakoutInformation {
 
-    breakoutStrength: number;
+  breakoutStrength: number;
 
-    breakoutConfirmed: boolean;
+  breakoutConfirmed: boolean;
 
-    breakoutType: BreakoutType;
+  breakoutType: BreakoutType;
 
 }
 
-//======================================================
 // IMPULSE INFORMATION
-//======================================================
 
 export interface ImpulseInformation {
 
-    impulseQuality: number;
+  impulseQuality: number;
 
-    impulseType: ImpulseType;
+  impulseType: ImpulseType;
 
-    impulseStrength: number;
+  impulseStrength: number;
 
 }
 
-//======================================================
 // ENGINE INPUT
-//======================================================
 
 export interface MomentumInput {
 
-    //--------------------------------------------------
-    // RSI
-    //--------------------------------------------------
+  // RSI
 
-    rsi: number;
+  rsi: number;
 
-    //--------------------------------------------------
-    // MOMENTUM
-    //--------------------------------------------------
+  // MOMENTUM
 
-    currentMomentum: number;
+  currentMomentum: number;
 
-    previousMomentum: number;
+  previousMomentum: number;
 
-    //--------------------------------------------------
-    // BREAKOUT
-    //--------------------------------------------------
+  // BREAKOUT
 
-    breakoutStrength: number;
+  breakoutStrength: number;
 
-    //--------------------------------------------------
-    // IMPULSE
-    //--------------------------------------------------
+  // IMPULSE
 
-    impulseQuality: number;
+  impulseQuality: number;
 
-    //--------------------------------------------------
-    // OPTIONAL
-    //--------------------------------------------------
+  // OPTIONAL
 
-    close?: number;
+  close?: number;
 
-    atr?: number;
+  atr?: number;
 
-    volume?: number;
+  volume?: number;
 
 }
 
-//======================================================
 // CONFIGURATION
-//======================================================
 
 export interface MomentumConfiguration {
 
-    bullishRSI: number;
+  bullishRSI: number;
 
-    bearishRSI: number;
+  bearishRSI: number;
 
-    overboughtRSI: number;
+  overboughtRSI: number;
 
-    oversoldRSI: number;
+  oversoldRSI: number;
 
-    strongBreakout: number;
+  strongBreakout: number;
 
-    strongImpulse: number;
+  strongImpulse: number;
 
 }
 
-//======================================================
 // DEFAULT CONFIGURATION
-//======================================================
 
 export const DefaultMomentumConfiguration: MomentumConfiguration = {
 
-    bullishRSI: 55,
+  bullishRSI: 55,
 
-    bearishRSI: 45,
+  bearishRSI: 45,
 
-    overboughtRSI: 70,
+  overboughtRSI: 70,
 
-    oversoldRSI: 30,
+  oversoldRSI: 30,
 
-    strongBreakout: 70,
+  strongBreakout: 70,
 
-    strongImpulse: 60
+  strongImpulse: 60
 
 };

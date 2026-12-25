@@ -1,124 +1,92 @@
-﻿//======================================================
-// src/dashboard/DashboardTypes.ts
-// Institutional Dashboard Contracts
+﻿// Institutional Dashboard Contracts
 // Runtime + Legacy Compatible
-//======================================================
 
-
-//======================================================
 // METRIC
-//======================================================
 
 export interface DashboardMetric {
 
-    label:string;
+  label: string;
 
-    value:
-        string |
-        number |
-        boolean |
-        null;
+  value:
+  string |
+  number |
+  boolean |
+  null;
 
 }
 
-
-//======================================================
 // PANEL
-//======================================================
 
 export interface DashboardPanel {
 
-    id:string;
-    title:string;
-    metrics:
-        DashboardMetric[];
+  id: string;
+  title: string;
+  metrics:
+  DashboardMetric[];
 }
 
-
-//======================================================
 // AJ DASHBOARD DATA
 // Legacy + Runtime Bridge
-//======================================================
 
 export interface AJDashboardData {
 
-    //--------------------------------------------------
-    // SYMBOL
-    //--------------------------------------------------
+  // SYMBOL
 
-    symbol?:string;
+  symbol?: string;
 
-    //--------------------------------------------------
-    // ENGINE STATE
-    //--------------------------------------------------
+  // ENGINE STATE
 
-    engineState?:string;
-    state?:string;
+  engineState?: string;
+  state?: string;
 
-    //--------------------------------------------------
-    // DIRECTION
-    //--------------------------------------------------
+  // DIRECTION
 
-    tradeDirection?:
-        string |
-        number;
+  tradeDirection?:
+  string |
+  number;
 
-    direction?:string;
+  direction?: string;
 
-    //--------------------------------------------------
-    // SCORES
-    //--------------------------------------------------
+  // SCORES
 
-    score?:number;
-    tradeScore?:number;
-    confidence?:number;
+  score?: number;
+  tradeScore?: number;
+  confidence?: number;
 
-    //--------------------------------------------------
-    // MARKET
-    //--------------------------------------------------
+  // MARKET
 
-    marketBias?:
-        string |
-        number;
-    bias?:number;
-    regime?:string;
+  marketBias?:
+  string |
+  number;
+  bias?: number;
+  regime?: string;
 
-    //--------------------------------------------------
-    // EXECUTION
-    //--------------------------------------------------
+  // EXECUTION
 
-    executionAllowed?:boolean;
-    execution?:string;
+  executionAllowed?: boolean;
+  execution?: string;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  // POSITION
 
-    positionState?:string;
+  positionState?: string;
 
-    //--------------------------------------------------
-    // TRADE LEVELS
-    //--------------------------------------------------
+  // TRADE LEVELS
 
-    entry?:number;
-    entryPrice?:number;
-    stopLoss?:number;
-    tp1?:number;
-    tp2?:number;
-    tp3?:number;
+  entry?: number;
+  entryPrice?: number;
+  stopLoss?: number;
+  tp1?: number;
+  tp2?: number;
+  tp3?: number;
 
-    //--------------------------------------------------
-    // OPTION ENGINE
-    //--------------------------------------------------
+  // OPTION ENGINE
 
-    optionRecommendation?:string;
-    optionSymbol?:string;
+  optionRecommendation?: string;
+  optionSymbol?: string;
 
-    //--------------------------------------------------
-    // RISK
-    //--------------------------------------------------
+  // RISK
 
-    riskReward?:
-        string |
-        number;
+  riskReward?:
+  string |
+  number;
 }

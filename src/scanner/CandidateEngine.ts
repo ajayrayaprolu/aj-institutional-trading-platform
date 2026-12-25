@@ -1,9 +1,7 @@
-// src/scanner/CandidateEngine.ts
-
 import type {
   ScanResult
 }
-from "./ScannerTypes";
+  from "./ScannerTypes";
 
 export class CandidateEngine {
 

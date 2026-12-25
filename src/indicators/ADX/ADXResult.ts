@@ -1,6 +1,3 @@
-// File : src/indicators/ADX/ADXResult.ts
-// src/indicators/AJIndicator/authority/ADXResult.ts
-
 export interface ADXResult {
   adxValue: number;
 
@@ -26,11 +23,10 @@ export interface ADXResult {
   adxValidationActive: boolean;
 
   adxStrengthText:
-    | "WEAK"
-    | "GOOD"
-    | "STRONG"
-    | "EXTREME";
+  | "WEAK"
+  | "GOOD"
+  | "STRONG"
+  | "EXTREME";
 
   adxModeText: string;
 }
-

@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * MomentumResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Momentum/MomentumResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Momentum Engine.
+ * Canonical output contract for the AJ Institutional Momentum Engine.
  *
  * This file represents institutional momentum analytics only.
  * It exposes raw momentum characteristics that downstream
@@ -18,147 +14,123 @@
  ****************************************************************************************/
 
 import type {
-    MomentumDirection,
-    MomentumStrength,
-    MomentumStage
+  MomentumDirection,
+  MomentumStrength,
+  MomentumStage
 } from "./MomentumTypes";
 
 export interface MomentumResult {
 
-    //--------------------------------------------------
-    // PRIMARY MOMENTUM
-    //--------------------------------------------------
+  // PRIMARY MOMENTUM
 
-    direction: MomentumDirection;
+  direction: MomentumDirection;
 
-    bullishMomentum: boolean;
+  bullishMomentum: boolean;
 
-    bearishMomentum: boolean;
+  bearishMomentum: boolean;
 
-    neutralMomentum: boolean;
+  neutralMomentum: boolean;
 
-    //--------------------------------------------------
-    // RSI
-    //--------------------------------------------------
+  // RSI
 
-    rsi: number;
+  rsi: number;
 
-    overbought: boolean;
+  overbought: boolean;
 
-    oversold: boolean;
+  oversold: boolean;
 
-    //--------------------------------------------------
-    // ACCELERATION
-    //--------------------------------------------------
+  // ACCELERATION
 
-    accelerating: boolean;
+  accelerating: boolean;
 
-    decelerating: boolean;
+  decelerating: boolean;
 
-    acceleration: number;
+  acceleration: number;
 
-    //--------------------------------------------------
-    // BREAKOUT
-    //--------------------------------------------------
+  // BREAKOUT
 
-    breakoutStrength: number;
+  breakoutStrength: number;
 
-    strongBreakout: boolean;
+  strongBreakout: boolean;
 
-    breakoutConfirmed?: boolean;
+  breakoutConfirmed?: boolean;
 
-    breakoutContinuation?: boolean;
+  breakoutContinuation?: boolean;
 
-    //--------------------------------------------------
-    // IMPULSE
-    //--------------------------------------------------
+  // IMPULSE
 
-    impulseQuality: number;
+  impulseQuality: number;
 
-    impulseBull: boolean;
+  impulseBull: boolean;
 
-    impulseBear: boolean;
+  impulseBear: boolean;
 
-    impulseStrength?: number;
+  impulseStrength?: number;
 
-    impulseContinuation?: boolean;
+  impulseContinuation?: boolean;
 
-    //--------------------------------------------------
-    // MOMENTUM QUALITY
-    //--------------------------------------------------
+  // MOMENTUM QUALITY
 
-    momentumStrength: MomentumStrength;
+  momentumStrength: MomentumStrength;
 
-    institutionalMomentumQuality: number;
+  institutionalMomentumQuality: number;
 
-    //--------------------------------------------------
-    // MOMENTUM LIFE CYCLE
-    //--------------------------------------------------
+  // MOMENTUM LIFE CYCLE
 
-    momentumStage: MomentumStage;
+  momentumStage: MomentumStage;
 
-    //--------------------------------------------------
-    // MOMENTUM METRICS
-    //--------------------------------------------------
+  // MOMENTUM METRICS
 
-    momentumScore?: number;
+  momentumScore?: number;
 
-    accelerationScore?: number;
+  accelerationScore?: number;
 
-    breakoutScore?: number;
+  breakoutScore?: number;
 
-    impulseScore?: number;
+  impulseScore?: number;
 
-    qualityScore?: number;
+  qualityScore?: number;
 
-    exhaustionScore?: number;
+  exhaustionScore?: number;
 
-    //--------------------------------------------------
-    // MOMENTUM CLASSIFICATION
-    //--------------------------------------------------
+  // MOMENTUM CLASSIFICATION
 
-    momentumState?:
-        | "BUILDING"
-        | "ACCELERATING"
-        | "STRONG"
-        | "EXHAUSTION"
-        | "REVERSAL"
-        | "NEUTRAL";
+  momentumState?:
+  | "BUILDING"
+  | "ACCELERATING"
+  | "STRONG"
+  | "EXHAUSTION"
+  | "REVERSAL"
+  | "NEUTRAL";
 
-    //--------------------------------------------------
-    // INSTITUTIONAL ANALYTICS
-    //--------------------------------------------------
+  // INSTITUTIONAL ANALYTICS
 
-    buyingPressure?: number;
+  buyingPressure?: number;
 
-    sellingPressure?: number;
+  sellingPressure?: number;
 
-    momentumBias?: -1 | 0 | 1;
+  momentumBias?: -1 | 0 | 1;
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  // DIAGNOSTICS
 
-    diagnostics?: {
+  diagnostics?: {
 
-        rsiContribution: number;
+    rsiContribution: number;
 
-        accelerationContribution: number;
+    accelerationContribution: number;
 
-        breakoutContribution: number;
+    breakoutContribution: number;
 
-        impulseContribution: number;
+    impulseContribution: number;
 
-        overallMomentum: number;
+    overallMomentum: number;
 
-    };
+  };
 
-    //--------------------------------------------------
-    // FUTURE EXTENSIONS
-    //--------------------------------------------------
+  // FUTURE EXTENSIONS
 
-    metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
 
-    notes?: string[];
+  notes?: string[];
 
 }

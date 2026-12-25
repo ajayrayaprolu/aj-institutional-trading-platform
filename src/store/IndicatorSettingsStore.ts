@@ -1,12 +1,11 @@
-// File : src/store/IndicatorSettingsStore.ts
 import { EMA_DEFAULT_SETTINGS } from "../indicators/EMA";
 
 export interface IndicatorSettings {
-  ema: { fastPeriod: number; slowPeriod: number; volumeSmaPeriod: number; showSignalLabels: boolean };
-  vwap: { showBands: boolean; bandMultiplier: number };
-  rsi: { period: number; overbought: number; oversold: number };
-  adx: { period: number; strongTrend: number; weakTrend: number };
-  supertrend: { period: number; multiplier: number };
+  ema: { fastPeriod: number; slowPeriod: number; volumeSmaPeriod: number; showSignalLabels: boolean; };
+  vwap: { showBands: boolean; bandMultiplier: number; };
+  rsi: { period: number; overbought: number; oversold: number; };
+  adx: { period: number; strongTrend: number; weakTrend: number; };
+  supertrend: { period: number; multiplier: number; };
 }
 
 export const DEFAULT_INDICATOR_SETTINGS: IndicatorSettings = {

@@ -1,12 +1,10 @@
-//-==============================================
 // \src\runtime\strategies\VWAPReclaimStrategy.ts
-//===============================================
 
 import type { Signal } from "../signals/Signal";
 import { StrategyRuntime } from "../StrategyRuntime";
 
 export class VWAPReclaimStrategy
-extends StrategyRuntime {
+  extends StrategyRuntime {
 
   generate(): Signal[] {
 
@@ -15,4 +13,3 @@ extends StrategyRuntime {
   }
 
 }
-

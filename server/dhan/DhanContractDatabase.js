@@ -1,39 +1,36 @@
-//================================================
-// server/dhan/DhanContractDatabase.js
-//================================================
 import fs from "fs";
 import path from "path";
 import Database from "better-sqlite3";
 
 const DATA_DIR = path.resolve(
-    process.cwd(),
-    "server",
-    "dhan",
-    "data"
+  process.cwd(),
+  "server",
+  "dhan",
+  "data"
 );
 
 const DATABASE_FILE = path.join(
-    DATA_DIR,
-    "dhan-contract-master.db"
+  DATA_DIR,
+  "dhan-contract-master.db"
 );
 
 let db = null;
 
 function initialize() {
 
-    if (db) {
-        return db;
-    }
+  if (db) {
+    return db;
+  }
 
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(DATA_DIR, { recursive: true });
 
-    db = new Database(DATABASE_FILE);
+  db = new Database(DATABASE_FILE);
 
-    db.pragma("journal_mode = WAL");
-    db.pragma("synchronous = NORMAL");
-    db.pragma("busy_timeout = 5000");
+  db.pragma("journal_mode = WAL");
+  db.pragma("synchronous = NORMAL");
+  db.pragma("busy_timeout = 5000");
 
-    db.exec(`
+  db.exec(`
         CREATE TABLE IF NOT EXISTS contracts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             exchange TEXT NOT NULL,
@@ -88,26 +85,26 @@ function initialize() {
         );
     `);
 
-	console.log(
-		"[DHAN CONTRACT DB] SQLite initialized"
-	);
+  console.log(
+    "[DHAN CONTRACT DB] SQLite initialized"
+  );
 
-    return db;
+  return db;
 }
 
 export function getDhanContractDatabase() {
-    return initialize();
+  return initialize();
 }
 
 export function replaceContracts(records, downloadedAt = new Date().toISOString()) {
 
-    if (!Array.isArray(records) || records.length === 0) {
-        throw new Error("[DHAN CONTRACT DB] No contracts supplied.");
-    }
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new Error("[DHAN CONTRACT DB] No contracts supplied.");
+  }
 
-    const database = initialize();
+  const database = initialize();
 
-    const insert = database.prepare(`
+  const insert = database.prepare(`
         INSERT INTO contracts (
             exchange,
             security_id,
@@ -149,108 +146,108 @@ export function replaceContracts(records, downloadedAt = new Date().toISOString(
         )
     `);
 
-    const transaction = database.transaction(items => {
+  const transaction = database.transaction(items => {
 
-        database.prepare("DELETE FROM contracts").run();
+    database.prepare("DELETE FROM contracts").run();
 
-        for (const c of items) {
+    for (const c of items) {
 
-            if (!c?.exchange || !c?.securityId) {
-                continue;
-            }
+      if (!c?.exchange || !c?.securityId) {
+        continue;
+      }
 
-            insert.run({
-                exchange: String(c.exchange),
-                security_id: String(c.securityId),
-                segment: c.segment ?? null,
-                trading_symbol: c.tradingSymbol ?? null,
-                custom_symbol: c.customSymbol ?? null,
-                symbol_name: c.symbolName ?? null,
-                instrument_name: c.instrumentName ?? null,
-                expiry_date: c.expiryDate ?? null,
-                expiry_code: c.expiryCode ?? null,
-                strike: c.strike === undefined ? null : c.strike,
-                option_type: c.optionType ?? null,
-                lot_size: c.lotSize === undefined ? null : c.lotSize,
-                tick_size: c.tickSize === undefined ? null : c.tickSize,
-                instrument_type: c.instrumentType ?? null,
-                series: c.series ?? null,
-                raw_json: JSON.stringify(c),
-                last_updated: downloadedAt
-            });
-        }
+      insert.run({
+        exchange: String(c.exchange),
+        security_id: String(c.securityId),
+        segment: c.segment ?? null,
+        trading_symbol: c.tradingSymbol ?? null,
+        custom_symbol: c.customSymbol ?? null,
+        symbol_name: c.symbolName ?? null,
+        instrument_name: c.instrumentName ?? null,
+        expiry_date: c.expiryDate ?? null,
+        expiry_code: c.expiryCode ?? null,
+        strike: c.strike === undefined ? null : c.strike,
+        option_type: c.optionType ?? null,
+        lot_size: c.lotSize === undefined ? null : c.lotSize,
+        tick_size: c.tickSize === undefined ? null : c.tickSize,
+        instrument_type: c.instrumentType ?? null,
+        series: c.series ?? null,
+        raw_json: JSON.stringify(c),
+        last_updated: downloadedAt
+      });
+    }
 
-        database.prepare(`
+    database.prepare(`
             INSERT INTO master_meta (id, downloaded_at, count)
             VALUES (1, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 downloaded_at = excluded.downloaded_at,
                 count = excluded.count
         `).run(downloadedAt, items.length);
-    });
+  });
 
-    transaction(records);
+  transaction(records);
 
-    return records.length;
+  return records.length;
 }
 
 export function getAllContracts() {
 
-    const rows = initialize()
-        .prepare(`
+  const rows = initialize()
+    .prepare(`
             SELECT raw_json
             FROM contracts
             WHERE active_status = 1
             ORDER BY id
         `)
-        .all();
+    .all();
 
-    return rows.map(row => JSON.parse(row.raw_json));
+  return rows.map(row => JSON.parse(row.raw_json));
 }
 
 export function getContractCount() {
 
-    return Number(
-        initialize()
-            .prepare(`
+  return Number(
+    initialize()
+      .prepare(`
                 SELECT COUNT(*) AS count
                 FROM contracts
                 WHERE active_status = 1
             `)
-            .get()
-            .count
-    );
+      .get()
+      .count
+  );
 }
 
 export function getDhanContractDatabaseStatus() {
 
-    const database = initialize();
+  const database = initialize();
 
-    const meta = database
-        .prepare(`
+  const meta = database
+    .prepare(`
             SELECT downloaded_at, count
             FROM master_meta
             WHERE id = 1
         `)
-        .get();
+    .get();
 
-    return {
-        databaseFile: DATABASE_FILE,
-        count: getContractCount(),
-        lastRefresh: meta?.downloaded_at ?? null
-    };
+  return {
+    databaseFile: DATABASE_FILE,
+    count: getContractCount(),
+    lastRefresh: meta?.downloaded_at ?? null
+  };
 }
 
 export function dhanContractDatabasePath() {
-    return DATABASE_FILE;
+  return DATABASE_FILE;
 }
 
 export function closeDhanContractDatabase() {
 
-    if (!db) {
-        return;
-    }
+  if (!db) {
+    return;
+  }
 
-    db.close();
-    db = null;
+  db.close();
+  db = null;
 }

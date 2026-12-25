@@ -1,6 +1,3 @@
-//======================================================
-// src/indicators/AJSpotSniper/index.ts
-//======================================================
 export * from "./AJSpotSniperTypes";
 export { analyzeSpot } from "./AJSpotMentorEngine";
 export { analyzeSniper } from "./AJSniperEngine";

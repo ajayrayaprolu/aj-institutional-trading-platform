@@ -1,6 +1,3 @@
-//======================================================
-//File :src\services\AIProviders\types\aiModeltypes.ts
-//======================================================
 import type { AIProtocol } from "./aiProtocoltypes";
 
 export interface AIModel {

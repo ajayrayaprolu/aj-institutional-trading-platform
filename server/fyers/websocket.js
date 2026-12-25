@@ -1,5 +1,4 @@
 ﻿import { Worker } from "node:worker_threads";
-// File : server/fyers/websocket.js
 // Scope-required FYERS WebSocket facade. Each authenticated account owns its own worker.
 import { createHash } from "node:crypto";
 import { getFullAccessToken, isLoggedIn } from "./token.js";
@@ -88,11 +87,8 @@ export function getStatus(scope) {
 }
 export default { setTickHandler, connectFyersWebSocket, subscribe, unsubscribe, disconnect, clearSubscriptions, isConnected, getStatus };
 
-//======================================================
 // Consolidated scoped FYERS worker transport implementation.
 // The SDK socket remains isolated in fyersSocketWorker.js.
-//======================================================
-// File : server/fyers/scopedWebsocket.js
 // Main-thread owner for one isolated FYERS worker per authenticated account.
 function validateScope(scope) {
   const tenantId = String(scope?.tenantId ?? "").trim();
@@ -158,7 +154,7 @@ export class ScopedFyersWebSocket {
         if (settled) return;
         settled = true;
         reject(new Error("[FYERS WS] Worker initialization timed out."));
-        worker.terminate().catch(() => {});
+        worker.terminate().catch(() => { });
       }, 15000);
 
       const settleReady = () => {
@@ -298,11 +294,11 @@ export class ScopedFyersWebSocket {
         let finished = false;
         const finish = () => { if (finished) return; finished = true; clearTimeout(killTimer); resolve(); };
         const killTimer = setTimeout(() => {
-          worker.terminate().catch(() => {}).finally(finish);
+          worker.terminate().catch(() => { }).finally(finish);
         }, 1500);
         worker.once("exit", finish);
         try { worker.postMessage({ type: "shutdown" }); }
-        catch { worker.terminate().catch(() => {}).finally(finish); }
+        catch { worker.terminate().catch(() => { }).finally(finish); }
       });
       this.accessToken = null;
     })();
@@ -313,4 +309,3 @@ export class ScopedFyersWebSocket {
 export function createScopedFyersWebSocket(scope, onTick, options = {}) {
   return new ScopedFyersWebSocket(scope, onTick, options);
 }
-

@@ -1,21 +1,17 @@
-//==========================================
-// server/binance/SymbolMapper.ts
-//==========================================
-
 export function mapSymbol(
-    symbol: string,
-    source: string = "binance"
+  symbol: string,
+  source: string = "binance"
 ): string {
 
-    if (
-        source.toLowerCase() !== "binance"
-    ) {
-        return String(symbol ?? "")
-            .trim();
-    }
-
+  if (
+    source.toLowerCase() !== "binance"
+  ) {
     return String(symbol ?? "")
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/g, "");
+      .trim();
+  }
+
+  return String(symbol ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
 }

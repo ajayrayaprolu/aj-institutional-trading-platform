@@ -1,9 +1,5 @@
-//===============================================
-// src/components/InstitutionalDashboardPanel.tsx
-//=================================================
-
 import { DashboardStore }
-from "../dashboard/DashboardStore";
+  from "../dashboard/DashboardStore";
 
 export default function InstitutionalDashboardPanel() {
 

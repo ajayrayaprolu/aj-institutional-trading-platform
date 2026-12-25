@@ -1,6 +1,4 @@
-//=======================================
 // \src\visuals\ZoneRegistry.ts
-//========================================
 import type { Zone } from "./OverlayTypes";
 
 export class ZoneRegistry {

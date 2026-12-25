@@ -1,7 +1,7 @@
-// File : src/pages/PositionsOrdersPage.tsx
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useTheme } from "../theme/ThemeContext";
-import { getClientMarketSession } from "../utils/MarketSession";
+import { getClientMarketSession } from "../core/MarketSession";
+import { getSelectedFeed } from "../core/navigation/navigationController";
 
 type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 type Tab = "positions" | "orders" | "history" | "trades" | "performance";
@@ -18,11 +18,11 @@ type PaperSnapshot = {
 };
 type Snapshot = {
   success: boolean; broker: Broker; readOnly?: boolean; source?: string; message?: string;
-  returnedAt?: string; data: { orders: AnyRow[]; trades: AnyRow[]; positions: AnyRow[]; pnl?: AnyRow };
+  returnedAt?: string; data: { orders: AnyRow[]; trades: AnyRow[]; positions: AnyRow[]; pnl?: AnyRow; };
   sync?: AnyRow[]; refresh?: AnyRow; liveOrderSubmissionEnabled?: boolean;
-  range?: { days?: number; totalOrders?: number; totalTrades?: number; shownOrders?: number; shownTrades?: number };
+  range?: { days?: number; totalOrders?: number; totalTrades?: number; shownOrders?: number; shownTrades?: number; };
 };
-const tabs: { id: Tab; label: string; description: string }[] = [
+const tabs: { id: Tab; label: string; description: string; }[] = [
   { id: "positions", label: "Positions", description: "Current broker and Paper Trade positions, labelled by mode." },
   { id: "orders", label: "Orders", description: "Working broker and Paper Trade orders, grouped by date." },
   { id: "trades", label: "Trade Book", description: "Broker fills and Paper Trade simulation fills, grouped by date." },
@@ -62,12 +62,7 @@ const orderDateLabel = (key: string) => key === "undated" ? "Date unavailable" :
 export default function PositionsOrdersPage() {
   const { theme } = useTheme();
   const light = theme === "light";
-  const [broker, setBroker] = useState<Broker>(() =>
-    new URLSearchParams(window.location.search).get("feed")?.toLowerCase() === "indstocks" ? "indstocks" :
-    new URLSearchParams(window.location.search).get("feed")?.toLowerCase() === "aliceblue" ? "aliceblue" :
-    new URLSearchParams(window.location.search).get("feed")?.toLowerCase() === "zerodha" ? "zerodha" :
-    "fyers"
-  );
+  const [broker, setBroker] = useState<Broker>(() => getSelectedFeed("fyers"));
   const [tab, setTab] = useState<Tab>("positions");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [paperSnapshot, setPaperSnapshot] = useState<PaperSnapshot | null>(null);
@@ -124,8 +119,8 @@ export default function PositionsOrdersPage() {
       const payload = await response.json().catch(() => null);
       if (requestId !== snapshotRequestRef.current) return;
       if (!response.ok || payload?.success !== true || !payload?.data ||
-          !Array.isArray(payload.data.orders) || !Array.isArray(payload.data.trades) ||
-          !Array.isArray(payload.data.positions)) {
+        !Array.isArray(payload.data.orders) || !Array.isArray(payload.data.trades) ||
+        !Array.isArray(payload.data.positions)) {
         throw new Error(payload?.message || "Saved broker report is temporarily unavailable.");
       }
       if (payload?.broker && String(payload.broker).toLowerCase() !== requestedBroker) {
@@ -186,8 +181,8 @@ export default function PositionsOrdersPage() {
         );
         const payload = await response.json().catch(() => null);
         if (!response.ok || payload?.success !== true || !payload?.data ||
-            !Array.isArray(payload.data.orders) || !Array.isArray(payload.data.trades) ||
-            !Array.isArray(payload.data.positions)) {
+          !Array.isArray(payload.data.orders) || !Array.isArray(payload.data.trades) ||
+          !Array.isArray(payload.data.positions)) {
           throw new Error(payload?.message || `Stored snapshot failed (${response.status}).`);
         }
         if (String(payload.broker ?? "").toLowerCase() !== requestedBroker) {
@@ -213,8 +208,8 @@ export default function PositionsOrdersPage() {
         });
         accepted = await response.json().catch(() => null) as Snapshot | null;
         if (!response.ok || accepted?.success !== true || !accepted?.data ||
-            !Array.isArray(accepted.data.orders) || !Array.isArray(accepted.data.trades) ||
-            !Array.isArray(accepted.data.positions)) {
+          !Array.isArray(accepted.data.orders) || !Array.isArray(accepted.data.trades) ||
+          !Array.isArray(accepted.data.positions)) {
           throw new Error(accepted?.message || `Broker refresh could not be started (${response.status}).`);
         }
       } finally {
@@ -269,7 +264,7 @@ export default function PositionsOrdersPage() {
 
   useEffect(() => {
     const refreshAfterChartOrder = (event: Event) => {
-      const orderEvent = event as CustomEvent<{ broker?: string }>;
+      const orderEvent = event as CustomEvent<{ broker?: string; }>;
       if (orderEvent.detail?.broker?.toLowerCase() !== broker) return;
       void Promise.all([refreshBrokerSnapshot(), loadAccount(), loadPaperSnapshot()]);
     };
@@ -277,11 +272,10 @@ export default function PositionsOrdersPage() {
     return () => window.removeEventListener("aj:execution-order-updated", refreshAfterChartOrder);
   }, [broker, refreshBrokerSnapshot, loadAccount, loadPaperSnapshot]);
 
-
-  // The master header is the single broker selector. This page only follows ?feed=.
+  // The master header is the single broker selector. This page follows tab-scoped navigation state.
   useEffect(() => {
     const readMasterBroker = () => {
-      const value = new URLSearchParams(window.location.search).get("feed")?.toLowerCase();
+      const value = getSelectedFeed("fyers");
       if (value === "fyers" || value === "indstocks" || value === "aliceblue" || value === "zerodha" || value === "dhan") {
         snapshotRequestRef.current += 1;
         setSnapshot(null);
@@ -292,9 +286,11 @@ export default function PositionsOrdersPage() {
     };
     readMasterBroker();
     window.addEventListener("popstate", readMasterBroker);
+    window.addEventListener("aj:navigation-change", readMasterBroker);
     window.addEventListener("aj:broker-change", readMasterBroker as EventListener);
     return () => {
       window.removeEventListener("popstate", readMasterBroker);
+      window.removeEventListener("aj:navigation-change", readMasterBroker);
       window.removeEventListener("aj:broker-change", readMasterBroker as EventListener);
     };
   }, []);
@@ -373,7 +369,6 @@ export default function PositionsOrdersPage() {
   ), [trades, modeFilter, search, inDateRange]);
   const visiblePositions = positions.filter((p) => (modeFilter === "ALL" || p.reportMode === modeFilter) &&
     (!search || [p.symbol, p.exchange, p.product].some((v) => String(v ?? "").toLowerCase().includes(search.toLowerCase()))));
-
 
   const createPaperOrder = useCallback(async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -513,7 +508,7 @@ export default function PositionsOrdersPage() {
           ["Estimated gross realized P&L", money(pnl.estimatedGrossRealizedPnlFromAvailableTrades)],
           ["Charges / taxes", money(pnl.chargesAndTaxes)],
           ["Net P&L after charges", money(pnl.netPnlAfterCharges)],
-        ].map(([k,v]) => <div key={k} style={{ ...panel, padding: 14 }}><div style={{ color: muted, fontSize: 12 }}>{k}</div><strong style={{ display: "block", marginTop: 8, fontSize: 20 }}>{v}</strong></div>)}
+        ].map(([k, v]) => <div key={k} style={{ ...panel, padding: 14 }}><div style={{ color: muted, fontSize: 12 }}>{k}</div><strong style={{ display: "block", marginTop: 8, fontSize: 20 }}>{v}</strong></div>)}
         <p style={{ gridColumn: "1 / -1", color: muted, fontSize: 11 }}>Estimated values are not broker-confirmed. Charges, taxes and realized P&amp;L may be unavailable or incomplete depending on broker payloads.</p>
       </div> : (tab === "orders" || tab === "history") ? <div>
         <div style={{ color: muted, fontSize: 11, marginBottom: 9 }}>
@@ -552,7 +547,7 @@ export default function PositionsOrdersPage() {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
           <thead><tr>{headerCols.map((h) => <th key={h} style={{ textAlign: "left", padding: "10px 8px", borderBottom: `1px solid ${border}`, color: muted, whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((row, i) => <tr key={`${tab}-${i}`}>{row.slice(0, headerCols.length).map((v, j) => <td key={j} style={{ padding: "10px 8px", borderBottom: `1px solid ${border}`, whiteSpace: "nowrap" }}>{text(v)}</td>)}</tr>)}
-          {rows.length === 0 && <tr><td colSpan={headerCols.length} style={{ padding: 22, color: muted, textAlign: "center" }}>{loading ? "Loading account records…" : error || "No records returned for this account and view."}</td></tr>}</tbody>
+            {rows.length === 0 && <tr><td colSpan={headerCols.length} style={{ padding: 22, color: muted, textAlign: "center" }}>{loading ? "Loading account records…" : error || "No records returned for this account and view."}</td></tr>}</tbody>
         </table>
       </div>}
       <div style={{ marginTop: 12, color: muted, fontSize: 10 }}>Sync status: {(snapshot?.sync ?? []).map((s) => `${s.resource}: ${s.lastErrorCode ? `ERROR (${s.lastErrorCode})` : s.lastSuccessAt ? `OK · ${s.recordCount ?? "?"} rows` : "not synced"}`).join(" · ") || "No sync data"} </div>

@@ -1,4 +1,3 @@
-// File : server/indstocks/token.js
 import https from "node:https";
 import { EventEmitter } from "node:events";
 import axios from "axios";
@@ -17,10 +16,12 @@ export const tokenEvents = new EventEmitter();
 const cachedTokens = new Map(), cachedExpiries = new Map(), inFlights = new Map(), refreshFlights = new Map();
 const cooldowns = new Map(), failureCounts = new Map(), failureReasons = new Map(), scopeEpochs = new Map();
 const keepAliveAgent = new https.Agent({ keepAlive: true, maxSockets: 4 });
-const http = axios.create({ timeout: 15000, httpsAgent: keepAliveAgent, headers: {
-  "User-Agent": USER_AGENT, Accept: "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
-  Origin: "https://indstocks.com", Referer: "https://indstocks.com/", Connection: "keep-alive",
-}, validateStatus: () => true });
+const http = axios.create({
+  timeout: 15000, httpsAgent: keepAliveAgent, headers: {
+    "User-Agent": USER_AGENT, Accept: "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
+    Origin: "https://indstocks.com", Referer: "https://indstocks.com/", Connection: "keep-alive",
+  }, validateStatus: () => true
+});
 
 // Broker credentials are read only from the encrypted SQLite settings store.
 // Platform-wide credentials are used only for platform-scoped requests; tenant
@@ -200,22 +201,24 @@ export async function refreshToken(scope) {
 }
 export function logout(scope) {
   scope = effectiveScope(scope);
-  const key=scopeKey(scope);
-  scopeEpochs.set(key,(scopeEpochs.get(key)||0)+1);
+  const key = scopeKey(scope);
+  scopeEpochs.set(key, (scopeEpochs.get(key) || 0) + 1);
   cachedTokens.delete(key); cachedExpiries.delete(key); inFlights.delete(key); cooldowns.delete(key); failureCounts.delete(key); failureReasons.delete(key);
   deleteSession(scope);
-  return { success:true, loggedIn:false };
+  return { success: true, loggedIn: false };
 }
 export function getTokenStatus(scope) {
   scope = effectiveScope(scope);
-  const key=scopeKey(scope), disk=readSessionFile(scope), expiry=cachedExpiries.get(key) || disk?.expiresAt || 0;
-  const hasToken=Boolean((cachedTokens.get(key) || disk?.accessToken) && expiry>Date.now());
-  const configured=Boolean(savedCredential(scope,"INDSTOCKS_CLIENT_ID") && savedCredential(scope,"INDSTOCKS_MPIN") && savedCredential(scope,"INDSTOCKS_TOTP_SECRET"));
-  return { configured, hasToken, expiresAt:expiry ? new Date(expiry).toISOString() : null,
-    minutesRemaining:expiry ? Math.max(0,Math.round((expiry-Date.now())/60000)) : 0,
-    sessionStoredInSqlite:Boolean(disk), consecutiveFailures:failureCounts.get(key)||0,
-    lastFailureReason:failureReasons.get(key)||null,
-    cooldownSecondsRemaining:Math.max(0,Math.ceil(((cooldowns.get(key)||0)-Date.now())/1000)) };
+  const key = scopeKey(scope), disk = readSessionFile(scope), expiry = cachedExpiries.get(key) || disk?.expiresAt || 0;
+  const hasToken = Boolean((cachedTokens.get(key) || disk?.accessToken) && expiry > Date.now());
+  const configured = Boolean(savedCredential(scope, "INDSTOCKS_CLIENT_ID") && savedCredential(scope, "INDSTOCKS_MPIN") && savedCredential(scope, "INDSTOCKS_TOTP_SECRET"));
+  return {
+    configured, hasToken, expiresAt: expiry ? new Date(expiry).toISOString() : null,
+    minutesRemaining: expiry ? Math.max(0, Math.round((expiry - Date.now()) / 60000)) : 0,
+    sessionStoredInSqlite: Boolean(disk), consecutiveFailures: failureCounts.get(key) || 0,
+    lastFailureReason: failureReasons.get(key) || null,
+    cooldownSecondsRemaining: Math.max(0, Math.ceil(((cooldowns.get(key) || 0) - Date.now()) / 1000))
+  };
 }
 export function getSessionPath(scope) {
   const s = effectiveScope(scope);

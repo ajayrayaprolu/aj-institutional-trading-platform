@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * FVG.ts
  *
- * Path:
- * src/indicators/FVG.ts
  *
- * AJ v2 - Institutional Fair Value Gap (FVG) Detection Engine
+ * AJ Institutional Fair Value Gap (FVG) Detection Engine
  *
  * Purpose
- * -------
- * FVG is the canonical Fair Value Gap detection engine of the AJ v2
+ * FVG is the canonical Fair Value Gap detection engine of the AJ Institutional
  * institutional trading framework.
  *
  * The engine detects bullish and bearish Fair Value Gaps using the
@@ -21,7 +16,6 @@
  * zones for Smart Money participation.
  *
  * Responsibilities
- * ----------------
  * • Detect bullish Fair Value Gaps.
  * • Detect bearish Fair Value Gaps.
  * • Calculate FVG boundaries.
@@ -37,7 +31,6 @@
  * • Return immutable FVGResult.
  *
  * Functional Areas
- * ----------------
  *
  * Bullish Fair Value Gap
  * • Three-candle bullish imbalance detection.
@@ -73,7 +66,6 @@
  * • Institutional confidence.
  *
  * Inputs
- * ------
  * FVG consumes:
  *
  * • OHLC candle history.
@@ -81,7 +73,6 @@
  * • Previous two candles.
  *
  * Outputs
- * -------
  * FVGResult provides:
  *
  * Detection
@@ -116,7 +107,6 @@
  * • confidence
  *
  * Upstream Dependencies
- * ---------------------
  * FVG consumes normalized candle data from:
  *
  * • Candle history
@@ -124,7 +114,6 @@
  * • Runtime candle stream
  *
  * Downstream Consumers
- * --------------------
  * FVGResult is consumed by:
  *
  * • MarketStructureEngine
@@ -137,7 +126,6 @@
  * • Strategy Dashboard
  *
  * Design Principles
- * -----------------
  * • Single Responsibility Principle.
  * • Pure imbalance detection engine.
  * • Deterministic implementation.
@@ -149,7 +137,7 @@
  * • Market-independent implementation.
  * • Backward compatible.
  *
- * AJ v2 Pipeline
+ * AJ Institutional Pipeline
  *
  * Candle Stream
  *        │
@@ -178,7 +166,6 @@
  * AIConfidenceEngine
  *
  * Notes
- * -----
  * • FVG detects institutional price imbalances only.
  * • It does not determine market direction.
  * • It does not generate Buy/Sell signals.
@@ -186,441 +173,421 @@
  * • It does not calculate risk.
  * • It does not manage orders or positions.
  * • FVGResult represents the canonical Fair Value Gap output used
- *   throughout the AJ v2 institutional trading framework.
+ *   throughout the AJ Institutional trading framework.
  ****************************************************************************************/
 import type { Candle } from "../types/Candle";
 
 export interface FVGResult {
 
-    detected: boolean;
-    bullish: boolean;
-    bearish: boolean;
-    direction: number;
-    upper: number;
-    lower: number;
-    midpoint: number;
-    size: number;
-    sizePercent: number;
-    mitigated: boolean;
-    partiallyFilled: boolean;
-    fillPercent: number;
-	valid: boolean;
-	
-	//--------------------------------------------------
-	// FVG LIFECYCLE
-	//--------------------------------------------------
-	
-	active: boolean;
-	
-	invalidated: boolean;
-	
-	//--------------------------------------------------
-	// DISTANCE
-	//--------------------------------------------------
-	
-	distanceFromPrice: number;
-	
-	displacement: number;
-    premiumZone: boolean;
-    discountZone: boolean;
-    strength: number;
-    confidence: number;
+  detected: boolean;
+  bullish: boolean;
+  bearish: boolean;
+  direction: number;
+  upper: number;
+  lower: number;
+  midpoint: number;
+  size: number;
+  sizePercent: number;
+  mitigated: boolean;
+  partiallyFilled: boolean;
+  fillPercent: number;
+  valid: boolean;
+
+  // FVG LIFECYCLE
+
+  active: boolean;
+
+  invalidated: boolean;
+
+  // DISTANCE
+
+  distanceFromPrice: number;
+
+  displacement: number;
+  premiumZone: boolean;
+  discountZone: boolean;
+  strength: number;
+  confidence: number;
 
 }
 
 export class FVG {
 
-    //--------------------------------------------------
-    // PUBLIC HISTORY API
-    //--------------------------------------------------
+  // PUBLIC HISTORY API
 
-    static calculate(
-        candles: Candle[]
-    ): FVGResult[] {
+  static calculate(
+    candles: Candle[]
+  ): FVGResult[] {
 
-        return this.buildResults(candles);
+    return this.buildResults(candles);
 
-    }
+  }
 
-    //--------------------------------------------------
-    // PUBLIC ANALYSIS API
-    //--------------------------------------------------
+  // PUBLIC ANALYSIS API
 
-    static analyze(
-        candles: Candle[]
-    ): FVGResult {
+  static analyze(
+    candles: Candle[]
+  ): FVGResult {
 
-        const results =
-            this.buildResults(candles);
+    const results =
+      this.buildResults(candles);
 
-        if (!results.length) {
+    if (!results.length) {
 
-            return {
+      return {
 
-                detected: false,
-                bullish: false,
-                bearish: false,
-                direction: 0,
-                upper: 0,
-                lower: 0,
-                midpoint: 0,
-                size: 0,
-                sizePercent: 0,
-                mitigated: false,
-                partiallyFilled: false,
-                fillPercent: 0,
-				valid: false,
-				
-				active: false,
-				
-				invalidated: false,
-				
-				distanceFromPrice: 0,
-				
-				displacement: 0,
-                premiumZone: false,
-                discountZone: false,
-                strength: 0,
-                confidence: 0
+        detected: false,
+        bullish: false,
+        bearish: false,
+        direction: 0,
+        upper: 0,
+        lower: 0,
+        midpoint: 0,
+        size: 0,
+        sizePercent: 0,
+        mitigated: false,
+        partiallyFilled: false,
+        fillPercent: 0,
+        valid: false,
 
-            };
+        active: false,
 
-        }
+        invalidated: false,
 
-        return results[results.length - 1];
+        distanceFromPrice: 0,
+
+        displacement: 0,
+        premiumZone: false,
+        discountZone: false,
+        strength: 0,
+        confidence: 0
+
+      };
 
     }
 
-    //=========================================
-    // PRIVATE RESULT ENGINE
-    //=========================================
+    return results[results.length - 1];
 
-    private static buildResults(
-        candles: Candle[]
-    ): FVGResult[] {
+  }
 
-        if (candles.length < 3) {
-            return [];
-        }
+  // PRIVATE RESULT ENGINE
 
-        const results: FVGResult[] = [];
+  private static buildResults(
+    candles: Candle[]
+  ): FVGResult[] {
 
-        //--------------------------------------------------
-        // AJ FIX: FVG PERSISTENCE WINDOW
-        // Scan back up to FVG_VALIDITY_BARS bars for the
-        // most recent gap that has NOT been fully filled
-        // by subsequent price action (mirroring the
-        // OrderBlock mitigation model).
-        //--------------------------------------------------
+    if (candles.length < 3) {
+      return [];
+    }
 
-        const FVG_VALIDITY_BARS = 20;
+    const results: FVGResult[] = [];
 
-        let bullish = false;
-        let bearish = false;
-        let upper = 0;
-        let lower = 0;
-        let c3 = candles[candles.length - 1];
-        let c2 = candles[candles.length - 2];
-        let fvgFillPercent = -1;
+    // FVG PERSISTENCE WINDOW
+    // Scan back up to FVG_VALIDITY_BARS bars for the
+    // most recent gap that has NOT been fully filled
+    // by subsequent price action (mirroring the
+    // OrderBlock mitigation model).
 
-        const scanStart =
-            Math.max(
-                2,
-                candles.length - 1 - FVG_VALIDITY_BARS
-            );
+    const FVG_VALIDITY_BARS = 20;
 
-        for (let i = candles.length - 1; i >= scanStart; i--) {
+    let bullish = false;
+    let bearish = false;
+    let upper = 0;
+    let lower = 0;
+    let c3 = candles[candles.length - 1];
+    let c2 = candles[candles.length - 2];
+    let fvgFillPercent = -1;
 
-            const g1 = candles[i - 2];
-            const g3 = candles[i];
+    const scanStart =
+      Math.max(
+        2,
+        candles.length - 1 - FVG_VALIDITY_BARS
+      );
 
-            let gBullish = false;
-            let gBearish = false;
-            let gUpper = 0;
-            let gLower = 0;
+    for (let i = candles.length - 1; i >= scanStart; i--) {
 
-            if (g1.high < g3.low) {
+      const g1 = candles[i - 2];
+      const g3 = candles[i];
 
-                gBullish = true;
+      let gBullish = false;
+      let gBearish = false;
+      let gUpper = 0;
+      let gLower = 0;
 
-                gUpper = g3.low;
+      if (g1.high < g3.low) {
 
-                gLower = g1.high;
+        gBullish = true;
 
-            } else if (g1.low > g3.high) {
+        gUpper = g3.low;
 
-                gBearish = true;
+        gLower = g1.high;
 
-                gUpper = g1.low;
+      } else if (g1.low > g3.high) {
 
-                gLower = g3.high;
+        gBearish = true;
 
-            }
+        gUpper = g1.low;
 
-            if (!gBullish && !gBearish) {
-                continue;
-            }
+        gLower = g3.high;
 
-            //--------------------------------------------------
-            // Check mitigation using bars AFTER the gap
-            //--------------------------------------------------
+      }
 
-            const gSize =
-                Math.max(gUpper - gLower, 0.000001);
+      if (!gBullish && !gBearish) {
+        continue;
+      }
 
-            const gMid =
-                (gUpper + gLower) / 2;
+      // Check mitigation using bars AFTER the gap
 
-            let gFill = 0;
+      const gSize =
+        Math.max(gUpper - gLower, 0.000001);
 
-            let gMitigated = false;
+      const gMid =
+        (gUpper + gLower) / 2;
 
-            for (let j = i + 1; j < candles.length; j++) {
+      let gFill = 0;
 
-                const c = candles[j];
+      let gMitigated = false;
 
-                if (gBullish) {
+      for (let j = i + 1; j < candles.length; j++) {
 
-                    if (c.low <= gLower) {
+        const c = candles[j];
 
-                        gMitigated = true;
+        if (gBullish) {
 
-                        gFill = 100;
+          if (c.low <= gLower) {
 
-                        break;
+            gMitigated = true;
 
-                    }
+            gFill = 100;
 
-                    if (c.low <= gMid) {
+            break;
 
-                        gFill =
-                            ((gUpper - c.low) / gSize) * 100;
+          }
 
-                    }
+          if (c.low <= gMid) {
 
-                } else {
+            gFill =
+              ((gUpper - c.low) / gSize) * 100;
 
-                    if (c.high >= gUpper) {
+          }
 
-                        gMitigated = true;
+        } else {
 
-                        gFill = 100;
+          if (c.high >= gUpper) {
 
-                        break;
+            gMitigated = true;
 
-                    }
+            gFill = 100;
 
-                    if (c.high >= gMid) {
+            break;
 
-                        gFill =
-                            ((c.high - gLower) / gSize) * 100;
+          }
 
-                    }
+          if (c.high >= gMid) {
 
-                }
+            gFill =
+              ((c.high - gLower) / gSize) * 100;
 
-            }
-
-            if (!gMitigated) {
-
-                bullish = gBullish;
-
-                bearish = gBearish;
-
-                upper = gUpper;
-
-                lower = gLower;
-
-                c3 = candles[i];
-
-                c2 = candles[i - 1];
-
-                fvgFillPercent = gFill;
-
-                break;
-
-            }
+          }
 
         }
 
-        const detected =
-            bullish || bearish;
+      }
 
-        const direction =
-            bullish ? 1 :
-            bearish ? -1 : 0;
+      if (!gMitigated) {
 
-        const size =
-            detected
-                ? upper - lower
-                : 0;
+        bullish = gBullish;
 
-        const midpoint =
-            detected
-                ? (upper + lower) / 2
-                : 0;
+        bearish = gBearish;
 
-        const sizePercent =
-            detected
-                ? (size / Math.max(Math.abs(c3.close), 0.000001)) * 100
-                : 0;
+        upper = gUpper;
 
-        let fillPercent = 0;
-        let mitigated = false;
-        let partiallyFilled = false;
+        lower = gLower;
 
-        //--------------------------------------------------
-        // AJ FIX: use fill state computed across the full
-        // persistence window, not just the current candle.
-        //--------------------------------------------------
+        c3 = candles[i];
 
-        if (detected && fvgFillPercent >= 0) {
+        c2 = candles[i - 1];
 
-            fillPercent = fvgFillPercent;
+        fvgFillPercent = gFill;
 
-            partiallyFilled = fillPercent > 0 && fillPercent < 100;
+        break;
 
-            mitigated = false;
+      }
 
-        }
+    }
 
-        if (bullish) {
+    const detected =
+      bullish || bearish;
 
-            if (c3.low <= midpoint) {
+    const direction =
+      bullish ? 1 :
+        bearish ? -1 : 0;
 
-                partiallyFilled = true;
+    const size =
+      detected
+        ? upper - lower
+        : 0;
 
-                fillPercent =
-                    ((upper - c3.low) / Math.max(size, 0.000001)) * 100;
+    const midpoint =
+      detected
+        ? (upper + lower) / 2
+        : 0;
 
-            }
+    const sizePercent =
+      detected
+        ? (size / Math.max(Math.abs(c3.close), 0.000001)) * 100
+        : 0;
 
-            if (c3.low <= lower) {
+    let fillPercent = 0;
+    let mitigated = false;
+    let partiallyFilled = false;
 
-                mitigated = true;
+    // use fill state computed across the full
+    // persistence window, not just the current candle.
 
-                fillPercent = 100;
+    if (detected && fvgFillPercent >= 0) {
 
-            }
+      fillPercent = fvgFillPercent;
 
-        }
+      partiallyFilled = fillPercent > 0 && fillPercent < 100;
 
-        if (bearish) {
+      mitigated = false;
 
-            if (c3.high >= midpoint) {
+    }
 
-                partiallyFilled = true;
+    if (bullish) {
 
-                fillPercent =
-                    ((c3.high - lower) / Math.max(size, 0.000001)) * 100;
+      if (c3.low <= midpoint) {
 
-            }
-
-            if (c3.high >= upper) {
-
-                mitigated = true;
-
-                fillPercent = 100;
-
-            }
-
-        }
+        partiallyFilled = true;
 
         fillPercent =
-            Math.min(
-                100,
-                Math.max(0, fillPercent)
-            );
+          ((upper - c3.low) / Math.max(size, 0.000001)) * 100;
 
-		const valid =
-			detected &&
-			!mitigated;
-		
-		//--------------------------------------------------
-		// FVG LIFECYCLE
-		//--------------------------------------------------
-		
-		const active =
-			valid;
-		
-		const invalidated =
-			detected &&
-			mitigated;
-		
-		//--------------------------------------------------
-		// DISTANCE FROM CURRENT PRICE
-		//--------------------------------------------------
-		
-		const distanceFromPrice =
-			detected
-				? Math.min(
-					Math.abs(c3.close - upper),
-					Math.abs(c3.close - lower)
-				)
-				: 0;
+      }
 
-        const displacement =
-            Math.abs(
-                c2.close -
-                c2.open
-            );
+      if (c3.low <= lower) {
 
-        const premiumZone =
-            bearish &&
-            c3.close > midpoint;
+        mitigated = true;
 
-        const discountZone =
-            bullish &&
-            c3.close < midpoint;
+        fillPercent = 100;
 
-        const strength =
-            detected
-                ? Math.min(
-                    100,
-                    sizePercent * 10 +
-                    displacement
-                )
-                : 0;
-
-        const confidence =
-            valid
-                ? Math.min(
-                    100,
-                    strength + 20
-                )
-                : 0;
-
-        results.push({
-            detected,
-            bullish,
-            bearish,
-            direction,
-            upper,
-            lower,
-            midpoint,
-            size,
-            sizePercent,
-            mitigated,
-            partiallyFilled,
-            fillPercent,
-			valid,
-			
-			active,
-			
-			invalidated,
-			
-			distanceFromPrice,
-			
-			displacement,
-            premiumZone,
-            discountZone,
-            strength,
-            confidence
-
-        });
-
-        return results;
+      }
 
     }
+
+    if (bearish) {
+
+      if (c3.high >= midpoint) {
+
+        partiallyFilled = true;
+
+        fillPercent =
+          ((c3.high - lower) / Math.max(size, 0.000001)) * 100;
+
+      }
+
+      if (c3.high >= upper) {
+
+        mitigated = true;
+
+        fillPercent = 100;
+
+      }
+
+    }
+
+    fillPercent =
+      Math.min(
+        100,
+        Math.max(0, fillPercent)
+      );
+
+    const valid =
+      detected &&
+      !mitigated;
+
+    // FVG LIFECYCLE
+
+    const active =
+      valid;
+
+    const invalidated =
+      detected &&
+      mitigated;
+
+    // DISTANCE FROM CURRENT PRICE
+
+    const distanceFromPrice =
+      detected
+        ? Math.min(
+          Math.abs(c3.close - upper),
+          Math.abs(c3.close - lower)
+        )
+        : 0;
+
+    const displacement =
+      Math.abs(
+        c2.close -
+        c2.open
+      );
+
+    const premiumZone =
+      bearish &&
+      c3.close > midpoint;
+
+    const discountZone =
+      bullish &&
+      c3.close < midpoint;
+
+    const strength =
+      detected
+        ? Math.min(
+          100,
+          sizePercent * 10 +
+          displacement
+        )
+        : 0;
+
+    const confidence =
+      valid
+        ? Math.min(
+          100,
+          strength + 20
+        )
+        : 0;
+
+    results.push({
+      detected,
+      bullish,
+      bearish,
+      direction,
+      upper,
+      lower,
+      midpoint,
+      size,
+      sizePercent,
+      mitigated,
+      partiallyFilled,
+      fillPercent,
+      valid,
+
+      active,
+
+      invalidated,
+
+      distanceFromPrice,
+
+      displacement,
+      premiumZone,
+      discountZone,
+      strength,
+      confidence
+
+    });
+
+    return results;
+
+  }
 
 }

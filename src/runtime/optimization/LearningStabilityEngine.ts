@@ -1,205 +1,178 @@
-// File : src/runtime/optimization/LearningStabilityEngine.ts
-//======================================================
 // LearningStabilityEngine.ts
 // Part 1
 // Phase 13
 // Learning Stability & Confidence Engine
-//======================================================
 
 import type { LearningSnapshot } from "./AdaptiveLearning";
 import type { AdaptiveLearningResult } from "./AdaptiveLearningEngine";
 import type { ParameterDriftResult } from "./ParameterDriftEngine";
 
-//======================================================
 // RESULT
-//======================================================
 
 export interface LearningStabilityResult {
 
-    stabilityScore: number;
+  stabilityScore: number;
 
-    consistencyScore: number;
+  consistencyScore: number;
 
-    confidenceScore: number;
+  confidenceScore: number;
 
-    adaptationAllowed: boolean;
+  adaptationAllowed: boolean;
 
-    freezeLearning: boolean;
+  freezeLearning: boolean;
 
-    stabilityLevel: "LOW" | "MEDIUM" | "HIGH";
+  stabilityLevel: "LOW" | "MEDIUM" | "HIGH";
 
-    recommendation: string;
+  recommendation: string;
 
 }
 
-//======================================================
 // ENGINE
-//======================================================
 
 export class LearningStabilityEngine {
 
-    //--------------------------------------------------
-    // CLAMP
-    //--------------------------------------------------
+  // CLAMP
 
-    private static clamp(
-        value: number,
-        min: number,
-        max: number
-    ): number {
+  private static clamp(
+    value: number,
+    min: number,
+    max: number
+  ): number {
 
-        return Math.max(
-            min,
-            Math.min(max, value)
-        );
+    return Math.max(
+      min,
+      Math.min(max, value)
+    );
 
-    }
+  }
 
-    //--------------------------------------------------
-    // CONSISTENCY SCORE
-    //--------------------------------------------------
+  // CONSISTENCY SCORE
 
-    private static consistencyScore(
-        snapshot: LearningSnapshot
-    ): number {
+  private static consistencyScore(
+    snapshot: LearningSnapshot
+  ): number {
 
-        let score = 100;
+    let score = 100;
 
-        score -= snapshot.lossStreak * 10;
+    score -= snapshot.lossStreak * 10;
 
-        score += snapshot.winStreak * 5;
+    score += snapshot.winStreak * 5;
 
-        return this.clamp(
-            score,
-            0,
-            100
-        );
+    return this.clamp(
+      score,
+      0,
+      100
+    );
 
-    }
+  }
 
-    //--------------------------------------------------
-    // CONFIDENCE SCORE
-    //--------------------------------------------------
+  // CONFIDENCE SCORE
 
-    private static confidenceScore(
-        learning: AdaptiveLearningResult
-    ): number {
+  private static confidenceScore(
+    learning: AdaptiveLearningResult
+  ): number {
 
-        return this.clamp(
-            learning.learningScore,
-            0,
-            100
-        );
+    return this.clamp(
+      learning.learningScore,
+      0,
+      100
+    );
 
-    }
+  }
 
-    //--------------------------------------------------
-    // PART 2 CONTINUES
-    //--------------------------------------------------
-	//--------------------------------------------------
-    // STABILITY LEVEL
-    //--------------------------------------------------
+  // PART 2 CONTINUES
+  // STABILITY LEVEL
 
-    private static stabilityLevel(
-        score: number
-    ): "LOW" | "MEDIUM" | "HIGH" {
+  private static stabilityLevel(
+    score: number
+  ): "LOW" | "MEDIUM" | "HIGH" {
 
-        if (score >= 80)
-            return "HIGH";
+    if (score >= 80)
+      return "HIGH";
 
-        if (score >= 60)
-            return "MEDIUM";
+    if (score >= 60)
+      return "MEDIUM";
 
-        return "LOW";
+    return "LOW";
 
-    }
+  }
 
-    //--------------------------------------------------
-    // RECOMMENDATION
-    //--------------------------------------------------
+  // RECOMMENDATION
 
-    private static recommendation(
-        adaptationAllowed: boolean,
-        freezeLearning: boolean
-    ): string {
+  private static recommendation(
+    adaptationAllowed: boolean,
+    freezeLearning: boolean
+  ): string {
 
-        if (freezeLearning)
-            return "FREEZE_PARAMETERS";
+    if (freezeLearning)
+      return "FREEZE_PARAMETERS";
 
-        if (adaptationAllowed)
-            return "ALLOW_ADAPTATION";
+    if (adaptationAllowed)
+      return "ALLOW_ADAPTATION";
 
-        return "MONITOR";
-    }
+    return "MONITOR";
+  }
 
-    //--------------------------------------------------
-    // MAIN ENGINE
-    //--------------------------------------------------
+  // MAIN ENGINE
 
-    static evaluate(
-        snapshot: LearningSnapshot,
-        learning: AdaptiveLearningResult,
-        drift: ParameterDriftResult
-    ): LearningStabilityResult {
+  static evaluate(
+    snapshot: LearningSnapshot,
+    learning: AdaptiveLearningResult,
+    drift: ParameterDriftResult
+  ): LearningStabilityResult {
 
-        //--------------------------------------------------
-        // SCORES
-        //--------------------------------------------------
+    // SCORES
 
-        const consistencyScore =
-            this.consistencyScore(snapshot);
+    const consistencyScore =
+      this.consistencyScore(snapshot);
 
-        const confidenceScore =
-            this.confidenceScore(learning);
+    const confidenceScore =
+      this.confidenceScore(learning);
 
-        const stabilityScore =
-            this.clamp(
-                consistencyScore * 0.40 +
-                confidenceScore * 0.40 +
-                (100 - Math.abs(drift.driftScore) * 2) * 0.20,
-                0,
-                100
-            );
+    const stabilityScore =
+      this.clamp(
+        consistencyScore * 0.40 +
+        confidenceScore * 0.40 +
+        (100 - Math.abs(drift.driftScore) * 2) * 0.20,
+        0,
+        100
+      );
 
-        //--------------------------------------------------
-        // ADAPTATION CONTROL
-        //--------------------------------------------------
+    // ADAPTATION CONTROL
 
-        const adaptationAllowed =
-            stabilityScore >= 65 &&
-            !drift.driftDetected;
+    const adaptationAllowed =
+      stabilityScore >= 65 &&
+      !drift.driftDetected;
 
-        const freezeLearning =
-            stabilityScore < 40 ||
-            snapshot.lossStreak >= 5;
+    const freezeLearning =
+      stabilityScore < 40 ||
+      snapshot.lossStreak >= 5;
 
-        //--------------------------------------------------
-        // RESULT
-        //--------------------------------------------------
+    // RESULT
 
-        return {
+    return {
 
-            stabilityScore,
+      stabilityScore,
 
-            consistencyScore,
+      consistencyScore,
 
-            confidenceScore,
+      confidenceScore,
 
-            adaptationAllowed,
+      adaptationAllowed,
 
-            freezeLearning,
+      freezeLearning,
 
-            stabilityLevel:
-                this.stabilityLevel(stabilityScore),
+      stabilityLevel:
+        this.stabilityLevel(stabilityScore),
 
-            recommendation:
-                this.recommendation(
-                    adaptationAllowed,
-                    freezeLearning
-                )
+      recommendation:
+        this.recommendation(
+          adaptationAllowed,
+          freezeLearning
+        )
 
-        };
+    };
 
-    }
+  }
 
 }

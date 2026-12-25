@@ -1,7 +1,3 @@
-//=============================================
-// server\feeds\UnifiedMarketData.ts
-//=============================================
-
 import type { Candle } from "../types/Candle";
 
 export function getMockCandles(): Candle[] {

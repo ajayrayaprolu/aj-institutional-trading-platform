@@ -1,4 +1,3 @@
-// File : src/main.tsx
 /*==================================
   src/main.tsx
   AJ Institutional
@@ -104,22 +103,19 @@ bootstrapRuntime();
   The old AJWelcomeGateway has been
   intentionally removed.
 
-  Homepage routing is now handled by
-  src/App.tsx.
-
-  Therefore:
+  Homepage routing is handled by src/core/navigation.
 
     /
       → AJ Institutional Algo Home
 
-    /?feed=fyers
-      → Algo Home / FYERS
-
-    /?feed=indstocks
-      → Algo Home / INDSTOCKS
-
-    /?page=livecharts
+    /livecharts/
       → Live Charts & Signals
+
+    /terminals/
+      → Administrator Terminal
+
+  Broker selection and workspace sub-state are kept in tab-scoped
+  sessionStorage rather than exposed as URL query parameters.
 
   The existing Terminal / ChartWindow /
   broker-feed implementation is not changed

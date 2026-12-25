@@ -1,15 +1,10 @@
-//===============================
-// src/runtime/bootstrap.ts
-//=================================
-
 import { StrategyRegistry } from "./StrategyRegistry";
-import { EMA20CrossStrategy} from "./strategies/EMA20CrossStrategy";
-import { RSIReversalStrategy} from "./strategies/RSIReversalStrategy";
-import {VWAPReclaimStrategy} from "./strategies/VWAPReclaimStrategy";
-import {ATRBreakoutStrategy} from "./strategies/ATRBreakoutStrategy";
-import {ADXTrendStrategy} from "./strategies/ADXTrendStrategy";
+import { EMA20CrossStrategy } from "./strategies/EMA20CrossStrategy";
+import { RSIReversalStrategy } from "./strategies/RSIReversalStrategy";
+import { VWAPReclaimStrategy } from "./strategies/VWAPReclaimStrategy";
+import { ATRBreakoutStrategy } from "./strategies/ATRBreakoutStrategy";
+import { ADXTrendStrategy } from "./strategies/ADXTrendStrategy";
 import { AJLoggingGate } from "../indicators/AJIndicator/debug/AJLoggingGate";
-//=================================================================
 
 export function bootstrapRuntime() {
 
@@ -43,4 +38,3 @@ export function bootstrapRuntime() {
   );
 
 }
-

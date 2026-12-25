@@ -1,7 +1,3 @@
-//=====================================
-// src\config\SymbolRegistry.ts
-//====================================
-
 export const SymbolRegistry = {
 
   NIFTY: {
@@ -28,9 +24,7 @@ export const SymbolRegistry = {
     aliceblue: "SENSEX"
   },
 
-  // ==============================
   // BINANCE
-  // ==============================
 
   BTCUSDT: {
     yahoo: "BTCUSDT",
@@ -58,9 +52,7 @@ export const SymbolRegistry = {
     binance: "XAUUSDT"
   },
 
-  // ==============================
   // DELTA EXCHANGE (crypto perps)
-  // ==============================
 
   BTCUSD: {
     yahoo: "BTC-USD",

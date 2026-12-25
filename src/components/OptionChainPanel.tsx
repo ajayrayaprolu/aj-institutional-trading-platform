@@ -1,6 +1,3 @@
-//====================================
-// src/components/OptionChainPanel.tsx
-//====================================
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { reportMarketDiag } from "../websocket/MarketSocket";
 
@@ -47,7 +44,7 @@ const toIsoExpiry = (value?: string) => {
   if (match) { const a = Number(match[1]), b = Number(match[2]); const month = a > 12 ? b : a; const day = a > 12 ? a : b; return `${match[3]}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`; }
   match = raw.match(/^(\d{1,2})[- ]?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[- ]?(\d{4})?$/i);
   if (!match) return "";
-  const months: Record<string, string> = { JAN:"01", FEB:"02", MAR:"03", APR:"04", MAY:"05", JUN:"06", JUL:"07", AUG:"08", SEP:"09", OCT:"10", NOV:"11", DEC:"12" };
+  const months: Record<string, string> = { JAN: "01", FEB: "02", MAR: "03", APR: "04", MAY: "05", JUN: "06", JUL: "07", AUG: "08", SEP: "09", OCT: "10", NOV: "11", DEC: "12" };
   const year = match[3] || String(new Date().getFullYear());
   return `${year}-${months[match[2].toUpperCase()]}-${match[1].padStart(2, "0")}`;
 };
@@ -68,7 +65,7 @@ function expiryDropdownLabel(value: string): string {
 }
 function canonicalExpiryLabel(value?: string): string {
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? "").trim());
-  if (iso) return `${iso[3]}${["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][Number(iso[2]) - 1]}`;
+  if (iso) return `${iso[3]}${["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][Number(iso[2]) - 1]}`;
   const compact = /^(\d{1,2})[- ]?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[- ]?(\d{4})?$/i.exec(String(value ?? "").trim());
   if (compact) return `${String(Number(compact[1])).padStart(2, "0")}${compact[2].toUpperCase()}`;
   return String(value ?? "").trim().toUpperCase();
@@ -108,7 +105,6 @@ function normalize(raw: Record<string, unknown>, type: "CE" | "PE", underlying: 
   };
 }
 
-// AJ_DIAG_20261104
 function explainContractReject(raw: Record<string, unknown>, type: "CE" | "PE", underlying: string, expiry: string): string {
   if (!raw) return "empty_row";
   const reqU = canonicalUnderlying(underlying), actU = canonicalUnderlying(raw?.underlying);
@@ -141,7 +137,6 @@ export default function OptionChainPanel({ broker, underlying, underlyingPrice, 
       ? Number(underlyingPrice)
       : undefined;
 
-  
   useEffect(() => {
     if (!currentExpiry || !/^\d{4}-\d{2}-\d{2}$/.test(currentExpiry)) return;
     let active = true;
@@ -168,17 +163,17 @@ export default function OptionChainPanel({ broker, underlying, underlyingPrice, 
         }
         const values = Array.isArray(payload?.expiries)
           ? Array.from(new Set<string>(
-              payload.expiries
-                .map((value: unknown) => toIsoExpiry(String(value ?? "")))
-                .filter((value: string) => {
-                  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-                  const expiryDate = new Date(`${value}T00:00:00+05:30`);
-                  const today = new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00+05:30");
-                  const earliest = new Date(today);
-                  earliest.setDate(earliest.getDate() - 7);
-                  return Number.isFinite(expiryDate.getTime()) && expiryDate >= earliest;
-                })
-            )).sort((a, b) => a.localeCompare(b))
+            payload.expiries
+              .map((value: unknown) => toIsoExpiry(String(value ?? "")))
+              .filter((value: string) => {
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+                const expiryDate = new Date(`${value}T00:00:00+05:30`);
+                const today = new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00+05:30");
+                const earliest = new Date(today);
+                earliest.setDate(earliest.getDate() - 7);
+                return Number.isFinite(expiryDate.getTime()) && expiryDate >= earliest;
+              })
+          )).sort((a, b) => a.localeCompare(b))
           : [];
         if (cancelled) return;
         reportMarketDiag("OPTIONS_EXPIRIES_RESPONSE", { broker: brokerPath, underlying: underlying.trim().toUpperCase(), httpStatus: response.status, rawCount: Array.isArray(payload?.expiries) ? payload.expiries.length : -1, validCount: values.length, first: values[0] ?? "", last: values[values.length - 1] ?? "" }, 10000);
@@ -220,7 +215,7 @@ export default function OptionChainPanel({ broker, underlying, underlyingPrice, 
         const fetchSide = async (type: "CE" | "PE") => {
           const indstocksExpiry = expiry ? expiry.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
           const providerExpiry = brokerPath === "indstocks" && indstocksExpiry
-            ? `${Number(indstocksExpiry[3])}${["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][Number(indstocksExpiry[2]) - 1]}`
+            ? `${Number(indstocksExpiry[3])}${["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][Number(indstocksExpiry[2]) - 1]}`
             : expiry;
           const params = new URLSearchParams({ underlying: underlying.trim().toUpperCase(), expiry: providerExpiry, type, limit: "200" });
           const response = await fetch(`/api/${brokerPath}/options/search?${params.toString()}`, { credentials: "include" });
@@ -234,8 +229,8 @@ export default function OptionChainPanel({ broker, underlying, underlyingPrice, 
         };
         const [ce, pe] = await Promise.all([fetchSide("CE"), fetchSide("PE")]);
         if (!cancelled) {
-          setCalls(ce.sort((a,b) => a.strike-b.strike));
-          setPuts(pe.sort((a,b) => a.strike-b.strike));
+          setCalls(ce.sort((a, b) => a.strike - b.strike));
+          setPuts(pe.sort((a, b) => a.strike - b.strike));
           if (!ce.length && !pe.length) setError("No contracts returned for this broker/expiry. Check the expiry format and broker symbol master.");
         }
       } catch (e) {
@@ -247,8 +242,7 @@ export default function OptionChainPanel({ broker, underlying, underlyingPrice, 
   }, [brokerPath, underlying, expiry, expiryOptions]);
 
   const allStrikes = useMemo(() => Array.from(new Set<number>([...calls.map(c => c.strike), ...puts.map(p => p.strike)]))
-    .sort((a,b) => a-b), [calls, puts]);
-  // AJ_OPTION_CHAIN_PATCH_20261102_V1
+    .sort((a, b) => a - b), [calls, puts]);
   // ATM is determined only from a verified underlying spot price.
   const focusStrike = useMemo(() => {
     if (!allStrikes.length || !Number.isFinite(effectiveUnderlyingPrice) || Number(effectiveUnderlyingPrice) <= 0) return undefined;
@@ -256,7 +250,7 @@ export default function OptionChainPanel({ broker, underlying, underlyingPrice, 
       Math.abs(value - Number(effectiveUnderlyingPrice)) < Math.abs(best - Number(effectiveUnderlyingPrice)) ? value : best,
       allStrikes[0]);
   }, [allStrikes, effectiveUnderlyingPrice]);
-  
+
   useEffect(() => {
     reportMarketDiag("OPTIONS_CHAIN_STATE", { broker: brokerPath ?? "", strikeCount: allStrikes.length, hasUnderlyingPrice: effectiveUnderlyingPrice !== undefined, hasFocusStrike: focusStrike !== undefined, loading, error: error.slice(0, 120), state: allStrikes.length + "|" + (effectiveUnderlyingPrice !== undefined) + "|" + loading }, 10000);
   }, [brokerPath, allStrikes.length, effectiveUnderlyingPrice, focusStrike, loading, error]);
@@ -282,7 +276,7 @@ export default function OptionChainPanel({ broker, underlying, underlyingPrice, 
       ? atmWindow.filter(strike => String(strike).includes(normalizedQuery))
       : atmWindow;
   }, [allStrikes, query, focusStrike, brokerPath]);
-  
+
   const callByStrike = useMemo(() => new Map(calls.map(c => [c.strike, c])), [calls]);
   const putByStrike = useMemo(() => new Map(puts.map(p => [p.strike, p])), [puts]);
 
@@ -314,8 +308,10 @@ export default function OptionChainPanel({ broker, underlying, underlyingPrice, 
       {(["Chain", "OI", "Greeks"] as const).map(tab => (
         <button key={tab} type="button" role="tab" aria-selected={activeTab === tab}
           onClick={() => setActiveTab(tab)}
-          style={{ ...buttonStyle, flex: 1, fontWeight: activeTab === tab ? 700 : 400,
-            background: activeTab === tab ? "var(--accent-bg)" : "var(--bg-panel-secondary)" }}>
+          style={{
+            ...buttonStyle, flex: 1, fontWeight: activeTab === tab ? 700 : 400,
+            background: activeTab === tab ? "var(--accent-bg)" : "var(--bg-panel-secondary)"
+          }}>
           {tab}
         </button>
       ))}
@@ -328,44 +324,43 @@ export default function OptionChainPanel({ broker, underlying, underlyingPrice, 
       </div>
     )}
     {activeTab === "Chain" && <>
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 74px 1fr", padding: "8px 10px", background: "var(--bg-panel-secondary)", borderBottom: "1px solid var(--border-primary)", color: "var(--text-secondary)", fontWeight: 700 }}>
-      <span>CALL</span><span style={{ textAlign: "center" }}>STRIKE</span><span style={{ textAlign: "right" }}>PUT</span>
-    </div>
-    <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-      {loading && <div style={{ padding: 16, color: "var(--text-secondary)" }}>Loading {broker.toUpperCase()} option contracts…</div>}
-      {!loading && error && <div role="status" style={{ margin: 10, padding: 10, border: "1px solid var(--border-primary)", borderRadius: 6, color: "var(--text-secondary)", lineHeight: 1.5 }}>{error}</div>}
-	        {focusStrike === undefined && !loading && (
-        <div
-          role="status"
-          style={{
-            padding: 16,
-            color: "var(--text-secondary)",
-            textAlign: "center",
-            lineHeight: 1.5
-          }}
-        >
-          {brokerPath === "indstocks" && allStrikes.length
-            ? "Underlying spot price unavailable. Showing IndStocks contracts in strike order; ATM centering will activate when a verified price arrives."
-            : "Underlying spot price unavailable. The ATM-centred option chain will appear when a verified underlying price is available."}
-        </div>
-      )}
-      {strikes.map(strike => {
-        const ce = callByStrike.get(strike), pe = putByStrike.get(strike);
-        return <div key={strike} style={{ display: "grid", gridTemplateColumns: "1fr 74px 1fr", alignItems: "stretch", minHeight: 44, borderBottom: "1px solid var(--border-primary)", background: focusStrike === strike ? "var(--accent-bg)" : selectedStrike === strike ? "var(--bg-panel-secondary)" : "transparent" }}>
-          <button type="button" disabled={!ce} onClick={() => ce && onSelect(ce)} title={ce?.symbol || "Call contract unavailable"} style={{ ...buttonStyle, border: 0, borderRadius: 0, textAlign: "left", opacity: ce ? 1 : .65, background: selectedStrike === strike && String(selectedType).toUpperCase().includes("CE") ? "var(--accent-bg)" : "transparent", color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            <span style={{ display: "block", fontWeight: 600 }}>{ce ? (ce.displayName || ce.tradingSymbol || ce.symbol) : "Unavailable"}</span>
-          </button>
-          <button type="button" onClick={() => { const chosen = ce || pe; if (chosen) onSelect(chosen); }} style={{ ...buttonStyle, borderTop: 0, borderBottom: 0, borderRadius: 0, padding: 2, fontWeight: 700, background: selectedStrike === strike ? "var(--accent-primary)" : focusStrike === strike ? "#2563eb" : "var(--bg-panel-secondary)", color: (selectedStrike === strike || focusStrike === strike) ? "#fff" : "var(--text-primary)" }}>{strike.toLocaleString("en-IN")}</button>
-          <button type="button" disabled={!pe} onClick={() => pe && onSelect(pe)} title={pe?.symbol || "Put contract unavailable"} style={{ ...buttonStyle, border: 0, borderRadius: 0, textAlign: "right", opacity: pe ? 1 : .65, background: selectedStrike === strike && String(selectedType).toUpperCase().includes("PE") ? "var(--accent-bg)" : "transparent", color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            <span style={{ display: "block", fontWeight: 600 }}>{pe ? (pe.displayName || pe.tradingSymbol || pe.symbol) : "Unavailable"}</span>
-          </button>
-        </div>;
-      })}
-    </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 74px 1fr", padding: "8px 10px", background: "var(--bg-panel-secondary)", borderBottom: "1px solid var(--border-primary)", color: "var(--text-secondary)", fontWeight: 700 }}>
+        <span>CALL</span><span style={{ textAlign: "center" }}>STRIKE</span><span style={{ textAlign: "right" }}>PUT</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+        {loading && <div style={{ padding: 16, color: "var(--text-secondary)" }}>Loading {broker.toUpperCase()} option contracts…</div>}
+        {!loading && error && <div role="status" style={{ margin: 10, padding: 10, border: "1px solid var(--border-primary)", borderRadius: 6, color: "var(--text-secondary)", lineHeight: 1.5 }}>{error}</div>}
+        {focusStrike === undefined && !loading && (
+          <div
+            role="status"
+            style={{
+              padding: 16,
+              color: "var(--text-secondary)",
+              textAlign: "center",
+              lineHeight: 1.5
+            }}
+          >
+            {brokerPath === "indstocks" && allStrikes.length
+              ? "Underlying spot price unavailable. Showing IndStocks contracts in strike order; ATM centering will activate when a verified price arrives."
+              : "Underlying spot price unavailable. The ATM-centred option chain will appear when a verified underlying price is available."}
+          </div>
+        )}
+        {strikes.map(strike => {
+          const ce = callByStrike.get(strike), pe = putByStrike.get(strike);
+          return <div key={strike} style={{ display: "grid", gridTemplateColumns: "1fr 74px 1fr", alignItems: "stretch", minHeight: 44, borderBottom: "1px solid var(--border-primary)", background: focusStrike === strike ? "var(--accent-bg)" : selectedStrike === strike ? "var(--bg-panel-secondary)" : "transparent" }}>
+            <button type="button" disabled={!ce} onClick={() => ce && onSelect(ce)} title={ce?.symbol || "Call contract unavailable"} style={{ ...buttonStyle, border: 0, borderRadius: 0, textAlign: "left", opacity: ce ? 1 : .65, background: selectedStrike === strike && String(selectedType).toUpperCase().includes("CE") ? "var(--accent-bg)" : "transparent", color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <span style={{ display: "block", fontWeight: 600 }}>{ce ? (ce.displayName || ce.tradingSymbol || ce.symbol) : "Unavailable"}</span>
+            </button>
+            <button type="button" onClick={() => { const chosen = ce || pe; if (chosen) onSelect(chosen); }} style={{ ...buttonStyle, borderTop: 0, borderBottom: 0, borderRadius: 0, padding: 2, fontWeight: 700, background: selectedStrike === strike ? "var(--accent-primary)" : focusStrike === strike ? "#2563eb" : "var(--bg-panel-secondary)", color: (selectedStrike === strike || focusStrike === strike) ? "#fff" : "var(--text-primary)" }}>{strike.toLocaleString("en-IN")}</button>
+            <button type="button" disabled={!pe} onClick={() => pe && onSelect(pe)} title={pe?.symbol || "Put contract unavailable"} style={{ ...buttonStyle, border: 0, borderRadius: 0, textAlign: "right", opacity: pe ? 1 : .65, background: selectedStrike === strike && String(selectedType).toUpperCase().includes("PE") ? "var(--accent-bg)" : "transparent", color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <span style={{ display: "block", fontWeight: 600 }}>{pe ? (pe.displayName || pe.tradingSymbol || pe.symbol) : "Unavailable"}</span>
+            </button>
+          </div>;
+        })}
+      </div>
     </>}
     <div style={{ padding: "8px 12px", borderTop: "1px solid var(--border-primary)", color: "var(--text-muted)", fontSize: 10, lineHeight: 1.4 }}>
       Contract-master data only. Live LTP, OI, bid/ask and Greeks are not wired to this panel. ATM centering requires a verified live underlying spot price.
     </div>
   </aside>;
 }
-

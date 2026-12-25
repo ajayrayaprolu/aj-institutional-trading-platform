@@ -1,7 +1,3 @@
-//=================================================================
-// File : src/pages/StrategyAiAssistant.tsx
-//=================================================================
-
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { puterChat, PUTER_AI_MODELS } from "../services/puterAI";
 
@@ -12,7 +8,7 @@ type CustomConnection = {
   name: string;
   enabled: boolean;
   defaultModel?: string;
-  models?: Array<{ id: string; name: string; enabled?: boolean }>;
+  models?: Array<{ id: string; name: string; enabled?: boolean; }>;
   protocol?: string;
   credentialConfigured?: boolean;
 };
@@ -32,14 +28,14 @@ function isCustomConnection(value: unknown): value is CustomConnection {
 type Draft = {
   name: string; description: string; underlying: string; timeframe: string;
   market: string; direction: "long" | "short" | "both";
-  indicators: Array<{ name: string; parameters: Record<string, number | string> }>;
-  entryConditions: Array<{ indicator: string; operator: string; value: string | number; rationale?: string }>;
-  exitConditions: Array<{ condition: string; rationale?: string }>;
-  risk: { stopLossPercent: number; targetPercent: number; riskPerTradePercent: number; leverage: number };
+  indicators: Array<{ name: string; parameters: Record<string, number | string>; }>;
+  entryConditions: Array<{ indicator: string; operator: string; value: string | number; rationale?: string; }>;
+  exitConditions: Array<{ condition: string; rationale?: string; }>;
+  risk: { stopLossPercent: number; targetPercent: number; riskPerTradePercent: number; leverage: number; };
   positionSizing: string; assumptions: string[]; validationWarnings: string[];
 };
 
-type ChatMessage = { role: "user" | "assistant"; content: string };
+type ChatMessage = { role: "user" | "assistant"; content: string; };
 
 type Mode = "chat" | "strategy";
 
@@ -57,7 +53,7 @@ function parseDraft(raw: string): Draft {
   return parsed;
 }
 
-export default function StrategyAiAssistant({ onClose, onApply }: { onClose: () => void; onApply: (draft: Draft) => void }) {
+export default function StrategyAiAssistant({ onClose, onApply }: { onClose: () => void; onApply: (draft: Draft) => void; }) {
   const [mode, setMode] = useState<Mode>("chat");
   const [provider, setProvider] = useState<Provider>("auto");
   const [puterModel, setPuterModel] = useState<string>("gpt-6-luna");
@@ -72,7 +68,7 @@ export default function StrategyAiAssistant({ onClose, onApply }: { onClose: () 
   const [customConnections, setCustomConnections] = useState<CustomConnection[]>([]);
   const [defaultSource, setDefaultSource] = useState("");
   const [providerSources, setProviderSources] = useState<
-    Partial<Record<"openai" | "anthropic" | "gemini", { sourceId: string; model: string }>>
+    Partial<Record<"openai" | "anthropic" | "gemini", { sourceId: string; model: string; }>>
   >({});
 
   useEffect(() => {
@@ -89,8 +85,8 @@ export default function StrategyAiAssistant({ onClose, onApply }: { onClose: () 
         if (!response.ok) {
           const errorMessage =
             data !== null &&
-            typeof data === "object" &&
-            typeof (data as Record<string, unknown>).error === "string"
+              typeof data === "object" &&
+              typeof (data as Record<string, unknown>).error === "string"
               ? String((data as Record<string, unknown>).error)
               : "Unable to load AI providers.";
 
@@ -122,12 +118,12 @@ export default function StrategyAiAssistant({ onClose, onApply }: { onClose: () 
         const mappings = dataRecord.providerSources;
         setProviderSources(
           mappings !== null &&
-          typeof mappings === "object" &&
-          !Array.isArray(mappings)
+            typeof mappings === "object" &&
+            !Array.isArray(mappings)
             ? mappings as Partial<Record<
-                "openai" | "anthropic" | "gemini",
-                { sourceId: string; model: string }
-              >>
+              "openai" | "anthropic" | "gemini",
+              { sourceId: string; model: string; }
+            >>
             : {}
         );
       })
@@ -186,7 +182,6 @@ export default function StrategyAiAssistant({ onClose, onApply }: { onClose: () 
       return data.text;
     }
 
-
     if (
       candidate === "openai" ||
       candidate === "anthropic" ||
@@ -237,7 +232,7 @@ export default function StrategyAiAssistant({ onClose, onApply }: { onClose: () 
     const data = await response.json().catch(() => null);
     if (!response.ok || !data?.success || typeof data.text !== "string") {
       const detail = typeof data?.error === "string" ? data.error : `Provider request failed (HTTP ${response.status}).`;
-      const error = new Error(detail) as Error & { status?: number };
+      const error = new Error(detail) as Error & { status?: number; };
       error.status = response.status;
       throw error;
     }
@@ -332,4 +327,3 @@ export default function StrategyAiAssistant({ onClose, onApply }: { onClose: () 
     </section>
   </div>;
 }
-

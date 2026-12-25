@@ -1,8 +1,6 @@
-//=======================
 // .\src\runtime\platform\BacktestHost.ts
-//============================
 import { BacktestEngine } from "../../strategyBacktest/BacktestEngine";
-import type {Signal} from "../signals/Signal";
+import type { Signal } from "../signals/Signal";
 
 export class BacktestHost {
 
@@ -19,4 +17,3 @@ export class BacktestHost {
   }
 
 }
-

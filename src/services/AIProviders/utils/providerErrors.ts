@@ -1,6 +1,3 @@
-//============================================================
-// File : src\services\AIProviders\utils\proverErrors.ts
-//============================================================
 import type { AIRequestError } from "../types/aiRequesttypes";
 
 export function createAIError(message: string, code?: string, status?: number): AIRequestError {
@@ -16,7 +13,7 @@ export async function readAPIError(response: Response): Promise<AIRequestError> 
   let message = `AI request failed (${response.status}).`;
   let code: string | undefined;
   try {
-    const body = await response.json() as { error?: string; message?: string; code?: string };
+    const body = await response.json() as { error?: string; message?: string; code?: string; };
     message = body.error || body.message || message;
     code = body.code;
   } catch {

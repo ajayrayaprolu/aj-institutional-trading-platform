@@ -1,14 +1,11 @@
-//=============================================================================
-// File : src/pages/AlgoUtilityPages.tsx
-// AJ_UTILITY_PAGES_V1
 // Shared-theme prototypes for Brokers, Watch List and Indicators.
 // Uses existing WatchlistPanel / AlertsPanel. No new broker or candle engine.
-//=============================================================================
 import { useMemo, useState, type CSSProperties, useEffect } from "react";
 import { getPuterAuthStatus, PUTER_AI_MODELS } from "../services/puterAI";
 import { useTheme } from "../theme/useTheme";
 import WatchlistPanel from "../components/WatchlistPanel";
 import AlertsPanel from "../components/AlertsPanel";
+import { openPageInNewTab } from "../core/navigation/navigationController";
 
 type UtilityPage = "brokers" | "watchlist" | "indicators";
 
@@ -36,8 +33,6 @@ const indicatorItems: IndicatorItem[] = [
   { name: "FVG", category: "Market Structure", source: "IndicatorManager reference", description: "Fair value gap detection." },
 ];
 
-
-// AJ_AI_STRATEGY_SETTINGS_PANEL_V1
 type AiPromptPreset = {
   id: string;
   label: string;
@@ -138,7 +133,6 @@ export function AiStrategySettingsPanel({ light, panel, border, muted, button }:
     return () => { active = false; };
   }, [provider]);
 
-
   function choosePreset(id: string) {
     if (id === ADD_NEW_PROMPT_OPTION) {
       setPreviousSelectedId(selectedId);
@@ -221,7 +215,6 @@ export function AiStrategySettingsPanel({ light, panel, border, muted, button }:
     }
   }
 
-  // AJ_AI_PROMPT_EDIT_RESET_V1
   async function resetSelectedPrompt() {
     if (saving || !selectedId) return;
 
@@ -384,7 +377,7 @@ export function AiStrategySettingsPanel({ light, panel, border, muted, button }:
         </label>
       </div>
 
-      {/* AJ_PUTER_AI_SETTINGS_V1 */}
+      {}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 270px), 1fr))", gap: 12 }}>
         <div style={{ display: "grid", alignContent: "start", gap: 8, padding: 12, border: `1px solid ${border}`, borderRadius: 10 }}>
           <div style={{ fontSize: 12, fontWeight: 800, color: muted }}>Puter account authentication</div>
@@ -422,8 +415,8 @@ export function AiStrategySettingsPanel({ light, panel, border, muted, button }:
             {creatingPrompt
               ? "Enter a label and paste or write the prompt, then save it."
               : selectedPreset?.isCustomized
-              ? "A custom prompt is saved. Reset to default restores the built-in prompt."
-              : "Built-in default prompt selected."}
+                ? "A custom prompt is saved. Reset to default restores the built-in prompt."
+                : "Built-in default prompt selected."}
             {!editing
               ? " Click Edit prompt to unlock the text."
               : " Editing is enabled. Save prompt & settings to persist changes."}
@@ -529,7 +522,6 @@ export function AiStrategySettingsPanel({ light, panel, border, muted, button }:
   );
 }
 
-// AJ_BROKER_CONFIG_UI_V1
 function BrokerConfigurationPanel({ light, panel, border, muted, button, setNotice }: {
   light: boolean;
   panel: CSSProperties;
@@ -547,10 +539,10 @@ function BrokerConfigurationPanel({ light, panel, border, muted, button, setNoti
     { title: "Delta Exchange", keys: [["DELTA_API_KEY", "API key"], ["DELTA_API_SECRET", "API secret"]] },
     { title: "AI providers", keys: [["GEMINI_API_KEY", "Gemini API key"], ["OPENAI_API_KEY", "OpenAI API key"], ["ANTHROPIC_API_KEY", "Claude / Anthropic API key"]] },
     { title: "Telegram", keys: [["TELEGRAM_BOT_TOKEN", "Bot token"], ["TELEGRAM_CHAT_ID", "Chat ID"]] }
-  ] as { title: string; keys: string[][] }[];
+  ] as { title: string; keys: string[][]; }[];
 
   const [values, setValues] = useState<Record<string, string>>({});
-  const [configured, setConfigured] = useState<Record<string, { configured: boolean; source: string }>>({});
+  const [configured, setConfigured] = useState<Record<string, { configured: boolean; source: string; }>>({});
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -561,9 +553,9 @@ function BrokerConfigurationPanel({ light, panel, border, muted, button, setNoti
     try {
       const response = await fetch("/api/config/brokers", { credentials: "include", cache: "no-store" });
       const data = await response.json().catch(() => ({
-      success: false,
-      error: `Server returned a non-JSON response (HTTP ${response.status}). Check the backend route, authentication, and proxy.`,
-    }));
+        success: false,
+        error: `Server returned a non-JSON response (HTTP ${response.status}). Check the backend route, authentication, and proxy.`,
+      }));
       if (!response.ok || !data?.success) throw new Error(data.error || "Unable to load configuration.");
       setConfigured(data.keys || {});
     } catch (e) {
@@ -594,13 +586,12 @@ function BrokerConfigurationPanel({ light, panel, border, muted, button, setNoti
         body: JSON.stringify({ values: changes })
       });
       const data = await response.json().catch(() => ({
-      success: false,
-      error: `Server returned a non-JSON response (HTTP ${response.status}). Check the backend route, authentication, and proxy.`,
-    }));
+        success: false,
+        error: `Server returned a non-JSON response (HTTP ${response.status}). Check the backend route, authentication, and proxy.`,
+      }));
       if (!response.ok || !data?.success) throw new Error(data.error || "Save failed.");
       setValues({});
       await load();
-      // AJ_INTEGRATION_CONFIG_SAVE_NOTICE_V1
       const savedFiles = Array.isArray(data.savedFiles) ? data.savedFiles : [];
       setNotice(
         "Saved in " +
@@ -669,13 +660,13 @@ function BrokerConfigurationPanel({ light, panel, border, muted, button, setNoti
           {busy ? "Saving…" : "Save configuration"}
         </button>
       </section>
-      {/* AJ_AI_STRATEGY_SETTINGS_MOUNT_V1 */}
+      {}
       <AiStrategySettingsPanel light={light} panel={panel} border={border} muted={muted} button={button} />
     </div>
   );
 }
 
-export default function AlgoUtilityPages({ page }: { page: string }) {
+export default function AlgoUtilityPages({ page }: { page: string; }) {
   const { theme } = useTheme();
   const [search, setSearch] = useState("");
   const [, setNotice] = useState("");
@@ -737,7 +728,7 @@ export default function AlgoUtilityPages({ page }: { page: string }) {
     outlineColor: accent,
   };
 
-  const pageTitles: Record<UtilityPage, { title: string; subtitle: string }> = {
+  const pageTitles: Record<UtilityPage, { title: string; subtitle: string; }> = {
     brokers: {
       title: "⇆ Brokers",
       subtitle: "Broker connections and adapter configuration workspace.",
@@ -763,33 +754,32 @@ export default function AlgoUtilityPages({ page }: { page: string }) {
   }, [search]);
 
   function openCharts() {
-    const feed = new URLSearchParams(window.location.search).get("feed") || "fyers";
-    window.open(`${window.location.pathname}?page=livecharts&feed=${encodeURIComponent(feed)}`, "_blank", "noopener,noreferrer");
+    openPageInNewTab("livecharts");
   }
 
   return (
     <main style={root}>
       <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 12 }}>
         <div><h1 style={{ margin: "10px 0 8px", fontSize: "clamp(27px, 3vw, 38px)", letterSpacing: "-.045em", lineHeight: 1.12, fontWeight: 850 }}>
-            {pageTitles[utilityPage].title}</h1>
-			<p style={{ margin: 0, maxWidth: 800, color: palette.muted, fontSize: 13, lineHeight: 1.7 }}>{pageTitles[utilityPage].subtitle}</p>
+          {pageTitles[utilityPage].title}</h1>
+          <p style={{ margin: 0, maxWidth: 800, color: palette.muted, fontSize: 13, lineHeight: 1.7 }}>{pageTitles[utilityPage].subtitle}</p>
         </div>
       </header>
 
       {utilityPage === "watchlist" && (
         <div style={{
-                padding: "13px 15px",
-                marginBottom: 20,
-                borderRadius: 11,
-                border: `1px solid ${light ? "#bfdbfe" : "rgba(96,165,250,.25)"}`,
-                background: light ? "#eff6ff" : "rgba(30,58,138,.18)",
-                color: light ? "#1e40af" : "#bfdbfe",
-                fontSize: 13,
-                lineHeight: 1.65,
-              }}>
-                <strong>AJ Institutional prototype:</strong>{" "}
-                the page uses the shared master theme. Broker account data and indicator calculations are not fabricated. Existing watchlist storage and alert components are reused.
-              </div>
+          padding: "13px 15px",
+          marginBottom: 20,
+          borderRadius: 11,
+          border: `1px solid ${light ? "#bfdbfe" : "rgba(96,165,250,.25)"}`,
+          background: light ? "#eff6ff" : "rgba(30,58,138,.18)",
+          color: light ? "#1e40af" : "#bfdbfe",
+          fontSize: 13,
+          lineHeight: 1.65,
+        }}>
+          <strong>AJ Institutional prototype:</strong>{" "}
+          the page uses the shared master theme. Broker account data and indicator calculations are not fabricated. Existing watchlist storage and alert components are reused.
+        </div>
       )}
 
       {utilityPage === "brokers" && (

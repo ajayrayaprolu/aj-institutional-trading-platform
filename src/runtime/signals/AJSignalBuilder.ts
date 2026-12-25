@@ -1,16 +1,11 @@
 /****************************************************************************************
- * File:
- * AJSignalBuilder.ts
  *
- * Path:
- * src/runtime/signals/AJSignalBuilder.ts
  *
- * AJ v2 - Runtime Chart Marker Builder
+ * AJ Institutional - Runtime Chart Marker Builder
  *
  * Purpose
- * -------
  * AJSignalBuilder is the canonical visualization adapter within the
- * AJ v2 Institutional Trading Framework.
+ * AJ Institutional Institutional Trading Framework.
  *
  * The builder converts normalized runtime Signal objects into TradingView-
  * compatible chart markers for graphical visualization.
@@ -22,7 +17,6 @@
  * market analysis, signal generation or execution authorization.
  *
  * Responsibilities
- * ----------------
  * • Convert runtime signals into chart markers.
  * • Display BUY execution markers.
  * • Display SELL execution markers.
@@ -34,7 +28,6 @@
  * • Return immutable ChartMarker collections.
  *
  * Functional Areas
- * ----------------
  *
  * Signal Filtering
  * • Executed trades only.
@@ -59,7 +52,6 @@
  * • Marker ordering.
  *
  * Inputs
- * ------
  * AJSignalBuilder consumes:
  *
  * • Signal[]
@@ -73,7 +65,6 @@
  * • Timestamp.
  *
  * Outputs
- * -------
  * AJSignalBuilder produces:
  *
  * AJSignalBuilder[]
@@ -87,7 +78,6 @@
  * • Marker label.
  *
  * Upstream Dependencies
- * ---------------------
  * AJSignalBuilder consumes outputs produced by:
  *
  * • SignalEngine
@@ -95,7 +85,6 @@
  * • RuntimeExecutionEngine
  *
  * Downstream Consumers
- * --------------------
  * ChartMarker objects are consumed by:
  *
  * • ChartEngine
@@ -106,7 +95,6 @@
  * • Performance Dashboard
  *
  * Design Principles
- * -----------------
  * • Single Responsibility Principle.
  * • Pure visualization adapter.
  * • Deterministic rendering.
@@ -119,7 +107,7 @@
  * • No position management.
  * • No runtime mutation.
  *
- * AJ v2 Visualization Pipeline
+ * AJ Institutional Visualization Pipeline
  *
  * RuntimeContextBuilder
  *        │
@@ -154,7 +142,6 @@
  * TradingView Chart
  *
  * Notes
- * -----
  * • AJSignalBuilder renders visualization objects only.
  * • It does not determine BUY or SELL decisions.
  * • It does not authorize execution.
@@ -165,95 +152,89 @@
  * • It does not manage positions.
  * • It visualizes only confirmed execution events.
  * • ChartMarker represents the canonical chart annotation contract used
- *   throughout the AJ v2 Institutional Trading Framework.
+ *   throughout the AJ Institutional Institutional Trading Framework.
  ****************************************************************************************/
 
-import type {Signal} from "./Signal";
+import type { Signal } from "./Signal";
 
-//======================================================
 // TradingView Marker Contract
-//======================================================
 
 export interface ChartMarker {
 
-    time:number;
-    position:
-        "aboveBar" |
-        "belowBar";
-    shape:
-        "arrowUp" |
-        "arrowDown";
-    color:string;
-    text:string;
+  time: number;
+  position:
+  "aboveBar" |
+  "belowBar";
+  shape:
+  "arrowUp" |
+  "arrowDown";
+  color: string;
+  text: string;
 }
-
-//======================================================
 
 export class AJSignalBuilder {
 
-    static build(
-        signals:Signal[]
-    ):ChartMarker[] {
-    
-        const buyMarkers:ChartMarker[]=[];
-        const sellMarkers:ChartMarker[]=[];
+  static build(
+    signals: Signal[]
+  ): ChartMarker[] {
 
-        for(const signal of signals){
+    const buyMarkers: ChartMarker[] = [];
+    const sellMarkers: ChartMarker[] = [];
 
-            //--------------------------------------------------
-            // Pine execution only
-            //--------------------------------------------------
+    for (const signal of signals) {
 
-            if(!signal.enteredExecuted)
-                continue;
+      // Pine execution only
 
-            if(!signal.executionAllowed)
-                continue;
+      if (!signal.enteredExecuted)
+        continue;
 
-            if(signal.tradeScore<=0)
-                continue;
+      if (!signal.executionAllowed)
+        continue;
 
-            const isBuy =
-                signal.action==="BUY";
+      if (signal.tradeScore <= 0)
+        continue;
 
-            const marker:ChartMarker={
+      const isBuy =
+        signal.action === "BUY";
 
-                time:signal.time,
+      const marker: ChartMarker = {
 
-                position:
-                    isBuy
-                        ?"belowBar"
-                        :"aboveBar",
+        time: signal.time,
 
-                shape:
-                    isBuy
-                        ?"arrowUp"
-                        :"arrowDown",
+        position:
+          isBuy
+            ? "belowBar"
+            : "aboveBar",
 
-                color:
-                    "#00C853",
+        shape:
+          isBuy
+            ? "arrowUp"
+            : "arrowDown",
 
-                text:
-                    isBuy
-                        ?"BUY"
-                        :"SELL"
+        color:
+          "#00C853",
 
-            };
+        text:
+          isBuy
+            ? "BUY"
+            : "SELL"
 
-            if(isBuy)
-                buyMarkers.push(marker);
-            else
-                sellMarkers.push(marker);
-        }
+      };
+
+      if (isBuy)
+        buyMarkers.push(marker);
+      else
+        sellMarkers.push(marker);
+    }
 
     return [
 
-        ...buyMarkers,
+      ...buyMarkers,
 
-        ...sellMarkers
+      ...sellMarkers
 
     ];
 
-    }
+  }
 
 }

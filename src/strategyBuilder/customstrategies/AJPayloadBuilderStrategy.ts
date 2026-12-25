@@ -1,12 +1,9 @@
-//========================================================================
-// File : src/strategyBuilder/customstrategies/AJPayloadBuilderStrategy.ts
-//=========================================================================
 import {
-    runAJIndicatorStrategy
+  runAJIndicatorStrategy
 } from "./AJIndicatorStrategy";
 
 import type {
-    AJIndicatorPayload
+  AJIndicatorPayload
 } from "../../indicators/AJIndicator/AJTypes";
 
 /**
@@ -16,7 +13,7 @@ import type {
  * The caller must supply a complete AJIndicatorPayload.
  */
 export function runAJPayloadBuilderStrategy(
-    payload: AJIndicatorPayload
+  payload: AJIndicatorPayload
 ) {
-    return runAJIndicatorStrategy({ payload });
+  return runAJIndicatorStrategy({ payload });
 }

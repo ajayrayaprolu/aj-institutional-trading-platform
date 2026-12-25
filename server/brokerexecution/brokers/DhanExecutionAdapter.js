@@ -1,6 +1,4 @@
-// File : server/brokerexecution/brokers/DhanExecutionAdapter.js
 // AJ_BROKER_ORCHESTRATOR:dhan  (generated from scripts/broker-orchestrator/templates/brokerexecution/ExecutionAdapter.js)
-//
 // Dhan REST v2 (https://api.dhan.co/v2): GET /orders, /trades, /positions, POST /orders, PUT|DELETE /orders/{id}.
 // IMPORTANT (SEBI rule enforced by Dhan): order place/modify/cancel only work from the user's whitelisted STATIC IP.
 // Reads work from any IP once the access token is valid. Auth: header `access-token`.
@@ -33,7 +31,7 @@ function timestamp(...values) {
 function unwrapList(payload, resource) {
   if (Array.isArray(payload)) return payload;
   if (Array.isArray(payload?.data)) return payload.data;
-  if (payload && typeof payload === "object" && (payload.errorCode || payload.status === "failure")) { /* AJ_DHAN_UNWRAP_REAL_STATUS_V1 */
+  if (payload && typeof payload === "object" && (payload.errorCode || payload.status === "failure")) {
     const unwrapStatus = (payload.httpStatus || payload.statusCode) ? Number(payload.httpStatus ?? payload.statusCode) : 502;
     throw new BrokerAdapterError(`Dhan rejected the ${resource} request${payload.errorCode ? ` (${payload.errorCode})` : ""}.`, {
       broker: "dhan", resource, code: String(payload.errorCode ?? "BROKER_API_REJECTED"), httpStatus: unwrapStatus,
@@ -164,7 +162,7 @@ export class DhanExecutionAdapter extends BrokerExecutionAdapter {
       const ipBlocked = /static ip|ip not whitelisted|DH-905|DH-911/i.test(`${code} ${payload?.errorMessage ?? ""}`);
       throw new BrokerAdapterError(
         unauthorized ? "Dhan rejected the current access token." : ipBlocked ? "Dhan rejected this request: orders must come from the whitelisted static IP." : `Dhan ${resource} request failed with HTTP ${response.status}${payload?.errorMessage ? `: ${String(payload.errorMessage).slice(0, 120)}` : ""}.`,
-        { broker: "dhan", resource, code, httpStatus: unauthorized ? 401 : response.status === 429 ? 429 : (resource === "order submission" && response.status >= 400 && response.status < 500) ? response.status : 502 }); /* AJ_BROKER_REJECT_DETAIL_V1 */
+        { broker: "dhan", resource, code, httpStatus: unauthorized ? 401 : response.status === 429 ? 429 : (resource === "order submission" && response.status >= 400 && response.status < 500) ? response.status : 502 });
     }
     if (payload === null) throw new BrokerAdapterError(`Dhan ${resource} response was not valid JSON.`, { broker: "dhan", resource, code: "BROKER_INVALID_JSON", httpStatus: 502 });
     return payload;
@@ -183,7 +181,7 @@ export class DhanExecutionAdapter extends BrokerExecutionAdapter {
     const productMap = { CNC: "CNC", MIS: "INTRADAY", NRML: "MARGIN", INTRADAY: "INTRADAY", MARGIN: "MARGIN" };
     const typeMap = { MARKET: "MARKET", LIMIT: "LIMIT", SL: "STOP_LOSS", "SL-M": "STOP_LOSS_MARKET" };
     const symbolSecurityId = String(order.brokerSymbol ?? order.symbol ?? "").replace(/^(?:NSE|BSE|NFO|BFO|MCX)_(\d+)$/i, "$1");
-    const instrumentSecurityId = String(order.instrumentId ?? "").trim(); /* AJ_BROKER_REJECT_DETAIL_V1: numeric instrumentId when the symbol is a text name */
+    const instrumentSecurityId = String(order.instrumentId ?? "").trim(); /* numeric instrumentId when the symbol is a text name */
     const securityId = /^\d+$/.test(symbolSecurityId) ? symbolSecurityId : /^\d+$/.test(instrumentSecurityId) ? instrumentSecurityId : symbolSecurityId;
     const body = {
       dhanClientId: this.clientIdProvider(this.scope), correlationId: String(order.clientRequestId ?? "").slice(0, 30) || undefined,
@@ -204,7 +202,7 @@ export class DhanExecutionAdapter extends BrokerExecutionAdapter {
     return { brokerOrderId: String(id), orderId: String(id), status: "OPEN", rawStatus: raw?.orderStatus ?? null, raw };
   }
 
-  async cancelOrder(orderId) { /* AJ_DHAN_CANCEL_REJECT_CHECK_V1 */
+  async cancelOrder(orderId) {
     const raw = await this.request("order cancellation", `/orders/${encodeURIComponent(String(orderId))}`, { method: "DELETE" });
     if (raw && typeof raw === "object" && (raw.errorCode || raw.status === "failure" || raw.status === "rejected")) {
       throw new BrokerAdapterError(`Dhan rejected order cancellation${raw.errorCode ? ` (${raw.errorCode})` : ""}.`, {

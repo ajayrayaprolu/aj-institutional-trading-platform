@@ -1,6 +1,3 @@
-//==========================================================
-// File :src\services\AIProviders\gateway\aiModelDiscovery.ts
-//===========================================================
 import { providerConfigService } from "../storage/providerConfigService";
 import type { AIModel } from "../types/aiModeltypes";
 

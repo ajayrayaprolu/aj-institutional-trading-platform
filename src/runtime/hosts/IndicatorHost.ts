@@ -1,96 +1,79 @@
 //This IndicatorHost is aligned with the Phase 10 runtime architecture:
 // Extends AJHost //Wraps RuntimeEngine //Single-chart indicator execution //Ready for TradingView plotting/alerts //No portfolio management
 //No strategy order execution //Future-compatible with the final RuntimeEngine and RuntimeResult rebuild
-//======================================================
-// src/runtime/hosts/IndicatorHost.ts
 // Imports, class declaration, lifecycle, process entry
-//======================================================
 
 import { AJHost } from "../../indicators/AJIndicator/hosts";
 import type { RuntimeResult } from "../RuntimeResult";
 
-//======================================================
 // INDICATOR HOST
-//======================================================
 
 export class IndicatorHost extends AJHost {
 
-    //--------------------------------------------------
-    // INITIALIZE
-    //--------------------------------------------------
+  // INITIALIZE
 
-    initialize(): void {
+  initialize(): void {
 
-        this.reset();
+    this.reset();
 
-    }
+  }
 
-    //--------------------------------------------------
-    // SHUTDOWN
-    //--------------------------------------------------
+  // SHUTDOWN
 
-    shutdown(): void {
+  shutdown(): void {
 
-        this.reset();
+    this.reset();
 
-    }
+  }
 
-    //--------------------------------------------------
-    // PROCESS
-    //--------------------------------------------------
+  // PROCESS
 
-    process(
-        runtimeResult: RuntimeResult
-    ) {
-    
-        this.beforeProcess();
-    
-        const result =
-            this.execute(
-                runtimeResult
-            );
-    
-        this.afterProcess();
-    
-        return result;
-    
-    }
+  process(
+    runtimeResult: RuntimeResult
+  ) {
 
-    //--------------------------------------------------
-    // BEFORE PROCESS
-    //--------------------------------------------------
+    this.beforeProcess();
 
-    protected override beforeProcess(): void {
+    const result =
+      this.execute(
+        runtimeResult
+      );
 
-        // Reserved for:
-        // • indicator cache
-        // • streaming updates
-        // • chart synchronization
+    this.afterProcess();
 
-    }
+    return result;
 
-    //--------------------------------------------------
-    // AFTER PROCESS
-    //--------------------------------------------------
+  }
 
-    protected override afterProcess(): void {
+  // BEFORE PROCESS
 
-        // Reserved for:
-        // • TradingView markers
-        // • alerts
-        // • dashboard refresh
-        // • websocket broadcast
+  protected override beforeProcess(): void {
 
-    }
+    // Reserved for:
+    // • indicator cache
+    // • streaming updates
+    // • chart synchronization
 
-    //--------------------------------------------------
-    // RESET
-    //--------------------------------------------------
+  }
 
-    override reset(): void {
+  // AFTER PROCESS
 
-        super.reset();
+  protected override afterProcess(): void {
 
-    }
+    // Reserved for:
+    // • TradingView markers
+    // • alerts
+    // • dashboard refresh
+    // • websocket broadcast
+
+  }
+
+  // RESET
+
+  override reset(): void {
+
+    super.reset();
+
+  }
 
 }

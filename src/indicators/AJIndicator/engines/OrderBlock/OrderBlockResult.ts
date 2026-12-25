@@ -1,18 +1,14 @@
 /****************************************************************************************
- * File:
- * OrderBlockResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/OrderBlock/OrderBlockResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Order Block Engine.
+ * Canonical output contract for the AJ Institutional Order Block Engine.
  *
  * This contract contains only raw Order Block intelligence.
  * No confidence aggregation, trade qualification or execution
  * decisions belong in this file.
  *
- * AJ v2 Architecture
+ * AJ Institutional Architecture
  *
  * MarketState
  *      │
@@ -34,115 +30,91 @@
 
 export interface OrderBlockResult {
 
-    //--------------------------------------------------
-    // ORDER BLOCK DETECTION
-    //--------------------------------------------------
+  // ORDER BLOCK DETECTION
 
-    bullishOrderBlock: boolean;
+  bullishOrderBlock: boolean;
 
-    bearishOrderBlock: boolean;
+  bearishOrderBlock: boolean;
 
-    //--------------------------------------------------
-    // ZONE LEVELS
-    //--------------------------------------------------
+  // ZONE LEVELS
 
-    blockHigh: number;
+  blockHigh: number;
 
-    blockLow: number;
+  blockLow: number;
 
-    //--------------------------------------------------
-    // VALIDITY
-    //--------------------------------------------------
+  // VALIDITY
 
-    fresh: boolean;
+  fresh: boolean;
 
-    mitigated: boolean;
+  mitigated: boolean;
 
-    active: boolean;
+  active: boolean;
 
-    expired: boolean;
+  expired: boolean;
 
-    //--------------------------------------------------
-    // TOUCH INFORMATION
-    //--------------------------------------------------
+  // TOUCH INFORMATION
 
-    touchCount: number;
+  touchCount: number;
 
-    mitigationCount: number;
+  mitigationCount: number;
 
-    lastTouchIndex?: number;
+  lastTouchIndex?: number;
 
-	//--------------------------------------------------
-	// REACTION
-	//--------------------------------------------------
-	
-	reactionStrength: boolean;
-	
-	reactionPercent: number;
-	
-	//--------------------------------------------------
-	// ORDER BLOCK DISTANCE
-	//--------------------------------------------------
-	
-	orderBlockDistance: number;
-	
-	reactionDistance?: number;
+  // REACTION
 
-    //--------------------------------------------------
-    // ZONE QUALITY
-    //--------------------------------------------------
+  reactionStrength: boolean;
 
-    zoneStrength: number;
+  reactionPercent: number;
 
-    confidence: number;
+  // ORDER BLOCK DISTANCE
 
-    zoneQuality:
-        | "NONE"
-        | "FRESH"
-        | "ACTIVE"
-        | "WEAK"
-        | "EXPIRED";
+  orderBlockDistance: number;
 
-    //--------------------------------------------------
-    // HIGHER TIMEFRAME
-    //--------------------------------------------------
+  reactionDistance?: number;
 
-    higherTimeframeAligned: boolean;
+  // ZONE QUALITY
 
-    higherTimeframe: string;
+  zoneStrength: number;
 
-    //--------------------------------------------------
-    // MARKET BIAS
-    //--------------------------------------------------
+  confidence: number;
 
-    marketBias:
-        | -1
-        | 0
-        | 1;
+  zoneQuality:
+  | "NONE"
+  | "FRESH"
+  | "ACTIVE"
+  | "WEAK"
+  | "EXPIRED";
 
-    //--------------------------------------------------
-    // ORDER BLOCK CLASSIFICATION
-    //--------------------------------------------------
+  // HIGHER TIMEFRAME
 
-    blockType:
-        | "NONE"
-        | "BULLISH"
-        | "BEARISH";
+  higherTimeframeAligned: boolean;
 
-    //--------------------------------------------------
-    // LIFE CYCLE
-    //--------------------------------------------------
+  higherTimeframe: string;
 
-    createdBarIndex?: number;
+  // MARKET BIAS
 
-    lastReactionBar?: number;
+  marketBias:
+  | -1
+  | 0
+  | 1;
 
-    ageInBars?: number;
+  // ORDER BLOCK CLASSIFICATION
 
-    //--------------------------------------------------
-    // FUTURE EXTENSIONS
-    //--------------------------------------------------
+  blockType:
+  | "NONE"
+  | "BULLISH"
+  | "BEARISH";
 
-    notes?: string[];
+  // LIFE CYCLE
+
+  createdBarIndex?: number;
+
+  lastReactionBar?: number;
+
+  ageInBars?: number;
+
+  // FUTURE EXTENSIONS
+
+  notes?: string[];
 
 }

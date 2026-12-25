@@ -1,4 +1,3 @@
-// File : src/core/CrosshairSyncManager.ts
 import type {
   IChartApi,
   Time

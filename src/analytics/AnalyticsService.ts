@@ -1,6 +1,3 @@
-//=======================================
-//File: src\analytics\AnalyticsService.ts
-//=======================================
 import {
   TradeTracker
 } from "./TradeTracker";

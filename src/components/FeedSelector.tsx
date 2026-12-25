@@ -1,94 +1,83 @@
-//======================================================
-// src/components/FeedSelector.tsx  :- AJ v2 - FeedSelector
-//======================================================
-// 
 // UI-only market feed selector.
-//
 // Feed authentication and lifecycle are handled by
 // the chart/data layer, not this component.
-//
-//======================================================
 
 interface Props {
 
-    datasource: string;
+  datasource: string;
 
-    onChange: (
-        source: string
-    ) => void;
+  onChange: (
+    source: string
+  ) => void;
 
 }
 
-//======================================================
 // FEED CATALOG
-//======================================================
 
 const FEEDS = [
 
-	"Yahoo",
-	"Fyers",
-	"AliceBlue",
-	"Zerodha",
-	"Upstox",
-    "Dhan",
-	"Binance",
-	"DeltaExchange",
-	"TwelveData"
+  "Yahoo",
+  "Fyers",
+  "AliceBlue",
+  "Zerodha",
+  "Upstox",
+  "Dhan",
+  "Binance",
+  "DeltaExchange",
+  "TwelveData"
 
 ] as const;
 
-//======================================================
 // COMPONENT
-//======================================================
 
 export default function FeedSelector({
 
-    datasource,
+  datasource,
 
-    onChange
+  onChange
 
 }: Props) {
 
-    return (
+  return (
 
-        <select
+    <select
 
-            value={datasource}
+      value={datasource}
 
-            onChange={(event) =>
-                onChange(
-                    event.target.value
-                )
-            }
+      onChange={(event) =>
+        onChange(
+          event.target.value
+        )
+      }
 
-            aria-label="Market data feed"
+      aria-label="Market data feed"
 
-            title="Select market data feed"
+      title="Select market data feed"
 
-        >
+    >
 
-            {
-                FEEDS.map(
-                    (feed) => (
+      {
+        FEEDS.map(
+          (feed) => (
 
-                        <option
+            <option
 
-                            key={feed}
+              key={feed}
 
-                            value={feed}
+              value={feed}
 
-                        >
+            >
 
-                            {feed}
+              {feed}
 
-                        </option>
+            </option>
 
-                    )
-                )
-            }
+          )
+        )
+      }
 
-        </select>
+    </select>
 
-    );
+  );
 
 }

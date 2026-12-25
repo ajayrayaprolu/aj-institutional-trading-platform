@@ -1,4 +1,3 @@
-// File : server/fyers/equitySearchRanking.js
 // Pure FYERS equity relevance ranking. Kept separate so it can be tested
 // without initializing the broker's SQLite symbol master.
 function compact(value) {

@@ -1,18 +1,14 @@
 /****************************************************************************************
- * File:
- * LiquidityResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Liquidity/LiquidityResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Liquidity Engine.
+ * Canonical output contract for the AJ Institutional Liquidity Engine.
  *
  * This contract represents institutional liquidity intelligence only.
  * It does not perform confidence aggregation, trade qualification,
  * execution decisions or position management.
  *
- * AJ v2 Architecture              This is exactly the kind of relationship AJ v2 should learn         That's where improve AJ v2.
+ * AJ Institutional Architecture              This is exactly the kind of relationship AJ Institutional should learn         That's where improve AJ Institutional.
  *
  * MarketState                        Liquidity Sweep                 LIQUIDITY EVENT                        IDENTIFY LIQUIDITY
  *      │                                     ↓                              ↓                                       ↓
@@ -31,142 +27,114 @@
  *                                                                                                        CHOCH/BOS       BOS / DISPLACEMENT
  *                                                                                                             │               │
  *                                                                                                             ↓               ↓
- *                                                                                                        REVERSAL         CONTINUATION    
+ *                                                                                                        REVERSAL         CONTINUATION
  ****************************************************************************************/
 
 export interface LiquidityResult {
 
-    //--------------------------------------------------
-    // LIQUIDITY SWEEPS
-    //--------------------------------------------------
+  // LIQUIDITY SWEEPS
 
-    sweepHigh: boolean;
+  sweepHigh: boolean;
 
-    sweepLow: boolean;
+  sweepLow: boolean;
 
-    //--------------------------------------------------
-    // STOP HUNTS
-    //--------------------------------------------------
+  // STOP HUNTS
 
-    stopHuntDetected: boolean;
+  stopHuntDetected: boolean;
 
-    stopHuntHigh: boolean;
+  stopHuntHigh: boolean;
 
-    stopHuntLow: boolean;
+  stopHuntLow: boolean;
 
-    //--------------------------------------------------
-    // RETAIL TRAPS
-    //--------------------------------------------------
+  // RETAIL TRAPS
 
-    retailBuyTrap: boolean;
+  retailBuyTrap: boolean;
 
-    retailSellTrap: boolean;
+  retailSellTrap: boolean;
 
-    //--------------------------------------------------
-    // EQUAL LIQUIDITY
-    //--------------------------------------------------
+  // EQUAL LIQUIDITY
 
-    equalHigh: boolean;
+  equalHigh: boolean;
 
-    equalLow: boolean;
+  equalLow: boolean;
 
-    //--------------------------------------------------
-    // LIQUIDITY VOIDS
-    //--------------------------------------------------
+  // LIQUIDITY VOIDS
 
-    liquidityVoid: boolean;
+  liquidityVoid: boolean;
 
-    //--------------------------------------------------
-    // FAKE BREAKOUTS
-    //--------------------------------------------------
+  // FAKE BREAKOUTS
 
-    fakeBreakoutBull: boolean;
+  fakeBreakoutBull: boolean;
 
-    fakeBreakoutBear: boolean;
+  fakeBreakoutBear: boolean;
 
-	//--------------------------------------------------
-	// MARKET BIAS
-	//--------------------------------------------------
-	
-	marketBias: -1 | 0 | 1;
-	
-	//--------------------------------------------------
-	// INTERNAL / EXTERNAL LIQUIDITY
-	//--------------------------------------------------
-	
-	externalBuySideLiquidity: boolean;
-	
-	externalSellSideLiquidity: boolean;
-	
-	internalBuySideLiquidity: boolean;
-	
-	internalSellSideLiquidity: boolean;
-	
-	//--------------------------------------------------
-	// BUY / SELL SIDE LIQUIDITY
-	//--------------------------------------------------
-	
-	buySideLiquidity: boolean;
-	
-	sellSideLiquidity: boolean;
+  // MARKET BIAS
 
-    //--------------------------------------------------
-    // LIQUIDITY CLASSIFICATION
-    //--------------------------------------------------
+  marketBias: -1 | 0 | 1;
 
-    liquidityState:
-        | "NEUTRAL"
-        | "BUY_SIDE_LIQUIDITY"
-        | "SELL_SIDE_LIQUIDITY"
-        | "STOP_HUNT"
-        | "RETAIL_TRAP"
-        | "FAKE_BREAKOUT"
-        | "LIQUIDITY_VOID";
+  // INTERNAL / EXTERNAL LIQUIDITY
 
-    //--------------------------------------------------
-    // ACTIVE SIGNAL
-    //--------------------------------------------------
+  externalBuySideLiquidity: boolean;
 
-    activeSignal:
-        | "NONE"
-        | "SWEEP_HIGH"
-        | "SWEEP_LOW"
-        | "BUY_TRAP"
-        | "SELL_TRAP"
-        | "STOP_HUNT_HIGH"
-        | "STOP_HUNT_LOW"
-        | "VOID";
+  externalSellSideLiquidity: boolean;
 
-    //--------------------------------------------------
-    // STRENGTH
-    //--------------------------------------------------
+  internalBuySideLiquidity: boolean;
 
-    strength: number;
+  internalSellSideLiquidity: boolean;
 
-    confidence: number;
+  // BUY / SELL SIDE LIQUIDITY
 
-    //--------------------------------------------------
-    // ANALYTICS
-    //--------------------------------------------------
+  buySideLiquidity: boolean;
 
-    liquidityScore: number;
+  sellSideLiquidity: boolean;
 
-    reactionStrength: number;
+  // LIQUIDITY CLASSIFICATION
 
-    sweepDistance: number;
+  liquidityState:
+  | "NEUTRAL"
+  | "BUY_SIDE_LIQUIDITY"
+  | "SELL_SIDE_LIQUIDITY"
+  | "STOP_HUNT"
+  | "RETAIL_TRAP"
+  | "FAKE_BREAKOUT"
+  | "LIQUIDITY_VOID";
 
-    mitigationProbability: number;
+  // ACTIVE SIGNAL
 
-    //--------------------------------------------------
-    // FUTURE EXTENSIONS
-    //--------------------------------------------------
+  activeSignal:
+  | "NONE"
+  | "SWEEP_HIGH"
+  | "SWEEP_LOW"
+  | "BUY_TRAP"
+  | "SELL_TRAP"
+  | "STOP_HUNT_HIGH"
+  | "STOP_HUNT_LOW"
+  | "VOID";
 
-    touchedLiquidityLevels?: number[];
+  // STRENGTH
 
-    restingLiquidityAbove?: number;
+  strength: number;
 
-    restingLiquidityBelow?: number;
+  confidence: number;
 
-    notes?: string[];
+  // ANALYTICS
+
+  liquidityScore: number;
+
+  reactionStrength: number;
+
+  sweepDistance: number;
+
+  mitigationProbability: number;
+
+  // FUTURE EXTENSIONS
+
+  touchedLiquidityLevels?: number[];
+
+  restingLiquidityAbove?: number;
+
+  restingLiquidityBelow?: number;
+
+  notes?: string[];
 
 }

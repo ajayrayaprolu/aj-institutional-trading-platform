@@ -1,4 +1,4 @@
-// AJALGOHOMES_CALLBACK_RELAY_V4: completes broker OAuth when the broker redirects to the callback registered at the
+// completes broker OAuth when the broker redirects to the callback registered at the
 // broker (localhost). The address is sent to the server, which validates it, and the popup is
 // moved to the same callback on this app's own domain.
 const PANEL_ID = "ajalgohomes-broker-callback-relay";
@@ -15,7 +15,7 @@ export async function loadCallbackDefaults(): Promise<void> {
   try {
     const response = await fetch("/api/broker/callback-defaults", { credentials: "include", cache: "no-store" });
     if (!response.ok) return;
-    const body = (await response.json()) as { callbacks?: Record<string, string> };
+    const body = (await response.json()) as { callbacks?: Record<string, string>; };
     if (body?.callbacks) callbackDefaults = body.callbacks;
   } catch { /* hint only */ }
 }
@@ -50,7 +50,7 @@ export function offerBrokerCallbackRelay(provider: string, popup: Window | null)
 
   const close = () => { window.removeEventListener("message", onMessage); window.removeEventListener("focus", onFocus); window.clearTimeout(expiry); panel.remove(); };
   const onMessage = (event: MessageEvent) => {
-    const d = event.data as { type?: string; provider?: string; status?: string } | null;
+    const d = event.data as { type?: string; provider?: string; status?: string; } | null;
     if (event.origin === window.location.origin && d?.type === "AJTRADE_BROKER_AUTH" && d.provider === provider && d.status === "success") close();
   };
   // When the user returns to this tab, pick up a copied callback address automatically.
@@ -77,7 +77,7 @@ export function offerBrokerCallbackRelay(provider: string, popup: Window | null)
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ provider, url }),
       });
-      const body = (await response.json().catch(() => null)) as { ok?: boolean; path?: string; error?: string } | null;
+      const body = (await response.json().catch(() => null)) as { ok?: boolean; path?: string; error?: string; } | null;
       if (!response.ok || !body?.ok || !body.path) { note.textContent = body?.error || "Could not complete sign-in."; go.disabled = false; return; }
       const target = window.location.origin + body.path;
       let navigated = false;

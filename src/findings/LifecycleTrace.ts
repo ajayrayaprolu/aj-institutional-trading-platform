@@ -1,4 +1,3 @@
-// File : src/findings/LifecycleTrace.ts
 export const LifecycleTrace = `
 
 SCAN
@@ -30,4 +29,4 @@ TP / SL
 
 SCAN
 
-`
+`;

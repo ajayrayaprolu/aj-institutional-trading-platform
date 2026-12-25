@@ -1,7 +1,3 @@
-//============================================================
-// server\brokerexecution\brokers\IndstocksExecutionAdapter.js
-//=============================================================
-
 import { getAccessToken as getIndstocksAccessToken } from "../../indstocks/token.js";
 import { BrokerExecutionAdapter, BrokerAdapterError } from "../adapter-contract.js";
 import { canonicalExchange, providerExchange } from "../indstocksOrderMapping.js";
@@ -183,7 +179,7 @@ export class IndstocksExecutionAdapter extends BrokerExecutionAdapter {
     try {
       response = await this.fetchImpl(`${this.baseUrl}${path}`, {
         method,
-        headers: { Authorization: token, Accept: "application/json", "Content-Type":"application/json" },
+        headers: { Authorization: token, Accept: "application/json", "Content-Type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
@@ -204,7 +200,7 @@ export class IndstocksExecutionAdapter extends BrokerExecutionAdapter {
     }
     if (!response.ok) {
       const unauthorized = response.status === 401 || response.status === 403;
-      // AJ_BROKER_REJECT_DETAIL_V1: for order submission keep the real 4xx status and the broker's own message
+      // for order submission keep the real 4xx status and the broker's own message
       let brokerMessage = "";
       if (resource === "order submission") {
         try {
@@ -232,32 +228,32 @@ export class IndstocksExecutionAdapter extends BrokerExecutionAdapter {
   }
 
   async getQuotes(symbols, exchange = "NSE") {
-    const requested=[...new Set((Array.isArray(symbols)?symbols:[symbols]).map((v)=>String(v ?? "").trim()).filter(Boolean))];
-    if(!requested.length || requested.length>1000) throw new BrokerAdapterError("INDstocks quote lookup requires 1–1000 broker-native security IDs.",{broker:"indstocks",resource:"quotes",code:"INVALID_QUOTE_SYMBOL",httpStatus:400});
-    const mappings=requested.map((raw)=>{
-      const inferred=raw.match(/^(NSE|BSE|NFO|BFO|MCX)_([A-Za-z0-9-]+)$/i);
-      const segment=inferred?inferred[1].toUpperCase():String(exchange).toUpperCase();
-      const token=inferred?inferred[2]:raw;
-      if(segment==="BFO") throw new BrokerAdapterError("The INDstocks REST quote API does not document BFO scrip codes, so this BSE option quote is unavailable through the verified integration.",{broker:"indstocks",resource:"quotes",code:"INDSTOCKS_BFO_QUOTES_UNSUPPORTED",httpStatus:501});
-      const prefix=segment==="NFO"?"NFO":segment==="MCX"?"MCX":segment==="BSE"?"BSE":"NSE";
-      if(!token || !/^[A-Za-z0-9-]+$/.test(token)) throw new BrokerAdapterError("A broker-native INDstocks security ID is required for paper pricing.",{broker:"indstocks",resource:"quotes",code:"INVALID_QUOTE_SYMBOL",httpStatus:400});
-      return {raw,code:`${prefix}_${token}`};
+    const requested = [...new Set((Array.isArray(symbols) ? symbols : [symbols]).map((v) => String(v ?? "").trim()).filter(Boolean))];
+    if (!requested.length || requested.length > 1000) throw new BrokerAdapterError("INDstocks quote lookup requires 1–1000 broker-native security IDs.", { broker: "indstocks", resource: "quotes", code: "INVALID_QUOTE_SYMBOL", httpStatus: 400 });
+    const mappings = requested.map((raw) => {
+      const inferred = raw.match(/^(NSE|BSE|NFO|BFO|MCX)_([A-Za-z0-9-]+)$/i);
+      const segment = inferred ? inferred[1].toUpperCase() : String(exchange).toUpperCase();
+      const token = inferred ? inferred[2] : raw;
+      if (segment === "BFO") throw new BrokerAdapterError("The INDstocks REST quote API does not document BFO scrip codes, so this BSE option quote is unavailable through the verified integration.", { broker: "indstocks", resource: "quotes", code: "INDSTOCKS_BFO_QUOTES_UNSUPPORTED", httpStatus: 501 });
+      const prefix = segment === "NFO" ? "NFO" : segment === "MCX" ? "MCX" : segment === "BSE" ? "BSE" : "NSE";
+      if (!token || !/^[A-Za-z0-9-]+$/.test(token)) throw new BrokerAdapterError("A broker-native INDstocks security ID is required for paper pricing.", { broker: "indstocks", resource: "quotes", code: "INVALID_QUOTE_SYMBOL", httpStatus: 400 });
+      return { raw, code: `${prefix}_${token}` };
     });
-    const payload=await this.request("quotes", `/market/quotes/full?scrip-codes=${encodeURIComponent(mappings.map((m)=>m.code).join(","))}`);
-    const result=new Map();
-    for(const mapping of mappings){
-      const data=payload?.data?.[mapping.code] ?? payload?.data?.[mapping.code.toUpperCase()];
-      const price=Number(data?.live_price ?? data?.ltp);
-      const rawTime=data?.timestamp ?? data?.last_trade_time ?? data?.last_traded_time ?? data?.tt;
-      const parsed=typeof rawTime === "number" ? new Date(rawTime < 1e12 ? rawTime*1000 : rawTime) : new Date(rawTime ?? NaN);
-      if(data && Number.isFinite(price) && price>0 && !Number.isNaN(parsed.getTime())) result.set(mapping.raw.toUpperCase(),{price,timestamp:parsed.toISOString(),symbol:mapping.raw,source:"INDSTOCKS_MARKET_QUOTES_API"}); else { const warned = (globalThis.__ajIndstocksQuoteWarned ??= new Map()); const nowMs = Date.now(); if (nowMs - (warned.get(mapping.code) ?? 0) > 300000) { warned.set(mapping.code, nowMs); console.warn(`${new Date().toISOString()} [INDSTOCKS QUOTE] unusable quote for ${mapping.code}: price=${data?.live_price ?? data?.ltp} time=${rawTime} fields=${JSON.stringify(data ? Object.keys(data).slice(0, 30) : null)} dataKeys=${JSON.stringify(Object.keys(payload?.data ?? {}).slice(0, 5))}`); } } /* AJ_INDSTOCKS_QUOTE_DIAG_V2 */
+    const payload = await this.request("quotes", `/market/quotes/full?scrip-codes=${encodeURIComponent(mappings.map((m) => m.code).join(","))}`);
+    const result = new Map();
+    for (const mapping of mappings) {
+      const data = payload?.data?.[mapping.code] ?? payload?.data?.[mapping.code.toUpperCase()];
+      const price = Number(data?.live_price ?? data?.ltp);
+      const rawTime = data?.timestamp ?? data?.last_trade_time ?? data?.last_traded_time ?? data?.tt;
+      const parsed = typeof rawTime === "number" ? new Date(rawTime < 1e12 ? rawTime * 1000 : rawTime) : new Date(rawTime ?? NaN);
+      if (data && Number.isFinite(price) && price > 0 && !Number.isNaN(parsed.getTime())) result.set(mapping.raw.toUpperCase(), { price, timestamp: parsed.toISOString(), symbol: mapping.raw, source: "INDSTOCKS_MARKET_QUOTES_API" }); else { const warned = (globalThis.__ajIndstocksQuoteWarned ??= new Map()); const nowMs = Date.now(); if (nowMs - (warned.get(mapping.code) ?? 0) > 300000) { warned.set(mapping.code, nowMs); console.warn(`${new Date().toISOString()} [INDSTOCKS QUOTE] unusable quote for ${mapping.code}: price=${data?.live_price ?? data?.ltp} time=${rawTime} fields=${JSON.stringify(data ? Object.keys(data).slice(0, 30) : null)} dataKeys=${JSON.stringify(Object.keys(payload?.data ?? {}).slice(0, 5))}`); } }
     }
     return result;
   }
   async getQuote(symbol, exchange = "NSE") {
-    const result=await this.getQuotes([symbol],exchange);
-    const quote=result.get(String(symbol ?? "").trim().toUpperCase());
-    if(!quote) throw new BrokerAdapterError("INDstocks quote lacks a valid market timestamp; paper fill was withheld.",{broker:"indstocks",resource:"quotes",code:"INVALID_OR_STALE_QUOTE",httpStatus:502});
+    const result = await this.getQuotes([symbol], exchange);
+    const quote = result.get(String(symbol ?? "").trim().toUpperCase());
+    if (!quote) throw new BrokerAdapterError("INDstocks quote lacks a valid market timestamp; paper fill was withheld.", { broker: "indstocks", resource: "quotes", code: "INVALID_OR_STALE_QUOTE", httpStatus: 502 });
     return quote;
   }
 
@@ -278,7 +274,7 @@ export class IndstocksExecutionAdapter extends BrokerExecutionAdapter {
       }
     }));
     const trades = results.flat();
-    // AJ_IND_TRADE_ENRICH_V1 BEGIN -- INDstocks trade-book rows have no side and no instrument name (only fill_id, exch_order_id, quantity, price, trade_date, scrip_code).
+    // INDstocks trade-book rows have no side and no instrument name (only fill_id, exch_order_id, quantity, price, trade_date, scrip_code).
     // Fill them from this same user order book: same exch_order_id first, else same security + filled quantity (+ nearest price).
     try {
       const orders = await this.getOrders();
@@ -302,7 +298,6 @@ export class IndstocksExecutionAdapter extends BrokerExecutionAdapter {
         }
       }
     } catch { /* keep the plain trades when the order book cannot be read */ }
-    // AJ_IND_TRADE_ENRICH_V1 END
     return trades.filter((row) => row.symbol && row.quantity > 0);
   }
 
@@ -329,43 +324,43 @@ export class IndstocksExecutionAdapter extends BrokerExecutionAdapter {
   }
 
   _orderSegment(order) {
-    if (["NFO","BFO"].includes(order.exchange)) return "DERIVATIVE";
+    if (["NFO", "BFO"].includes(order.exchange)) return "DERIVATIVE";
     if (order.exchange === "MCX") return "COMMODITY";
-    if (["NSE","BSE"].includes(order.exchange)) return "EQUITY";
-    throw new BrokerAdapterError("INDstocks does not support this exchange mapping in the execution adapter.", { broker:"indstocks", resource:"orders", code:"INDSTOCKS_EXCHANGE_UNSUPPORTED", httpStatus:400 });
+    if (["NSE", "BSE"].includes(order.exchange)) return "EQUITY";
+    throw new BrokerAdapterError("INDstocks does not support this exchange mapping in the execution adapter.", { broker: "indstocks", resource: "orders", code: "INDSTOCKS_EXCHANGE_UNSUPPORTED", httpStatus: 400 });
   }
   async placeOrder(order) {
     const segment = this._orderSegment(order);
-    const productMap = { CNC:"CNC", MIS:"INTRADAY", NRML:"MARGIN", INTRADAY:"INTRADAY", MARGIN:"MARGIN" };
-    const providerExchangeCode=providerExchange(order.exchange, segment);
-    // AJ_INDSTOCKS_SECURITY_ID_V1: quick-trade orders carry a text brokerSymbol (SENSEX-10DEC2026-84200-PE) but IndStocks needs the numeric security ID (instrumentId)
-    const symbolSecurityId = String(order.brokerSymbol ?? order.symbol).replace(/^(?:NSE|BSE|NFO|BFO|MCX|CDS|BCD)_([A-Za-z0-9-]+)$/i,"$1");
+    const productMap = { CNC: "CNC", MIS: "INTRADAY", NRML: "MARGIN", INTRADAY: "INTRADAY", MARGIN: "MARGIN" };
+    const providerExchangeCode = providerExchange(order.exchange, segment);
+    // quick-trade orders carry a text brokerSymbol (SENSEX-10DEC2026-84200-PE) but IndStocks needs the numeric security ID (instrumentId)
+    const symbolSecurityId = String(order.brokerSymbol ?? order.symbol).replace(/^(?:NSE|BSE|NFO|BFO|MCX|CDS|BCD)_([A-Za-z0-9-]+)$/i, "$1");
     const instrumentSecurityId = String(order.instrumentId ?? "").trim();
     const securityId = /^\d+$/.test(symbolSecurityId) ? symbolSecurityId : /^\d+$/.test(instrumentSecurityId) ? instrumentSecurityId : symbolSecurityId;
-    const body = { txn_type:order.side, exchange:providerExchangeCode, segment, product:productMap[order.product], order_type:order.orderType === "MARKET" ? "MARKET" : order.orderType === "LIMIT" ? "LIMIT" : null, validity:order.validity ?? "DAY", security_id:securityId, qty:order.quantity, algo_id:["BSE","BFO","BCD"].includes(String(order.exchange).toUpperCase())?"9999999999999999":"99999", remarks:String(order.clientRequestId ?? "").slice(0,100) };
+    const body = { txn_type: order.side, exchange: providerExchangeCode, segment, product: productMap[order.product], order_type: order.orderType === "MARKET" ? "MARKET" : order.orderType === "LIMIT" ? "LIMIT" : null, validity: order.validity ?? "DAY", security_id: securityId, qty: order.quantity, algo_id: ["BSE", "BFO", "BCD"].includes(String(order.exchange).toUpperCase()) ? "9999999999999999" : "99999", remarks: String(order.clientRequestId ?? "").slice(0, 100) };
     if (body.order_type === "LIMIT") body.limit_price = order.limitPrice;
-    if (!body.product || !body.order_type || !body.security_id || (body.order_type === "LIMIT" && !(Number(body.limit_price) > 0))) throw new BrokerAdapterError("Order fields cannot be mapped to the verified INDstocks order schema.", { broker:"indstocks", resource:"orders", code:"INVALID_INDSTOCKS_ORDER_MAPPING", httpStatus:400 });
-    const raw = await this.request("order submission", "/order", { method:"POST", body });
-    if (raw?.success === false || ["error","failed","not_ok","not ok"].includes(String(raw?.status ?? "").toLowerCase())) { /* AJ_INDSTOCKS_REJECT_DETAIL_V1 */ const brokerMsg = String(raw?.message ?? raw?.emsg ?? raw?.error ?? raw?.errorMessage ?? "").trim().replace(/\s+/g," ").slice(0,240); const brokerCode = String(raw?.code ?? "BROKER_ORDER_REJECTED"); throw new BrokerAdapterError(brokerMsg ? `INDstocks rejected order submission: ${brokerMsg}` : "INDstocks rejected order submission.", { broker:"indstocks", resource:"orders", code:brokerCode, httpStatus:422 }); }
+    if (!body.product || !body.order_type || !body.security_id || (body.order_type === "LIMIT" && !(Number(body.limit_price) > 0))) throw new BrokerAdapterError("Order fields cannot be mapped to the verified INDstocks order schema.", { broker: "indstocks", resource: "orders", code: "INVALID_INDSTOCKS_ORDER_MAPPING", httpStatus: 400 });
+    const raw = await this.request("order submission", "/order", { method: "POST", body });
+    if (raw?.success === false || ["error", "failed", "not_ok", "not ok"].includes(String(raw?.status ?? "").toLowerCase())) { const brokerMsg = String(raw?.message ?? raw?.emsg ?? raw?.error ?? raw?.errorMessage ?? "").trim().replace(/\s+/g, " ").slice(0, 240); const brokerCode = String(raw?.code ?? "BROKER_ORDER_REJECTED"); throw new BrokerAdapterError(brokerMsg ? `INDstocks rejected order submission: ${brokerMsg}` : "INDstocks rejected order submission.", { broker: "indstocks", resource: "orders", code: brokerCode, httpStatus: 422 }); }
     const data = raw?.data ?? raw?.result ?? raw;
     const id = data?.order_id ?? data?.orderId ?? data?.id;
-    if (!id) throw new BrokerAdapterError("INDstocks response did not include an order ID. Reconcile the order book before retrying.", { broker:"indstocks", resource:"orders", code:"BROKER_ACK_MISSING_ORDER_ID", httpStatus:502 });
-    return { brokerOrderId:String(id), orderId:String(id), status:"OPEN", rawStatus:data?.order_status ?? null, raw };
+    if (!id) throw new BrokerAdapterError("INDstocks response did not include an order ID. Reconcile the order book before retrying.", { broker: "indstocks", resource: "orders", code: "BROKER_ACK_MISSING_ORDER_ID", httpStatus: 502 });
+    return { brokerOrderId: String(id), orderId: String(id), status: "OPEN", rawStatus: data?.order_status ?? null, raw };
   }
   async cancelOrder(orderId, segment = "EQUITY") {
-    const raw = await this.request("order cancellation", "/order/cancel", { method:"POST", body:{ order_id:String(orderId), segment } });
-    if (raw?.success === false || ["error","failed","not_ok","not ok"].includes(String(raw?.status ?? "").toLowerCase())) throw new BrokerAdapterError("INDstocks rejected order cancellation.", { broker:"indstocks", resource:"orders", code:String(raw?.code ?? "BROKER_CANCEL_REJECTED"), httpStatus:502 });
-    return { brokerOrderId:String(orderId), status:"CANCEL_PENDING", raw };
+    const raw = await this.request("order cancellation", "/order/cancel", { method: "POST", body: { order_id: String(orderId), segment } });
+    if (raw?.success === false || ["error", "failed", "not_ok", "not ok"].includes(String(raw?.status ?? "").toLowerCase())) throw new BrokerAdapterError("INDstocks rejected order cancellation.", { broker: "indstocks", resource: "orders", code: String(raw?.code ?? "BROKER_CANCEL_REJECTED"), httpStatus: 502 });
+    return { brokerOrderId: String(orderId), status: "CANCEL_PENDING", raw };
   }
   async modifyOrder(orderId, changes = {}) {
     const segment = this._orderSegment(changes);
-    const body = { order_id:String(orderId), segment };
+    const body = { order_id: String(orderId), segment };
     if (changes.quantity !== undefined) body.qty = Number(changes.quantity);
     if (changes.limitPrice !== undefined) body.limit_price = Number(changes.limitPrice);
-    if (!Number.isInteger(body.qty) || body.qty < 1 || !Number.isFinite(body.limit_price) || body.limit_price <= 0) throw new BrokerAdapterError("INDstocks modification requires positive quantity and limit price.", { broker:"indstocks", resource:"orders", code:"INVALID_INDSTOCKS_MODIFICATION", httpStatus:400 });
-    const raw = await this.request("order modification", "/order/modify", { method:"POST", body });
-    if (raw?.success === false || ["error","failed","not_ok","not ok"].includes(String(raw?.status ?? "").toLowerCase())) throw new BrokerAdapterError("INDstocks rejected order modification.", { broker:"indstocks", resource:"orders", code:String(raw?.code ?? "BROKER_MODIFY_REJECTED"), httpStatus:502 });
-    return { brokerOrderId:String(orderId), status:"MODIFY_PENDING", raw };
+    if (!Number.isInteger(body.qty) || body.qty < 1 || !Number.isFinite(body.limit_price) || body.limit_price <= 0) throw new BrokerAdapterError("INDstocks modification requires positive quantity and limit price.", { broker: "indstocks", resource: "orders", code: "INVALID_INDSTOCKS_MODIFICATION", httpStatus: 400 });
+    const raw = await this.request("order modification", "/order/modify", { method: "POST", body });
+    if (raw?.success === false || ["error", "failed", "not_ok", "not ok"].includes(String(raw?.status ?? "").toLowerCase())) throw new BrokerAdapterError("INDstocks rejected order modification.", { broker: "indstocks", resource: "orders", code: String(raw?.code ?? "BROKER_MODIFY_REJECTED"), httpStatus: 502 });
+    return { brokerOrderId: String(orderId), status: "MODIFY_PENDING", raw };
   }
 
 }

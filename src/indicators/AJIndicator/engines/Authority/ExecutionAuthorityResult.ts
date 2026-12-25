@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * ExecutionAuthorityResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Authority/ExecutionAuthorityResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Institutional Execution Authority.
+ * Canonical output contract for the AJ Institutional Institutional Execution Authority.
  *
  * Responsibilities:
- * -----------------
  * • Represents the final authority decision before execution.
  * • Carries approval/rejection reasons.
  * • Carries execution authorization.
@@ -37,78 +32,64 @@
 
 import type { EngineDiagnostic } from "../../debug/EngineDiagnostic";
 
-//======================================================
 // EXECUTION AUTHORITY RESULT
-//======================================================
 
 export interface ExecutionAuthorityResult {
 
-    //--------------------------------------------------
-    // DECISION
-    //--------------------------------------------------
+  // DECISION
 
-    authorityDecision:
+  authorityDecision:
 
-        | "BUY"
+  | "BUY"
 
-        | "SELL"
+  | "SELL"
 
-        | "WAIT";
+  | "WAIT";
 
-    authorityApproved:boolean;
+  authorityApproved: boolean;
 
-    executionAllowed:boolean;
+  executionAllowed: boolean;
 
-    authorityText:string;
+  authorityText: string;
 
-    //--------------------------------------------------
-    // SUMMARY
-    //--------------------------------------------------
+  // SUMMARY
 
-    approvalReasons:string[];
+  approvalReasons: string[];
 
-    rejectionReasons:string[];
+  rejectionReasons: string[];
 
-    //--------------------------------------------------
-    // CHECKS
-    //--------------------------------------------------
+  // CHECKS
 
-    passedChecks:number;
+  passedChecks: number;
 
-    failedChecks:number;
+  failedChecks: number;
 
-    //--------------------------------------------------
-    // VALIDATION FLAGS
-    //--------------------------------------------------
+  // VALIDATION FLAGS
 
-    trendAligned:boolean;
+  trendAligned: boolean;
 
-    momentumAligned:boolean;
+  momentumAligned: boolean;
 
-    structureAligned:boolean;
+  structureAligned: boolean;
 
-    institutionalConfluence:boolean;
+  institutionalConfluence: boolean;
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  // DIAGNOSTICS
 
-	diagnostics:{
-		confidence:number;
-		riskScore:number;
-		passedChecks:number;
-		failedChecks:number;
-		approvalRatio:number;
-		trendAligned:boolean;
-		momentumAligned:boolean;
-		structureAligned:boolean;
-		institutionalConfluence:boolean;
-	};
-	
-	//--------------------------------------------------
-	// STANDARD ENGINE DIAGNOSTIC
-	//--------------------------------------------------
-	
-	diagnostic: EngineDiagnostic;
+  diagnostics: {
+    confidence: number;
+    riskScore: number;
+    passedChecks: number;
+    failedChecks: number;
+    approvalRatio: number;
+    trendAligned: boolean;
+    momentumAligned: boolean;
+    structureAligned: boolean;
+    institutionalConfluence: boolean;
+  };
+
+  // STANDARD ENGINE DIAGNOSTIC
+
+  diagnostic: EngineDiagnostic;
 
 }

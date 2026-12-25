@@ -1,4 +1,3 @@
-// File : src/scanner/rules/VolumeSpikeRule.ts
 import type {
   Candle
 } from "../../types/Candle";
@@ -15,7 +14,7 @@ export function VolumeSpikeRule(
 
   const last =
     candles[
-      candles.length - 1
+    candles.length - 1
     ];
 
   const avgVolume =
@@ -40,7 +39,7 @@ export function VolumeSpikeRule(
 
     (last.volume || 0)
 
-      >
+    >
 
     avgVolume * 2
 

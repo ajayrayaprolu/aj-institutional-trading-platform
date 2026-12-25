@@ -1,13 +1,10 @@
-//======================
-// src/runtime/strategies/ATRBreakoutStrategy.ts
-//==============================================
 import type { Signal } from "../signals/Signal";
 
 import { StrategyRuntime }
-from "../StrategyRuntime";
+  from "../StrategyRuntime";
 
 export class ATRBreakoutStrategy
-extends StrategyRuntime {
+  extends StrategyRuntime {
 
   generate(): Signal[] {
 
@@ -16,4 +13,3 @@ extends StrategyRuntime {
   }
 
 }
-

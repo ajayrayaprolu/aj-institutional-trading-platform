@@ -1,49 +1,36 @@
-//======================================================
-// src/indicators/AJIndicator/smc/SMCTypes.ts
 // Pine SMC Router Input Contract
-//======================================================
 
 export interface SMCInputs {
 
-    //--------------------------------------------------
-    // BOS
-    //--------------------------------------------------
+  // BOS
 
-    smcBosBull:boolean;
-    smcBosBear:boolean;
+  smcBosBull: boolean;
+  smcBosBear: boolean;
 
-    //--------------------------------------------------
-    // CHOCH
-    //--------------------------------------------------
+  // CHOCH
 
-    smcChochBull:boolean;
-    smcChochBear:boolean;
+  smcChochBull: boolean;
+  smcChochBear: boolean;
 
-    //--------------------------------------------------
-    // FVG
-    //--------------------------------------------------
+  // FVG
 
-    smcBullFvgRetest:boolean;
-    smcBearFvgRetest:boolean;
+  smcBullFvgRetest: boolean;
+  smcBearFvgRetest: boolean;
 
-    //--------------------------------------------------
-    // LIQUIDITY
-    //--------------------------------------------------
+  // LIQUIDITY
 
-    smcSweepLow:boolean;
-    smcSweepHigh:boolean;
+  smcSweepLow: boolean;
+  smcSweepHigh: boolean;
 
-    //--------------------------------------------------
-    // AI CONTEXT
-    //--------------------------------------------------
+  // AI CONTEXT
 
-    aiBullDisplacement:boolean;
-    aiBearDisplacement:boolean;
+  aiBullDisplacement: boolean;
+  aiBearDisplacement: boolean;
 
-    aiBreakFollowLong:boolean;
-    aiBreakFollowShort:boolean;
+  aiBreakFollowLong: boolean;
+  aiBreakFollowShort: boolean;
 
-    aiSweepThenLong:boolean;
-    aiSweepThenShort:boolean;
+  aiSweepThenLong: boolean;
+  aiSweepThenShort: boolean;
 
 }

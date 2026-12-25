@@ -1,4 +1,3 @@
-// File : server/utils/candleHistorySyncScheduler.js
 import { spawn } from "node:child_process";
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";

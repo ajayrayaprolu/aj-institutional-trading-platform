@@ -1,13 +1,12 @@
-// File : src/scanner/AICandidateEngine.ts
 import type {
   ScanResult
 }
-from "./ScannerTypes";
+  from "./ScannerTypes";
 
 import {
   ConfidenceEngine
 }
-from "./ConfidenceEngine";
+  from "./ConfidenceEngine";
 
 export interface AICandidate {
 

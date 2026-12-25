@@ -1,18 +1,13 @@
 /****************************************************************************************
- * File:
- * TradeManagementResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Execution/TradeManagementResult.ts
  *
  * Purpose:
- * Canonical institutional Trade Management result contract for AJ v2.
+ * Canonical institutional Trade Management result contract for AJ Institutional.
  *
  * This file represents the complete output produced by the
  * Trade Management Engine after execution has begun.
  *
  * Responsibilities:
- * -----------------
  * • Position management
  * • Position sizing updates
  * • Scale-in / Scale-out state
@@ -43,131 +38,99 @@
 
 import type {
 
-    TradeProgress,
-    ScaleInState,
-    ScaleOutState,
-    PartialExit,
-    TradeRiskState,
-    PortfolioExposure
+  TradeProgress,
+  ScaleInState,
+  ScaleOutState,
+  PartialExit,
+  TradeRiskState,
+  PortfolioExposure
 
 } from "./TradeManagementTypes";
 
-//======================================================
 // RESULT
-//======================================================
 
 export interface TradeManagementResult {
 
-    //--------------------------------------------------
-    // TRADE STATUS
-    //--------------------------------------------------
+  // TRADE STATUS
 
-    tradeActive:boolean;
-    tradeCompleted:boolean;
-    tradeClosed:boolean;
-	exitReason:string;
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  tradeActive: boolean;
+  tradeCompleted: boolean;
+  tradeClosed: boolean;
+  exitReason: string;
+  // POSITION
 
-    positionSize:number;
-    remainingPosition:number;
-    realizedPosition:number;
-    averageEntryPrice:number;
-	positionOpen:boolean;
-	positionClosed:boolean;
+  positionSize: number;
+  remainingPosition: number;
+  realizedPosition: number;
+  averageEntryPrice: number;
+  positionOpen: boolean;
+  positionClosed: boolean;
 
-    //--------------------------------------------------
-    // TARGET STATUS
-    //--------------------------------------------------
+  // TARGET STATUS
 
-	tp1Hit:boolean;
-	tp2Hit:boolean;
-	tp3Hit:boolean;
-	stopLossHit:boolean;
+  tp1Hit: boolean;
+  tp2Hit: boolean;
+  tp3Hit: boolean;
+  stopLossHit: boolean;
 
-    //--------------------------------------------------
-    // BREAK EVEN
-    //--------------------------------------------------
+  // BREAK EVEN
 
-    breakEvenActive:boolean;
-	breakEven?: {
-		active:boolean;
-		price:number;
-	};
-    breakEvenPrice:number;
+  breakEvenActive: boolean;
+  breakEven?: {
+    active: boolean;
+    price: number;
+  };
+  breakEvenPrice: number;
 
-	//--------------------------------------------------
-	// TRAILING
-	//--------------------------------------------------
-	
-	trailingAllowed:boolean;
-	trailingActive:boolean;
-	trailingStop:number;
-	
-	//--------------------------------------------------
-	// RE-ENTRY
-	//--------------------------------------------------
-	reEntryCount: number;
-	reEntryEligible:boolean;
-	remainingAttempts: number;
-	//--------------------------------------------------
-	// SCALE IN
-	//--------------------------------------------------
-    scaleIn:ScaleInState;
+  // TRAILING
 
-    //--------------------------------------------------
-    // SCALE OUT
-    //--------------------------------------------------
-    scaleOut:ScaleOutState;
+  trailingAllowed: boolean;
+  trailingActive: boolean;
+  trailingStop: number;
 
-    //--------------------------------------------------
-    // PARTIAL EXIT
-    //--------------------------------------------------
-    partialExit:PartialExit;
-	emergencyExit: boolean;
-	timeoutExit: boolean;
-	forceExit: boolean;
-    //--------------------------------------------------
-    // TRADE PROGRESS
-    //--------------------------------------------------
-    progress:TradeProgress;
-    targetLevelReached:number;
+  // RE-ENTRY
+  reEntryCount: number;
+  reEntryEligible: boolean;
+  remainingAttempts: number;
+  // SCALE IN
+  scaleIn: ScaleInState;
 
-    //--------------------------------------------------
-    // LIVE RISK
-    //--------------------------------------------------
-    risk:TradeRiskState;
+  // SCALE OUT
+  scaleOut: ScaleOutState;
 
-    //--------------------------------------------------
-    // PORTFOLIO
-    //--------------------------------------------------
-    portfolio:PortfolioExposure;
+  // PARTIAL EXIT
+  partialExit: PartialExit;
+  emergencyExit: boolean;
+  timeoutExit: boolean;
+  forceExit: boolean;
+  // TRADE PROGRESS
+  progress: TradeProgress;
+  targetLevelReached: number;
 
-    //--------------------------------------------------
-    // PERFORMANCE
-    //--------------------------------------------------
-    executionScore:number;
-    managementScore:number;
+  // LIVE RISK
+  risk: TradeRiskState;
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  // PORTFOLIO
+  portfolio: PortfolioExposure;
 
-    diagnostics:{
-        breakEvenActivated:boolean;
-        trailingActivated:boolean;
-        scaleInExecuted:boolean;
-        scaleOutExecuted:boolean;
-        partialExitExecuted:boolean;
-        tradeCompleted:boolean;
-    };
+  // PERFORMANCE
+  executionScore: number;
+  managementScore: number;
 
-    //--------------------------------------------------
-    // EXTENSIONS
-    //--------------------------------------------------
+  // DIAGNOSTICS
 
-    metadata?:Record<string,unknown>;
-    notes?:string[];
+  diagnostics: {
+    breakEvenActivated: boolean;
+    trailingActivated: boolean;
+    scaleInExecuted: boolean;
+    scaleOutExecuted: boolean;
+    partialExitExecuted: boolean;
+    tradeCompleted: boolean;
+  };
+
+  // EXTENSIONS
+
+  metadata?: Record<string, unknown>;
+  notes?: string[];
 
 }

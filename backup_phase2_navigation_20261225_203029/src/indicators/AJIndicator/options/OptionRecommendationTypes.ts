@@ -1,0 +1,22 @@
+// File : src/indicators/AJIndicator/options/OptionRecommendationTypes.ts
+export interface OptionRecommendationInput {
+
+    //--------------------------------------------------
+    // UNDERLYING
+    //--------------------------------------------------
+
+    underlying: string;
+
+    //--------------------------------------------------
+    // STRIKE
+    //--------------------------------------------------
+
+    strike: number;
+
+    //--------------------------------------------------
+    // DIRECTION
+    //--------------------------------------------------
+
+    direction: number;
+
+}

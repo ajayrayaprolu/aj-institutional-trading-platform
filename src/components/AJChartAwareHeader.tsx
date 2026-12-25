@@ -1,11 +1,8 @@
-//============================================================================================================================
-// src/components/AJChartAwareHeader.tsx
-// AJ_HEADER_FOLLOWS_CHART_V1: the master header used by the Live Charts & Signals page.
+// the master header used by the Live Charts & Signals page.
 // Identical to AJInstitutionalMasterHeader, except that on the "charts" page the highlighted broker icon follows the broker of
 // the SELECTED chart tile (published by the Live Charts toolbar). With no chart selected, or a chart whose broker is not one of
 // the header's brokers, the highlight stays on the page feed exactly as before. Nothing else is changed: not the URL, not the
 // page feed, not which icons are clickable.
-//============================================================================================================================
 
 import { useSyncExternalStore, type ComponentProps } from "react";
 import AJInstitutionalMasterHeader from "./AJInstitutionalMasterHeader";

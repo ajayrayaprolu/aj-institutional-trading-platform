@@ -1,20 +1,14 @@
 /****************************************************************************************
-* File:
-* ExecutionEngine.ts
 *
-* Path:
-* src/indicators/AJIndicator/engines/Execution/ExecutionEngine.ts
 *
 * Purpose:
-* --------
 *
-* Canonical Institutional Execution Adapter for AJ v2.
+* Canonical Institutional Execution Adapter for AJ Institutional.
 * This engine transforms an approved ExecutionContext into an institutional execution plan.
 * It performs execution planning only and produces the planning portion of the canonical ExecutionResult.
 * It does not perform runtime execution or execution lifecycle management.
-* 
+*
 * Responsibilities: ExecutionEngine owns planning only
-* -----------------
 *
 * Consume ExecutionContext.
 * Validate execution prerequisites.
@@ -29,7 +23,6 @@
 * Produce the execution-planning portion of the canonical ExecutionResult.
 *
 * This engine DOES NOT:
-* ---------------------
 *
 * This engine does NOT:
 * Execute broker orders.
@@ -63,456 +56,400 @@
 *         ├── ReEntryEngine
 *         ▼
 * ExecutionResult
-* 
+*
 ********************************************************************************************/
 
 import type {
-    ExecutionContext,
-    ExecutionPlan,
-    ExecutionRisk,
-    ExecutionTargets,
-    ExecutionDiagnostics
+  ExecutionContext,
+  ExecutionPlan,
+  ExecutionRisk,
+  ExecutionTargets,
+  ExecutionDiagnostics
 } from "./ExecutionTypes";
 
-import type {ExecutionResult} from "./ExecutionResult";
+import type { ExecutionResult } from "./ExecutionResult";
 import { AJRuntimeParameters } from "../../config/AJRuntimeParameters";
-//======================================================
 // EXECUTION ENGINE
-//======================================================
 
 export class ExecutionEngine {
 
-    //--------------------------------------------------
-    // EVALUATE
-    //--------------------------------------------------
+  // EVALUATE
 
-    evaluate(
+  evaluate(
 
-        ctx: ExecutionContext
+    ctx: ExecutionContext
 
-    ): ExecutionResult {
-	
-        //--------------------------------------------------
-        // EXECUTION PRE-VALIDATION
-        //--------------------------------------------------
+  ): ExecutionResult {
 
-        const authorityApproved =
+    // EXECUTION PRE-VALIDATION
 
-            ctx.executionApproved &&
+    const authorityApproved =
 
-            (
-                ctx.authorityAction === "BUY" ||
+      ctx.executionApproved &&
 
-                ctx.authorityAction === "SELL"
-            );
+      (
+        ctx.authorityAction === "BUY" ||
 
-		// RV-19
-        // TEST MODE. ctx.confidence (~45 typical) was checked against a
-        // hardcoded production threshold of 70 here, while
-        // ExecutionAuthority.ts already approved the same trade at its
-        // own test-mode threshold of 10. This mismatch silently
-        // re-blocked every trade Authority had just approved.
-        // ctx.riskApproved reads riskQualified, which is always false
-        // because RiskQualificationEngine isn't wired into the payload
-        // yet (same gap as ExecutionAuthority.ts RV-12). Demoted to
-        // non-blocking for test mode, consistent with RV-12/17/18.
-		//--------------------------------------------------
-        // RV-20
-        // Both thresholds now read live from AJRuntimeParameters
-        // instead of being hardcoded. When AJRuntimeParameters.
-        // applyDeveloperProfile() is active, these automatically
-        // relax to match whatever ExecutionAuthority.ts and
-        // ConfidenceEngine.ts are using — no per-file threshold
-        // edits needed when switching profiles.
-        //
-        // riskApproved switched from the unwired ctx.riskApproved
-        // boolean (always false — RiskQualificationEngine isn't
-        // wired into the payload yet) to a numeric riskScore check
-        // against the same AJRuntimeParameters.riskThreshold
-        // ExecutionAuthority.ts already uses for its own risk gate.
-        //--------------------------------------------------
+        ctx.authorityAction === "SELL"
+      );
 
-        const confidenceApproved =
+    // RV-19
+    // TEST MODE. ctx.confidence (~45 typical) was checked against a
+    // hardcoded production threshold of 70 here, while
+    // ExecutionAuthority.ts already approved the same trade at its
+    // own test-mode threshold of 10. This mismatch silently
+    // re-blocked every trade Authority had just approved.
+    // ctx.riskApproved reads riskQualified, which is always false
+    // because RiskQualificationEngine isn't wired into the payload
+    // yet (same gap as ExecutionAuthority.ts RV-12). Demoted to
+    // non-blocking for test mode, consistent with RV-12/17/18.
+    // RV-20
+    // Both thresholds now read live from AJRuntimeParameters
+    // instead of being hardcoded. When AJRuntimeParameters.
+    // applyDeveloperProfile() is active, these automatically
+    // relax to match whatever ExecutionAuthority.ts and
+    // ConfidenceEngine.ts are using — no per-file threshold
+    // edits needed when switching profiles.
+    // riskApproved switched from the unwired ctx.riskApproved
+    // boolean (always false — RiskQualificationEngine isn't
+    // wired into the payload yet) to a numeric riskScore check
+    // against the same AJRuntimeParameters.riskThreshold
+    // ExecutionAuthority.ts already uses for its own risk gate.
 
-            ctx.confidence >= AJRuntimeParameters.executionConfidence;
+    const confidenceApproved =
 
-        const riskApproved =
+      ctx.confidence >= AJRuntimeParameters.executionConfidence;
 
-            ctx.riskScore >= AJRuntimeParameters.riskThreshold;
+    const riskApproved =
 
-        const mtfApproved =
+      ctx.riskScore >= AJRuntimeParameters.riskThreshold;
 
-            ctx.mtfAgreement;
+    const mtfApproved =
 
-        const trendApproved =
-            ctx.trendBull ||
-            ctx.trendBear;
+      ctx.mtfAgreement;
 
-        const momentumApproved =
-            ctx.momentumBull ||
-            ctx.momentumBear;
+    const trendApproved =
+      ctx.trendBull ||
+      ctx.trendBear;
 
-        //--------------------------------------------------
-        // EXECUTION GATE
-        //--------------------------------------------------
+    const momentumApproved =
+      ctx.momentumBull ||
+      ctx.momentumBear;
 
-        const executionReady =
-            authorityApproved &&
-            confidenceApproved &&
-            riskApproved &&
-            mtfApproved &&
-            trendApproved &&
-            momentumApproved;
+    // EXECUTION GATE
 
-        //--------------------------------------------------
-        // BASIC ENTRY VALIDATION
-        //--------------------------------------------------
+    const executionReady =
+      authorityApproved &&
+      confidenceApproved &&
+      riskApproved &&
+      mtfApproved &&
+      trendApproved &&
+      momentumApproved;
 
-        const validTrade =
-            ctx.tradeDir !== 0 &&
-            ctx.entryPrice > 0 &&
-            ctx.slPrice > 0 &&
-            ctx.tp1 > 0;
+    // BASIC ENTRY VALIDATION
 
-		//--------------------------------------------------
-		// FINAL ENTRY VALIDATION
-		//--------------------------------------------------
-		
-		const executionPlanApproved =
-			executionReady &&
-			validTrade;
-		
-        //--------------------------------------------------
-        // RUNTIME POSITION STATE
-        //
-        // ExecutionEngine performs planning only.
-        // It must NOT convert plan approval into an
-        // already-open runtime position.
-        //
-        // Lifecycle / runtime execution owns the actual
-        // position state.
-        //--------------------------------------------------
+    const validTrade =
+      ctx.tradeDir !== 0 &&
+      ctx.entryPrice > 0 &&
+      ctx.slPrice > 0 &&
+      ctx.tp1 > 0;
 
-        const positionOpen =
-                ctx.inPosition === true;
+    // FINAL ENTRY VALIDATION
 
-        const engineState =
-                ctx.state;
+    const executionPlanApproved =
+      executionReady &&
+      validTrade;
 
-		//--------------------------------------------------
-		// GATE FAILURES
-		//--------------------------------------------------
-		
-		const failedGates: string[] = [];
-		
-		if (!authorityApproved)
-			failedGates.push("Authority");
-		
-		if (!confidenceApproved)
-			failedGates.push("Confidence");
-		
-		if (!riskApproved)
-			failedGates.push("Risk");
-		
-		if (!mtfApproved)
-			failedGates.push("MultiTimeframe");
-		
-		if (!trendApproved)
-			failedGates.push("Trend");
-		
-		if (!momentumApproved)
-			failedGates.push("Momentum");
-		
-		if (!validTrade)
-			failedGates.push("TradeValidation");
+    // RUNTIME POSITION STATE
+    // ExecutionEngine performs planning only.
+    // It must NOT convert plan approval into an
+    // already-open runtime position.
+    // Lifecycle / runtime execution owns the actual
+    // position state.
 
-		//--------------------------------------------------
-        // EXECUTION PLAN
-        //--------------------------------------------------
+    const positionOpen =
+      ctx.inPosition === true;
 
-        const plan: ExecutionPlan = {
-            action: ctx.authorityAction,
-            approved: executionPlanApproved,
-            entryPrice: ctx.entryPrice,
-            limitPrice: ctx.entryPrice,
-            triggerPrice: ctx.entryPrice,
-            stopLoss: ctx.slPrice,
-            initialStop: ctx.slPrice,
-            trailingStop: ctx.slPrice,
-            breakEvenPrice: ctx.entryPrice,
-            tp1: ctx.tp1,
-            tp2: ctx.tp2,
-            tp3: ctx.tp3,
-            positionSize: ctx.positionSize,
-            quantity: ctx.positionSize,
-            riskAmount: Math.abs(
-                    ctx.entryPrice -
-                    ctx.slPrice
-                ) * ctx.positionSize,
+    const engineState =
+      ctx.state;
 
-            capitalRequired:
-                ctx.entryPrice *
-                ctx.positionSize
-        };
+    // GATE FAILURES
 
-        //--------------------------------------------------
-        // EXECUTION RISK
-        //--------------------------------------------------
+    const failedGates: string[] = [];
 
-        const risk: ExecutionRisk = {
-            accountRiskPercent:
-				ctx.accountRiskPercent ?? 0,
+    if (!authorityApproved)
+      failedGates.push("Authority");
 
-            tradeRisk:
-                Math.abs(
-                    ctx.entryPrice -
-                    ctx.slPrice
-                ),
+    if (!confidenceApproved)
+      failedGates.push("Confidence");
 
-            rewardRiskRatio:
-                Math.abs(
-                    ctx.tp1 -
-                    ctx.entryPrice
-                ) /
-                Math.max(
-                    Math.abs(
-                        ctx.entryPrice -
-                        ctx.slPrice
-                    ),
-                    0.000001
-                ),
+    if (!riskApproved)
+      failedGates.push("Risk");
 
-            atr: ctx.atr,
-            volatilityScore: ctx.volatilityScore,
-            riskApproved: ctx.riskApproved,
-            riskScore: ctx.riskScore,
+    if (!mtfApproved)
+      failedGates.push("MultiTimeframe");
 
-            maxLoss:
-                Math.abs(
-                    ctx.entryPrice -
-                    ctx.slPrice
-                ) *
-                ctx.positionSize,
-            maxPositionSize:
-                ctx.positionSize
-        };
+    if (!trendApproved)
+      failedGates.push("Trend");
 
-		//--------------------------------------------------
-		// EXECUTION SCORE
-		//--------------------------------------------------
-		
-		const executionScore =
-			Math.round(
-		
-				(
-		
-					ctx.confidence +
-		
-					ctx.riskScore +
-		
-					(risk.rewardRiskRatio * 20)
-		
-				) / 3
-		
-			);
-	
-        //--------------------------------------------------
-        // EXECUTION TARGETS
-        //--------------------------------------------------
+    if (!momentumApproved)
+      failedGates.push("Momentum");
 
-		const targets: ExecutionTargets = {
-		
-			entry: ctx.entryPrice,
-		
-			stopLoss: ctx.slPrice,
-		
-			trailingStop: ctx.slPrice,
-		
-			breakEven: ctx.entryPrice,
-		
-			tp1: ctx.tp1,
-		
-			tp2: ctx.tp2,
-		
-			tp3: ctx.tp3,
-		
-			tp1Hit: false,
-		
-			tp2Hit: false,
-		
-			tp3Hit: false,
-		
-			stopLossHit: false
-		
-		};
-		
-		//--------------------------------------------------
-		// EXECUTION DIAGNOSTICS
-		//--------------------------------------------------
-		
-		const diagnostics: ExecutionDiagnostics = {
-		
-			//--------------------------------------------------
-			// EXECUTION GATES
-			//--------------------------------------------------
-		
-			authorityApproved,
-		
-			authorityAction:
-				ctx.authorityAction,
-		
-			executionReady,
-		
-			validTrade,
-		
-			executionPlanApproved,
-		
-			confidenceApproved,
-		
-			riskApproved,
-		
-			mtfApproved,
-		
-			trendApproved,
-		
-			momentumApproved,
-		
-			//--------------------------------------------------
-			// FAILURES
-			//--------------------------------------------------
-		
-			failedGates,
-		
-			//--------------------------------------------------
-			// METRICS
-			//--------------------------------------------------
-		
-			confidence:
-				ctx.confidence,
-		
-			riskScore:
-				ctx.riskScore,
-		
-			executionScore,
-		
-			positionRisk:
-				risk.tradeRisk,
-		
-			rewardRisk:
-				risk.rewardRiskRatio
-		};
-		
+    if (!validTrade)
+      failedGates.push("TradeValidation");
 
-		//--------------------------------------------------
-		// EXECUTION PLANNING RESULT
-		//--------------------------------------------------
-		
-		return {
-		
-			//--------------------------------------------------
-			// EXECUTION
-			//--------------------------------------------------
-		
-			executionApproved:
-				executionPlanApproved,
-		
-			executionAction:
-				ctx.authorityAction,
-		
-			canEnter:
-				executionPlanApproved,
-		
-			//--------------------------------------------------
-			// EXECUTION PLANNING
-			//--------------------------------------------------
-		
-			plan,
-		
-			risk,
-		
-			targets,
-		
-			//--------------------------------------------------
-			// POSITION
-			//--------------------------------------------------
-			
-			positionSize:
-				ctx.positionSize,
-			
-			remainingPosition:
-				ctx.positionSize,
-			
-            inPosition:
-                    positionOpen,
+    // EXECUTION PLAN
 
-            positionClosed:
-                    false,
+    const plan: ExecutionPlan = {
+      action: ctx.authorityAction,
+      approved: executionPlanApproved,
+      entryPrice: ctx.entryPrice,
+      limitPrice: ctx.entryPrice,
+      triggerPrice: ctx.entryPrice,
+      stopLoss: ctx.slPrice,
+      initialStop: ctx.slPrice,
+      trailingStop: ctx.slPrice,
+      breakEvenPrice: ctx.entryPrice,
+      tp1: ctx.tp1,
+      tp2: ctx.tp2,
+      tp3: ctx.tp3,
+      positionSize: ctx.positionSize,
+      quantity: ctx.positionSize,
+      riskAmount: Math.abs(
+        ctx.entryPrice -
+        ctx.slPrice
+      ) * ctx.positionSize,
 
-            closeTrade:
-                    false,
+      capitalRequired:
+        ctx.entryPrice *
+        ctx.positionSize
+    };
 
-            currentState:
-                    engineState,
+    // EXECUTION RISK
 
-            nextState:
-                    engineState,
-		
-			//--------------------------------------------------
-			// TARGET STATUS
-			//--------------------------------------------------
-		
-			tp1Hit: false,
-		
-			tp2Hit: false,
-		
-			tp3Hit: false,
-		
-			stopLossHit: false,
-		
-			//--------------------------------------------------
-			// TRAILING
-			//--------------------------------------------------
-		
-			trailingStop:
-				ctx.slPrice,
-		
-			trailingMode:
-				"NONE",
-		
-			//--------------------------------------------------
-			// ALIGNMENT
-			//--------------------------------------------------
-		
-			mtfAlignment:
-				ctx.mtfAlignment,
-		
-			//--------------------------------------------------
-			// EXECUTION METRICS
-			//--------------------------------------------------
-		
-			confidence:
-				ctx.confidence,
-		
-			institutionalConfidence:
-				ctx.confidence,
-		
-			riskScore:
-				ctx.riskScore,
-		
-			executionScore,
-		
-			executionQuality:
-				executionPlanApproved
-					? executionScore
-					: 0,
-		
-			//--------------------------------------------------
-			// EXECUTION DIAGNOSTICS
-			//--------------------------------------------------
-		
-			diagnostics
-		
-		};
-    }
+    const risk: ExecutionRisk = {
+      accountRiskPercent:
+        ctx.accountRiskPercent ?? 0,
+
+      tradeRisk:
+        Math.abs(
+          ctx.entryPrice -
+          ctx.slPrice
+        ),
+
+      rewardRiskRatio:
+        Math.abs(
+          ctx.tp1 -
+          ctx.entryPrice
+        ) /
+        Math.max(
+          Math.abs(
+            ctx.entryPrice -
+            ctx.slPrice
+          ),
+          0.000001
+        ),
+
+      atr: ctx.atr,
+      volatilityScore: ctx.volatilityScore,
+      riskApproved: ctx.riskApproved,
+      riskScore: ctx.riskScore,
+
+      maxLoss:
+        Math.abs(
+          ctx.entryPrice -
+          ctx.slPrice
+        ) *
+        ctx.positionSize,
+      maxPositionSize:
+        ctx.positionSize
+    };
+
+    // EXECUTION SCORE
+
+    const executionScore =
+      Math.round(
+
+        (
+
+          ctx.confidence +
+
+          ctx.riskScore +
+
+          (risk.rewardRiskRatio * 20)
+
+        ) / 3
+
+      );
+
+    // EXECUTION TARGETS
+
+    const targets: ExecutionTargets = {
+
+      entry: ctx.entryPrice,
+
+      stopLoss: ctx.slPrice,
+
+      trailingStop: ctx.slPrice,
+
+      breakEven: ctx.entryPrice,
+
+      tp1: ctx.tp1,
+
+      tp2: ctx.tp2,
+
+      tp3: ctx.tp3,
+
+      tp1Hit: false,
+
+      tp2Hit: false,
+
+      tp3Hit: false,
+
+      stopLossHit: false
+
+    };
+
+    // EXECUTION DIAGNOSTICS
+
+    const diagnostics: ExecutionDiagnostics = {
+
+      // EXECUTION GATES
+
+      authorityApproved,
+
+      authorityAction:
+        ctx.authorityAction,
+
+      executionReady,
+
+      validTrade,
+
+      executionPlanApproved,
+
+      confidenceApproved,
+
+      riskApproved,
+
+      mtfApproved,
+
+      trendApproved,
+
+      momentumApproved,
+
+      // FAILURES
+
+      failedGates,
+
+      // METRICS
+
+      confidence:
+        ctx.confidence,
+
+      riskScore:
+        ctx.riskScore,
+
+      executionScore,
+
+      positionRisk:
+        risk.tradeRisk,
+
+      rewardRisk:
+        risk.rewardRiskRatio
+    };
+
+    // EXECUTION PLANNING RESULT
+
+    return {
+
+      // EXECUTION
+
+      executionApproved:
+        executionPlanApproved,
+
+      executionAction:
+        ctx.authorityAction,
+
+      canEnter:
+        executionPlanApproved,
+
+      // EXECUTION PLANNING
+
+      plan,
+
+      risk,
+
+      targets,
+
+      // POSITION
+
+      positionSize:
+        ctx.positionSize,
+
+      remainingPosition:
+        ctx.positionSize,
+
+      inPosition:
+        positionOpen,
+
+      positionClosed:
+        false,
+
+      closeTrade:
+        false,
+
+      currentState:
+        engineState,
+
+      nextState:
+        engineState,
+
+      // TARGET STATUS
+
+      tp1Hit: false,
+
+      tp2Hit: false,
+
+      tp3Hit: false,
+
+      stopLossHit: false,
+
+      // TRAILING
+
+      trailingStop:
+        ctx.slPrice,
+
+      trailingMode:
+        "NONE",
+
+      // ALIGNMENT
+
+      mtfAlignment:
+        ctx.mtfAlignment,
+
+      // EXECUTION METRICS
+
+      confidence:
+        ctx.confidence,
+
+      institutionalConfidence:
+        ctx.confidence,
+
+      riskScore:
+        ctx.riskScore,
+
+      executionScore,
+
+      executionQuality:
+        executionPlanApproved
+          ? executionScore
+          : 0,
+
+      // EXECUTION DIAGNOSTICS
+
+      diagnostics
+
+    };
+  }
 
 }

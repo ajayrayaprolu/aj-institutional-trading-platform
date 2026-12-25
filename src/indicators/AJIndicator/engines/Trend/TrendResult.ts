@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * TrendResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Trend/TrendResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Trend Engine.
+ * Canonical output contract for the AJ Institutional Trend Engine.
  *
  * This result represents institutional trend intelligence only.
  * It intentionally contains no confidence scoring,
@@ -29,152 +25,128 @@
  ****************************************************************************************/
 
 import type {
-    TrendDirection,
-    TrendStrength,
-    TrendStage
+  TrendDirection,
+  TrendStrength,
+  TrendStage
 } from "./TrendTypes";
 
 export interface TrendResult {
 
-    //--------------------------------------------------
-    // PRIMARY TREND
-    //--------------------------------------------------
+  // PRIMARY TREND
 
-    direction: TrendDirection;
+  direction: TrendDirection;
 
-    bullishTrend: boolean;
+  bullishTrend: boolean;
 
-    bearishTrend: boolean;
+  bearishTrend: boolean;
 
-    neutralTrend: boolean;
+  neutralTrend: boolean;
 
-    //--------------------------------------------------
-    // EMA ALIGNMENT
-    //--------------------------------------------------
+  // EMA ALIGNMENT
 
-    emaBullishAlignment: boolean;
+  emaBullishAlignment: boolean;
 
-    emaBearishAlignment: boolean;
+  emaBearishAlignment: boolean;
 
-    emaAligned: boolean;
+  emaAligned: boolean;
 
-    //--------------------------------------------------
-    // EMA SLOPE
-    //--------------------------------------------------
+  // EMA SLOPE
 
-    positiveSlope: boolean;
+  positiveSlope: boolean;
 
-    negativeSlope: boolean;
+  negativeSlope: boolean;
 
-    accelerating: boolean;
+  accelerating: boolean;
 
-    decelerating: boolean;
+  decelerating: boolean;
 
-    //--------------------------------------------------
-    // ALPHA TREND
-    //--------------------------------------------------
+  // ALPHA TREND
 
-    alphaTrendBull: boolean;
+  alphaTrendBull: boolean;
 
-    alphaTrendBear: boolean;
+  alphaTrendBear: boolean;
 
-    //--------------------------------------------------
-    // ADX TREND
-    //--------------------------------------------------
+  // ADX TREND
 
-    adxStrength: TrendStrength;
+  adxStrength: TrendStrength;
 
-    trendStrengthScore: number;
+  trendStrengthScore: number;
 
-    //--------------------------------------------------
-    // HIGHER TIMEFRAME
-    //--------------------------------------------------
+  // HIGHER TIMEFRAME
 
-    higherTimeframeAligned: boolean;
+  higherTimeframeAligned: boolean;
 
-    //--------------------------------------------------
-    // TREND LIFE CYCLE
-    //--------------------------------------------------
+  // TREND LIFE CYCLE
 
-    matureTrend: boolean;
+  matureTrend: boolean;
 
-    continuation: boolean;
+  continuation: boolean;
 
-    exhausted: boolean;
+  exhausted: boolean;
 
-    bullishPullback: boolean;
+  bullishPullback: boolean;
 
-    bearishPullback: boolean;
+  bearishPullback: boolean;
 
-    trendStage: TrendStage;
+  trendStage: TrendStage;
 
-    //--------------------------------------------------
-    // INSTITUTIONAL QUALITY
-    //--------------------------------------------------
+  // INSTITUTIONAL QUALITY
 
-    institutionalTrendQuality: number;
+  institutionalTrendQuality: number;
 
-    //--------------------------------------------------
-    // TREND METRICS
-    //--------------------------------------------------
+  // TREND METRICS
 
-    trendScore?: number;
+  trendScore?: number;
 
-    alignmentScore?: number;
+  alignmentScore?: number;
 
-    slopeScore?: number;
+  slopeScore?: number;
 
-    maturityScore?: number;
+  maturityScore?: number;
 
-    exhaustionScore?: number;
+  exhaustionScore?: number;
 
-    continuationScore?: number;
+  continuationScore?: number;
 
-    pullbackScore?: number;
+  pullbackScore?: number;
 
-    //--------------------------------------------------
-    // TREND CLASSIFICATION
-    //--------------------------------------------------
+  // TREND CLASSIFICATION
 
-    trendState?:
-        | "TRENDING"
-        | "RANGING"
-        | "REVERSAL"
-        | "PULLBACK"
-        | "BREAKOUT"
-        | "UNKNOWN";
+  trendState?:
+  | "TRENDING"
+  | "RANGING"
+  | "REVERSAL"
+  | "PULLBACK"
+  | "BREAKOUT"
+  | "UNKNOWN";
 
-    trendPhase?:
-        | "EARLY"
-        | "BUILDING"
-        | "MATURE"
-        | "EXHAUSTION"
-        | "REVERSAL";
+  trendPhase?:
+  | "EARLY"
+  | "BUILDING"
+  | "MATURE"
+  | "EXHAUSTION"
+  | "REVERSAL";
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  // DIAGNOSTICS
 
-    diagnostics?: {
+  diagnostics?: {
 
-        emaAgreement: number;
+    emaAgreement: number;
 
-        slopeAgreement: number;
+    slopeAgreement: number;
 
-        adxAgreement: number;
+    adxAgreement: number;
 
-        htfAgreement: number;
+    htfAgreement: number;
 
-        overallAgreement: number;
+    overallAgreement: number;
 
-    };
+  };
 
-    //--------------------------------------------------
-    // FUTURE EXTENSIONS
-    //--------------------------------------------------
+  // FUTURE EXTENSIONS
 
-    metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
 
-    notes?: string[];
+  notes?: string[];
 
 }

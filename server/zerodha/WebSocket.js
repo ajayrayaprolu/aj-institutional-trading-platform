@@ -119,7 +119,7 @@ export class ZerodhaWebSocketTransport {
     state.reconnectTimer = null;
     const ws = state.ws;
     state.ws = null;
-    try { ws?.close(); } catch {}
+    try { ws?.close(); } catch { }
   }
 }
 

@@ -1,4 +1,3 @@
-// File : src/utils/optionSearch.ts
 export type ParsedDerivativeQuery = {
   underlying: string;
   strike?: string;

@@ -1,7 +1,3 @@
-//=====================================
-// File : src\alerts\AlertService.ts
-//======================================
-
 import type { AlertMessage } from "./AlertTypes";
 
 export class AlertService {

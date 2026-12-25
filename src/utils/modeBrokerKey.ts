@@ -1,6 +1,3 @@
-//============================
-// src/utils/modeBrokerKey.ts
-//============================
 const SUPPORTED_BROKERS = [
   "fyers",
   "indstocks",

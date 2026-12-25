@@ -1,4 +1,3 @@
-// File : server/brokerexecution/validation.js
 const ALLOWED_EXCHANGES = new Set(["NSE", "NFO", "BSE", "BFO", "CDS", "BCD", "MCX"]);
 const ALLOWED_PRODUCTS = new Set(["CNC", "MIS", "NRML", "CO", "BO", "MTF"]);
 const ALLOWED_SIDES = new Set(["BUY", "SELL"]);

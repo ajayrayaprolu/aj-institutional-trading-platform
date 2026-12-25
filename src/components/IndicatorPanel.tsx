@@ -1,6 +1,3 @@
-//=====================================
-// src/components/IndicatorPanel.tsx
-//=====================================
 import type {
   IndicatorSettings
 } from "../store/WorkspaceIndicatorStore";
@@ -8,7 +5,7 @@ import type {
 interface Props {
 
   indicators:
-    IndicatorSettings;
+  IndicatorSettings;
 
   onChange: (
     settings: IndicatorSettings

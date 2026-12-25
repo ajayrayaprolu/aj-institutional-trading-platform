@@ -1,8 +1,7 @@
-// File : src/runtime/platform/RecommendationEngine.ts
 import type {
   ScanResult
 }
-from "../../scanner/ScannerTypes";
+  from "../../scanner/ScannerTypes";
 
 export class RecommendationEngine {
 
@@ -27,4 +26,3 @@ export class RecommendationEngine {
   }
 
 }
-

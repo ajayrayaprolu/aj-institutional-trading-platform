@@ -1,52 +1,35 @@
-// File : src/indicators/AJIndicator/options/OptionValidationResult.ts
 export interface OptionValidationResult {
 
-    //--------------------------------------------------
-    // MODE
-    //--------------------------------------------------
+  // MODE
 
-    optionMode: boolean;
+  optionMode: boolean;
 
-    //--------------------------------------------------
-    // GREEKS
-    //--------------------------------------------------
+  // GREEKS
 
-    greekPass: boolean;
+  greekPass: boolean;
 
-    //--------------------------------------------------
-    // FINAL VALIDATION
-    //--------------------------------------------------
+  // FINAL VALIDATION
 
-    validationPassed: boolean;
+  validationPassed: boolean;
 
-    //--------------------------------------------------
-    // VALIDATION
-    //--------------------------------------------------
+  // VALIDATION
 
-    valid: boolean;
+  valid: boolean;
 
-    //--------------------------------------------------
-    // SYMBOL
-    //--------------------------------------------------
+  // SYMBOL
 
-    optionSymbol?: string;
+  optionSymbol?: string;
 
-    //--------------------------------------------------
-    // TYPE
-    //--------------------------------------------------
+  // TYPE
 
-    optionType?: string;
+  optionType?: string;
 
-    //--------------------------------------------------
-    // STRIKE
-    //--------------------------------------------------
+  // STRIKE
 
-    strike?: number;
+  strike?: number;
 
-    //--------------------------------------------------
-    // DIRECTION
-    //--------------------------------------------------
+  // DIRECTION
 
-    direction?: number;
+  direction?: number;
 
 }

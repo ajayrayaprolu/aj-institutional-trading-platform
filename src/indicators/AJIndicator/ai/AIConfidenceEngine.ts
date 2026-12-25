@@ -1,16 +1,12 @@
 /****************************************************************************************
-// File : src/indicators/AJIndicator/ai/AIConfidenceEngine.ts
  * AIConfidenceEngine.ts
  *
- * Path:
- * src/runtime/ai/AIConfidenceEngine.ts
  *
- * AJ v2 - Institutional AI Confidence & Trade Qualification Engine
+ * AJ Institutional - Institutional AI Confidence & Trade Qualification Engine
  *
  * Purpose
- * -------
  * AIConfidenceEngine is the canonical confidence evaluation engine of the
- * AJ v2 institutional trading framework. It consolidates intelligence from
+ * AJ Institutional trading framework. It consolidates intelligence from
  * trend analysis, market structure, liquidity, execution readiness, and
  * institutional participation into a single normalized AI confidence score.
  *
@@ -25,7 +21,6 @@
  * permitted.
  *
  * Responsibilities
- * ----------------
  * • Evaluate trend confidence.
  * • Evaluate market structure confidence.
  * • Evaluate liquidity confidence.
@@ -37,7 +32,6 @@
  * • Produce normalized AIConfidenceResult.
  *
  * Functional Areas
- * ----------------
  *
  * Trend Confidence
  * • EMA alignment.
@@ -63,18 +57,16 @@
  * • Institutional execution readiness.
  *
  * Institutional Confidence
- * ------------------------
  * • Institutional directional confirmation.
  * • AI trend alignment.
  * • Smart Money displacement.
  * • Context confidence contribution.
  *
  * Confidence Aggregation
- * ----------------------
  * The engine combines multiple confidence components into a single weighted
  * institutional confidence score.
  *
- * Default AJ v2 Weighting
+ * Default AJ Institutional Weighting
  *
  * • Trend Confidence ............... 20%
  * • Structure Confidence ........... 25%
@@ -83,12 +75,10 @@
  * • Institutional Confidence ....... 20%
  *
  * Final Confidence
- * ----------------
  * The combined weighted score is normalized to a range of 0–100 and becomes
- * the official AI Confidence value used throughout AJ v2.
+ * the official AI Confidence value used throughout AJ Institutional.
  *
  * Confidence Grades
- * -----------------
  *
  * Grade A
  * • Institutional-quality setup.
@@ -107,7 +97,6 @@
  * • Execution discouraged.
  *
  * Recommendation Engine
- * ---------------------
  *
  * STRONG_LONG
  * • High confidence bullish setup.
@@ -125,7 +114,6 @@
  * • High confidence bearish setup.
  *
  * Inputs
- * ------
  * AIConfidenceEngine consumes AJRuntimeContext including:
  *
  * Trend Intelligence
@@ -157,7 +145,6 @@
  * • Context Confidence
  *
  * Outputs
- * -------
  * AIConfidenceResult provides:
  *
  * Component Scores
@@ -173,7 +160,6 @@
  * • Trade Recommendation
  *
  * Upstream Dependencies
- * ---------------------
  * AIConfidenceEngine consumes normalized runtime intelligence from:
  *
  * • AJRuntimeContextBuilder
@@ -186,7 +172,6 @@
  * • RuntimeParameters
  *
  * Downstream Consumers
- * --------------------
  * AIConfidenceResult is consumed by:
  *
  * • AJContextEngine
@@ -198,7 +183,6 @@
  * • Runtime Diagnostics
  *
  * Design Principles
- * -----------------
  * • Single Responsibility Principle.
  * • Pure confidence evaluation engine.
  * • Deterministic scoring model.
@@ -215,7 +199,6 @@
  * • Phase 15.5 compliant.
  *
  * Institutional Features
- * ----------------------
  * • Multi-factor confidence aggregation.
  * • Institutional trend validation.
  * • Smart Money structure qualification.
@@ -227,7 +210,7 @@
  * • Recommendation engine.
  * • Runtime parameter integration.
  *
- * AJ v2 Pipeline
+ * AJ Institutional Pipeline
  *
  * AJRuntimeContextBuilder
  *            │
@@ -265,7 +248,6 @@
  *     Execution Engine
  *
  * Notes
- * -----
  * • AIConfidenceEngine is not a machine learning model.
  * • It performs deterministic institutional confidence evaluation using
  *   weighted runtime intelligence.
@@ -275,510 +257,474 @@
  * • It does not manage positions or trade lifecycle.
  * • AIConfidenceResult represents the normalized institutional confidence
  *   layer that bridges AI qualification and execution authority within
- *   the AJ v2 architecture.
+ *   the AJ Institutional architecture.
  *
  ****************************************************************************************/
 
 import type { AJRuntimeContext } from "../AJRuntimeContext";
 import { RuntimeParameters } from "../../../runtime/config/RuntimeParameters";
 
-//======================================================
 // AI CONFIDENCE RESULT
-//======================================================
 
 export interface AIConfidenceResult {
 
-    //--------------------------------------------------
-    // COMPONENT SCORES
-    //--------------------------------------------------
+  // COMPONENT SCORES
 
-    trendConfidence:
-        number;
+  trendConfidence:
+  number;
 
-    structureConfidence:
-        number;
+  structureConfidence:
+  number;
 
-    liquidityConfidence:
-        number;
+  liquidityConfidence:
+  number;
 
-    executionConfidence:
-        number;
+  executionConfidence:
+  number;
 
-	institutionalConfidence:
-		number;
-	
-	orderFlowConfidence:
-		number;
-	
-	riskQualificationConfidence:
-		number;
+  institutionalConfidence:
+  number;
 
-    //--------------------------------------------------
-    // FINAL
-    //--------------------------------------------------
+  orderFlowConfidence:
+  number;
 
-    aiConfidence:
-        number;
+  riskQualificationConfidence:
+  number;
 
-    confidenceGrade:
-        "A" | "B" | "C" | "D";
+  // FINAL
 
-    recommendation:
-        "STRONG_LONG" |
-        "LONG" |
-        "WAIT" |
-        "SHORT" |
-        "STRONG_SHORT";
+  aiConfidence:
+  number;
+
+  confidenceGrade:
+  "A" | "B" | "C" | "D";
+
+  recommendation:
+  "STRONG_LONG" |
+  "LONG" |
+  "WAIT" |
+  "SHORT" |
+  "STRONG_SHORT";
 
 }
 
-//======================================================
 // AI CONFIDENCE ENGINE
-//======================================================
 
 export class AIConfidenceEngine {
 
-    //--------------------------------------------------
-    // NORMALIZE
-    //--------------------------------------------------
+  // NORMALIZE
 
-    private static normalize(
+  private static normalize(
 
-        value: number
+    value: number
 
-    ): number {
+  ): number {
 
-        return Math.max(
+    return Math.max(
 
-            0,
+      0,
 
-            Math.min(
+      Math.min(
 
-                100,
+        100,
 
-                Math.round(
+        Math.round(
 
-                    value
+          value
 
-                )
-
-            )
-
-        );
-
-    }
-
-    //--------------------------------------------------
-    // TREND SCORE
-    //--------------------------------------------------
-    
-    private static trendScore(
-    
-        runtime: AJRuntimeContext
-    
-    ): number {
-    
-        const parameters =
-    
-            RuntimeParameters.forChart(
-                runtime.symbol
-            );
-    
-        let score = 0;
-    
-        if (
-            runtime.emaBull ||
-            runtime.emaBear
-        ) {
-            score += 30;
-        }
-    
-        if (
-            runtime.vwapBull ||
-            runtime.vwapBear
-        ) {
-            score += 20;
-        }
-    
-        if (
-            runtime.adxTrend
-        ) {
-            score +=
-                parameters.adxTrendThreshold >= 25
-                    ? 30
-                    : 25;
-        }
-    
-        if (
-            runtime.rsiBull ||
-            runtime.rsiBear
-        ) {
-            score += 20;
-        }
-    
-        return this.normalize(score);
-    
-    }
-
-    //--------------------------------------------------
-    // STRUCTURE SCORE
-    //--------------------------------------------------
-
-    private static structureScore(
-
-        runtime: AJRuntimeContext
-
-    ): number {
-
-        let score = 0;
-
-        if (
-            runtime.bosBull ||
-            runtime.bosBear
-        ) {
-            score += 35;
-        }
-
-        if (
-            runtime.chochBull ||
-            runtime.chochBear
-        ) {
-            score += 25;
-        }
-
-        if (
-            runtime.fvgBull ||
-            runtime.fvgBear
-        ) {
-            score += 20;
-        }
-
-		if (
-			runtime.aiMarketStructureBull ||
-			runtime.aiMarketStructureBear
-		) {
-			score += 20;
-		}
-		
-		if (
-			runtime.orderBlock?.bullish ||
-			runtime.orderBlock?.bearish
-		) {
-			score += 15;
-		}
-
-        return this.normalize(score);
-
-    }
-
-    //--------------------------------------------------
-    // LIQUIDITY SCORE
-    //--------------------------------------------------
-
-    private static liquidityScore(
-
-        runtime: AJRuntimeContext
-
-    ): number {
-
-        let score = 40;
-
-        if (
-            runtime.liquiditySweepLow ||
-            runtime.liquiditySweepHigh
-        ) {
-            score += 30;
-        }
-
-        if (
-            runtime.stopHuntDetected
-        ) {
-            score += 30;
-        }
-
-        return this.normalize(score);
-
-    }
-
-    //--------------------------------------------------
-    // EXECUTION SCORE
-    //--------------------------------------------------
-    
-    private static executionScore(
-    
-        runtime: AJRuntimeContext
-    
-    ): number {
-    
-		void RuntimeParameters.forChart(
-			runtime.symbol
-		);
-    
-        let score = 0;
-    
-        if (
-            runtime.tradeDirectionFinal !== 0
-        ) {
-            score += 25;
-        }
-    
-		//--------------------------------------------------
-		// EXECUTION READINESS
-		//
-		// ExecutionAuthority owns execution approval.
-		// AIConfidenceEngine measures execution quality only.
-		//--------------------------------------------------
-		
-		if (runtime.executionReady) {
-			score += 25;
-		}
-    
-        if (
-            runtime.engineState !== undefined
-        ) {
-            score += 25;
-        }
-    
-        if (
-            runtime.aiInstitutionalLong ||
-            runtime.aiInstitutionalShort
-        ) {
-            score += 25;
-        }
-    
-        return this.normalize(score);
-    
-    }
-
-    //--------------------------------------------------
-    // INSTITUTIONAL SCORE
-    //--------------------------------------------------
-	
-	//--------------------------------------------------
-	// ORDER FLOW SCORE
-	//--------------------------------------------------
-	
-	private static orderFlowScore(
-	
-		runtime: AJRuntimeContext
-	
-	): number {
-	
-		let score = 0;
-	
-		if (runtime.orderFlow?.bullish)
-			score += 40;
-		
-		if (runtime.orderFlow?.bearish)
-			score += 40;
-		
-		score += Math.min(
-			60,
-			runtime.orderFlow?.confidence ?? 0
-		);
-	
-		return this.normalize(score);
-	
-	}
-
-    private static institutionalScore(
-
-        runtime: AJRuntimeContext
-
-    ): number {
-
-        let score = 0;
-
-        if (
-            runtime.aiInstitutionalLong ||
-            runtime.aiInstitutionalShort
-        ) {
-            score += 40;
-        }
-
-        if (
-            runtime.aiTrendLong ||
-            runtime.aiTrendShort
-        ) {
-            score += 20;
-        }
-
-        if (
-            runtime.aiBullDisplacement ||
-            runtime.aiBearDisplacement
-        ) {
-            score += 20;
-        }
-
-        score += Math.min(
-            20,
-            Math.round(
-                runtime.contextConfidence /
-                5
-            )
-        );
-
-        return this.normalize(score);
-
-    }
-
-    //--------------------------------------------------
-    // GRADE
-    //--------------------------------------------------
-    
-    private static confidenceGrade(
-    
-        runtime: AJRuntimeContext,
-        confidence:number
-    
-    ): "A" | "B" | "C" | "D" {
-    
-        const parameters =
-    
-            RuntimeParameters.forChart(
-                runtime.symbol
-            );
-    
-        if (confidence >= 85)
-            return "A";
-    
-        if (confidence >= 70)
-            return "B";
-    
-        if (
-            confidence >=
-            parameters.minimumConfidence
         )
-            return "C";
-    
-        return "D";
-    
+
+      )
+
+    );
+
+  }
+
+  // TREND SCORE
+
+  private static trendScore(
+
+    runtime: AJRuntimeContext
+
+  ): number {
+
+    const parameters =
+
+      RuntimeParameters.forChart(
+        runtime.symbol
+      );
+
+    let score = 0;
+
+    if (
+      runtime.emaBull ||
+      runtime.emaBear
+    ) {
+      score += 30;
     }
 
-	//--------------------------------------------------
-	// RECOMMENDATION
-	//
-	// Produces a confidence recommendation only.
-	//
-	// This recommendation is informational.
-	// It never authorizes execution.
-	//
-	// ExecutionAuthority remains the only owner
-	// of execution approval.
-	//--------------------------------------------------
-
-    private static recommendation(
-
-        runtime: AJRuntimeContext,
-
-        confidence: number
-
-    ): AIConfidenceResult["recommendation"] {
-
-        if (
-            confidence >= 85 &&
-            runtime.tradeDirectionFinal > 0
-        ) {
-            return "STRONG_LONG";
-        }
-
-        if (
-            confidence >= 70 &&
-            runtime.tradeDirectionFinal > 0
-        ) {
-            return "LONG";
-        }
-
-        if (
-            confidence >= 85 &&
-            runtime.tradeDirectionFinal < 0
-        ) {
-            return "STRONG_SHORT";
-        }
-
-        if (
-            confidence >= 70 &&
-            runtime.tradeDirectionFinal < 0
-        ) {
-            return "SHORT";
-        }
-
-        return "WAIT";
-
+    if (
+      runtime.vwapBull ||
+      runtime.vwapBear
+    ) {
+      score += 20;
     }
 
-    //--------------------------------------------------
-    // EVALUATE
-    //--------------------------------------------------
-
-    static evaluate(
-
-        runtime: AJRuntimeContext
-
-    ): AIConfidenceResult {
-
-        const trendConfidence =
-            this.trendScore(runtime);
-
-        const structureConfidence =
-            this.structureScore(runtime);
-
-        const liquidityConfidence =
-            this.liquidityScore(runtime);
-
-        const executionConfidence =
-            this.executionScore(runtime);
-
-		const institutionalConfidence =
-					this.institutionalScore(runtime);
-		
-		//--------------------------------------------------
-		// RISK QUALIFICATION
-		//--------------------------------------------------
-		
-		const riskQualificationConfidence =
-			runtime.riskQualification?.qualified
-				? 100
-				: 0;
-
-		const orderFlowConfidence =
-			this.orderFlowScore(runtime);
-		
-		const aiConfidence =
-			this.normalize(
-		
-				trendConfidence * 0.18 +
-				structureConfidence * 0.22 +
-				liquidityConfidence * 0.15 +
-				executionConfidence * 0.15 +
-				institutionalConfidence * 0.15 +
-				orderFlowConfidence * 0.10 +
-				riskQualificationConfidence * 0.05
-		
-			);
-
-        return {
-
-            trendConfidence,
-            structureConfidence,
-            liquidityConfidence,
-            executionConfidence,
-			institutionalConfidence,
-			orderFlowConfidence,
-			riskQualificationConfidence,
-			aiConfidence,
-
-            confidenceGrade:
-                this.confidenceGrade(
-                    runtime,
-                    aiConfidence
-                ),
-
-            recommendation:
-                this.recommendation(runtime, aiConfidence)
-
-        };
-
+    if (
+      runtime.adxTrend
+    ) {
+      score +=
+        parameters.adxTrendThreshold >= 25
+          ? 30
+          : 25;
     }
+
+    if (
+      runtime.rsiBull ||
+      runtime.rsiBear
+    ) {
+      score += 20;
+    }
+
+    return this.normalize(score);
+
+  }
+
+  // STRUCTURE SCORE
+
+  private static structureScore(
+
+    runtime: AJRuntimeContext
+
+  ): number {
+
+    let score = 0;
+
+    if (
+      runtime.bosBull ||
+      runtime.bosBear
+    ) {
+      score += 35;
+    }
+
+    if (
+      runtime.chochBull ||
+      runtime.chochBear
+    ) {
+      score += 25;
+    }
+
+    if (
+      runtime.fvgBull ||
+      runtime.fvgBear
+    ) {
+      score += 20;
+    }
+
+    if (
+      runtime.aiMarketStructureBull ||
+      runtime.aiMarketStructureBear
+    ) {
+      score += 20;
+    }
+
+    if (
+      runtime.orderBlock?.bullish ||
+      runtime.orderBlock?.bearish
+    ) {
+      score += 15;
+    }
+
+    return this.normalize(score);
+
+  }
+
+  // LIQUIDITY SCORE
+
+  private static liquidityScore(
+
+    runtime: AJRuntimeContext
+
+  ): number {
+
+    let score = 40;
+
+    if (
+      runtime.liquiditySweepLow ||
+      runtime.liquiditySweepHigh
+    ) {
+      score += 30;
+    }
+
+    if (
+      runtime.stopHuntDetected
+    ) {
+      score += 30;
+    }
+
+    return this.normalize(score);
+
+  }
+
+  // EXECUTION SCORE
+
+  private static executionScore(
+
+    runtime: AJRuntimeContext
+
+  ): number {
+
+    void RuntimeParameters.forChart(
+      runtime.symbol
+    );
+
+    let score = 0;
+
+    if (
+      runtime.tradeDirectionFinal !== 0
+    ) {
+      score += 25;
+    }
+
+    // EXECUTION READINESS
+    // ExecutionAuthority owns execution approval.
+    // AIConfidenceEngine measures execution quality only.
+
+    if (runtime.executionReady) {
+      score += 25;
+    }
+
+    if (
+      runtime.engineState !== undefined
+    ) {
+      score += 25;
+    }
+
+    if (
+      runtime.aiInstitutionalLong ||
+      runtime.aiInstitutionalShort
+    ) {
+      score += 25;
+    }
+
+    return this.normalize(score);
+
+  }
+
+  // INSTITUTIONAL SCORE
+
+  // ORDER FLOW SCORE
+
+  private static orderFlowScore(
+
+    runtime: AJRuntimeContext
+
+  ): number {
+
+    let score = 0;
+
+    if (runtime.orderFlow?.bullish)
+      score += 40;
+
+    if (runtime.orderFlow?.bearish)
+      score += 40;
+
+    score += Math.min(
+      60,
+      runtime.orderFlow?.confidence ?? 0
+    );
+
+    return this.normalize(score);
+
+  }
+
+  private static institutionalScore(
+
+    runtime: AJRuntimeContext
+
+  ): number {
+
+    let score = 0;
+
+    if (
+      runtime.aiInstitutionalLong ||
+      runtime.aiInstitutionalShort
+    ) {
+      score += 40;
+    }
+
+    if (
+      runtime.aiTrendLong ||
+      runtime.aiTrendShort
+    ) {
+      score += 20;
+    }
+
+    if (
+      runtime.aiBullDisplacement ||
+      runtime.aiBearDisplacement
+    ) {
+      score += 20;
+    }
+
+    score += Math.min(
+      20,
+      Math.round(
+        runtime.contextConfidence /
+        5
+      )
+    );
+
+    return this.normalize(score);
+
+  }
+
+  // GRADE
+
+  private static confidenceGrade(
+
+    runtime: AJRuntimeContext,
+    confidence: number
+
+  ): "A" | "B" | "C" | "D" {
+
+    const parameters =
+
+      RuntimeParameters.forChart(
+        runtime.symbol
+      );
+
+    if (confidence >= 85)
+      return "A";
+
+    if (confidence >= 70)
+      return "B";
+
+    if (
+      confidence >=
+      parameters.minimumConfidence
+    )
+      return "C";
+
+    return "D";
+
+  }
+
+  // RECOMMENDATION
+  // Produces a confidence recommendation only.
+  // This recommendation is informational.
+  // It never authorizes execution.
+  // ExecutionAuthority remains the only owner
+  // of execution approval.
+
+  private static recommendation(
+
+    runtime: AJRuntimeContext,
+
+    confidence: number
+
+  ): AIConfidenceResult["recommendation"] {
+
+    if (
+      confidence >= 85 &&
+      runtime.tradeDirectionFinal > 0
+    ) {
+      return "STRONG_LONG";
+    }
+
+    if (
+      confidence >= 70 &&
+      runtime.tradeDirectionFinal > 0
+    ) {
+      return "LONG";
+    }
+
+    if (
+      confidence >= 85 &&
+      runtime.tradeDirectionFinal < 0
+    ) {
+      return "STRONG_SHORT";
+    }
+
+    if (
+      confidence >= 70 &&
+      runtime.tradeDirectionFinal < 0
+    ) {
+      return "SHORT";
+    }
+
+    return "WAIT";
+
+  }
+
+  // EVALUATE
+
+  static evaluate(
+
+    runtime: AJRuntimeContext
+
+  ): AIConfidenceResult {
+
+    const trendConfidence =
+      this.trendScore(runtime);
+
+    const structureConfidence =
+      this.structureScore(runtime);
+
+    const liquidityConfidence =
+      this.liquidityScore(runtime);
+
+    const executionConfidence =
+      this.executionScore(runtime);
+
+    const institutionalConfidence =
+      this.institutionalScore(runtime);
+
+    // RISK QUALIFICATION
+
+    const riskQualificationConfidence =
+      runtime.riskQualification?.qualified
+        ? 100
+        : 0;
+
+    const orderFlowConfidence =
+      this.orderFlowScore(runtime);
+
+    const aiConfidence =
+      this.normalize(
+
+        trendConfidence * 0.18 +
+        structureConfidence * 0.22 +
+        liquidityConfidence * 0.15 +
+        executionConfidence * 0.15 +
+        institutionalConfidence * 0.15 +
+        orderFlowConfidence * 0.10 +
+        riskQualificationConfidence * 0.05
+
+      );
+
+    return {
+
+      trendConfidence,
+      structureConfidence,
+      liquidityConfidence,
+      executionConfidence,
+      institutionalConfidence,
+      orderFlowConfidence,
+      riskQualificationConfidence,
+      aiConfidence,
+
+      confidenceGrade:
+        this.confidenceGrade(
+          runtime,
+          aiConfidence
+        ),
+
+      recommendation:
+        this.recommendation(runtime, aiConfidence)
+
+    };
+
+  }
 
 }

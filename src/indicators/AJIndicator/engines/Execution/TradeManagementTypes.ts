@@ -1,18 +1,13 @@
 /****************************************************************************************
- * File:
- * TradeManagementTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Execution/TradeManagementTypes.ts
  *
  * Purpose:
- * Canonical institutional trade management contracts for AJ v2.
+ * Canonical institutional trade management contracts for AJ Institutional.
  *
  * This file defines the shared contracts used by the Trade Management
  * Engine to manage institutional positions after execution.
  *
  * Responsibilities:
- * -----------------
  * • Position sizing
  * • Scale-in management
  * • Scale-out management
@@ -44,250 +39,208 @@
  *
  ****************************************************************************************/
 
-//======================================================
 // INPUT
-//======================================================
 
 export interface TradeManagementInput {
 
-    //--------------------------------------------------
-    // TRADE
-    //--------------------------------------------------
+  // TRADE
 
-    tradeDirection:number;
+  tradeDirection: number;
 
-    entryPrice:number;
+  entryPrice: number;
 
-    currentPrice:number;
+  currentPrice: number;
 
-    //--------------------------------------------------
-    // LEVELS
-    //--------------------------------------------------
+  // LEVELS
 
-    stopLoss:number;
+  stopLoss: number;
 
-    tp1:number;
+  tp1: number;
 
-    tp2:number;
+  tp2: number;
 
-    tp3:number;
+  tp3: number;
 
-    //--------------------------------------------------
-    // MARKET
-    //--------------------------------------------------
+  // MARKET
 
-    high:number;
+  high: number;
 
-    low:number;
+  low: number;
 
-    atr:number;
+  atr: number;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  // POSITION
 
-    positionSize:number;
+  positionSize: number;
 
-    remainingPosition:number;
+  remainingPosition: number;
 
-    averageEntryPrice?:number;
+  averageEntryPrice?: number;
 
-    //--------------------------------------------------
-    // EXECUTION
-    //--------------------------------------------------
+  // EXECUTION
 
-    barsInTrade:number;
+  barsInTrade: number;
 
-    maxHoldingBars:number;
+  maxHoldingBars: number;
 
-    tradeAge:number;
+  tradeAge: number;
 
-    //--------------------------------------------------
-    // STATUS
-    //--------------------------------------------------
+  // STATUS
 
-    inPosition:boolean;
+  inPosition: boolean;
 
-    positionOpen:boolean;
+  positionOpen: boolean;
 
-    positionClosed:boolean;
+  positionClosed: boolean;
 
-    //--------------------------------------------------
-    // TARGET STATUS
-    //--------------------------------------------------
+  // TARGET STATUS
 
-    tp1Hit:boolean;
+  tp1Hit: boolean;
 
-    tp2Hit:boolean;
+  tp2Hit: boolean;
 
-    tp3Hit:boolean;
+  tp3Hit: boolean;
 
-    stopLossHit:boolean;
+  stopLossHit: boolean;
 
-    //--------------------------------------------------
-    // STRATEGY
-    //--------------------------------------------------
+  // STRATEGY
 
-    isScalping:boolean;
+  isScalping: boolean;
 
-    isSwingTrade:boolean;
+  isSwingTrade: boolean;
 
-    isOptionsTrade:boolean;
+  isOptionsTrade: boolean;
 
-    //--------------------------------------------------
-    // RISK
-    //--------------------------------------------------
+  // RISK
 
-    accountRiskPercent?:number;
+  accountRiskPercent?: number;
 
-    riskScore?:number;
+  riskScore?: number;
 
-    confidence?:number;
+  confidence?: number;
 
 }
 
-//======================================================
 // TRADE PROGRESS
-//======================================================
 
 export interface TradeProgress {
 
-    //--------------------------------------------------
-    // TARGETS
-    //--------------------------------------------------
+  // TARGETS
 
-    tp1Hit:boolean;
+  tp1Hit: boolean;
 
-    tp2Hit:boolean;
+  tp2Hit: boolean;
 
-    tp3Hit:boolean;
+  tp3Hit: boolean;
 
-    slHit:boolean;
+  slHit: boolean;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  // POSITION
 
-    remainingPosition:number;
+  remainingPosition: number;
 
-    realizedPosition:number;
+  realizedPosition: number;
 
-    //--------------------------------------------------
-    // STATUS
-    //--------------------------------------------------
+  // STATUS
 
-    tradeActive:boolean;
+  tradeActive: boolean;
 
-    tradeCompleted:boolean;
+  tradeCompleted: boolean;
 
-    tradeClosed:boolean;
+  tradeClosed: boolean;
 
-    //--------------------------------------------------
-    // MANAGEMENT
-    //--------------------------------------------------
+  // MANAGEMENT
 
-    breakEvenActive:boolean;
+  breakEvenActive: boolean;
 
-    trailingAllowed:boolean;
+  trailingAllowed: boolean;
 
-    trailingActive:boolean;
+  trailingActive: boolean;
 
 }
 
-//======================================================
 // SCALE IN
-//======================================================
 
 export interface ScaleInState {
 
-    enabled:boolean;
+  enabled: boolean;
 
-    executed:boolean;
+  executed: boolean;
 
-    additionalQuantity:number;
+  additionalQuantity: number;
 
-    averageEntryPrice:number;
+  averageEntryPrice: number;
 
 }
 
-//======================================================
 // SCALE OUT
-//======================================================
 
 export interface ScaleOutState {
 
-    enabled:boolean;
+  enabled: boolean;
 
-    executed:boolean;
+  executed: boolean;
 
-    exitQuantity:number;
+  exitQuantity: number;
 
-    remainingPosition:number;
+  remainingPosition: number;
 
 }
 
-//======================================================
 // PARTIAL EXIT
-//======================================================
 
 export interface PartialExit {
 
-    exitPercent:number;
+  exitPercent: number;
 
-    exitQuantity:number;
+  exitQuantity: number;
 
-    remainingPosition:number;
+  remainingPosition: number;
 
-    realizedPnL?:number;
+  realizedPnL?: number;
 
 }
 
-//======================================================
 // BREAK EVEN
-//======================================================
 
 export interface BreakEvenState {
 
-    enabled:boolean;
+  enabled: boolean;
 
-    activated:boolean;
+  activated: boolean;
 
-    breakEvenPrice:number;
+  breakEvenPrice: number;
 
 }
 
-//======================================================
 // LIVE RISK
-//======================================================
 
 export interface TradeRiskState {
 
-    currentRisk:number;
+  currentRisk: number;
 
-    rewardRiskRatio:number;
+  rewardRiskRatio: number;
 
-    unrealizedPnL:number;
+  unrealizedPnL: number;
 
-    realizedPnL:number;
+  realizedPnL: number;
 
-    drawdown:number;
+  drawdown: number;
 
 }
 
-//======================================================
 // PORTFOLIO
-//======================================================
 
 export interface PortfolioExposure {
 
-    totalExposure:number;
+  totalExposure: number;
 
-    availableCapital:number;
+  availableCapital: number;
 
-    marginUsed:number;
+  marginUsed: number;
 
-    leverage:number;
+  leverage: number;
 
-    riskUtilization:number;
+  riskUtilization: number;
 
 }

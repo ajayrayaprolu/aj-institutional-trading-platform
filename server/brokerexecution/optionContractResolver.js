@@ -1,4 +1,3 @@
-// File : server/brokerexecution/optionContractResolver.js
 const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
 const OPTION_TYPES = new Set(["CE", "PE"]);
 const EXCHANGES = new Set(["NFO", "BFO"]);
@@ -113,22 +112,26 @@ export function normalizeOptionContract(broker, row) {
   const instrumentId = String(c.instrumentId ?? "").trim();
   const symbol = String(c.symbol ?? "").trim();
   if (!BROKERS.has(name) || !underlying || !EXCHANGES.has(exchange) || !expiry ||
-      !OPTION_TYPES.has(optionType) || !Number.isFinite(strike) || strike <= 0 ||
-      !Number.isInteger(lotSize) || lotSize <= 0 || !Number.isFinite(tickSize) || tickSize <= 0 ||
-      !instrumentId || !symbol || !String(c.brokerSymbol ?? "").trim() || !String(c.quoteSymbol ?? "").trim()) {
+    !OPTION_TYPES.has(optionType) || !Number.isFinite(strike) || strike <= 0 ||
+    !Number.isInteger(lotSize) || lotSize <= 0 || !Number.isFinite(tickSize) || tickSize <= 0 ||
+    !instrumentId || !symbol || !String(c.brokerSymbol ?? "").trim() || !String(c.quoteSymbol ?? "").trim()) {
     throw fail("OPTION_CONTRACT_INVALID", `The ${name} instrument master returned a contract without complete exchange, ID, expiry, strike, lot-size or tick-size data.`);
   }
-  return { broker: name, underlying, exchange, expiry, expiryDate: dateKey(expiry), strike, optionType,
-    symbol, brokerSymbol: String(c.brokerSymbol).trim(), instrumentId, quoteSymbol: String(c.quoteSymbol).trim(), lotSize, tickSize };
+  return {
+    broker: name, underlying, exchange, expiry, expiryDate: dateKey(expiry), strike, optionType,
+    symbol, brokerSymbol: String(c.brokerSymbol).trim(), instrumentId, quoteSymbol: String(c.quoteSymbol).trim(), lotSize, tickSize
+  };
 }
 
 export async function resolveOptionContract({ broker, underlying, expiry, strike, optionType, exchange }) {
   const name = String(broker ?? "").trim().toLowerCase();
-  const id = { underlying: String(underlying ?? "").trim().toUpperCase(), expiry: String(expiry ?? "").trim(),
-    strike: Number(strike), optionType: String(optionType ?? "").trim().toUpperCase(), exchange: String(exchange ?? "").trim().toUpperCase() };
+  const id = {
+    underlying: String(underlying ?? "").trim().toUpperCase(), expiry: String(expiry ?? "").trim(),
+    strike: Number(strike), optionType: String(optionType ?? "").trim().toUpperCase(), exchange: String(exchange ?? "").trim().toUpperCase()
+  };
   if (!BROKERS.has(name)) throw fail("BROKER_NOT_SUPPORTED", "Select a supported broker for option contract lookup.", 400);
   if (!id.underlying || !id.expiry || !Number.isFinite(id.strike) || id.strike <= 0 ||
-      !OPTION_TYPES.has(id.optionType) || !EXCHANGES.has(id.exchange)) {
+    !OPTION_TYPES.has(id.optionType) || !EXCHANGES.has(id.exchange)) {
     throw fail("OPTION_IDENTITY_REQUIRED", "Select an exact CE/PE contract with underlying, NFO/BFO exchange, expiry and strike.");
   }
   const rows = await searchMaster(name, id);

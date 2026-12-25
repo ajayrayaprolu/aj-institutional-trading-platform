@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * VolatilityResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Volatility/VolatilityResult.ts
  *
  * Purpose:
- * Canonical output contract for the AJ v2 Volatility Engine.
+ * Canonical output contract for the AJ Institutional Volatility Engine.
  *
  * This contract exposes institutional volatility analytics
  * only. It contains no confidence scoring, execution logic
@@ -14,127 +10,107 @@
  ****************************************************************************************/
 
 import type {
-    VolatilityDirection,
-    VolatilityStrength,
-    VolatilityRegime
+  VolatilityDirection,
+  VolatilityStrength,
+  VolatilityRegime
 } from "./VolatilityTypes";
 
 export interface VolatilityResult {
 
-    //--------------------------------------------------
-    // ATR
-    //--------------------------------------------------
+  // ATR
 
-    atr: number;
+  atr: number;
 
-    averageATR: number;
+  averageATR: number;
 
-    atrRatio: number;
+  atrRatio: number;
 
-    //--------------------------------------------------
-    // VOLATILITY REGIME
-    //--------------------------------------------------
+  // VOLATILITY REGIME
 
-    volatilityRegime: VolatilityRegime;
+  volatilityRegime: VolatilityRegime;
 
-    volatilityStrength: VolatilityStrength;
+  volatilityStrength: VolatilityStrength;
 
-    volatilityDirection: VolatilityDirection;
+  volatilityDirection: VolatilityDirection;
 
-    //--------------------------------------------------
-    // EXPANSION / COMPRESSION
-    //--------------------------------------------------
+  // EXPANSION / COMPRESSION
 
-    expansion: boolean;
+  expansion: boolean;
 
-    compression: boolean;
+  compression: boolean;
 
-    stableVolatility: boolean;
+  stableVolatility: boolean;
 
-    breakoutVolatility: boolean;
+  breakoutVolatility: boolean;
 
-    //--------------------------------------------------
-    // QUALITY
-    //--------------------------------------------------
+  // QUALITY
 
-    institutionalVolatilityQuality: number;
+  institutionalVolatilityQuality: number;
 
-    //--------------------------------------------------
-    // SCORES
-    //--------------------------------------------------
+  // SCORES
 
-    volatilityScore: number;
+  volatilityScore: number;
 
-    expansionScore: number;
+  expansionScore: number;
 
-    compressionScore: number;
+  compressionScore: number;
 
-    relativeVolatility: number;
+  relativeVolatility: number;
 
-    //--------------------------------------------------
-    // OPTIONAL ANALYTICS
-    //--------------------------------------------------
+  // OPTIONAL ANALYTICS
 
-    atrPercentile?: number;
+  atrPercentile?: number;
 
-    atrSlope?: number;
+  atrSlope?: number;
 
-    volatilityIncrease?: boolean;
+  volatilityIncrease?: boolean;
 
-    volatilityDecrease?: boolean;
+  volatilityDecrease?: boolean;
 
-    expandingRapidly?: boolean;
+  expandingRapidly?: boolean;
 
-    compressingRapidly?: boolean;
+  compressingRapidly?: boolean;
 
-    //--------------------------------------------------
-    // REGIME FLAGS
-    //--------------------------------------------------
+  // REGIME FLAGS
 
-    lowVolatility?: boolean;
+  lowVolatility?: boolean;
 
-    normalVolatility?: boolean;
+  normalVolatility?: boolean;
 
-    highVolatility?: boolean;
+  highVolatility?: boolean;
 
-    extremeVolatility?: boolean;
+  extremeVolatility?: boolean;
 
-    //--------------------------------------------------
-    // INSTITUTIONAL ANALYTICS
-    //--------------------------------------------------
+  // INSTITUTIONAL ANALYTICS
 
-    breakoutEnvironment?: boolean;
+  breakoutEnvironment?: boolean;
 
-    meanReversionEnvironment?: boolean;
+  meanReversionEnvironment?: boolean;
 
-    trendFriendlyEnvironment?: boolean;
+  trendFriendlyEnvironment?: boolean;
 
-    rangeFriendlyEnvironment?: boolean;
+  rangeFriendlyEnvironment?: boolean;
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  // DIAGNOSTICS
 
-    diagnostics?: {
+  diagnostics?: {
 
-        atrContribution: number;
+    atrContribution: number;
 
-        expansionContribution: number;
+    expansionContribution: number;
 
-        compressionContribution: number;
+    compressionContribution: number;
 
-        regimeContribution: number;
+    regimeContribution: number;
 
-        overallVolatility: number;
+    overallVolatility: number;
 
-    };
+  };
 
-    //--------------------------------------------------
-    // FUTURE EXTENSIONS
-    //--------------------------------------------------
+  // FUTURE EXTENSIONS
 
-    metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
 
-    notes?: string[];
+  notes?: string[];
 
 }

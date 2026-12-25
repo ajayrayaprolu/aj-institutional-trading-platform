@@ -1,6 +1,3 @@
-//==========================================================
-// File :src\services\AIProviders\adapters\BaseAIAdapter.ts
-//===========================================================
 import type { AIProtocol } from "../types/aiProtocoltypes";
 import type { AIRequest, AIResponse } from "../types/aiRequesttypes";
 
@@ -27,8 +24,8 @@ export abstract class BaseAIAdapter implements AIAdapter {
       signal,
     });
     if (!response.ok) {
-      const body = await response.json().catch(() => ({})) as { error?: string; message?: string; code?: string };
-      const error = new Error(body.error || body.message || `AI request failed (${response.status}).`) as Error & { status?: number; code?: string };
+      const body = await response.json().catch(() => ({})) as { error?: string; message?: string; code?: string; };
+      const error = new Error(body.error || body.message || `AI request failed (${response.status}).`) as Error & { status?: number; code?: string; };
       error.status = response.status;
       error.code = body.code;
       throw error;

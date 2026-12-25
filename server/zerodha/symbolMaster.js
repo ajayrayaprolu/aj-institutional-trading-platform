@@ -1,98 +1,77 @@
-//======================================================
-// server/zerodha/symbolMaster.js
-//======================================================
-//
 // SQLite instrument search.
-//
 // Responsibilities:
-//
 // 1. Numeric strike search
 //      24500
-//
 // 2. Text + strike option search
 //      NIFTY 24500
 //      BANKNIFTY 52000
-//
 // 3. Option-type search
 //      NIFTY CE
 //      NIFTY PE
 //      BANKNIFTY CE
 //      BANKNIFTY PE
-//
 // 4. Normal instrument database search
-//
 // IMPORTANT:
-//
 // This file does NOT generate/invent option contracts.
 // It only returns contracts that actually exist in SQLite.
-//
 // Yahoo symbol resolution remains in YahooSymbolCatalog.js.
-//======================================================
 
 import {
-    getInstrumentDatabase
+  getInstrumentDatabase
 } from "./instruments/InstrumentDatabase.js";
 
-//======================================================
 // SEARCH
-//======================================================
 
 export function searchSymbols(
-    query,
-    limit = 50
+  query,
+  limit = 50
 ) {
 
-    const text =
-        String(query ?? "")
-            .trim()
-            .toUpperCase();
+  const text =
+    String(query ?? "")
+      .trim()
+      .toUpperCase();
 
-    if (!text) {
-        return [];
-    }
+  if (!text) {
+    return [];
+  }
 
-    const safeLimit =
-        Math.min(
-            Math.max(
-                Number(limit) || 50,
-                1
-            ),
-            100
-        );
-
-    const db =
-        getInstrumentDatabase();
-
-    // AJ_ZERODHA_SEARCH_CURRENT_EXPIRY_V1
-    const istParts = Object.fromEntries(
-        new Intl.DateTimeFormat("en-GB", {
-            timeZone: "Asia/Kolkata",
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit"
-        }).formatToParts(new Date()).map(part => [part.type, part.value])
+  const safeLimit =
+    Math.min(
+      Math.max(
+        Number(limit) || 50,
+        1
+      ),
+      100
     );
-    const currentISTDate = istParts.year + "-" + istParts.month + "-" + istParts.day;
 
-    //==================================================
-    // NUMERIC STRIKE SEARCH
-    //
-    // Example:
-    //
-    // 24500
-    //
-    // Returns actual option contracts from SQLite.
-    //==================================================
+  const db =
+    getInstrumentDatabase();
 
-    const numericOnly =
-        /^\d+(?:\.\d+)?$/.test(text);
+  const istParts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).formatToParts(new Date()).map(part => [part.type, part.value])
+  );
+  const currentISTDate = istParts.year + "-" + istParts.month + "-" + istParts.day;
 
-    if (numericOnly) {
+  // NUMERIC STRIKE SEARCH
+  // Example:
+  // 24500
+  // Returns actual option contracts from SQLite.
 
-        const strike =
-            Number(text);
+  const numericOnly =
+    /^\d+(?:\.\d+)?$/.test(text);
 
-        return db.prepare(`
+  if (numericOnly) {
+
+    const strike =
+      Number(text);
+
+    return db.prepare(`
             SELECT
                 id,
                 exchange,
@@ -125,88 +104,74 @@ export function searchSymbols(
                 trading_symbol ASC
             LIMIT ?
         `).all(
-            strike,
-            currentISTDate,
-            safeLimit
-        );
+      strike,
+      currentISTDate,
+      safeLimit
+    );
 
-    }
+  }
 
-    //==================================================
-    // TOKENIZE SEARCH
-    //==================================================
+  // TOKENIZE SEARCH
 
-    const parts =
-        text
-            .split(/\s+/)
-            .filter(Boolean);
+  const parts =
+    text
+      .split(/\s+/)
+      .filter(Boolean);
 
-    //==================================================
-    // OPTION TYPE
-    //==================================================
+  // OPTION TYPE
 
-    const optionType =
-        parts.includes("CE")
-            ? "CE"
-            : parts.includes("PE")
-                ? "PE"
-                : null;
+  const optionType =
+    parts.includes("CE")
+      ? "CE"
+      : parts.includes("PE")
+        ? "PE"
+        : null;
 
-    //==================================================
-    // STRIKE
-    //==================================================
+  // STRIKE
 
-    const strikePart =
-        parts.find(
-            part =>
-                /^\d+(?:\.\d+)?$/.test(part)
-        );
+  const strikePart =
+    parts.find(
+      part =>
+        /^\d+(?:\.\d+)?$/.test(part)
+    );
 
-    const strike =
-        strikePart !== undefined
-            ? Number(strikePart)
-            : null;
+  const strike =
+    strikePart !== undefined
+      ? Number(strikePart)
+      : null;
 
-    //==================================================
-    // REMOVE OPTION TOKENS
-    //==================================================
+  // REMOVE OPTION TOKENS
 
-    const textParts =
-        parts.filter(
-            part =>
-                part !== strikePart &&
-                part !== "CE" &&
-                part !== "PE"
-        );
+  const textParts =
+    parts.filter(
+      part =>
+        part !== strikePart &&
+        part !== "CE" &&
+        part !== "PE"
+    );
 
-    //==================================================
-    // UNDERLYING / TEXT SEARCH
-    //==================================================
+  // UNDERLYING / TEXT SEARCH
 
-    const searchTerm =
-        textParts.join(" ").trim();
+  const searchTerm =
+    textParts.join(" ").trim();
 
-    //==================================================
-    // TEXT + STRIKE + OPTIONAL TYPE
-    //
-    // Examples:
-    //
-    // NIFTY 24500
-    // NIFTY 24500 CE
-    // BANKNIFTY 52000 PE
-    //==================================================
+  // TEXT + STRIKE + OPTIONAL TYPE
+  // Examples:
+  // NIFTY 24500
+  // NIFTY 24500 CE
+  // BANKNIFTY 52000 PE
 
-    if (
-        strike !== null &&
-        searchTerm
-    ) {
+  if (
+    strike !== null &&
+    searchTerm
+  ) {
 
-        const searchText =
-            `%${searchTerm}%`;
+    const searchText =
+      `%${searchTerm}%`;
 
-        if (optionType) {
+    if (optionType) {
 
-            return db.prepare(`
+      return db.prepare(`
                 SELECT
                     id,
                     exchange,
@@ -239,19 +204,19 @@ export function searchSymbols(
                     trading_symbol ASC
                 LIMIT ?
             `).all(
-                strike,
-                optionType,
-                searchText,
-                searchText,
-                searchText,
-                searchText,
-            currentISTDate,
-                safeLimit
-            );
+        strike,
+        optionType,
+        searchText,
+        searchText,
+        searchText,
+        searchText,
+        currentISTDate,
+        safeLimit
+      );
 
-        }
+    }
 
-        return db.prepare(`
+    return db.prepare(`
             SELECT
                 id,
                 exchange,
@@ -285,36 +250,32 @@ export function searchSymbols(
                 trading_symbol ASC
             LIMIT ?
         `).all(
-            strike,
-            searchText,
-            searchText,
-            searchText,
-            searchText,
-            currentISTDate,
-            safeLimit
-        );
+      strike,
+      searchText,
+      searchText,
+      searchText,
+      searchText,
+      currentISTDate,
+      safeLimit
+    );
 
-    }
+  }
 
-    //==================================================
-    // OPTION TYPE + TEXT
-    //
-    // Examples:
-    //
-    // NIFTY CE
-    // NIFTY PE
-    // BANKNIFTY CE
-    //==================================================
+  // OPTION TYPE + TEXT
+  // Examples:
+  // NIFTY CE
+  // NIFTY PE
+  // BANKNIFTY CE
 
-    if (
-        optionType &&
-        searchTerm
-    ) {
+  if (
+    optionType &&
+    searchTerm
+  ) {
 
-        const searchText =
-            `%${searchTerm}%`;
+    const searchText =
+      `%${searchTerm}%`;
 
-        return db.prepare(`
+    return db.prepare(`
             SELECT
                 id,
                 exchange,
@@ -348,30 +309,26 @@ export function searchSymbols(
                 trading_symbol ASC
             LIMIT ?
         `).all(
-            optionType,
-            searchText,
-            searchText,
-            searchText,
-            searchText,
-            currentISTDate,
-            safeLimit
-        );
+      optionType,
+      searchText,
+      searchText,
+      searchText,
+      searchText,
+      currentISTDate,
+      safeLimit
+    );
 
-    }
+  }
 
-    //==================================================
-    // NORMAL TEXT SEARCH
-    //
-    // This searches the SQLite instrument catalog only.
-    //
-    // Yahoo normal-symbol search is handled separately
-    // by YahooSymbolCatalog / server/index.js.
-    //==================================================
+  // NORMAL TEXT SEARCH
+  // This searches the SQLite instrument catalog only.
+  // Yahoo normal-symbol search is handled separately
+  // by YahooSymbolCatalog / server/index.js.
 
-    const searchText =
-        `%${text}%`;
+  const searchText =
+    `%${text}%`;
 
-    return db.prepare(`
+  return db.prepare(`
         SELECT
             id,
             exchange,
@@ -408,14 +365,14 @@ export function searchSymbols(
             trading_symbol ASC
         LIMIT ?
     `).all(
-        searchText,
-        searchText,
-        searchText,
-        searchText,
-        currentISTDate,
-        text,
-        text,
-        text,
-        safeLimit
-    );
+    searchText,
+    searchText,
+    searchText,
+    searchText,
+    currentISTDate,
+    text,
+    text,
+    text,
+    safeLimit
+  );
 }

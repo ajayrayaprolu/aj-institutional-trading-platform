@@ -1,16 +1,11 @@
 /****************************************************************************************
- * File:
- * AJContextTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/context/AJContextTypes.ts
  *
- * AJ v2 - Canonical Context Input Contract
+ * AJ Institutional - Canonical Context Input Contract
  *
  * Purpose
- * -------
  * AJContextTypes defines the canonical institutional input contract for the
- * AJ v2 Context Engine. It represents the normalized market intelligence
+ * AJ Institutional Context Engine. It represents the normalized market intelligence
  * collected from all upstream runtime builders and specialized analysis
  * engines before market context evaluation begins.
  *
@@ -24,7 +19,6 @@
  * construction phase and the context evaluation phase.
  *
  * Responsibilities
- * ----------------
  * • Standardize all ContextEngine inputs.
  * • Aggregate normalized market intelligence.
  * • Carry institutional trading signals.
@@ -35,7 +29,6 @@
  * • Provide extensibility for future AI enhancements.
  *
  * Functional Areas
- * ----------------
  *
  * Trade Routing
  * • AI directional recommendation
@@ -96,7 +89,6 @@
  * • Regime score
  *
  * Data Sources
- * ------------
  * ContextInputs is populated by information produced from:
  *
  * • EMA Engine
@@ -112,7 +104,6 @@
  * • AJRuntimeContextBuilder
  *
  * Downstream Consumers
- * --------------------
  * Primary Consumer
  * • ContextEngine
  *
@@ -125,7 +116,6 @@
  * • Execution Engine
  *
  * Design Principles
- * -----------------
  * • Canonical data contract
  * • Strongly typed interface
  * • Immutable runtime payload
@@ -139,7 +129,7 @@
  * • Backward compatible
  * • Phase 15.5 compliant
  *
- * AJ v2 Pipeline
+ * AJ Institutional Pipeline
  *
  * Indicator Engines
  *        │
@@ -171,7 +161,6 @@
  * Execution Engine
  *
  * Notes
- * -----
  * • This interface contains only normalized market-analysis inputs.
  * • All indicator calculations are completed before this contract is created.
  * • ContextEngine is responsible for converting these inputs into institutional
@@ -183,115 +172,89 @@
 
 export interface ContextInputs {
 
-    //--------------------------------------------------
-    // TRADE ROUTING
-    //--------------------------------------------------
+  // TRADE ROUTING
 
-    aiBestDir: number;
+  aiBestDir: number;
 
-    //--------------------------------------------------
-    // EMA
-    //--------------------------------------------------
+  // EMA
 
-    emaBull: boolean;
-    emaBear: boolean;
-    emaSlope: number;
+  emaBull: boolean;
+  emaBear: boolean;
+  emaSlope: number;
 
-    //--------------------------------------------------
-    // VWAP
-    //--------------------------------------------------
+  // VWAP
 
-    useVWAP: boolean;
-    vwapBull: boolean;
-    vwapBear: boolean;
-    vwapAligned: boolean;
+  useVWAP: boolean;
+  vwapBull: boolean;
+  vwapBear: boolean;
+  vwapAligned: boolean;
 
-    //--------------------------------------------------
-    // CVD
-    //--------------------------------------------------
+  // CVD
 
-    useCVD: boolean;
-    cvdBull: boolean;
-    cvdBear: boolean;
-    cvdStrength: number;
+  useCVD: boolean;
+  cvdBull: boolean;
+  cvdBear: boolean;
+  cvdStrength: number;
 
-    //--------------------------------------------------
-    // AI TREND
-    //--------------------------------------------------
+  // AI TREND
 
-    aiTrendLong: boolean;
-    aiTrendShort: boolean;
-    aiBullDisplacement: boolean;
-    aiBearDisplacement: boolean;
-    aiSweepThenLong: boolean;
-    aiSweepThenShort: boolean;
-    aiBreakFollowLong: boolean;
-    aiBreakFollowShort: boolean;
-    aiConfidence: number;
+  aiTrendLong: boolean;
+  aiTrendShort: boolean;
+  aiBullDisplacement: boolean;
+  aiBearDisplacement: boolean;
+  aiSweepThenLong: boolean;
+  aiSweepThenShort: boolean;
+  aiBreakFollowLong: boolean;
+  aiBreakFollowShort: boolean;
+  aiConfidence: number;
 
-    //--------------------------------------------------
-    // MARKET STRUCTURE
-    //--------------------------------------------------
+  // MARKET STRUCTURE
 
-    smcSweepLow: boolean;
-    smcSweepHigh: boolean;
-    smcBosBull: boolean;
-    smcBosBear: boolean;
-    smcChochBull: boolean;
-    smcChochBear: boolean;
-    smcBullFvgRetest: boolean;
-    smcBearFvgRetest: boolean;
+  smcSweepLow: boolean;
+  smcSweepHigh: boolean;
+  smcBosBull: boolean;
+  smcBosBear: boolean;
+  smcChochBull: boolean;
+  smcChochBear: boolean;
+  smcBullFvgRetest: boolean;
+  smcBearFvgRetest: boolean;
 
-    //--------------------------------------------------
-    // FVG
-    //--------------------------------------------------
+  // FVG
 
-    bullFvgQuality: number;
-    bearFvgQuality: number;
+  bullFvgQuality: number;
+  bearFvgQuality: number;
 
-	//--------------------------------------------------
-    // LIQUIDITY
-    //--------------------------------------------------
+  // LIQUIDITY
 
-    liquiditySweepStrength: number;
-    liquidityGrabConfirmed: boolean;
+  liquiditySweepStrength: number;
+  liquidityGrabConfirmed: boolean;
 
-    //--------------------------------------------------
-    // INSIDE BAR
-    //--------------------------------------------------
+  // INSIDE BAR
 
-    insideBarDetected: boolean;
-    insideBarBreakoutLong: boolean;
-    insideBarBreakoutShort: boolean;
+  insideBarDetected: boolean;
+  insideBarBreakoutLong: boolean;
+  insideBarBreakoutShort: boolean;
 
-    //--------------------------------------------------
-    // BREAKOUT
-    //--------------------------------------------------
+  // BREAKOUT
 
-    breakoutStrength: number;
-    breakoutConfirmed: boolean;
+  breakoutStrength: number;
+  breakoutConfirmed: boolean;
 
-    //--------------------------------------------------
-    // MULTI-TIMEFRAME
-    //--------------------------------------------------
+  // MULTI-TIMEFRAME
 
-    htfBullTrend: boolean;
-    htfBearTrend: boolean;
-    mtfAlignmentScore: number;
+  htfBullTrend: boolean;
+  htfBearTrend: boolean;
+  mtfAlignmentScore: number;
 
-    //--------------------------------------------------
-    // INSTITUTIONAL
-    //--------------------------------------------------
+  // INSTITUTIONAL
 
-    institutionalScore: number;
-    confluenceScore: number;
+  institutionalScore: number;
+  confluenceScore: number;
 
-    //--------------------------------------------------
-    // OPTIONAL FUTURE EXTENSIONS
-    //--------------------------------------------------
+  // OPTIONAL FUTURE EXTENSIONS
 
-    volatilityScore?: number;
-    momentumScore?: number;
-    regimeScore?: number;
+  volatilityScore?: number;
+  momentumScore?: number;
+  regimeScore?: number;
 
 }

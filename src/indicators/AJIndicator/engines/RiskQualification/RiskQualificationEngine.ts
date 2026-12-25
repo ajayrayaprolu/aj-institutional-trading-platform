@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * RiskQualificationEngine.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/RiskQualification/RiskQualificationEngine.ts
  *
  * Purpose:
- * Canonical Risk Qualification Engine for AJ v2.
+ * Canonical Risk Qualification Engine for AJ Institutional.
  *
  * Responsibilities
- * ----------------
  * • Choppy market filter
  * • Risk/Reward validation
  * • Nearby supply / demand rejection
@@ -29,264 +24,234 @@
  ****************************************************************************************/
 
 import type {
-    RiskQualificationInput,
-    RiskDecision
+  RiskQualificationInput,
+  RiskDecision
 } from "./RiskQualificationTypes";
 
 import type {
-    RiskQualificationResult
+  RiskQualificationResult
 } from "./RiskQualificationResult";
 
 export class RiskQualificationEngine {
 
-    //==================================================
-    // QUALIFY
-    //==================================================
+  // QUALIFY
 
-    static qualify(
-        input: RiskQualificationInput
-    ): RiskQualificationResult {
+  static qualify(
+    input: RiskQualificationInput
+  ): RiskQualificationResult {
 
-        //--------------------------------------------------
-        // REJECTION FLAGS
-        //--------------------------------------------------
+    // REJECTION FLAGS
 
-        const choppyRejected =
-            input.choppyMarket;
+    const choppyRejected =
+      input.choppyMarket;
 
-        const rrRejected =
-            input.riskReward <
-            input.minimumRiskReward;
+    const rrRejected =
+      input.riskReward <
+      input.minimumRiskReward;
 
-        const supplyRejected =
-            input.nearbySupply &&
-            input.tradeDirection > 0;
+    const supplyRejected =
+      input.nearbySupply &&
+      input.tradeDirection > 0;
 
-        const demandRejected =
-            input.nearbyDemand &&
-            input.tradeDirection < 0;
+    const demandRejected =
+      input.nearbyDemand &&
+      input.tradeDirection < 0;
 
-        const liquidityRejected =
-            input.oppositeLiquidity;
+    const liquidityRejected =
+      input.oppositeLiquidity;
 
-        const structureRejected =
-            input.oppositeStructure;
+    const structureRejected =
+      input.oppositeStructure;
 
-		const trendRejected =
-			input.oppositeTrend;
-		
-		//--------------------------------------------------
-		// ORDER FLOW QUALIFICATION
-		//--------------------------------------------------
-		
-		const orderFlowRejected =
-			input.orderFlowQualified === false;
-		
-		//--------------------------------------------------
-		// CONFIDENCE QUALIFICATION
-		//--------------------------------------------------
-		
-		const confidenceRejected =
-				(input.confidence ?? 0) <
-				(input.minimumConfidence ?? 0);
-		
-		//--------------------------------------------------
-		// MAXIMUM RISK
-		//--------------------------------------------------
-		
-		const maximumRiskRejected =
-				input.maximumRiskExceeded ?? false;
-		
-		//--------------------------------------------------
-		// VOLATILITY
-		//--------------------------------------------------
-		
-		const volatilityRejected =
-			!input.volatilityAcceptable;
+    const trendRejected =
+      input.oppositeTrend;
 
-        const newsRejected =
-            input.highImpactNews;
+    // ORDER FLOW QUALIFICATION
 
-        const sessionRejected =
-            !input.sessionOpen;
+    const orderFlowRejected =
+      input.orderFlowQualified === false;
 
-        //--------------------------------------------------
-        // REASONS
-        //--------------------------------------------------
+    // CONFIDENCE QUALIFICATION
 
-        const rejectionReasons: string[] = [];
+    const confidenceRejected =
+      (input.confidence ?? 0) <
+      (input.minimumConfidence ?? 0);
 
-        if (choppyRejected)
-            rejectionReasons.push("Choppy Market");
+    // MAXIMUM RISK
 
-        if (rrRejected)
-            rejectionReasons.push("Low Risk Reward");
+    const maximumRiskRejected =
+      input.maximumRiskExceeded ?? false;
 
-        if (supplyRejected)
-            rejectionReasons.push("Nearby Supply");
+    // VOLATILITY
 
-        if (demandRejected)
-            rejectionReasons.push("Nearby Demand");
+    const volatilityRejected =
+      !input.volatilityAcceptable;
 
-        if (liquidityRejected)
-            rejectionReasons.push("Opposite Liquidity");
+    const newsRejected =
+      input.highImpactNews;
 
-        if (structureRejected)
-            rejectionReasons.push("Opposite Market Structure");
+    const sessionRejected =
+      !input.sessionOpen;
 
-		if (trendRejected)
-			rejectionReasons.push("Opposite Trend");
-		
-		if (orderFlowRejected)
-			rejectionReasons.push("Order Flow");
-		
-		if (confidenceRejected)
-			rejectionReasons.push("Confidence");
-		
-		if (maximumRiskRejected)
-			rejectionReasons.push("Maximum Risk");
-		
-		if (volatilityRejected)
-            rejectionReasons.push("Volatility Filter");
+    // REASONS
 
-        if (newsRejected)
-            rejectionReasons.push("High Impact News");
+    const rejectionReasons: string[] = [];
 
-        if (sessionRejected)
-            rejectionReasons.push("Session Closed");
+    if (choppyRejected)
+      rejectionReasons.push("Choppy Market");
 
-        //--------------------------------------------------
-        // SCORE
-        //--------------------------------------------------
+    if (rrRejected)
+      rejectionReasons.push("Low Risk Reward");
 
-        let score = 100;
+    if (supplyRejected)
+      rejectionReasons.push("Nearby Supply");
 
-        score -= rejectionReasons.length * 10;
+    if (demandRejected)
+      rejectionReasons.push("Nearby Demand");
 
-        score = Math.max(
-            0,
-            Math.min(100, score)
-        );
+    if (liquidityRejected)
+      rejectionReasons.push("Opposite Liquidity");
 
-        //--------------------------------------------------
-        // DECISION
-        //--------------------------------------------------
+    if (structureRejected)
+      rejectionReasons.push("Opposite Market Structure");
 
-        let decision: RiskDecision =
-            "TRADE";
+    if (trendRejected)
+      rejectionReasons.push("Opposite Trend");
 
-        if (
-            rejectionReasons.length >= 5
-        ) {
+    if (orderFlowRejected)
+      rejectionReasons.push("Order Flow");
 
-            decision = "NO_TRADE";
+    if (confidenceRejected)
+      rejectionReasons.push("Confidence");
 
-        } else if (
-            rejectionReasons.length > 0
-        ) {
+    if (maximumRiskRejected)
+      rejectionReasons.push("Maximum Risk");
 
-            decision = "WAIT";
+    if (volatilityRejected)
+      rejectionReasons.push("Volatility Filter");
 
-        }
+    if (newsRejected)
+      rejectionReasons.push("High Impact News");
 
-        //--------------------------------------------------
-        // RETURN
-        //--------------------------------------------------
+    if (sessionRejected)
+      rejectionReasons.push("Session Closed");
 
-        return {
+    // SCORE
 
-            //--------------------------------------------------
-            // DECISION
-            //--------------------------------------------------
+    let score = 100;
 
-            decision,
+    score -= rejectionReasons.length * 10;
 
-            approved:
-                decision === "TRADE",
+    score = Math.max(
+      0,
+      Math.min(100, score)
+    );
 
-            //--------------------------------------------------
-            // SCORE
-            //--------------------------------------------------
+    // DECISION
 
-            qualificationScore:
-                score,
+    let decision: RiskDecision =
+      "TRADE";
 
-            //--------------------------------------------------
-            // FILTERS
-            //--------------------------------------------------
+    if (
+      rejectionReasons.length >= 5
+    ) {
 
-            choppyRejected,
+      decision = "NO_TRADE";
 
-            riskRewardRejected:
-                rrRejected,
+    } else if (
+      rejectionReasons.length > 0
+    ) {
 
-            supplyRejected,
-
-            demandRejected,
-
-            liquidityRejected,
-
-            structureRejected,
-
-			trendRejected,
-			
-			orderFlowRejected,
-			
-			confidenceRejected,
-			
-			maximumRiskRejected,
-			
-			volatilityRejected,
-
-            newsRejected,
-
-            sessionRejected,
-
-            //--------------------------------------------------
-            // SUMMARY
-            //--------------------------------------------------
-
-            rejectionReasons,
-
-            totalRejections:
-                rejectionReasons.length,
-
-            //--------------------------------------------------
-            // PASS FLAGS
-            //--------------------------------------------------
-
-            passedRiskReward:
-                !rrRejected,
-
-            passedStructure:
-                !structureRejected,
-
-			passedTrend:
-				!trendRejected,
-			
-			passedOrderFlow:
-				!orderFlowRejected,
-			
-			passedConfidence:
-				!confidenceRejected,
-			
-			passedMaximumRisk:
-				!maximumRiskRejected,
-			
-			passedLiquidity:
-                !liquidityRejected,
-
-            passedVolatility:
-                !volatilityRejected,
-
-            passedSession:
-                !sessionRejected,
-
-            passedNews:
-                !newsRejected
-
-        };
+      decision = "WAIT";
 
     }
+
+    // RETURN
+
+    return {
+
+      // DECISION
+
+      decision,
+
+      approved:
+        decision === "TRADE",
+
+      // SCORE
+
+      qualificationScore:
+        score,
+
+      // FILTERS
+
+      choppyRejected,
+
+      riskRewardRejected:
+        rrRejected,
+
+      supplyRejected,
+
+      demandRejected,
+
+      liquidityRejected,
+
+      structureRejected,
+
+      trendRejected,
+
+      orderFlowRejected,
+
+      confidenceRejected,
+
+      maximumRiskRejected,
+
+      volatilityRejected,
+
+      newsRejected,
+
+      sessionRejected,
+
+      // SUMMARY
+
+      rejectionReasons,
+
+      totalRejections:
+        rejectionReasons.length,
+
+      // PASS FLAGS
+
+      passedRiskReward:
+        !rrRejected,
+
+      passedStructure:
+        !structureRejected,
+
+      passedTrend:
+        !trendRejected,
+
+      passedOrderFlow:
+        !orderFlowRejected,
+
+      passedConfidence:
+        !confidenceRejected,
+
+      passedMaximumRisk:
+        !maximumRiskRejected,
+
+      passedLiquidity:
+        !liquidityRejected,
+
+      passedVolatility:
+        !volatilityRejected,
+
+      passedSession:
+        !sessionRejected,
+
+      passedNews:
+        !newsRejected
+
+    };
+
+  }
 
 }

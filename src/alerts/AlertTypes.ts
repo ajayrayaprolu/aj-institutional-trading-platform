@@ -1,7 +1,3 @@
-//================================
-// File : src\alerts\AlertTypes.ts
-//================================
-
 export const AlertSeverity = {
 
   INFO: "INFO",
@@ -16,7 +12,7 @@ export const AlertSeverity = {
 
 export type AlertSeverity =
   typeof AlertSeverity[
-    keyof typeof AlertSeverity
+  keyof typeof AlertSeverity
   ];
 
 export const AlertCategory = {
@@ -37,7 +33,7 @@ export const AlertCategory = {
 
 export type AlertCategory =
   typeof AlertCategory[
-    keyof typeof AlertCategory
+  keyof typeof AlertCategory
   ];
 
 export interface AlertMessage {

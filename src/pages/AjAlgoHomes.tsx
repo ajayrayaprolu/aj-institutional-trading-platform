@@ -1,32 +1,30 @@
-// ============================================================
-// src/pages/AjAlgoHomes.tsx
-// AJ Institutional — Algo Home Dashboard
-//
-// Phase 2:
-// - Reuses existing broker symbol-search APIs.
-// - FYERS:     /api/fyers/symbols/search
-// - INDSTOCKS: /api/indstocks/symbols/search
-// - Preserves canonical instrument metadata.
-// - No duplicate market-data implementation.
-// - No duplicate candle implementation.
-// - No duplicate indicator calculations.
-// - Existing Terminal / ChartWindow remain untouched.
-// ============================================================
+/**
+ * Main trading workspace for broker selection, chart orchestration, market
+ * analysis, strategy tools, and account-level trading controls.
+ */
 
 import { openBrokerLoginWithRelay } from "../utils/brokerCallbackRelay";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "../theme/ThemeContext";
+import {
+  clearNavigationState,
+  getSelectedFeed,
+  navigateToPage,
+  navigateToPath,
+  setNavigationUser,
+  setSelectedFeed,
+} from "../core/navigation/navigationController";
 import ChartStyleSelector, { type ChartStyle } from "../components/ChartStyleSelector";
 import { useAJSpotMentorEntries } from "../indicators/AJSpotSniper/AJSpotMentorStore";
 import { mentorOptionStrikes } from "../indicators/AJSpotSniper/AJSpotMentorEngine";
 import type { ChartIndicators } from "../types/ChartConfig";
 import { puterChat } from "../services/puterAI";
-import { getClientMarketSession } from "../utils/MarketSession";
+import { getClientMarketSession } from "../core/MarketSession";
 import { canonicalizeOptionInstrument, filterOptionResults, parseDerivativeSearchQuery as parseOptionSearchQuery } from "../utils/optionSearch";
 import StrategyLibrary from "../strategyBots/StrategyBotLibrary";
 
-// AJ_LAZY_COMPONENTS_V1 — defer chart/workspace/settings code until rendered.
+// defer chart/workspace/settings code until rendered.
 const LazyChartWindow = lazy(() => import("../components/ChartWindow"));
 const LazyWorkspace8 = lazy(() => import("../layouts/Workspace8"));
 const LazyAJSettingsPanel = lazy(() => import("../indicators/AJIndicator/config/AJIndicatorSettingsPanel"));
@@ -64,8 +62,8 @@ type Feed = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
 type AjAuthProfileTenantFields = {
   tenant_name?: string | null;
   tenantName?: string | null;
-  tenant?: { name?: string | null } | null;
-  tenantMembership?: { tenantName?: string | null } | null;
+  tenant?: { name?: string | null; } | null;
+  tenantMembership?: { tenantName?: string | null; } | null;
 };
 type SymbolSearchCategory = "ALL" | "STOCKS" | "F&O" | "INDICES";
 type ActivityTab = "positions" | "orders" | "trades" | "history";
@@ -222,7 +220,7 @@ function rankBrokerOptionContracts(
   spotPrice: number | null,
   feed: Feed,
   underlying: string,
-): { expiry: string | null; ranks: Record<OptionSide, Record<OptionMoneyness, Instrument | null>> } {
+): { expiry: string | null; ranks: Record<OptionSide, Record<OptionMoneyness, Instrument | null>>; } {
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(new Date());
@@ -363,12 +361,12 @@ type ExecutionSnapshot = {
     trades: ExecutionTradeRecord[];
     positions: ExecutionPositionRecord[];
     pnl: ExecutionPnlSummary;
-    account?: { currency?: string; startingCapital?: number; cashBalance?: number; availableBalance?: number; equity?: number; reservedForShortPositions?: number; reservedForWorkingOrders?: number; source?: string };
+    account?: { currency?: string; startingCapital?: number; cashBalance?: number; availableBalance?: number; equity?: number; reservedForShortPositions?: number; reservedForWorkingOrders?: number; source?: string; };
   };
   sync: ExecutionSyncResource[];
   returnedAt: string;
   source?: string;
-  refresh?: { hasErrors?: boolean; skipped?: boolean; reason?: string };
+  refresh?: { hasErrors?: boolean; skipped?: boolean; reason?: string; };
 };
 
 type ExecutionUiState = {
@@ -402,7 +400,6 @@ const FEED_SEARCH_ENDPOINTS: Record<Feed, string> = {
   zerodha: "/api/zerodha/symbols/search",
 };
 
-// AJ_ALGOHOME_TERMINAL_SEARCH_V2
 // Reuse each broker’s existing F&O search route.
 const FEED_OPTION_SEARCH_ENDPOINTS: Record<Feed, string> = {
   fyers: "/api/fyers/options/search",
@@ -431,7 +428,6 @@ const DEFAULT_NIFTY_CHART_INSTRUMENT: Instrument = {
   instrumentType: "INDEX",
   feedSource: "DEFAULT_PREVIEW",
 };
-
 
 function money(value: number) {
   return `${value < 0 ? "-" : ""}₹${Math.abs(value).toLocaleString("en-IN")}`;
@@ -472,13 +468,7 @@ function executionErrorMessage(code: string, message: string) {
 }
 
 function selectFeed(feed: Feed) {
-  const url = new URL(window.location.href);
-  url.searchParams.set("feed", feed);
-  window.history.pushState(
-    { ...(window.history.state ?? {}), selectedBroker: feed },
-    "",
-    url.toString()
-  );
+  setSelectedFeed(feed);
   window.dispatchEvent(new CustomEvent("aj:broker-change", {
     detail: { broker: feed, feed }
   }));
@@ -716,7 +706,6 @@ function normalizeInstrument(
     }
   }
 
-  // AJ_ALGOHOME_CANONICAL_OPTION_LABELS_V2
   const optionMonths = [
     "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
     "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
@@ -783,14 +772,14 @@ function normalizeInstrument(
 
   const canonicalStrike =
     strike !== undefined && String(strike).trim() !== "" &&
-    Number.isFinite(Number(strike))
+      Number.isFinite(Number(strike))
       ? String(Number(strike))
       : undefined;
 
   const canonicalOptionName =
     optionType && optionUnderlying && optionExpiryLabel && canonicalStrike
       ? optionUnderlying + " " + optionExpiryLabel + " " +
-        canonicalStrike + " " + String(optionType).toUpperCase()
+      canonicalStrike + " " + String(optionType).toUpperCase()
       : undefined;
 
   const rawNameIsMachineGenerated = Boolean(
@@ -886,13 +875,13 @@ function instrumentLabel(instrument: Instrument) {
   );
 }
 
-function canonicalIndexIdentity(value: unknown): { root: string; displayName: string } | null {
+function canonicalIndexIdentity(value: unknown): { root: string; displayName: string; } | null {
   // Evaluate each broker-provided identity field independently and require an
   // exact known alias. This avoids classifying "NIFTY PHARMA" as NIFTY 50.
   const candidates = (Array.isArray(value) ? value : [value])
     .map((item) => String(item ?? "").trim().toUpperCase())
     .filter(Boolean);
-  const aliases = new Map<string, { root: string; displayName: string }>([
+  const aliases = new Map<string, { root: string; displayName: string; }>([
     ["BSE40000006", { root: "SENSEX", displayName: "SENSEX" }],
     ["SENSEX", { root: "SENSEX", displayName: "SENSEX" }],
     ["SENSEX30", { root: "SENSEX", displayName: "SENSEX" }],
@@ -1006,8 +995,6 @@ function instrumentSecondaryLabel(instrument: Instrument) {
   return parts.join(" · ");
 }
 
-// AJ_FYERS_READONLY_ACCOUNT_WIDGETS_V1
-// AJ_SHARED_FYERS_CACHE_V1
 type BrokerReadonlyAccountSnapshot = {
   apiVerified: boolean;
   availableBalance: number | null;
@@ -1045,10 +1032,9 @@ type BrokerMarketResponse = {
 
 type GiftNiftyQuoteResponse = {
   success: boolean;
-  quote?: { ltp: number; previousClose?: number | null; changePercent?: number | null; retrievedAt?: string; pageAsOf?: string } | null;
+  quote?: { ltp: number; previousClose?: number | null; changePercent?: number | null; retrievedAt?: string; pageAsOf?: string; } | null;
 };
 
-// AJ_MARKET_ANALYSIS_TYPES_V1
 type MarketAnalysisBreakdownItem = {
   label: string;
   value: string;
@@ -1079,9 +1065,9 @@ type MarketAnalysisPayload = {
   source: string;
   dataStatus: string;
   analysisMode?: "LIVE" | "PRE_MARKET" | "POST_MARKET";
-  marketSession: { insideRegularWindow: boolean; label: string };
+  marketSession: { insideRegularWindow: boolean; label: string; };
   quotes: Record<string, MarketAnalysisQuote>;
-  news: Array<{ title: string; publisher: string; publishedAt: string | null }>;
+  news: Array<{ title: string; publisher: string; publishedAt: string | null; }>;
   breakdown: MarketAnalysisBreakdownItem[];
   traceId?: string;
   diagnostics?: MarketAnalysisDiagnostic[];
@@ -1095,7 +1081,7 @@ type MarketAnalysisDiagnostic = {
   details?: Record<string, unknown>;
 };
 
-// AJ_TRADE_SETUP_UI_CONTRACT_V2 — matches the actual generateTradeSetupRoute response.
+// matches the actual generateTradeSetupRoute response.
 // The route returns different strategy payloads for WAITING and PENDING_APPROVAL.
 type TradeSetupResult = {
   success: boolean;
@@ -1103,7 +1089,7 @@ type TradeSetupResult = {
   setupId?: string;
   status?: string;
   tradeSetup?: Record<string, unknown>;
-  approval?: { status?: string; orderSubmitted?: boolean };
+  approval?: { status?: string; orderSubmitted?: boolean; };
   error?: string;
   code?: string;
 };
@@ -1218,9 +1204,9 @@ function formatMarketAnalysisTechnicalLog(
 
         const parts = [
           "DATA — " +
-            (quoteCount === null ? "quote count unavailable" : quoteCount + " quotes") +
-            ", " +
-            (newsCount === null ? "news count unavailable" : newsCount + " headlines"),
+          (quoteCount === null ? "quote count unavailable" : quoteCount + " quotes") +
+          ", " +
+          (newsCount === null ? "news count unavailable" : newsCount + " headlines"),
         ];
 
         if (marketSession) parts.push(marketSession);
@@ -1239,8 +1225,8 @@ function formatMarketAnalysisTechnicalLog(
         const provider = text("preferredProvider");
         const candidates = Array.isArray(details.candidateProviders)
           ? (details.candidateProviders as unknown[]).filter(
-              (value): value is string => typeof value === "string",
-            )
+            (value): value is string => typeof value === "string",
+          )
           : [];
 
         message = candidates.length
@@ -1317,9 +1303,6 @@ function formatMarketAnalysisTechnicalLog(
 
   return output.join("\n");
 }
-
-
-// AJ_MARKET_ANALYSIS_TECHNICAL_LOG_STATE_V1
 
 const BROKER_ACCOUNT_REFRESH_MS = 120_000; // Account summary is served from the scoped SQLite-backed cache.
 function useBrokerReadonlyAccount(broker: Feed) {
@@ -1407,7 +1390,6 @@ function useBrokerReadonlyAccount(broker: Feed) {
 }
 
 const BROKER_MARKET_REFRESH_MS = 30 * 1000;
-// AJ_MARKET_SESSION_QUOTE_POLICY_V2
 function ajAlgoHomeMarketIsOpen(at = new Date()): boolean {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-IN", {
@@ -1510,7 +1492,7 @@ function GiftNiftyMarketCard() {
     </div>
   </div>;
 }
-function BrokerLiveMarketCards({ broker }: { broker: Feed }) {
+function BrokerLiveMarketCards({ broker }: { broker: Feed; }) {
   const [quotes, setQuotes] = useState<Record<string, BrokerMarketQuote>>(
     () => ajReadStoredMarketQuotes(broker),
   );
@@ -1557,7 +1539,7 @@ function BrokerLiveMarketCards({ broker }: { broker: Feed }) {
         });
 
         const payload = await response.json() as BrokerMarketResponse;
-        // AJ_CLEAR_QUOTES_ON_AUTH_REJECTION
+        // Clear stale quote state when broker authorization is rejected.
         if (!response.ok && (response.status === 401 || response.status === 403)) {
           authRejected = true;
           if (active) setQuotes({});
@@ -1642,9 +1624,9 @@ function BrokerLiveMarketCards({ broker }: { broker: Feed }) {
     value === null
       ? "—"
       : value.toLocaleString("en-IN", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        });
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
 
   const formatChange = (value: number | null) =>
     value === null
@@ -1663,7 +1645,7 @@ function BrokerLiveMarketCards({ broker }: { broker: Feed }) {
 
       return <div className="aj-panel aj-stat" key={item.name}>
         <div className="aj-market-stat-heading">
-    <div className="aj-stat-label"><span className={`aj-market-index-icon ${item.iconClass}`}>{item.icon}</span>{item.label}</div>
+          <div className="aj-stat-label"><span className={`aj-market-index-icon ${item.iconClass}`}>{item.icon}</span>{item.label}</div>
           <span
             className={`aj-market-stat-icon ${positive ? "is-positive" : negative ? "is-negative" : "is-neutral"}`}
             title={positive ? "Positive change versus previous close" : negative ? "Negative change versus previous close" : "Quote direction unavailable"}
@@ -1676,7 +1658,7 @@ function BrokerLiveMarketCards({ broker }: { broker: Feed }) {
                 : <Circle size={13} />}
           </span>
         </div>
-        {/* AJ_MARKET_CARD_DIRECTION_ICONS_PATCH_V5 */}
+        {}
         <div
           className="aj-stat-value"
           title={quote
@@ -1687,25 +1669,23 @@ function BrokerLiveMarketCards({ broker }: { broker: Feed }) {
         </div>
         <div className={`aj-stat-change ${positive ? "aj-positive" : negative ? "aj-negative" : ""}`}>
           {quoteMeta?.freshness === "stale" || quoteMeta?.lastRefreshFailed
-              ? "STALE · last known value"
-              : !marketSessionOpen
-            ? (quote && percentage !== null
+            ? "STALE · last known value"
+            : !marketSessionOpen
+              ? (quote && percentage !== null
                 ? `${formatChange(percentage)} (market closed)`
                 : "Market closed")
-            : percentage === null
-              ? (quote ? "Change unavailable" : "Waiting for live quote")
-              : <>
-                {positive ? <ArrowUpRight size={12} /> : negative ? <ArrowDownRight size={12} /> : null}
-                {formatChange(percentage)}{quoteMeta?.freshness === "stale" || quoteMeta?.lastRefreshFailed ? " · STALE" : ""}
-              </>}
+              : percentage === null
+                ? (quote ? "Change unavailable" : "Waiting for live quote")
+                : <>
+                  {positive ? <ArrowUpRight size={12} /> : negative ? <ArrowDownRight size={12} /> : null}
+                  {formatChange(percentage)}{quoteMeta?.freshness === "stale" || quoteMeta?.lastRefreshFailed ? " · STALE" : ""}
+                </>}
         </div>
       </div>;
     })}
   </>;
 }
-// AJ_SHARED_BROKER_READONLY_WIDGETS_V1_END
-// AJ_BROKER_STATUS_CHECK_V1
-/* AJ_BROKER_EXECUTION_GATE_CONTROL_V3 */
+
 function TradeModePanel({
   broker,
   exchange,
@@ -1891,7 +1871,7 @@ function BrokerStatusIndicator({ broker, compact = false }: {
           apiVerified?: boolean;
           verifiedAt?: string;
           stale?: boolean;
-          cache?: { stale?: boolean; fetchedAt?: string; ageMs?: number };
+          cache?: { stale?: boolean; fetchedAt?: string; ageMs?: number; };
           account?: {
             availableBalance?: number | null;
             collateral?: number | null;
@@ -2009,7 +1989,7 @@ function BrokerStatusIndicator({ broker, compact = false }: {
       }}
       title={`${broker.toUpperCase()}: ${state.label}`}
       data-aj-reconnect="true"
-      /* AJ_BROKER_RECONNECT_CLICK_V1 */
+
       style={{
         display: "inline-flex",
         alignItems: "center",
@@ -2036,12 +2016,10 @@ function BrokerStatusIndicator({ broker, compact = false }: {
 }
 
 export default function AjAlgoHomes() {
-  // AJ_ALGOHOME_INSTITUTIONAL_DASHBOARD_TOGGLE_V1
   const [
     algoInstitutionalDashboardEnabled,
     setAlgoInstitutionalDashboardEnabled
   ] = useState(true);
-// AJ_MARKET_ANALYSIS_STATE_V1
   const [marketAnalysisBusy, setMarketAnalysisBusy] = useState(false);
   const [marketAnalysisResult, setMarketAnalysisResult] = useState<MarketAnalysisPayload | null>(null);
   const [marketAnalysisError, setMarketAnalysisError] = useState("");
@@ -2049,7 +2027,7 @@ export default function AjAlgoHomes() {
   const [showOffSessionAnalysisPrompt, setShowOffSessionAnalysisPrompt] = useState(false);
   const offSessionAnalysisModeRef = useRef<"PRE_MARKET" | "POST_MARKET" | null>(null);
 
-  // AJ_TRADE_SETUP_STATE_V1 — trade setup generation from market analysis
+  // trade setup generation from market analysis
   const [generateSetupBusy, setGenerateSetupBusy] = useState(false);
   const [generateSetupResult, setGenerateSetupResult] = useState<TradeSetupResult | null>(null);
   const [generateSetupError, setGenerateSetupError] = useState("");
@@ -2064,7 +2042,7 @@ export default function AjAlgoHomes() {
   const [tradeSetupMoneyness, setTradeSetupMoneyness] = useState<OptionMoneyness>("ITM");
   const [tradeSetupSelectedRoot, setTradeSetupSelectedRoot] = useState("");
   const tradeSetupDiscoveryPendingRef = useRef(false);
-  const tradeSetupDiscoveryTargetRef = useRef<{ feed: Feed; instrument: Instrument | null; chart: { chartSymbol: string; chartSpotPrice: number | null; chartSpotTimestamp: number | null; isOptionChart: boolean } } | null>(null);
+  const tradeSetupDiscoveryTargetRef = useRef<{ feed: Feed; instrument: Instrument | null; chart: { chartSymbol: string; chartSpotPrice: number | null; chartSpotTimestamp: number | null; isOptionChart: boolean; }; } | null>(null);
   const tradeSetupDiscoveryAbortRef = useRef<AbortController | null>(null);
   const [proposalRows, setProposalRows] = useState<ProposalRecord[]>([]);
   const [proposalQueuePaused, setProposalQueuePaused] = useState(false);
@@ -2072,44 +2050,42 @@ export default function AjAlgoHomes() {
   const [proposalQueueMessage, setProposalQueueMessage] = useState("");
   const activeProposalSlots = proposalRows.filter((item) => ["PENDING_APPROVAL", "APPROVED", "EXECUTING", "EXECUTION_UNKNOWN"].includes(item.status)).length;
 
-
   const { theme: algoHomeTheme, toggleTheme: toggleAlgoHomeTheme } = useTheme();
-  const [feed, setFeed] = useState<Feed>("aliceblue");
+  const [feed, setFeed] = useState<Feed>(() => getSelectedFeed("aliceblue"));
 
-// AJ_ASSIGNED_BROKER_TABS_V2 — render only brokers granted by the authenticated session.
-  
+  // render only brokers granted by the authenticated session.
+
   const [ajAuthProfile, setAjAuthProfile] = useState<{
-  id?: string;
-  email?: string;
-  role?: string;
-  platformRole?: string | null;
-  platform_role?: string | null;
-  isPrimaryAdmin?: boolean;
-  isSecondaryAdmin?: boolean;
-  isTenantAdmin?: boolean;
-  access?: { brokers?: Feed[]; features?: string[] };
-  tenantId?: string;
-  tenantName?: string;
+    id?: string;
+    email?: string;
+    role?: string;
+    platformRole?: string | null;
+    platform_role?: string | null;
+    isPrimaryAdmin?: boolean;
+    isSecondaryAdmin?: boolean;
+    isTenantAdmin?: boolean;
+    access?: { brokers?: Feed[]; features?: string[]; };
+    tenantId?: string;
+    tenantName?: string;
   } | null>(null);
-  
+
   const [ajProfileLoading, setAjProfileLoading] = useState(true);
   const [ajProfileOpen, setAjProfileOpen] = useState(false);
-  
-  // AJ_ALGOHOME_PROFILE_ROLE_LABEL_V1
+
   const ajProfileRoleLabel =
     ajAuthProfile?.isPrimaryAdmin === true ||
-    ajAuthProfile?.platformRole === "primary_admin" ||
-    ajAuthProfile?.platform_role === "primary_admin"
+      ajAuthProfile?.platformRole === "primary_admin" ||
+      ajAuthProfile?.platform_role === "primary_admin"
       ? "SuperAdmin"
       : ajAuthProfile?.platformRole === "secondary_admin" ||
-          ajAuthProfile?.platform_role === "secondary_admin"
+        ajAuthProfile?.platform_role === "secondary_admin"
         ? "Admin"
         : ajAuthProfile?.role === "admin"
           ? "Admin"
           : ajAuthProfile?.role === "aiops_user"
             ? "AIOpsUser"
             : ajAuthProfile?.role || "user";
-  
+
   useEffect(() => {
     let active = true;
     fetch("/api/auth/me", { credentials: "include", cache: "no-store" })
@@ -2125,7 +2101,7 @@ export default function AjAlgoHomes() {
     return () => { active = false; };
   }, []);
 
-  // AJ_ASSIGNED_BROKER_TABS_V2 — render only brokers granted by the authenticated session.
+  // render only brokers granted by the authenticated session.
   const isPlatformAdmin = Boolean(
     ajAuthProfile?.isPrimaryAdmin === true ||
     ajAuthProfile?.isSecondaryAdmin === true ||
@@ -2160,49 +2136,42 @@ export default function AjAlgoHomes() {
 
     brokerInitializationRef.current = true;
 
-    const firstBroker = firstVisibleBroker;
+	const persistedFeed = getSelectedFeed(firstVisibleBroker);
+	const nextFeed = visibleBrokerTabs.includes(persistedFeed)
+	? persistedFeed
+	: firstVisibleBroker;
 
     // Defer the React state update outside the synchronous effect body.
     queueMicrotask(() => {
-      setFeed(firstBroker);
+      setFeed(nextFeed);
     });
 
-    const url = new URL(window.location.href);
-    url.searchParams.set("feed", firstBroker);
-
-    window.history.replaceState(
-      {
-        ...(window.history.state ?? {}),
-        selectedBroker: firstBroker,
-      },
-      "",
-      url.toString(),
-    );
-
+    setSelectedFeed(nextFeed, { replace: true });
     window.dispatchEvent(new CustomEvent("aj:broker-change", {
-      detail: { broker: firstBroker, feed: firstBroker },
+      detail: { broker: nextFeed, feed: nextFeed },
     }));
-  }, [ajProfileLoading, firstVisibleBroker]);
+  }, [ajProfileLoading, firstVisibleBroker, visibleBrokerTabs]);
 
   // Browser Back/Forward may restore only a broker assigned to this user.
   useEffect(() => {
-    const syncFeedFromUrl = () => {
-      const value = new URLSearchParams(window.location.search)
-        .get("feed")
-        ?.toLowerCase();
-
+    const syncFeedFromNavigation = () => {
+      const value = getSelectedFeed(firstVisibleBroker ?? "fyers");
       const allowedBrokers = visibleBrokerTabsKey
         ? visibleBrokerTabsKey.split("|")
         : [];
 
-      if (value && allowedBrokers.includes(value)) {
+      if (allowedBrokers.includes(value)) {
         setFeed(value as Feed);
       }
     };
 
-    window.addEventListener("popstate", syncFeedFromUrl);
-    return () => window.removeEventListener("popstate", syncFeedFromUrl);
-  }, [visibleBrokerTabsKey]);
+    window.addEventListener("popstate", syncFeedFromNavigation);
+    window.addEventListener("aj:navigation-change", syncFeedFromNavigation);
+    return () => {
+      window.removeEventListener("popstate", syncFeedFromNavigation);
+      window.removeEventListener("aj:navigation-change", syncFeedFromNavigation);
+    };
+  }, [visibleBrokerTabsKey, firstVisibleBroker]);
 
   const [showEmbeddedTerminal, setShowEmbeddedTerminal] =
     useState(false);
@@ -2212,7 +2181,7 @@ export default function AjAlgoHomes() {
 
   const [activityTab, setActivityTab] =
     useState<ActivityTab>("positions");
-	
+
   // Shared date and mode filters for Orders, Trade Book and Order History.
   // Positions are a current-state snapshot, so only the mode filter applies there.
   const [historyDays, setHistoryDays] = useState(7);
@@ -2223,7 +2192,7 @@ export default function AjAlgoHomes() {
   }, []);
   const [activityModeFilter, setActivityModeFilter] = useState("ALL");
 
-  const [indicatorSnapshots, setIndicatorSnapshots] = useState<{ ajIndicator: unknown; ajSpotSniper: unknown; signalTimestamp: number | null; chartSymbol: string; chartSpotPrice: number | null; chartSpotTimestamp: number | null; isOptionChart: boolean }>({ ajIndicator: null, ajSpotSniper: null, signalTimestamp: null, chartSymbol: "", chartSpotPrice: null, chartSpotTimestamp: null, isOptionChart: false });
+  const [indicatorSnapshots, setIndicatorSnapshots] = useState<{ ajIndicator: unknown; ajSpotSniper: unknown; signalTimestamp: number | null; chartSymbol: string; chartSpotPrice: number | null; chartSpotTimestamp: number | null; isOptionChart: boolean; }>({ ajIndicator: null, ajSpotSniper: null, signalTimestamp: null, chartSymbol: "", chartSpotPrice: null, chartSpotTimestamp: null, isOptionChart: false });
   const mentorEntries = useAJSpotMentorEntries();
   const [showIndicatorSettings, setShowIndicatorSettings] = useState<keyof ChartIndicators | null>(null);
   const [quantityLots, setQuantityLots] = useState(1);
@@ -2258,7 +2227,6 @@ export default function AjAlgoHomes() {
     adx: false,
     rsi: true,
   });
-  // AJ_ALGOHOME_PER_CHART_COLORS_V1
   // Separate persisted color preferences for the embedded AlgoHome chart.
   const [algoCandleColors, setAlgoCandleColors] = useState(() => {
     const defaults = {
@@ -2335,22 +2303,22 @@ export default function AjAlgoHomes() {
     queueMicrotask(() => {
       if (cancelled) return;
       setMarketAnalysisDiagnostics(previous => {
-      const last = previous[previous.length - 1];
-      if (
-        last?.stage === "symbol.search" &&
-        String(last.details?.searchText ?? "") === currentSearchText
-      ) return previous;
+        const last = previous[previous.length - 1];
+        if (
+          last?.stage === "symbol.search" &&
+          String(last.details?.searchText ?? "") === currentSearchText
+        ) return previous;
 
-      return [...previous, {
-        at: new Date().toISOString(),
-        level: "info",
-        stage: "symbol.search",
-        message: "Symbol search text changed.",
-        details: {
-          searchText: currentSearchText.slice(0, 120),
-          note: "Context only. Current Market Analysis preset evaluates NIFTY 50 sentiment.",
-        },
-      }].slice(-60);
+        return [...previous, {
+          at: new Date().toISOString(),
+          level: "info",
+          stage: "symbol.search",
+          message: "Symbol search text changed.",
+          details: {
+            searchText: currentSearchText.slice(0, 120),
+            note: "Context only. Current Market Analysis preset evaluates NIFTY 50 sentiment.",
+          },
+        }].slice(-60);
       });
     });
     return () => { cancelled = true; };
@@ -2390,8 +2358,8 @@ export default function AjAlgoHomes() {
       if (!response.ok || payload?.success === false) return;
       const expiries = (Array.isArray(payload?.expiries) ? payload.expiries : [])
         .map((value: unknown) => ({ value, timestamp: expiryTimestamp(value, feed) }))
-        .filter((item: { value: unknown; timestamp: number }) => item.timestamp !== Number.MAX_SAFE_INTEGER)
-        .sort((a: { timestamp: number }, b: { timestamp: number }) => a.timestamp - b.timestamp);
+        .filter((item: { value: unknown; timestamp: number; }) => item.timestamp !== Number.MAX_SAFE_INTEGER)
+        .sort((a: { timestamp: number; }, b: { timestamp: number; }) => a.timestamp - b.timestamp);
       if (!controller.signal.aborted) setBrokerNextExpiry(formatExpiry(expiries[0]?.value, feed));
     }).catch(() => {
       if (!controller.signal.aborted) setBrokerNextExpiry(null);
@@ -2412,8 +2380,8 @@ export default function AjAlgoHomes() {
       if (!response.ok || payload?.success === false) return;
       const expiries = (Array.isArray(payload?.expiries) ? payload.expiries : [])
         .map((value: unknown) => ({ value, timestamp: expiryTimestamp(value, feed) }))
-        .filter((item: { value: unknown; timestamp: number }) => item.timestamp !== Number.MAX_SAFE_INTEGER)
-        .sort((a: { timestamp: number }, b: { timestamp: number }) => a.timestamp - b.timestamp);
+        .filter((item: { value: unknown; timestamp: number; }) => item.timestamp !== Number.MAX_SAFE_INTEGER)
+        .sort((a: { timestamp: number; }, b: { timestamp: number; }) => a.timestamp - b.timestamp);
       if (!controller.signal.aborted) setNiftyNearestExpiry(formatExpiry(expiries[0]?.value, feed));
     }).catch(() => {
       if (!controller.signal.aborted) setNiftyNearestExpiry(null);
@@ -2430,7 +2398,7 @@ export default function AjAlgoHomes() {
   const searchAbortRef =
     useRef<AbortController | null>(null);
 
-  // AJ_READONLY_EXECUTION_UI_V1: read-only account snapshot state. No order APIs are called.
+  // read-only account snapshot state. No order APIs are called.
   const [executionSnapshot, setExecutionSnapshot] = useState<ExecutionSnapshot | null>(null);
   const [paperExecutionSnapshot, setPaperExecutionSnapshot] = useState<ExecutionSnapshot | null>(null);
   const [paperSnapshotError, setPaperSnapshotError] = useState("");
@@ -2454,7 +2422,7 @@ export default function AjAlgoHomes() {
 
   useEffect(() => {
     const refreshAfterChartOrder = (event: Event) => {
-      const orderEvent = event as CustomEvent<{ broker?: string }>;
+      const orderEvent = event as CustomEvent<{ broker?: string; }>;
       if (!orderEvent.detail?.broker || orderEvent.detail.broker.toLowerCase() === feed) {
         setExecutionRefreshVersion((value) => value + 1);
       }
@@ -2516,7 +2484,7 @@ export default function AjAlgoHomes() {
       side: item.netQuantity > 0 ? "BUY" : item.netQuantity < 0 ? "SELL" : "—",
       qty: Math.abs(item.netQuantity),
       avg: item.averagePrice,
-      ltp: item.ltp ?? (item as ExecutionPositionRecord & { lastPrice?: number }).lastPrice ?? null,
+      ltp: item.ltp ?? (item as ExecutionPositionRecord & { lastPrice?: number; }).lastPrice ?? null,
       pnl: item.brokerReportedPnl ?? item.estimatedOpenPnl ?? item.unrealizedPnl ?? null,
       reportMode: item.reportMode,
       strategy: item.reportMode === "PT" ? "Paper Trade" : item.reportMode === "QT" ? "Quick Trade" : item.reportMode === "MIXED" ? "Mixed broker activity" : "Normal broker activity",
@@ -2548,7 +2516,7 @@ export default function AjAlgoHomes() {
   );
   const filteredPositions = positions.filter((item) => modeMatches(item.reportMode));
 
-  const groupByIstDate = <T extends { orderTime?: string | null; createdAt?: string | null; timestamp?: string | null }>(items: T[], getTime: (item: T) => unknown) => {
+  const groupByIstDate = <T extends { orderTime?: string | null; createdAt?: string | null; timestamp?: string | null; }>(items: T[], getTime: (item: T) => unknown) => {
     const groups = new Map<string, T[]>();
     for (const item of items) {
       const timestamp = Date.parse(String(getTime(item) ?? ""));
@@ -2611,7 +2579,7 @@ export default function AjAlgoHomes() {
         });
         const payload = await response.json().catch(() => null);
         if (!response.ok || payload?.success !== true || !payload?.data) {
-          const error = new Error(payload?.message || `Execution API request failed (${response.status}).`) as Error & { code?: string };
+          const error = new Error(payload?.message || `Execution API request failed (${response.status}).`) as Error & { code?: string; };
           error.code = String(payload?.code || `HTTP_${response.status}`);
           throw error;
         }
@@ -2633,7 +2601,7 @@ export default function AjAlgoHomes() {
       } catch (error) {
         if (cancelled) return;
         if (error instanceof DOMException && error.name === "AbortError" && !timedOut) return;
-        const typed = error as Error & { code?: string };
+        const typed = error as Error & { code?: string; };
         setExecutionUiState({
           loading: false,
           error: timedOut
@@ -2755,7 +2723,7 @@ export default function AjAlgoHomes() {
       setExecutionSnapshot(payload as ExecutionSnapshot);
       setExecutionUiState({ loading: false, error: payload.refresh?.hasErrors ? "One or more broker resources failed to refresh; displayed rows may be stale." : "", errorCode: payload.refresh?.hasErrors ? "PARTIAL_SYNC" : "", lastAttemptAt: attemptedAt });
     } catch (error) {
-      const typed = error as Error & { code?: string };
+      const typed = error as Error & { code?: string; };
       setExecutionUiState({
         loading: false,
         error: timedOut ? "Broker reconciliation timed out after 10 seconds. The last successful snapshot is retained." : typed.message || "Broker reconciliation failed.",
@@ -2831,7 +2799,7 @@ export default function AjAlgoHomes() {
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.success !== true) throw new Error(payload?.message || "Approved queue did not execute.");
       const results = Array.isArray(payload.results) ? payload.results : [];
-      setProposalQueueMessage(`Queue processed: ${results.filter((item: { status?: string }) => item.status === "EXECUTED").length} executed; ${results.filter((item: { status?: string }) => item.status !== "EXECUTED").length} held or requiring reconciliation.`);
+      setProposalQueueMessage(`Queue processed: ${results.filter((item: { status?: string; }) => item.status === "EXECUTED").length} executed; ${results.filter((item: { status?: string; }) => item.status !== "EXECUTED").length} held or requiring reconciliation.`);
       await refreshProposalQueue();
       if (mode === "paper") setExecutionRefreshVersion((value) => value + 1); else await refreshBrokerData();
     } catch (error) { setProposalQueueMessage(error instanceof Error ? error.message : "Approved queue did not execute."); }
@@ -2934,7 +2902,6 @@ export default function AjAlgoHomes() {
     finally { setPositionActionBusy(false); }
   };
 
-  // AJ_ALGOHOME_TERMINAL_SEARCH_V2
   // Broker-aware index/equity search plus each broker's native F&O route.
   useEffect(() => {
     let cancelled = false;
@@ -2990,7 +2957,7 @@ export default function AjAlgoHomes() {
 
         // Search the independent catalogues concurrently. A slow or unavailable
         // options endpoint must not erase valid equity/index results, and vice versa.
-        const requests: Promise<{ kind: "symbols" | "options"; items: Instrument[] }>[] = [];
+        const requests: Promise<{ kind: "symbols" | "options"; items: Instrument[]; }>[] = [];
 
         const fetchCatalogPayload = async (url: string, label: string) => {
           const catalogController = new AbortController();
@@ -3129,7 +3096,6 @@ export default function AjAlgoHomes() {
           if (!unique.has(key)) unique.set(key, item);
         }
 
-        // AJ_ALGOHOME_TERMINAL_OPTION_RANKING_V2
         const contractSearch = Boolean(
           hasSpecificContract || searchCategory === "F&O",
         );
@@ -3224,7 +3190,6 @@ export default function AjAlgoHomes() {
           return 2;
         };
 
-        // AJ_ALGOHOME_INDSTOCKS_EXPIRY_SORT_V1
         // IndStocks master dates may be displayed as MM/DD/YYYY.
         // Parse explicitly so November contracts cannot outrank October contracts.
         const ajIndstocksExpiryTimestamp = (item: Instrument): number => {
@@ -3315,7 +3280,7 @@ export default function AjAlgoHomes() {
 
           return Number.MAX_SAFE_INTEGER;
         };
-results.sort((a, b) => {
+        results.sort((a, b) => {
           // This override is deliberately limited to IndStocks option results.
           if (
             feed === "indstocks" &&
@@ -3344,7 +3309,7 @@ results.sort((a, b) => {
             if (expiryA !== expiryB) return expiryA - expiryB;
 
             const desiredStrike = derivativeQuery?.strike != null &&
-                Number.isFinite(Number(derivativeQuery.strike))
+              Number.isFinite(Number(derivativeQuery.strike))
               ? Number(derivativeQuery.strike)
               : null;
 
@@ -3492,16 +3457,16 @@ results.sort((a, b) => {
     const normalizedRoot = index?.root || brokerUnderlyingRoot(rawRoot);
     const specs = instrument
       ? [{
-          root: normalizedRoot,
-          displayName: index?.displayName || (selectedIsOption ? normalizedRoot : instrumentLabel(instrument)),
-          isIndex: Boolean(index),
-          spotInstrument: selectedIsOption ? null : instrument,
-          chartInstrument: instrument,
-        }]
+        root: normalizedRoot,
+        displayName: index?.displayName || (selectedIsOption ? normalizedRoot : instrumentLabel(instrument)),
+        isIndex: Boolean(index),
+        spotInstrument: selectedIsOption ? null : instrument,
+        chartInstrument: instrument,
+      }]
       : [
-          { root: "NIFTY", displayName: "NIFTY 50", isIndex: true, spotInstrument: null, chartInstrument: null },
-          { root: "SENSEX", displayName: "SENSEX", isIndex: true, spotInstrument: null, chartInstrument: null },
-        ];
+        { root: "NIFTY", displayName: "NIFTY 50", isIndex: true, spotInstrument: null, chartInstrument: null },
+        { root: "SENSEX", displayName: "SENSEX", isIndex: true, spotInstrument: null, chartInstrument: null },
+      ];
 
     const controller = tradeSetupDiscoveryAbortRef.current ?? new AbortController();
     tradeSetupDiscoveryAbortRef.current = controller;
@@ -3680,8 +3645,8 @@ results.sort((a, b) => {
       const stopLoss = Number(panel?.stopLoss);
       const target = Number(panel?.tp1);
       if (!panel || !["CONFIRMED", "EXECUTED", "MANAGE"].includes(state) || String(panel.direction ?? "").toUpperCase() !== "LONG" || !isFresh(timestamp) ||
-          ![entry, stopLoss, target].every((value) => Number.isFinite(value) && value > 0) ||
-          !(stopLoss < entry && entry < target) || (isOption && !instrumentId)) return null;
+        ![entry, stopLoss, target].every((value) => Number.isFinite(value) && value > 0) ||
+        !(stopLoss < entry && entry < target) || (isOption && !instrumentId)) return null;
       return {
         ...common,
         indicator: "AJIndicator",
@@ -3722,7 +3687,7 @@ results.sort((a, b) => {
   const selectedProposalInstrument = selectedTradeSetupCandidate
     ? tradeSetupInstrumentType === "OPTION"
       ? (tradeSetupOptionSide ? selectedTradeSetupCandidate.contracts[tradeSetupOptionSide][tradeSetupMoneyness] : null)
-        ?? (selectedTradeSetupCandidate.chartInstrument?.optionType ? selectedTradeSetupCandidate.chartInstrument : null)
+      ?? (selectedTradeSetupCandidate.chartInstrument?.optionType ? selectedTradeSetupCandidate.chartInstrument : null)
       : selectedTradeSetupCandidate.spotInstrument
     : null;
   const selectedChartMatchesProposal = (() => {
@@ -3737,7 +3702,7 @@ results.sort((a, b) => {
         Number(selectedInstrument.strike) === Number(selectedProposalInstrument.strike) &&
         clean(selectedInstrument.optionType) === clean(selectedProposalInstrument.optionType) &&
         clean(selectedInstrument.instrumentId || selectedInstrument.tokenIdentifier || selectedInstrument.securityId) ===
-          clean(selectedProposalInstrument.instrumentId || selectedProposalInstrument.tokenIdentifier || selectedProposalInstrument.securityId);
+        clean(selectedProposalInstrument.instrumentId || selectedProposalInstrument.tokenIdentifier || selectedProposalInstrument.securityId);
     }
     return clean(selectedInstrument.symbol || selectedInstrument.tradingSymbol) ===
       clean(selectedProposalInstrument.symbol || selectedProposalInstrument.tradingSymbol) &&
@@ -3790,8 +3755,8 @@ results.sort((a, b) => {
         userConfig[key] = value;
       }
       if (Number(userConfig.cash_buffer_pct) >= 100 || Number(userConfig.max_position_pct) > 100 ||
-          Number(userConfig.min_order_inr) > Number(userConfig.max_order_inr) ||
-          Number(userConfig.max_loss_per_trade_inr) > Number(userConfig.budget)) {
+        Number(userConfig.min_order_inr) > Number(userConfig.max_order_inr) ||
+        Number(userConfig.max_loss_per_trade_inr) > Number(userConfig.budget)) {
         throw new Error("Risk configuration is inconsistent. Check buffer, position size, order limits and maximum loss.");
       }
       if (instrumentType === "OPTION") {
@@ -3946,14 +3911,14 @@ results.sort((a, b) => {
   const selectedLabel =
     selectedInstrument
       ? instrumentLabel(
-          selectedInstrument,
-        )
+        selectedInstrument,
+      )
       : "No instrument selected";
 
-  const ajIndicatorSnapshot = indicatorSnapshots.ajIndicator as { runtimePanel?: Record<string, unknown> } | null;
+  const ajIndicatorSnapshot = indicatorSnapshots.ajIndicator as { runtimePanel?: Record<string, unknown>; } | null;
   const ajSpotSniperSnapshot = indicatorSnapshots.ajSpotSniper as {
     runtimePanel?: Record<string, unknown>;
-    spotDashboard?: { scope?: string; marketMood?: string; mentorAdvice?: string; bestCE?: string; bestPE?: string; timeframeRule?: string; spotPrice?: number; strikeStep?: number; expiry?: string | null; gate?: string; stats?: string } | null;
+    spotDashboard?: { scope?: string; marketMood?: string; mentorAdvice?: string; bestCE?: string; bestPE?: string; timeframeRule?: string; spotPrice?: number; strikeStep?: number; expiry?: string | null; gate?: string; stats?: string; } | null;
   } | null;
   const ajPanel = ajIndicatorSnapshot?.runtimePanel ?? null;
   const sniperPanel = ajSpotSniperSnapshot?.runtimePanel ?? null;
@@ -4235,7 +4200,6 @@ results.sort((a, b) => {
           position: relative;
         }
 
-        /* AJ_ALGOHOME_HERO_ACCOUNT_LAYOUT_V1 */
         .aj-wallet-balance {
           display: flex;
         }
@@ -4902,7 +4866,6 @@ results.sort((a, b) => {
         .aj-pipeline-label { color: #cbd5e1; font-size: 10px; font-weight: 750; }
         .aj-pipeline-step strong { grid-column: 2; font-size: 9px; }
 
-        /* AJ_TARGETS_TIGHT_V1 */
         .aj-targets-compact {
           grid-template-columns: minmax(0, 1fr);
           gap: 4px;
@@ -6068,7 +6031,7 @@ results.sort((a, b) => {
           background: #eff6ff !important;
         }
 
-        /* AJ_MONITOR_SIDEBAR_WIDTH_FIX */
+
         .aj-home .aj-page-layout {
           grid-template-columns: 150px minmax(0, 1fr);
         }
@@ -6088,7 +6051,7 @@ results.sort((a, b) => {
             white-space: normal;
           }
         }
-        /* AJ_NAV_ALIGNMENT_THEME_OVERRIDES_V2 */
+
         .aj-home .aj-page-layout {
           grid-template-columns: 226px minmax(0, 1fr);
           column-gap: 20px;
@@ -6146,8 +6109,6 @@ results.sort((a, b) => {
           }
         }
 
-
-        /* AJ_HOME_LAYOUT_RECOMPOSITION_V2 */
         .aj-home .aj-hero {
           grid-template-columns: minmax(0, 1fr);
           align-items: stretch;
@@ -6173,7 +6134,7 @@ results.sort((a, b) => {
         .aj-home .aj-market-analysis-card .aj-chart-toolbar {
           flex: 0 0 auto;
         }
-        /* AJ_CHART_RESTORED_V1 */
+
         .aj-home .aj-market-analysis-card .aj-home-chart {
           display: flex;
           flex: 1 1 380px;
@@ -6233,7 +6194,7 @@ results.sort((a, b) => {
           .aj-home .aj-market-analysis-card {
             height: auto;
           }
-          /* AJ_CHART_RESTORED_V1 */
+
         .aj-home .aj-market-analysis-card .aj-home-chart {
             flex: 0 0 auto;
             min-height: 0;
@@ -6247,8 +6208,6 @@ results.sort((a, b) => {
           }
         }
 
-
-        /* AJ_COLLAPSIBLE_SIDEBAR_V1 */
         .aj-home .aj-sidebar-toggle {
           display: flex;
           align-items: center;
@@ -6340,7 +6299,7 @@ results.sort((a, b) => {
           background: #eff6ff;
           color: #1d4ed8;
         }
-        /* AJ_ALGOHOME_COMPACT_CHART_V2 */
+
         .aj-home .aj-market-analysis-card .aj-home-chart {
           display: flex !important;
           flex: 0 0 auto !important;
@@ -6361,7 +6320,6 @@ results.sort((a, b) => {
           box-sizing: border-box !important;
         }
 
-        /* AJ_ALGOHOME_PREVIEW_LAYOUT_PATCH_V5 */
         .aj-home .aj-hero-account-actions {
           display: grid !important;
           grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) !important;
@@ -6586,7 +6544,7 @@ results.sort((a, b) => {
           line-height: 1.4;
         }
 
-        /* AJ_MARKET_ANALYSIS_DIRECTION_LAYOUT_V6 — balanced two-panel layout */
+        /* balanced two-panel layout */
         .aj-home .aj-market-analysis-direction {
           display: grid !important;
           grid-template-columns: minmax(260px, .78fr) minmax(0, 1.22fr) !important;
@@ -6682,7 +6640,6 @@ results.sort((a, b) => {
           .aj-home .aj-market-direction-signal span { white-space: normal !important; }
         }
 
-
         @media (max-width: 1100px) {
           .aj-home .aj-grid {
             grid-template-columns: minmax(0, 1fr) !important;
@@ -6711,8 +6668,6 @@ results.sort((a, b) => {
             grid-template-columns: minmax(0, 1fr);
           }
         }
-
-        /* AJ_ALGOHOME_CHART_WIDTH_AND_LABEL_FIX_V1 */
 
         /* Extend the chart to the inside edges of the Market Analysis panel. */
         .aj-home .aj-market-analysis-card .aj-home-chart {
@@ -6831,9 +6786,6 @@ results.sort((a, b) => {
         .aj-home .aj-option-field { min-width: 0; padding: 5px !important; }
         .aj-home .aj-option-field span { white-space: nowrap; font-size: 6px !important; }
         .aj-home .aj-mentor-preview-meta > * { white-space: nowrap; }
-
-  /* AJ_BROKERS_HEADER_OVER_EMBEDDED_CHART_V1
-  /* AJ_MASTER_HEADER_VISUAL_ALIGNMENT_V2 */
 .aj-topbar {
   position: sticky !important;
   top: 0 !important;
@@ -6906,7 +6858,7 @@ results.sort((a, b) => {
 }
  */
 
-  /* AJ_MASTER_HEADER_VISUAL_ALIGNMENT_V1: keep AlgoHome's existing live status/profile handlers, restyle its frame. */
+  /* keep AlgoHome's existing live status/profile handlers, restyle its frame. */
   .aj-topbar {
     position: sticky !important;
     top: 0 !important;
@@ -6973,7 +6925,7 @@ results.sort((a, b) => {
     z-index: 0;
   }
 
-  /* AJ_MASTER_HEADER_VISUAL_ALIGNMENT_V2: align AlgoHome top frame with shared master header */
+  /* align AlgoHome top frame with shared master header */
   .aj-topbar {
     position: sticky !important;
     top: 0 !important;
@@ -7046,7 +6998,6 @@ results.sort((a, b) => {
   @media (max-width: 560px) {
     .aj-account-dashboard { grid-template-columns: minmax(0, 1fr) !important; }
 
-  /* AJ_ALGOHOME_SKYBLUE_PANEL_PROFILE_V1 */
   .aj-home.aj-theme-light .aj-trade-gates-panel {
     background: #DDF4FD !important;
     border-color: #B9E7F8 !important;
@@ -7076,7 +7027,6 @@ results.sort((a, b) => {
     border-color: #B9E7F8 !important;
   }
 
-  /* AJ_EFF6FF_ANALYSIS_DIRECTION_V1 */
   .aj-home.aj-theme-light .aj-market-analysis-direction {
     background: #EFF6FF !important;
     background-color: #EFF6FF !important;
@@ -7100,7 +7050,6 @@ results.sort((a, b) => {
     color: #102A56 !important;
   }
 
-  /* AJ_EFF6FF_NAVY_DIRECTION_V2 */
   .aj-home.aj-theme-light .aj-market-analysis-direction,
   .aj-home.aj-theme-light .aj-market-analysis-direction * {
     color: #102A56 !important;
@@ -7117,11 +7066,7 @@ results.sort((a, b) => {
     color: #102A56 !important;
   }
 
-
-        /* AJ_EXECUTION_PIPELINE_CLEAN_EQUAL_STEPS_V1
-           Only the Market Analysis and Direction panels retain outer outlines.
-           Pipeline and Targets & Risk are borderless; the four pipeline stages
-           are equal width and keep each label/status on one line. */
+        /* Only the analysis panels retain outlines; pipeline stages remain borderless and evenly sized. */
         .aj-home .aj-pipeline-card,
         .aj-home .aj-targets-card {
           border: 0 !important;
@@ -7171,7 +7116,6 @@ results.sort((a, b) => {
           }
         }
 
-        /* AJ_ALGOHOME_DASHBOARD_LAYOUT_FINAL_V1 */
         .aj-home .aj-chart-toolbar {
           width: 100%;
           min-width: 0;
@@ -7300,8 +7244,6 @@ results.sort((a, b) => {
           .aj-home .aj-search-categories { width: 100% !important; max-width: 100% !important; justify-content: flex-start !important; }
         }
 
-
-        /* AJ_SIGNAL_LIFECYCLE_BREAKDOWN_LAYOUT_V2 */
         .aj-home .aj-pipeline-card {
           display: flex !important;
           flex-direction: column !important;
@@ -7350,8 +7292,8 @@ results.sort((a, b) => {
           }
         }
 
-        /* AJ_INSTRUMENT_TOOLBAR_ALIGNMENT_V3: one authoritative instrument toolbar */
-        /* AJ_INSTRUMENT_TOOLBAR_LABEL_SHARED_V1: both headings use identical typography. */
+        /* one authoritative instrument toolbar */
+        /* both headings use identical typography. */
         .aj-home .aj-toolbar-label {
           display: block !important;
           margin: 0 !important;
@@ -7552,9 +7494,7 @@ results.sort((a, b) => {
 
   }
 
-  /* AJ_INSTRUMENT_SEARCH_LABEL_AND_CATEGORY_TRACK_FIX_V1
-     Deliberately outside the legacy max-width:560px block above.
-     Keep the existing toolbar controls and their dimensions untouched. */
+  /* Keep the instrument and timeframe labels aligned outside the narrow-screen override. */
   .aj-home .aj-instrument-search-label.aj-toolbar-label,
   .aj-home .aj-timeframe-wrap > .aj-toolbar-label {
     display: block !important;
@@ -7602,10 +7542,7 @@ results.sort((a, b) => {
     }
   }
 
-        /* AJ_PIPELINE_SINGLE_LINE_TARGETS_COMPACT_V2
-           Give the pipeline slightly more width and keep every stage label/status
-           on one line. Keep target text and status close together instead of
-           pinning WAITING to the far edge of the Targets & Risk panel. */
+        /* Keep pipeline labels on one line and keep target text close to its status. */
         .aj-home .aj-execution-lower-grid {
           display: grid !important;
           grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr) !important;
@@ -7700,7 +7637,7 @@ results.sort((a, b) => {
           }
         }
 
-        /* AJ_PIPELINE_READABLE_TYPE_V2: match Signal Lifecycle text sizing */
+        /* match Signal Lifecycle text sizing */
         .aj-home .aj-pipeline-step > .aj-pipeline-label {
           font-size: 10px !important;
           letter-spacing: 0 !important;
@@ -7714,9 +7651,7 @@ results.sort((a, b) => {
           .aj-home .aj-pipeline-step > strong { font-size: 8px !important; }
         }
 
-
-        /* AJ_PIPELINE_LIFECYCLE_READABLE_FONT_V3
-           Increase both workflows together; preserve the four-column / five-stage layout. */
+        /* Use consistent readable labels across pipeline and lifecycle stages. */
         .aj-home .aj-pipeline-step > .aj-pipeline-label,
         .aj-home .aj-lifecycle-stage > .aj-lifecycle-label {
           font-size: 12px !important;
@@ -7741,7 +7676,6 @@ results.sort((a, b) => {
           .aj-home .aj-lifecycle-stage > strong { font-size: 10px !important; }
         }
 
-        /* AJ_OPTION_EXECUTION_TILES_MENTOR_WIDTH_FIX_V2 */
         .aj-home .aj-option-execution-card {
           min-width: 0 !important;
           padding: 10px !important;
@@ -7915,9 +7849,7 @@ results.sort((a, b) => {
           }
         }
 
-        /* AJ_OPTION_EXECUTION_MENTOR_GAP_OVERLAP_FIX_V4
-           Preserve the 4x2 tile grid and quantity control; allocate slightly more width
-           to execution tiles and allow long labels/expiry values to wrap without clipping. */
+        /* Preserve the option tile grid while allowing long labels and expiry values to wrap. */
         .aj-home .aj-execution-overview {
           grid-template-columns: minmax(0, 1.22fr) minmax(0, 0.90fr) !important;
           column-gap: 8px !important;
@@ -7953,10 +7885,7 @@ results.sort((a, b) => {
           .aj-home .aj-mentor-preview { left: 0 !important; width: 100% !important; }
         }
 
-        /* AJ_OPTION_EXECUTION_TILE_LABEL_VALUE_ALIGNMENT_V1
-           Keep the existing 4x2 grid and quantity control intact.
-           Reserve the same label height in every tile so values share one baseline;
-           top-align the content instead of vertically centering tiles independently. */
+        /* Align values across option tiles by reserving a consistent label area. */
         .aj-home .aj-option-field {
           justify-content: flex-start !important;
           align-items: center !important;
@@ -7992,8 +7921,7 @@ results.sort((a, b) => {
           margin-top: 0 !important;
         }
 
-        /* AJ_SPOT_MENTOR_INTERNAL_GRID_V1
-           Isolated to the Mentor preview. Does not target Option Execution tiles. */
+        /* Keep the mentor preview layout isolated from the option execution tiles. */
         .aj-home .aj-mentor-preview.aj-spot-mentor-grid {
           display: flex !important;
           flex-direction: column !important;
@@ -8124,10 +8052,7 @@ results.sort((a, b) => {
           word-break: normal !important;
         }
 
-  
-        /* AJ_EQUAL_PANELS_CHART_FIT_V1
-           Equal-width left chart panel / right Option Executions panel,
-           wider embedded chart, full price axis + time axis visible. */
+        /* Keep the chart and option execution panels equal in width while preserving both chart axes. */
         .aj-home { --aj-chart-h: clamp(460px, calc(100vh - 300px), 640px); }
 
         @media (min-width: 1101px) {
@@ -8168,10 +8093,8 @@ results.sort((a, b) => {
         @media (max-width: 1100px) {
           .aj-home { --aj-chart-h: 440px; }
         }
-  
-        /* AJ_CHART_INTERNAL_TABLE_FIX_V2
-           Undo the dashboard-table compaction for lightweight-charts' own layout table,
-           so the right price axis (full 8-char labels) and bottom time axis are not clipped. */
+
+        /* Preserve the chart library table dimensions so price and time axes remain visible. */
         .aj-home .aj-market-analysis-card .aj-home-chart .tv-lightweight-charts table {
           width: 100% !important;
           max-width: none !important;
@@ -8192,9 +8115,7 @@ results.sort((a, b) => {
         }
   `}
 
-
-
-</style>
+      </style>
 
       {/* ======================================================
           TOP BAR
@@ -8223,16 +8144,15 @@ results.sort((a, b) => {
             className="aj-feed-tabs"
             aria-label="Market feeds"
           >
-            {/* AJ_ASSIGNED_BROKER_TABS_V2_TABMAP */ visibleBrokerTabs.map((item) => (
+            {visibleBrokerTabs.map((item) => (
               <button
                 key={item}
                 type="button"
                 data-broker={item}
-                className={`aj-feed-tab aj-light-theme-feed ${
-                  feed === item
-                    ? "active"
-                    : ""
-                }`}
+                className={`aj-feed-tab aj-light-theme-feed ${feed === item
+                  ? "active"
+                  : ""
+                  }`}
                 onClick={() =>
                   handleFeed(item)
                 }
@@ -8255,9 +8175,7 @@ results.sort((a, b) => {
               aria-label="Open Messaging & Notifications"
               type="button"
               onClick={() => {
-                window.location.assign(
-                  `/?page=watchlist&feed=${encodeURIComponent(feed)}`
-                );
+                navigateToPage("watchlist", { feed });
               }}
             >
               <Bell size={17} />
@@ -8286,7 +8204,7 @@ results.sort((a, b) => {
               </button>
               {ajProfileOpen && createPortal((
                 <div
-                  /* AJ_PROFILE_POPOVER_V2 */
+
                   role="dialog"
                   aria-label="Signed-in user profile"
                   style={{
@@ -8302,14 +8220,14 @@ results.sort((a, b) => {
                   <div style={{ marginBottom: 8 }}>{ajAuthProfile?.email?.split("@")[0] || "AJ user"}</div>
                   <div style={{ fontSize: 12, opacity: .75 }}>Email</div>
                   <div style={{ marginBottom: 8 }}>{ajAuthProfile?.email || "Unavailable"}</div>
-                      <div style={{ fontSize: 12, opacity: .75, marginTop: 8 }}>Tenant</div>
-    <div style={{ marginBottom: 8 }}>
-      {(ajAuthProfile as unknown as AjAuthProfileTenantFields)?.tenant_name ||
-       (ajAuthProfile as unknown as AjAuthProfileTenantFields)?.tenantName ||
-       (ajAuthProfile as unknown as AjAuthProfileTenantFields)?.tenant?.name ||
-       (ajAuthProfile as unknown as AjAuthProfileTenantFields)?.tenantMembership?.tenantName ||
-       "Unavailable"}
-    </div><div style={{ fontSize: 12, opacity: .75, marginTop: 8 }}>Role</div>
+                  <div style={{ fontSize: 12, opacity: .75, marginTop: 8 }}>Tenant</div>
+                  <div style={{ marginBottom: 8 }}>
+                    {(ajAuthProfile as unknown as AjAuthProfileTenantFields)?.tenant_name ||
+                      (ajAuthProfile as unknown as AjAuthProfileTenantFields)?.tenantName ||
+                      (ajAuthProfile as unknown as AjAuthProfileTenantFields)?.tenant?.name ||
+                      (ajAuthProfile as unknown as AjAuthProfileTenantFields)?.tenantMembership?.tenantName ||
+                      "Unavailable"}
+                  </div><div style={{ fontSize: 12, opacity: .75, marginTop: 8 }}>Role</div>
                   <div>{ajProfileRoleLabel}</div>
                 </div>
               ), document.body)}
@@ -8325,6 +8243,8 @@ results.sort((a, b) => {
                   credentials: "include",
                   headers: { "Content-Type": "application/json" }
                 }).finally(() => {
+                  clearNavigationState();
+                  setNavigationUser(null);
                   window.location.assign("/");
                 });
               }}
@@ -8340,7 +8260,6 @@ results.sort((a, b) => {
         <aside
           className="aj-side-nav"
           aria-label="Main navigation"
-          data-aj-nav-patch="AJ_ALGOHOME_ALL_SIDEBAR_SPA_V1"
           onClick={(event) => {
             // Delegate all internal sidebar links through the same history +
             // popstate flow used by the shared top sub-navigation.
@@ -8354,12 +8273,7 @@ results.sort((a, b) => {
             if (destination.origin !== window.location.origin) return;
 
             event.preventDefault();
-            window.history.pushState(
-              {},
-              "",
-              destination.pathname + destination.search + destination.hash
-            );
-            window.dispatchEvent(new PopStateEvent("popstate"));
+            navigateToPath(destination.pathname);
           }}
         >
           <button
@@ -8374,164 +8288,79 @@ results.sort((a, b) => {
           </button>
           <div className="aj-side-nav-heading">WORKSPACE</div>
 
-          <a className={`aj-side-nav-item${showEmbeddedTerminal ? "" : " is-current"}`} href={`?feed=${feed}`} style={{ textDecoration: "none" }}>
+          <a className={`aj-side-nav-item${showEmbeddedTerminal ? "" : " is-current"}`} href="/" style={{ textDecoration: "none" }}>
             <span className="aj-side-nav-icon">⌂</span>
             AlgoHome
           </a>
 
-		  <a
-		  className="aj-side-nav-item"
-		  href={`/?page=livecharts&feed=${encodeURIComponent(feed)}`}
-		  style={{ textDecoration: "none" }}
-		  >
-		  <span className="aj-side-nav-icon"><ChartNoAxesCombined size={18} aria-hidden="true" /></span>
-		  Live Charts &amp; Signals
-		  </a>
+          <a
+            className="aj-side-nav-item"
+            href="/livecharts/"
+            style={{ textDecoration: "none" }}
+          >
+            <span className="aj-side-nav-icon"><ChartNoAxesCombined size={18} aria-hidden="true" /></span>
+            Live Charts &amp; Signals
+          </a>
 
-          <a className="aj-side-nav-item" href={`?page=strategies&feed=${feed}`} style={{ textDecoration: "none" }}>
+          <a className="aj-side-nav-item" href="/strategies/" style={{ textDecoration: "none" }}>
             <span className="aj-side-nav-icon"><TrendingUp size={18} aria-hidden="true" /></span>
             Strategies &amp; Builder
           </a>
 
-          <a className="aj-side-nav-item" href={`?page=positions&feed=${feed}`} style={{ textDecoration: "none" }}>
+          <a className="aj-side-nav-item" href="/positions/" style={{ textDecoration: "none" }}>
             <span className="aj-side-nav-icon"><BriefcaseBusiness size={18} aria-hidden="true" /></span>
             Positions &amp; Orders
           </a>
 
-          <a className="aj-side-nav-item" href={`?page=monitor&feed=${feed}`} style={{ textDecoration: "none" }}>
+          <a className="aj-side-nav-item" href="/monitor/" style={{ textDecoration: "none" }}>
             <span className="aj-side-nav-icon"><Activity size={18} aria-hidden="true" /></span>
             Algo Monitor
           </a>
 
-          <a className="aj-side-nav-item" href={`?page=brokers&feed=${feed}`} style={{ textDecoration: "none" }}>
+          <a className="aj-side-nav-item" href="/brokers/" style={{ textDecoration: "none" }}>
             <span className="aj-side-nav-icon"><Settings2 size={18} aria-hidden="true" /></span>
             Integrations &amp; Settings
           </a>
 
-          <a className="aj-side-nav-item" href={`?page=watchlist&feed=${feed}`} style={{ textDecoration: "none" }}>
+          <a className="aj-side-nav-item" href="/watchlist/" style={{ textDecoration: "none" }}>
             <span className="aj-side-nav-icon"><Bell size={18} aria-hidden="true" /></span>
             Messaging &amp; Notifications
           </a>
 
-          <a className="aj-side-nav-item" href={`?page=indicators&feed=${feed}`} style={{ textDecoration: "none" }}>
+          <a className="aj-side-nav-item" href="/indicators/" style={{ textDecoration: "none" }}>
             <span className="aj-side-nav-icon"><SlidersHorizontal size={18} aria-hidden="true" /></span>
             Indicators
           </a>
         </aside>
         <div className="aj-page-main">
 
-        {showEmbeddedTerminal ? (
-          <section
-            className="aj-panel"
-            style={{
-              width: "100%",
-              minWidth: 0,
-              overflow: "visible",
-              padding: 12
-            }}
-          >
-            <div
+          {showEmbeddedTerminal ? (
+            <section
+              className="aj-panel"
               style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 12,
-                marginBottom: 12,
-                flexWrap: "wrap"
-              }}
-            >
-              <div>
-                <h2 className="aj-h1" style={{ fontSize: 20, margin: "3px 0" }}>
-				<div className="aj-eyebrow">{FEED_LABELS[feed]} : LIVE CHARTS & SIGNALS</div>
-                </h2>
-                <div className="aj-muted">
-                </div>
-              </div>
-			  <TradeModePanel
-				  broker={feed}
-                  exchange={executionGateExchange(selectedInstrument)}
-                  quickEnabled={quickTradeEnabled}
-                  paperEnabled={paperTradingEnabled}
-				  theme={algoHomeTheme}
-				  onPaperTradingChange={setPaperTradingEnabled}
-				  onQuickTradeChange={handleQuickTradeStateChange}
-			  />
-				{!showEmbeddedTerminal && (
-				<button
-					type="button"
-					className="aj-side-nav-item aj-side-nav-link"
-					onClick={() => setShowEmbeddedTerminal(false)}
-					style={{
-					width: "auto",
-					background: "transparent",
-					cursor: "pointer",
-					font: "inherit",
-					}}
-				>
-					<span className="aj-side-nav-icon">←</span>
-					AlgoHome
-				</button>
-				)}
-              </div>
-            <div
-              className="aj-algohome-chart-viewport"
-              style={{
-                position: "relative",
-                boxSizing: "border-box",
+                width: "100%",
                 minWidth: 0,
-                width: "calc(100% + 32px)",
-                marginLeft: "-16px",
-                height: "max(560px, calc(100dvh - 150px))", minHeight: "560px", maxHeight: "none", overflow: "visible",
+                overflow: "visible",
+                padding: 12
               }}
             >
               <div
                 style={{
-                  width: "100%",
-                  height: "100%",
-                  minWidth: 0,
-                  minHeight: 0,
-                  maxHeight: "none",
-                  boxSizing: "border-box",
                   display: "flex",
-                  flexDirection: "column",
-                  overflow: "hidden",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                  marginBottom: 12,
+                  flexWrap: "wrap"
                 }}
               >
-                <Suspense fallback={<div role="status" style={{ width: "100%", height: "100%", display: "grid", placeItems: "center" }}>Loading terminal workspace…</div>}>
-                  <LazyWorkspace8
-                    key={feed}
-                    lockedDatasource={FEED_DATASOURCES[feed]}
-                    executionBroker={feed}
-                    executionMode={paperTradingEnabled ? "paper" : quickTradeEnabled ? "quick" : null}
-                    executionAccountKey="primary"
-                    themeOverride={algoHomeTheme}
-                  />
-                </Suspense>
-              </div>
-            </div>
-          </section>
-        ) : (
-          <>
-        {/* ====================================================
-            HERO
-            ==================================================== */}
-
-        <section className="aj-hero">
-          <div className="aj-panel aj-hero-main">
-            <div className="aj-hero-heading-row">
-              <div className="aj-hero-copy">
-                <h1 className="aj-h1">
-                  Turn your indicator signal into a managed trade.
-                </h1>
-
-                <div className="aj-muted">
-                  Your indicator remains the decision source.
-                  AJ handles entry, option selection, position
-                  monitoring, targets, stop-loss and exit.
+                <div>
+                  <h2 className="aj-h1" style={{ fontSize: 20, margin: "3px 0" }}>
+                    <div className="aj-eyebrow">{FEED_LABELS[feed]} : LIVE CHARTS & SIGNALS</div>
+                  </h2>
+                  <div className="aj-muted">
+                  </div>
                 </div>
-              </div>
-
-              <div className="aj-hero-account-actions">
                 <TradeModePanel
                   broker={feed}
                   exchange={executionGateExchange(selectedInstrument)}
@@ -8541,1765 +8370,1831 @@ results.sort((a, b) => {
                   onPaperTradingChange={setPaperTradingEnabled}
                   onQuickTradeChange={handleQuickTradeStateChange}
                 />
-              </div>
-            </div>
-
-          </div>
-
-
-
-        </section>
-
-        {/* AJ_ACCOUNT_SUMMARY_DASHBOARD_V1 */}
-        <section
-          aria-label="Trading account dashboard"
-          title={brokerReadonlyAccount.stale ? "Showing the last verified broker account snapshot from SQLite because the latest provider refresh failed." : "Broker account values are refreshed from the selected broker and cached locally."}
-          className="aj-account-dashboard"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
-            gap: 10,
-            margin: "0 0 10px",
-            padding: 10,
-            border: algoHomeTheme === "light" ? "1px solid #D5E2F2" : "1px solid rgba(148,163,184,.18)",
-            borderRadius: 12,
-            background: algoHomeTheme === "light" ? "#EFF6FF" : "rgba(2,6,23,.55)",
-          }}
-        >
-          {[
-            paperTradingEnabled
-              ? ["Paper Available", paperExecutionSnapshot?.data?.account?.availableBalance ?? null, paperExecutionSnapshot?.data?.account ? `Simulated · start ${money(Number(paperExecutionSnapshot.data.account.startingCapital ?? 0))}` : "Paper account loading"]
-              : ["Available Balance", brokerReadonlyAccount.apiVerified ? brokerReadonlyAccount.availableBalance : null, "Broker funds"],
-            ["Collateral", brokerReadonlyAccount.apiVerified ? brokerReadonlyAccount.collateral : null, "Broker-reported funds"],
-            ["Unrealized P&L", unrealized ?? (brokerReadonlyAccount.apiVerified ? brokerReadonlyAccount.unrealizedPnl : null), "Open positions"],
-            ["Realized P&L", brokerReadonlyAccount.apiVerified ? (brokerReadonlyAccount.realizedPnl ?? realizedPnl) : null, "Broker-reported / tradebook"],
-            ["Utilised Margin", brokerReadonlyAccount.apiVerified ? brokerReadonlyAccount.utilizedMargin : null, "Broker-reported funds"],
-          ].map(([label, value, hint]) => (
-            <div key={String(label)} style={{ minWidth: 0, padding: "10px 12px", borderRadius: 9, background: algoHomeTheme === "light" ? "#EFF6FF" : "rgba(148,163,184,.07)" }}>
-              <div style={{ color: algoHomeTheme === "light" ? "#102A56" : "#94b8e8", fontSize: 11, fontWeight: 800, marginBottom: 8 }}>{String(label)}</div>
-              <div style={{ color: value === null || value === undefined || !Number.isFinite(Number(value)) ? (algoHomeTheme === "light" ? "#102A56" : "#cbd5e1") : Number(value) < 0 ? (algoHomeTheme === "light" ? "#DC2626" : "#f87171") : (algoHomeTheme === "light" ? "#102A56" : "#f8fafc"), fontSize: 20, fontWeight: 800, overflowWrap: "anywhere" }}>
-                {value === null || value === undefined || !Number.isFinite(Number(value)) ? "—" : money(Number(value))}
-              </div>
-              <div style={{ color: algoHomeTheme === "light" ? "#102A56" : "#64748b", fontSize: 10, fontWeight: 700, marginTop: 7 }}>
-                {String(hint)}
-                {String(label) === "Paper Available" && (
-                  <button type="button" onClick={async () => {
-                    const current = Number(paperExecutionSnapshot?.data?.account?.startingCapital ?? 50_000);
-                    const entered = window.prompt("Simulated Paper starting capital (INR). This is virtual money, separate from broker funds.", String(current));
-                    if (entered === null) return;
-                    const startingCapital = Number(entered.replace(/,/g, "").trim());
-                    if (!Number.isFinite(startingCapital) || startingCapital < 1) { setPaperSnapshotError("Enter a valid Paper starting capital greater than ₹0."); return; }
-                    try {
-                      const response = await fetch("/api/execution/paper/account/capital", {
-                        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" },
-                        body: JSON.stringify({ broker: feed, accountKey: "primary", startingCapital }),
-                      });
-                      const payload = await response.json().catch(() => null);
-                      if (!response.ok || payload?.success !== true) throw new Error(payload?.message || "Paper capital could not be changed.");
-                      setPaperSnapshotError("");
-                      setExecutionRefreshVersion((version) => version + 1);
-                    } catch (error) {
-                      setPaperSnapshotError(error instanceof Error ? error.message : "Paper capital could not be changed.");
-                    }
-                  }} title="Change simulated Paper starting funds when there are no open Paper positions or working orders" style={{ marginLeft: 7, border: 0, padding: 0, color: "#60a5fa", background: "transparent", fontSize: 10, fontWeight: 800, cursor: "pointer" }}>
-                    Change
+                {!showEmbeddedTerminal && (
+                  <button
+                    type="button"
+                    className="aj-side-nav-item aj-side-nav-link"
+                    onClick={() => setShowEmbeddedTerminal(false)}
+                    style={{
+                      width: "auto",
+                      background: "transparent",
+                      cursor: "pointer",
+                      font: "inherit",
+                    }}
+                  >
+                    <span className="aj-side-nav-icon">←</span>
+                    AlgoHome
                   </button>
                 )}
               </div>
-            </div>
-          ))}
-        </section>
+              <div
+                className="aj-algohome-chart-viewport"
+                style={{
+                  position: "relative",
+                  boxSizing: "border-box",
+                  minWidth: 0,
+                  width: "calc(100% + 32px)",
+                  marginLeft: "-16px",
+                  height: "max(560px, calc(100dvh - 150px))", minHeight: "560px", maxHeight: "none", overflow: "visible",
+                }}
+              >
+                <div
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    minWidth: 0,
+                    minHeight: 0,
+                    maxHeight: "none",
+                    boxSizing: "border-box",
+                    display: "flex",
+                    flexDirection: "column",
+                    overflow: "hidden",
+                  }}
+                >
+                  <Suspense fallback={<div role="status" style={{ width: "100%", height: "100%", display: "grid", placeItems: "center" }}>Loading terminal workspace…</div>}>
+                    <LazyWorkspace8
+                      key={feed}
+                      lockedDatasource={FEED_DATASOURCES[feed]}
+                      executionBroker={feed}
+                      executionMode={paperTradingEnabled ? "paper" : quickTradeEnabled ? "quick" : null}
+                      executionAccountKey="primary"
+                      themeOverride={algoHomeTheme}
+                    />
+                  </Suspense>
+                </div>
+              </div>
+            </section>
+          ) : (
+            <>
+              {/* ====================================================
+            HERO
+            ==================================================== */}
 
-        {/* ====================================================
+              <section className="aj-hero">
+                <div className="aj-panel aj-hero-main">
+                  <div className="aj-hero-heading-row">
+                    <div className="aj-hero-copy">
+                      <h1 className="aj-h1">
+                        Turn your indicator signal into a managed trade.
+                      </h1>
+
+                      <div className="aj-muted">
+                        Your indicator remains the decision source.
+                        AJ handles entry, option selection, position
+                        monitoring, targets, stop-loss and exit.
+                      </div>
+                    </div>
+
+                    <div className="aj-hero-account-actions">
+                      <TradeModePanel
+                        broker={feed}
+                        exchange={executionGateExchange(selectedInstrument)}
+                        quickEnabled={quickTradeEnabled}
+                        paperEnabled={paperTradingEnabled}
+                        theme={algoHomeTheme}
+                        onPaperTradingChange={setPaperTradingEnabled}
+                        onQuickTradeChange={handleQuickTradeStateChange}
+                      />
+                    </div>
+                  </div>
+
+                </div>
+
+              </section>
+
+              {}
+              <section
+                aria-label="Trading account dashboard"
+                title={brokerReadonlyAccount.stale ? "Showing the last verified broker account snapshot from SQLite because the latest provider refresh failed." : "Broker account values are refreshed from the selected broker and cached locally."}
+                className="aj-account-dashboard"
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+                  gap: 10,
+                  margin: "0 0 10px",
+                  padding: 10,
+                  border: algoHomeTheme === "light" ? "1px solid #D5E2F2" : "1px solid rgba(148,163,184,.18)",
+                  borderRadius: 12,
+                  background: algoHomeTheme === "light" ? "#EFF6FF" : "rgba(2,6,23,.55)",
+                }}
+              >
+                {[
+                  paperTradingEnabled
+                    ? ["Paper Available", paperExecutionSnapshot?.data?.account?.availableBalance ?? null, paperExecutionSnapshot?.data?.account ? `Simulated · start ${money(Number(paperExecutionSnapshot.data.account.startingCapital ?? 0))}` : "Paper account loading"]
+                    : ["Available Balance", brokerReadonlyAccount.apiVerified ? brokerReadonlyAccount.availableBalance : null, "Broker funds"],
+                  ["Collateral", brokerReadonlyAccount.apiVerified ? brokerReadonlyAccount.collateral : null, "Broker-reported funds"],
+                  ["Unrealized P&L", unrealized ?? (brokerReadonlyAccount.apiVerified ? brokerReadonlyAccount.unrealizedPnl : null), "Open positions"],
+                  ["Realized P&L", brokerReadonlyAccount.apiVerified ? (brokerReadonlyAccount.realizedPnl ?? realizedPnl) : null, "Broker-reported / tradebook"],
+                  ["Utilised Margin", brokerReadonlyAccount.apiVerified ? brokerReadonlyAccount.utilizedMargin : null, "Broker-reported funds"],
+                ].map(([label, value, hint]) => (
+                  <div key={String(label)} style={{ minWidth: 0, padding: "10px 12px", borderRadius: 9, background: algoHomeTheme === "light" ? "#EFF6FF" : "rgba(148,163,184,.07)" }}>
+                    <div style={{ color: algoHomeTheme === "light" ? "#102A56" : "#94b8e8", fontSize: 11, fontWeight: 800, marginBottom: 8 }}>{String(label)}</div>
+                    <div style={{ color: value === null || value === undefined || !Number.isFinite(Number(value)) ? (algoHomeTheme === "light" ? "#102A56" : "#cbd5e1") : Number(value) < 0 ? (algoHomeTheme === "light" ? "#DC2626" : "#f87171") : (algoHomeTheme === "light" ? "#102A56" : "#f8fafc"), fontSize: 20, fontWeight: 800, overflowWrap: "anywhere" }}>
+                      {value === null || value === undefined || !Number.isFinite(Number(value)) ? "—" : money(Number(value))}
+                    </div>
+                    <div style={{ color: algoHomeTheme === "light" ? "#102A56" : "#64748b", fontSize: 10, fontWeight: 700, marginTop: 7 }}>
+                      {String(hint)}
+                      {String(label) === "Paper Available" && (
+                        <button type="button" onClick={async () => {
+                          const current = Number(paperExecutionSnapshot?.data?.account?.startingCapital ?? 50_000);
+                          const entered = window.prompt("Simulated Paper starting capital (INR). This is virtual money, separate from broker funds.", String(current));
+                          if (entered === null) return;
+                          const startingCapital = Number(entered.replace(/,/g, "").trim());
+                          if (!Number.isFinite(startingCapital) || startingCapital < 1) { setPaperSnapshotError("Enter a valid Paper starting capital greater than ₹0."); return; }
+                          try {
+                            const response = await fetch("/api/execution/paper/account/capital", {
+                              method: "PUT", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" },
+                              body: JSON.stringify({ broker: feed, accountKey: "primary", startingCapital }),
+                            });
+                            const payload = await response.json().catch(() => null);
+                            if (!response.ok || payload?.success !== true) throw new Error(payload?.message || "Paper capital could not be changed.");
+                            setPaperSnapshotError("");
+                            setExecutionRefreshVersion((version) => version + 1);
+                          } catch (error) {
+                            setPaperSnapshotError(error instanceof Error ? error.message : "Paper capital could not be changed.");
+                          }
+                        }} title="Change simulated Paper starting funds when there are no open Paper positions or working orders" style={{ marginLeft: 7, border: 0, padding: 0, color: "#60a5fa", background: "transparent", fontSize: 10, fontWeight: 800, cursor: "pointer" }}>
+                          Change
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </section>
+
+              {/* ====================================================
             MARKET SNAPSHOT
             ==================================================== */}
 
-        <section className="aj-stats">
+              <section className="aj-stats">
 
-          <BrokerLiveMarketCards broker={feed} />
+                <BrokerLiveMarketCards broker={feed} />
 
-        </section>
+              </section>
 
-        {/* ====================================================
+              {/* ====================================================
             PHASE 2 CORE AREA
             ==================================================== */}
 
-        <section className="aj-grid">
+              <section className="aj-grid">
 
-          {/* ==================================================
+                {/* ==================================================
               SIGNAL / INDICATOR STATUS
               ================================================== */}
 
-          <div className="aj-panel aj-card aj-market-analysis-card">
+                <div className="aj-panel aj-card aj-market-analysis-card">
 
-            <div className="aj-chart-toolbar">
-            {/* ================================================
+                  <div className="aj-chart-toolbar">
+                    {/* ================================================
                 EXISTING BROKER SYMBOL SEARCH
                 ================================================ */}
 
-            <div className="aj-search">
-              <div className="aj-instrument-search-label aj-toolbar-label">Instrument Search</div>
-              <div className="aj-search-topline">
+                    <div className="aj-search">
+                      <div className="aj-instrument-search-label aj-toolbar-label">Instrument Search</div>
+                      <div className="aj-search-topline">
 
-              <div className="aj-search-input-wrap">
+                        <div className="aj-search-input-wrap">
 
-                <Search
-                  size={16}
-                  className="aj-search-icon"
-                />
+                          <Search
+                            size={16}
+                            className="aj-search-icon"
+                          />
 
-                <input
-                  className="aj-search-input"
-                  value={searchText}
-                  onChange={(event) =>
-                    setSearchText(
-                      event.target.value,
-                    )
-                  }
-                  placeholder={
-                    `Search ${
-                      feed === "fyers"
-                        ? "NIFTY / BANKNIFTY / RELIANCE..."
-                        : "INDSTOCKS instruments..."
-                    }`
-                  }
-                  autoComplete="off"
-                />
+                          <input
+                            className="aj-search-input"
+                            value={searchText}
+                            onChange={(event) =>
+                              setSearchText(
+                                event.target.value,
+                              )
+                            }
+                            placeholder={
+                              `Search ${feed === "fyers"
+                                ? "NIFTY / BANKNIFTY / RELIANCE..."
+                                : "INDSTOCKS instruments..."
+                              }`
+                            }
+                            autoComplete="off"
+                          />
 
-                {searchText && (
-                  <button
-                    type="button"
-                    className="aj-search-clear"
-                    onClick={
-                      clearInstrument
-                    }
-                    title="Clear"
-                  >
-                    <X size={14} />
-                  </button>
-                )}
+                          {searchText && (
+                            <button
+                              type="button"
+                              className="aj-search-clear"
+                              onClick={
+                                clearInstrument
+                              }
+                              title="Clear"
+                            >
+                              <X size={14} />
+                            </button>
+                          )}
 
-              </div>
+                        </div>
 
-              <div className="aj-timeframe-icon" aria-hidden="true" title="Chart timeframe">
-                <Clock3 size={19} />
-              </div>
+                        <div className="aj-timeframe-icon" aria-hidden="true" title="Chart timeframe">
+                          <Clock3 size={19} />
+                        </div>
 
-              <label className="aj-timeframe-wrap">
-                <span className="aj-toolbar-label">TIMEFRAME</span>
-                <select
-                  className="aj-timeframe-control"
-                  value={chartTimeframe}
-                  onChange={(event) => setChartTimeframe(event.target.value)}
-                  aria-label="Chart timeframe"
-                >
-                  <option value="1m">1m</option>
-                  <option value="3m">3m</option>
-                  <option value="5m">5m</option>
-                  <option value="10m">10m</option>
-                  <option value="15m">15m</option>
-                  <option value="30m">30m</option>
-                  <option value="1h">1h</option>
-                  <option value="1D">1D</option>
-                </select>
-              </label>
-              <ChartStyleSelector
-                compact
-                compactSize={42}
-                compactHeight={42}
-                value={chartStyle}
-                iconColor={algoHomeTheme === "light" ? "#1d4ed8" : "#8fc5ff"}
-                onChange={setChartStyle}
-              />
-              </div>
+                        <label className="aj-timeframe-wrap">
+                          <span className="aj-toolbar-label">TIMEFRAME</span>
+                          <select
+                            className="aj-timeframe-control"
+                            value={chartTimeframe}
+                            onChange={(event) => setChartTimeframe(event.target.value)}
+                            aria-label="Chart timeframe"
+                          >
+                            <option value="1m">1m</option>
+                            <option value="3m">3m</option>
+                            <option value="5m">5m</option>
+                            <option value="10m">10m</option>
+                            <option value="15m">15m</option>
+                            <option value="30m">30m</option>
+                            <option value="1h">1h</option>
+                            <option value="1D">1D</option>
+                          </select>
+                        </label>
+                        <ChartStyleSelector
+                          compact
+                          compactSize={42}
+                          compactHeight={42}
+                          value={chartStyle}
+                          iconColor={algoHomeTheme === "light" ? "#1d4ed8" : "#8fc5ff"}
+                          onChange={setChartStyle}
+                        />
+                      </div>
 
 
-              {/* AJ_ALGOHOME_SEARCH_CATEGORY_TABS */}
-              <div
-                className="aj-search-categories"
-                role="tablist"
-                aria-label="Instrument category"
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: 6,
-                  padding: "4px 0 0",
-                }}
-              >
-                {([
-                  { value: "ALL", label: "All" },
-                  { value: "STOCKS", label: "Stocks" },
-                  { value: "F&O", label: "F&O" },
-                  { value: "INDICES", label: "Indices" },
-                ] as const).map(({ value, label }) => {
-                  const active = searchCategory === value;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => {
-                        setSelectedInstrument(null);
-                        setSearchCategory(value);
-                      }}
-                      style={{
-                        borderRadius: 18,
-                        padding: "7px 14px",
-                        border: active
-                          ? "1px solid #22c55e"
-                          : "1px solid rgba(148,163,184,.24)",
-                        background: active
-                          ? "rgba(34,197,94,.12)"
-                          : "transparent",
-                        color: active ? "#4ade80" : "inherit",
-                        fontWeight: 700,
-                        fontSize: 12,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {(searching ||
-                searchError ||
-                searchResults.length > 0) && (
-                <div className="aj-search-results">
-
-                  {searching && (
-                    <div className="aj-search-status">
-                      Searching{" "}
-                      {FEED_LABELS[feed]} instruments...
-                    </div>
-                  )}
-
-                  {!searching &&
-                    searchError && (
                       <div
-                        className="aj-search-status"
+                        className="aj-search-categories"
+                        role="tablist"
+                        aria-label="Instrument category"
                         style={{
-                          color: "#fca5a5",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: 6,
+                          padding: "4px 0 0",
                         }}
                       >
-                        {searchError}
+                        {([
+                          { value: "ALL", label: "All" },
+                          { value: "STOCKS", label: "Stocks" },
+                          { value: "F&O", label: "F&O" },
+                          { value: "INDICES", label: "Indices" },
+                        ] as const).map(({ value, label }) => {
+                          const active = searchCategory === value;
+                          return (
+                            <button
+                              key={value}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              onClick={() => {
+                                setSelectedInstrument(null);
+                                setSearchCategory(value);
+                              }}
+                              style={{
+                                borderRadius: 18,
+                                padding: "7px 14px",
+                                border: active
+                                  ? "1px solid #22c55e"
+                                  : "1px solid rgba(148,163,184,.24)",
+                                background: active
+                                  ? "rgba(34,197,94,.12)"
+                                  : "transparent",
+                                color: active ? "#4ade80" : "inherit",
+                                fontWeight: 700,
+                                fontSize: 12,
+                                cursor: "pointer",
+                              }}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
                       </div>
-                    )}
 
-                  {!searching &&
-                    !searchError &&
-                    searchResults.map(
-                      (instrument, index) => (
-                        <button
-                          type="button"
-                          className="aj-search-result"
-                          key={`${instrument.symbol}-${index}`}
-                          onClick={() =>
-                            handleInstrumentSelect(
-                              instrument,
-                            )
-                          }
-                        >
-                          <div className="aj-result-symbol">
-                            {instrumentLabel(
-                              instrument,
+                      {(searching ||
+                        searchError ||
+                        searchResults.length > 0) && (
+                          <div className="aj-search-results">
+
+                            {searching && (
+                              <div className="aj-search-status">
+                                Searching{" "}
+                                {FEED_LABELS[feed]} instruments...
+                              </div>
                             )}
-                          </div>
 
-                          <div className="aj-result-meta">
-                            {instrumentSecondaryLabel(
-                              instrument,
-                            ) ||
-                              instrument.displayName ||
-                              FEED_LABELS[
-                                feed
-                              ]}
-                          </div>
-                        </button>
-                      ),
-                    )}
+                            {!searching &&
+                              searchError && (
+                                <div
+                                  className="aj-search-status"
+                                  style={{
+                                    color: "#fca5a5",
+                                  }}
+                                >
+                                  {searchError}
+                                </div>
+                              )}
 
-                  {!searching &&
-                    !searchError &&
-                    searchText.trim()
-                      .length >= 2 &&
-                    searchResults.length === 0 && (
-                      <div className="aj-search-status">
-                        No instrument found.
+                            {!searching &&
+                              !searchError &&
+                              searchResults.map(
+                                (instrument, index) => (
+                                  <button
+                                    type="button"
+                                    className="aj-search-result"
+                                    key={`${instrument.symbol}-${index}`}
+                                    onClick={() =>
+                                      handleInstrumentSelect(
+                                        instrument,
+                                      )
+                                    }
+                                  >
+                                    <div className="aj-result-symbol">
+                                      {instrumentLabel(
+                                        instrument,
+                                      )}
+                                    </div>
+
+                                    <div className="aj-result-meta">
+                                      {instrumentSecondaryLabel(
+                                        instrument,
+                                      ) ||
+                                        instrument.displayName ||
+                                        FEED_LABELS[
+                                        feed
+                                        ]}
+                                    </div>
+                                  </button>
+                                ),
+                              )}
+
+                            {!searching &&
+                              !searchError &&
+                              searchText.trim()
+                                .length >= 2 &&
+                              searchResults.length === 0 && (
+                                <div className="aj-search-status">
+                                  No instrument found.
+                                </div>
+                              )}
+
+                          </div>
+                        )}
+
+                    </div>
+
+                    <div className="aj-indicator-heading">
+                      <Layers3 size={20} aria-hidden="true" />
+                      <span>INDICATORS</span>
+                    </div>
+
+                    <div className="aj-indicators">
+                      <div className="aj-indicator-row">
+                        {indicatorControl("ajspotsniper", "AJSpotSniper", "#4ade80", () => setShowIndicatorSettings("ajspotsniper"))}
+                        {indicatorControl("ajindicator", "AJIndicator", "#4ade80", () => setShowAJSettings(true))}
+                        {indicatorControl("supertrend", "SuperTrend", "#22c55e", () => setShowIndicatorSettings("supertrend"))}
                       </div>
-                    )}
-
-                </div>
-              )}
-
-            </div>
-
-            <div className="aj-indicator-heading">
-              <Layers3 size={20} aria-hidden="true" />
-              <span>INDICATORS</span>
-            </div>
-
-            <div className="aj-indicators">
-              <div className="aj-indicator-row">
-                {indicatorControl("ajspotsniper", "AJSpotSniper", "#4ade80", () => setShowIndicatorSettings("ajspotsniper"))}
-                {indicatorControl("ajindicator", "AJIndicator", "#4ade80", () => setShowAJSettings(true))}
-                {indicatorControl("supertrend", "SuperTrend", "#22c55e", () => setShowIndicatorSettings("supertrend"))}
-              </div>
-              <div className="aj-indicator-row">
-                {indicatorControl("adx", "ADX", "#f59e0b", () => setShowIndicatorSettings("adx"))}
-                {indicatorControl("ema921", "EMA 9/21", "#f59e0b", () => setShowIndicatorSettings("ema"))}
-                {indicatorControl("rsi", "RSI", "#f59e0b", () => setShowIndicatorSettings("rsi"))}
-              </div>
-            </div>
-            </div>
-            {/* ================================================
+                      <div className="aj-indicator-row">
+                        {indicatorControl("adx", "ADX", "#f59e0b", () => setShowIndicatorSettings("adx"))}
+                        {indicatorControl("ema921", "EMA 9/21", "#f59e0b", () => setShowIndicatorSettings("ema"))}
+                        {indicatorControl("rsi", "RSI", "#f59e0b", () => setShowIndicatorSettings("rsi"))}
+                      </div>
+                    </div>
+                  </div>
+                  {/* ================================================
                 EMBEDDED LIVE CHART
                 Reuses the existing ChartWindow and selected
                 canonical broker instrument.
                 ================================================ */}
-            <div
-              className="aj-home-chart aj-live-signals-embedded-chart"
-              style={{
-                marginTop: 0, marginBottom: 18,
-                padding: 0,
-                borderRadius: 12,
-                border: "1px solid var(--border-primary)",
-                background: "var(--bg-panel)",
-                minWidth: 0,
-                overflow: "hidden",
-              }}
-            >
-
-              {selectedInstrument ? (
-                <div
-                  style={{
-                    height: 520, minHeight: 520, maxHeight: 520, flex: "0 0 520px", display: "flex", flexDirection: "column", width: "100%",
-                    minWidth: 0,
-                    overflow: "hidden",
-                    borderRadius: 0,
-                  }}
-                >
-                  <Suspense fallback={<div role="status" style={{ width: "100%", height: 520, display: "grid", placeItems: "center" }}>Loading chart…</div>}>
-                    <LazyChartWindow
-                    chartId="aj-algo-home-chart"
-                    themeOverride={algoHomeTheme}
-                    symbol={
-                      selectedInstrument.symbol ||
-                      selectedInstrument.tradingSymbol ||
-                      ""
-                    }
-                    displayName={selectedLabel}
-                    datasource={FEED_DATASOURCES[feed]}
-                    timeframe={chartTimeframe}
-                    chartStyle={chartStyle}
-                    indicators={{
-                      ema: false,
-                      ema9: algoIndicators.ema921,
-                      ema21: algoIndicators.ema921,
-                      vwap: true,
-                      rsi: algoIndicators.rsi,
-                      atr: false,
-                      adx: algoIndicators.adx,
-                      ajindicator: algoIndicators.ajindicator,
-                      ajspotsniper: algoIndicators.ajspotsniper,
-                      supertrend: algoIndicators.supertrend,
+                  <div
+                    className="aj-home-chart aj-live-signals-embedded-chart"
+                    style={{
+                      marginTop: 0, marginBottom: 18,
+                      padding: 0,
+                      borderRadius: 12,
+                      border: "1px solid var(--border-primary)",
+                      background: "var(--bg-panel)",
+                      minWidth: 0,
+                      overflow: "hidden",
                     }}
-                    exchange={selectedInstrument.exchange}
-                    feedSource={feed}
-                    underlying={selectedInstrument.underlying}
-                    expiry={selectedInstrument.expiry}
-                    strike={
-                      typeof selectedInstrument.strike === "number"
-                        ? selectedInstrument.strike
-                        : Number(selectedInstrument.strike) || undefined
-                    }
-                    optionType={selectedInstrument.optionType}
-                    signalPublisher={{
-                      broker: feed,
-                      accountKey: "primary",
-                      exchange: executionExchange(selectedInstrument.exchange, Boolean(selectedInstrument.optionType), selectedInstrument.underlying),
-                      brokerSymbol: String(selectedInstrument.tradingSymbol || selectedInstrument.symbol || ""),
-                      instrumentId: String(selectedInstrument.instrumentId || selectedInstrument.tokenIdentifier || selectedInstrument.securityId || selectedInstrument.fyToken || selectedInstrument.token || ""),
-                      lotSize: Number.isFinite(Number(selectedInstrument.lotSize)) ? Number(selectedInstrument.lotSize) : undefined,
-                      tickSize: Number.isFinite(Number(selectedInstrument.tickSize)) ? Number(selectedInstrument.tickSize) : undefined,
-                      userConfig: tradeRiskConfig || undefined,
-                      manualProposalSubmission: true,
-                      tradeMode: paperTradingEnabled ? "paper" : quickTradeEnabled ? "quick" : null,
-                      product: tradeSetupForm.product,
-                      tradable: !String(selectedInstrument.instrumentType || selectedInstrument.type || "").toUpperCase().includes("INDEX"),
-                    }}
-                    isActive={true}
-                    onActivate={() => {}}
+                  >
 
-                    // AJ_ALGOHOME_INSTITUTIONAL_DASHBOARD_TOGGLE_V1
-                    institutionalDashboardEnabled={algoInstitutionalDashboardEnabled}
-                    onInstitutionalDashboardChange={setAlgoInstitutionalDashboardEnabled}
+                    {selectedInstrument ? (
+                      <div
+                        style={{
+                          height: 520, minHeight: 520, maxHeight: 520, flex: "0 0 520px", display: "flex", flexDirection: "column", width: "100%",
+                          minWidth: 0,
+                          overflow: "hidden",
+                          borderRadius: 0,
+                        }}
+                      >
+                        <Suspense fallback={<div role="status" style={{ width: "100%", height: 520, display: "grid", placeItems: "center" }}>Loading chart…</div>}>
+                          <LazyChartWindow
+                            chartId="aj-algo-home-chart"
+                            themeOverride={algoHomeTheme}
+                            symbol={
+                              selectedInstrument.symbol ||
+                              selectedInstrument.tradingSymbol ||
+                              ""
+                            }
+                            displayName={selectedLabel}
+                            datasource={FEED_DATASOURCES[feed]}
+                            timeframe={chartTimeframe}
+                            chartStyle={chartStyle}
+                            indicators={{
+                              ema: false,
+                              ema9: algoIndicators.ema921,
+                              ema21: algoIndicators.ema921,
+                              vwap: true,
+                              rsi: algoIndicators.rsi,
+                              atr: false,
+                              adx: algoIndicators.adx,
+                              ajindicator: algoIndicators.ajindicator,
+                              ajspotsniper: algoIndicators.ajspotsniper,
+                              supertrend: algoIndicators.supertrend,
+                            }}
+                            exchange={selectedInstrument.exchange}
+                            feedSource={feed}
+                            underlying={selectedInstrument.underlying}
+                            expiry={selectedInstrument.expiry}
+                            strike={
+                              typeof selectedInstrument.strike === "number"
+                                ? selectedInstrument.strike
+                                : Number(selectedInstrument.strike) || undefined
+                            }
+                            optionType={selectedInstrument.optionType}
+                            signalPublisher={{
+                              broker: feed,
+                              accountKey: "primary",
+                              exchange: executionExchange(selectedInstrument.exchange, Boolean(selectedInstrument.optionType), selectedInstrument.underlying),
+                              brokerSymbol: String(selectedInstrument.tradingSymbol || selectedInstrument.symbol || ""),
+                              instrumentId: String(selectedInstrument.instrumentId || selectedInstrument.tokenIdentifier || selectedInstrument.securityId || selectedInstrument.fyToken || selectedInstrument.token || ""),
+                              lotSize: Number.isFinite(Number(selectedInstrument.lotSize)) ? Number(selectedInstrument.lotSize) : undefined,
+                              tickSize: Number.isFinite(Number(selectedInstrument.tickSize)) ? Number(selectedInstrument.tickSize) : undefined,
+                              userConfig: tradeRiskConfig || undefined,
+                              manualProposalSubmission: true,
+                              tradeMode: paperTradingEnabled ? "paper" : quickTradeEnabled ? "quick" : null,
+                              product: tradeSetupForm.product,
+                              tradable: !String(selectedInstrument.instrumentType || selectedInstrument.type || "").toUpperCase().includes("INDEX"),
+                            }}
+                            isActive={true}
+                            onActivate={() => { }}
 
-                    candleColors={algoCandleColors}
+                            institutionalDashboardEnabled={algoInstitutionalDashboardEnabled}
+                            onInstitutionalDashboardChange={setAlgoInstitutionalDashboardEnabled}
 
-                    onCandleColorsChange={handleAlgoCandleColorsChange}
+                            candleColors={algoCandleColors}
 
-                    backgroundColor={algoHomeTheme === "light" ? "#ffffff" : algoChartBackgroundColor}
+                            onCandleColorsChange={handleAlgoCandleColorsChange}
 
-                    onBackgroundColorChange={handleAlgoChartBackgroundChange}
-                    onIndicatorSnapshot={setIndicatorSnapshots}
-                    />
-                  </Suspense>
+                            backgroundColor={algoHomeTheme === "light" ? "#ffffff" : algoChartBackgroundColor}
+
+                            onBackgroundColorChange={handleAlgoChartBackgroundChange}
+                            onIndicatorSnapshot={setIndicatorSnapshots}
+                          />
+                        </Suspense>
+                      </div>
+                    ) : (
+                      <div
+                        style={{
+                          height: 520, minHeight: 520, maxHeight: 520, display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          textAlign: "center",
+                          padding: 20,
+                          borderRadius: 9,
+                          border: "1px dashed rgba(148,163,184,.20)",
+                          color: "#8190a8",
+                          fontSize: 11,
+                          lineHeight: 1.7,
+                        }}
+                      >
+                        Select an instrument using the broker search above.
+                        <br />
+                        The existing chart will load here.
+                      </div>
+                    )}
+                  </div>
+
                 </div>
-              ) : (
-                <div
-                  style={{
-                    height: 520, minHeight: 520, maxHeight: 520, display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    textAlign: "center",
-                    padding: 20,
-                    borderRadius: 9,
-                    border: "1px dashed rgba(148,163,184,.20)",
-                    color: "#8190a8",
-                    fontSize: 11,
-                    lineHeight: 1.7,
-                  }}
-                >
-                  Select an instrument using the broker search above.
-                  <br />
-                  The existing chart will load here.
-                </div>
-              )}
-            </div>
 
-
-          </div>
-
-          {/* ==================================================
+                {/* ==================================================
               OPTION EXECUTION
               Instrument search and canonical metadata live here.
               ================================================== */}
 
-          <div className="aj-execution-stack">
+                <div className="aj-execution-stack">
 
-<div className="aj-panel aj-card aj-option-execution-card">
+                  <div className="aj-panel aj-card aj-option-execution-card">
 
-            <div className="aj-card-header">
+                    <div className="aj-card-header">
 
-              <div>
-                <h2 className="aj-card-title">
-                  Option Executions
-                </h2>
+                      <div>
+                        <h2 className="aj-card-title">
+                          Option Executions
+                        </h2>
 
-                <div className="aj-card-subtitle">
-                  {FEED_LABELS[feed]} · Signal driven
-                  execution plan
+                        <div className="aj-card-subtitle">
+                          {FEED_LABELS[feed]} · Signal driven
+                          execution plan
+                        </div>
+                      </div>
+
+                      <Target
+                        size={19}
+                        color="#60a5fa"
+                      />
+
+                    </div>
+
+                    <div className="aj-execution-overview">
+                      <div className="aj-option-summary">
+                        <div className="aj-option-field">
+                          <span>Underlying</span>
+                          <strong>{selectedUnderlying}</strong>
+                        </div>
+                        <div className="aj-option-field">
+                          <span>Signal</span>
+                          <strong className={previewDirection === "LONG" ? "aj-positive" : previewDirection === "SHORT" ? "aj-negative" : "aj-pending"}>
+                            {previewDirection}
+                          </strong>
+                        </div>
+                        <div className="aj-option-field">
+                          <span>Option Type</span>
+                          <strong>{previewOptionType === "CE" ? "CALL · CE" : previewOptionType === "PE" ? "PUT · PE" : "—"}</strong>
+                        </div>
+                        <div className="aj-option-field">
+                          <span>Strike</span>
+                          <strong>{previewStrike === null ? "—" : previewPrice(previewStrike)}</strong>
+                        </div>
+                        <div className="aj-option-field">
+                          <span>Expiry</span>
+                          <strong>{previewExpiry}</strong>
+                        </div>
+                        <div className="aj-option-field">
+                          <span>Quantity</span>
+                          <div className="aj-quantity-control" aria-label="Adjust lot count">
+                            <button type="button" aria-label="Remove one lot" disabled={lotSize === null || quantityLots <= 1} onClick={() => setQuantityLots(value => Math.max(1, value - 1))}><Minus size={12} /></button>
+                            <strong>{lotSize === null ? "—" : quantityLots}</strong>
+                            <button type="button" aria-label="Add one lot" disabled={lotSize === null} onClick={() => setQuantityLots(value => value + 1)}><Plus size={12} /></button>
+                            <small>{lotSize === null ? "lot size n/a" : quantityLots === 1 ? `1 lot = ${lotSize} qty` : `${quantityLots} lots = ${optionQuantity} qty`}</small>
+                          </div>
+                        </div>
+                        <div className="aj-option-field">
+                          <span>Entry</span>
+                          <strong>{previewPrice(previewEntry)}</strong>
+                        </div>
+                        <div className="aj-option-field">
+                          <span>Entry Status</span>
+                          <strong className={entryConfirmed ? "aj-positive" : "aj-pending"}>
+                            {previewEntryStatus}
+                          </strong>
+                        </div>
+                      </div>
+
+                      <section className="aj-mentor-preview aj-spot-mentor-grid" aria-label="AJ Spot Mentor preview">
+                        <div className="aj-mentor-preview-head">
+                          <div className="aj-mentor-title">🧠 AJ Spot Mentor</div>
+                        </div>
+
+                        <div className="aj-spot-mentor-grid-body">
+                          <div className="aj-spot-mentor-cell mood">
+                            <span>Market Mood</span>
+                            <strong>{mentor?.marketMood && mentor.marketMood !== "-" ? mentor.marketMood : "WAITING FOR MENTOR DATA"}</strong>
+                          </div>
+                          <div className="aj-spot-mentor-cell advice right">
+                            <span>Mentor Advice</span>
+                            <strong>{mentor?.mentorAdvice && mentor.mentorAdvice !== "-" ? mentor.mentorAdvice : "WAITING FOR BREAKOUT"}</strong>
+                          </div>
+
+                          <div className="aj-spot-mentor-cell strike-ce">
+                            <span>Best CE Strike</span>
+                            <strong>{mentor?.bestCE && mentor.bestCE !== "-" ? mentor.bestCE : "—"}</strong>
+                          </div>
+                          <div className="aj-spot-mentor-cell strike-pe right">
+                            <span>Best PE Strike</span>
+                            <strong>{mentor?.bestPE && mentor.bestPE !== "-" ? mentor.bestPE : "—"}</strong>
+                          </div>
+
+                          <div className="aj-spot-mentor-cell metric">
+                            <span>Spot</span>
+                            <strong>{mentor?.spotPrice ? previewPrice(mentor.spotPrice) : "—"}</strong>
+                          </div>
+                          <div className="aj-spot-mentor-cell metric right">
+                            <span>Step</span>
+                            <strong>{mentor?.strikeStep || "—"}</strong>
+                          </div>
+
+                          <div className="aj-spot-mentor-cell timeframe">
+                            <span>Zone Timeframe</span>
+                            <strong>{mentor?.timeframeRule || "Mentor timeframe pending"}</strong>
+                          </div>
+                          <div className="aj-spot-mentor-cell expiry right">
+                            <span>Expiry</span>
+                            <strong>{previewExpiry}</strong>
+                          </div>
+                        </div>
+                      </section>
+                    </div>
+
+                    {/* Execution actions are grouped with the setup generator below. */}
+
+                    {}
+                    {}
+                    <div className="aj-market-analysis-direction" aria-live="polite">
+                      <div className="aj-market-direction-main">
+                        {<button
+                          type="button"
+                          aria-label="Run NIFTY 50 market sentiment analysis"
+                          aria-busy={marketAnalysisBusy}
+                          disabled={marketAnalysisBusy}
+                          onClick={async () => {
+                            if (marketAnalysisBusy) return;
+                            const analysisMode = offSessionAnalysisModeRef.current;
+                            let responseCode = "";
+                            setMarketAnalysisBusy(true);
+                            setMarketAnalysisError("");
+                            setMarketAnalysisResult(null);
+
+                            setMarketAnalysisDiagnostics([{
+                              at: new Date().toISOString(),
+                              level: "info",
+                              stage: "client.request",
+                              message: "Market Analysis button clicked.",
+                              details: {
+                                selectedSearchText: String(searchText ?? "").trim().slice(0, 120) || null,
+                                preset: "NIFTY 50 Market Sentiment",
+                              },
+                            }]);
+
+                            try {
+                              let response = await fetch("/api/market-analysis/run", {
+                                method: "POST",
+                                credentials: "include",
+                                cache: "no-store",
+                                headers: {
+                                  "Content-Type": "application/json",
+                                  Accept: "application/json",
+                                },
+                                body: JSON.stringify({
+                                  selectedSymbol: (selectedInstrument ? instrumentLabel(selectedInstrument) : "NIFTY 50").slice(0, 120),
+                                  analysisMode,
+                                  niftyNearestExpiry,
+                                }),
+                              });
+
+                              let payload = await response.json().catch(() => null);
+                              responseCode = String(payload?.code ?? "");
+
+                              if (responseCode === "OFF_SESSION_ANALYSIS_REQUIRED") {
+                                setShowOffSessionAnalysisPrompt(true);
+                                setMarketAnalysisDiagnostics(previous => [...previous, {
+                                  at: new Date().toISOString(),
+                                  level: "info",
+                                  stage: "market_data.off_session_choice_required",
+                                  message: "The market is closed. Choose pre-market or post-market analysis to continue.",
+                                  details: { endpoint: "/api/market-analysis/run" },
+                                }].slice(-60));
+                                return;
+                              }
+
+                              if (response.ok && payload?.requiresBrowserAI === true) {
+                                const prepared = payload;
+                                let rawOutput = "";
+                                try {
+                                  rawOutput = await puterChat(String(prepared.prompt || ""), String(prepared.model || "gpt-6-luna"));
+                                } catch (puterError) {
+                                  const message = puterError instanceof Error ? puterError.message : "Puter browser request failed.";
+                                  response = await fetch("/api/market-analysis/puter-result", {
+                                    method: "POST", credentials: "include", cache: "no-store",
+                                    headers: { "Content-Type": "application/json", Accept: "application/json" },
+                                    body: JSON.stringify({ analysisToken: prepared.analysisToken, error: message }),
+                                  });
+                                  payload = await response.json().catch(() => null);
+                                }
+                                if (rawOutput) {
+                                  response = await fetch("/api/market-analysis/puter-result", {
+                                    method: "POST", credentials: "include", cache: "no-store",
+                                    headers: { "Content-Type": "application/json", Accept: "application/json" },
+                                    body: JSON.stringify({ analysisToken: prepared.analysisToken, rawOutput }),
+                                  });
+                                  payload = await response.json().catch(() => null);
+                                }
+                              }
+
+                              if (Array.isArray(payload?.diagnostics)) {
+                                const responseProvider = typeof payload.provider === "string" ? payload.provider : "";
+                                const responseModel = typeof payload.model === "string" ? payload.model : "";
+                                const responseDiagnostics = (payload.diagnostics as MarketAnalysisDiagnostic[]).map(event =>
+                                  event.stage === "analysis.completed"
+                                    ? { ...event, details: { ...(event.details ?? {}), provider: event.details?.provider || responseProvider, model: event.details?.model || responseModel } }
+                                    : event
+                                );
+                                setMarketAnalysisDiagnostics(previous => {
+                                  const startEvent = previous.find(event => event.stage === "client.request");
+                                  return [...(startEvent ? [startEvent] : []), ...responseDiagnostics];
+                                });
+                              }
+
+                              if (!response.ok || !payload?.success) {
+                                throw new Error(payload?.error || "Market analysis request failed.");
+                              }
+
+                              setMarketAnalysisResult(payload as MarketAnalysisPayload);
+                            } catch (error) {
+                              const message = error instanceof Error ? error.message : "Market analysis failed.";
+                              if (responseCode === "OFF_SESSION_ANALYSIS_REQUIRED") return;
+                              setMarketAnalysisResult(null);
+                              setMarketAnalysisError(message);
+
+                              setMarketAnalysisDiagnostics(previous => [...previous, {
+                                at: new Date().toISOString(),
+                                level: "error",
+                                stage: "client.error",
+                                message,
+                                details: {
+                                  selectedSearchText: String(searchText ?? "").trim().slice(0, 120) || null,
+                                  endpoint: "/api/market-analysis/run",
+                                },
+                              }].slice(-60));
+                            } finally {
+                              setMarketAnalysisBusy(false);
+                              if (responseCode !== "OFF_SESSION_ANALYSIS_REQUIRED") {
+                                offSessionAnalysisModeRef.current = null;
+                              }
+                            }
+                          }}
+                          id="aj-market-analysis-run"
+                          className="aj-card-title"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 8,
+                            margin: 0,
+                            padding: "10px 14px",
+                            borderRadius: 9,
+                            border: `1px solid ${algoHomeTheme === "light" ? "#2563eb" : "rgba(59,130,246,.55)"}`,
+                            background: algoHomeTheme === "light" ? "#e8eef8" : "rgba(37,99,235,.16)",
+                            color: algoHomeTheme === "light" ? "#1d4ed8" : "#bfdbfe",
+                            fontSize: 14,
+                            fontWeight: 800,
+                            cursor: marketAnalysisBusy ? "wait" : "pointer",
+                            opacity: marketAnalysisBusy ? 0.75 : 1,
+                            fontFamily: "inherit"
+                          }}
+                        >
+                          {marketAnalysisBusy ? "Analyzing market…" : <><TrendingUp size={16} /> Market Analysis</>}
+                        </button>}
+                        <div className="aj-eyebrow">MARKET ANALYSIS DIRECTION</div>
+                        <div
+                          className={`aj-market-direction-signal ${marketAnalysisError && !marketAnalysisResult && !marketAnalysisBusy ? "is-unavailable" : ""}`}
+                          style={{
+                            color: marketAnalysisResult?.sentiment === "POSITIVE"
+                              ? "#16a34a"
+                              : marketAnalysisResult?.sentiment === "NEGATIVE"
+                                ? "#dc2626"
+                                : algoHomeTheme === "light" ? "#102A56" : "#e2e8f0"
+                          }}
+                        >
+                          {marketAnalysisBusy
+                            ? <><Circle size={20} /><span>ANALYZING MARKET…</span></>
+                            : marketAnalysisResult?.sentiment === "POSITIVE"
+                              ? <><TrendingUp size={22} strokeWidth={2.5} /><span>BUY SIGNAL</span></>
+                              : marketAnalysisResult?.sentiment === "NEGATIVE"
+                                ? <><ArrowDownRight size={22} strokeWidth={2.5} /><span>SELL SIGNAL</span></>
+                                : marketAnalysisResult
+                                  ? <><Circle size={15} /><span>NEUTRAL · NO TRADE</span></>
+                                  : <><Circle size={15} /><span>{marketAnalysisError ? "ANALYSIS UNAVAILABLE" : "WAITING FOR ANALYSIS"}</span></>}
+                        </div>
+                      </div>
+
+                      <div className="aj-market-direction-details">
+                        <div className="aj-market-direction-row">
+                          <span>Direction</span>
+                          <strong
+                            style={{
+                              color: marketAnalysisResult?.sentiment === "POSITIVE"
+                                ? "#16a34a"
+                                : marketAnalysisResult?.sentiment === "NEGATIVE"
+                                  ? "#dc2626"
+                                  : algoHomeTheme === "light" ? "#102A56" : "#e2e8f0"
+                            }}
+                          >
+                            {marketAnalysisResult?.sentiment === "POSITIVE"
+                              ? "BULLISH · CALL"
+                              : marketAnalysisResult?.sentiment === "NEGATIVE"
+                                ? "BEARISH · PUT"
+                                : marketAnalysisResult
+                                  ? "NEUTRAL"
+                                  : "NOT AVAILABLE"}
+                          </strong>
+                        </div>
+                        <div className="aj-market-direction-reason" style={{ color: algoHomeTheme === "light" ? "#102A56" : "#cbd5e1", opacity: 1 }}>
+                          {marketAnalysisBusy
+                            ? "Market analysis is running."
+                            : marketAnalysisResult?.reason || marketAnalysisError || "Run Market Analysis to determine the final direction."}
+                        </div>
+                        <div className="aj-market-direction-note" style={{ color: algoHomeTheme === "light" ? "#526987" : "#8190a8", opacity: 1 }}>
+                          This direction follows the real Market Analysis result. It does not submit an order.
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="aj-execution-lower-grid">
+                      <div className="aj-pipeline-card">
+                        <div className="aj-eyebrow">EXECUTION PIPELINE</div>
+                        <div className="aj-pipeline-steps">
+                          {[
+                            ["01", "Signal", lifecycleState, "#4ade80"],
+                            ["02", "Option", selectedIsOption ? selectedLabel : previewStrike !== null ? "Mentor strike" : "Waiting", selectedIsOption || previewStrike !== null ? "#4ade80" : "#94a3b8"],
+                            ["03", "Order", paperTradingEnabled ? "Paper order" : quickTradeEnabled ? "Quick Trade" : "Disabled", paperTradingEnabled ? "#67e8f9" : quickTradeEnabled ? "#16a34a" : "#94a3b8"],
+                            ["04", "Filled", paperTradingEnabled ? "Simulated" : quickTradeEnabled ? "Live mode" : "Disabled", paperTradingEnabled ? "#67e8f9" : quickTradeEnabled ? "#16a34a" : "#94a3b8"],
+                          ].map(([step, label, value, color]) => (
+                            <div className="aj-pipeline-step" key={String(step)}>
+                              <span className="aj-pipeline-number">{step}</span>
+                              <span className="aj-pipeline-label">{label}</span>
+                              <strong
+                                style={{
+                                  color: String(color),
+                                  ...(label === "Option" && selectedIsOption
+                                    ? { maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }
+                                    : {}),
+                                }}
+                                title={label === "Option" && selectedIsOption ? selectedLabel : undefined}
+                              >{value}</strong>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="aj-lifecycle-inline">
+                          <div className="aj-eyebrow">SIGNAL LIFECYCLE</div>
+                          <div className="aj-lifecycle-track">
+                            {[
+                              ["Signal", "DETECTED", true],
+                              ["Entry", "WAITING", false],
+                              ["Position", "PENDING", false],
+                              ["Targets", "PENDING", false],
+                              ["Exit", "PENDING", false],
+                            ].map(([label, state, active]) => (
+                              <div className="aj-lifecycle-stage" key={String(label)}>
+                                <span className={`aj-lifecycle-marker ${active ? "is-active" : ""}`}>
+                                  {active ? "✓" : "○"}
+                                </span>
+                                <span className="aj-lifecycle-label">{label}</span>
+                                <strong className={active ? "is-active" : ""}>{state}</strong>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="aj-targets-card">
+                        <div className="aj-eyebrow">TARGETS & RISK</div>
+                        <div className="aj-targets aj-targets-compact aj-targets-ladder">
+                          <div className={`aj-target ${previewTargets.tp3Hit ? "hit" : "wait"}`}>
+                            <span className="aj-target-name"><span className={`aj-target-check ${previewTargets.tp3Hit ? "is-hit" : ""}`}>✓</span>TP3 · {previewPrice(previewTargets.tp3)}</span><span>{previewTargets.tp3Hit ? "✓ HIT" : "WAITING"}</span>
+                          </div>
+                          <div className="aj-target wait aj-target-step">
+                            <span className="aj-target-name"><span className={`aj-target-check ${previewTargets.tp2Hit ? "is-hit" : ""}`}>✓</span>TP2 · {previewPrice(previewTargets.tp2)}</span><span>{previewTargets.tp2Hit ? "✓ HIT" : "WAITING"}</span>
+                          </div>
+                          <div className={`aj-target ${previewTargets.tp1Hit ? "hit" : "wait"} aj-target-step`}>
+                            <span className="aj-target-name"><span className={`aj-target-check ${previewTargets.tp1Hit ? "is-hit" : ""}`}>✓</span>TP1 · {previewPrice(previewTargets.tp1)}</span><span>{previewTargets.tp1Hit ? "✓ HIT" : "WAITING"}</span>
+                          </div>
+                          <div className="aj-target stop">
+                            <span>Stop Loss · {previewPrice(previewStop)}</span><span>{previewStop !== null && previewStop !== undefined ? "INDICATOR LEVEL" : "—"}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Trade Setup Generator from Market Analysis */}
+
                 </div>
-              </div>
 
-              <Target
-                size={19}
-                color="#60a5fa"
-              />
+              </section>
 
-            </div>
+              {}
+              {}
+              <div
+                className="aj-panel aj-card aj-signal-breakdown-card"
+                style={{
+                  minWidth: 0,
 
-            <div className="aj-execution-overview">
-            <div className="aj-option-summary">
-              <div className="aj-option-field">
-                <span>Underlying</span>
-                <strong>{selectedUnderlying}</strong>
-              </div>
-              <div className="aj-option-field">
-                <span>Signal</span>
-                <strong className={previewDirection === "LONG" ? "aj-positive" : previewDirection === "SHORT" ? "aj-negative" : "aj-pending"}>
-                  {previewDirection}
-                </strong>
-              </div>
-              <div className="aj-option-field">
-                <span>Option Type</span>
-                <strong>{previewOptionType === "CE" ? "CALL · CE" : previewOptionType === "PE" ? "PUT · PE" : "—"}</strong>
-              </div>
-              <div className="aj-option-field">
-                <span>Strike</span>
-                <strong>{previewStrike === null ? "—" : previewPrice(previewStrike)}</strong>
-              </div>
-              <div className="aj-option-field">
-                <span>Expiry</span>
-                <strong>{previewExpiry}</strong>
-              </div>
-              <div className="aj-option-field">
-                <span>Quantity</span>
-                <div className="aj-quantity-control" aria-label="Adjust lot count">
-                  <button type="button" aria-label="Remove one lot" disabled={lotSize === null || quantityLots <= 1} onClick={() => setQuantityLots(value => Math.max(1, value - 1))}><Minus size={12} /></button>
-                  <strong>{lotSize === null ? "—" : quantityLots}</strong>
-                  <button type="button" aria-label="Add one lot" disabled={lotSize === null} onClick={() => setQuantityLots(value => value + 1)}><Plus size={12} /></button>
-                  <small>{lotSize === null ? "lot size n/a" : quantityLots === 1 ? `1 lot = ${lotSize} qty` : `${quantityLots} lots = ${optionQuantity} qty`}</small>
-                </div>
-              </div>
-              <div className="aj-option-field">
-                <span>Entry</span>
-                <strong>{previewPrice(previewEntry)}</strong>
-              </div>
-              <div className="aj-option-field">
-                <span>Entry Status</span>
-                <strong className={entryConfirmed ? "aj-positive" : "aj-pending"}>
-                  {previewEntryStatus}
-                </strong>
-              </div>
-            </div>
-
-            <section className="aj-mentor-preview aj-spot-mentor-grid" aria-label="AJ Spot Mentor preview">
-              <div className="aj-mentor-preview-head">
-                <div className="aj-mentor-title">🧠 AJ Spot Mentor</div>
-              </div>
-
-              <div className="aj-spot-mentor-grid-body">
-                <div className="aj-spot-mentor-cell mood">
-                  <span>Market Mood</span>
-                  <strong>{mentor?.marketMood && mentor.marketMood !== "-" ? mentor.marketMood : "WAITING FOR MENTOR DATA"}</strong>
-                </div>
-                <div className="aj-spot-mentor-cell advice right">
-                  <span>Mentor Advice</span>
-                  <strong>{mentor?.mentorAdvice && mentor.mentorAdvice !== "-" ? mentor.mentorAdvice : "WAITING FOR BREAKOUT"}</strong>
-                </div>
-
-                <div className="aj-spot-mentor-cell strike-ce">
-                  <span>Best CE Strike</span>
-                  <strong>{mentor?.bestCE && mentor.bestCE !== "-" ? mentor.bestCE : "—"}</strong>
-                </div>
-                <div className="aj-spot-mentor-cell strike-pe right">
-                  <span>Best PE Strike</span>
-                  <strong>{mentor?.bestPE && mentor.bestPE !== "-" ? mentor.bestPE : "—"}</strong>
-                </div>
-
-                <div className="aj-spot-mentor-cell metric">
-                  <span>Spot</span>
-                  <strong>{mentor?.spotPrice ? previewPrice(mentor.spotPrice) : "—"}</strong>
-                </div>
-                <div className="aj-spot-mentor-cell metric right">
-                  <span>Step</span>
-                  <strong>{mentor?.strikeStep || "—"}</strong>
-                </div>
-
-                <div className="aj-spot-mentor-cell timeframe">
-                  <span>Zone Timeframe</span>
-                  <strong>{mentor?.timeframeRule || "Mentor timeframe pending"}</strong>
-                </div>
-                <div className="aj-spot-mentor-cell expiry right">
-                  <span>Expiry</span>
-                  <strong>{previewExpiry}</strong>
-                </div>
-              </div>
-            </section>
-            </div>
-
-            {/* Execution actions are grouped with the setup generator below. */}
-
-            {/* AJ_MARKET_ANALYSIS_DIRECTION_PATCH_V5 */}
-            {/* AJ_MARKET_ANALYSIS_DIRECTION_LAYOUT_V6 */}
-            <div className="aj-market-analysis-direction" aria-live="polite">
-              <div className="aj-market-direction-main">
-                {  <button
-    type="button"
-    aria-label="Run NIFTY 50 market sentiment analysis"
-    aria-busy={marketAnalysisBusy}
-    disabled={marketAnalysisBusy}
-    onClick={async () => {
-      if (marketAnalysisBusy) return;
-      const analysisMode = offSessionAnalysisModeRef.current;
-      let responseCode = "";
-      setMarketAnalysisBusy(true);
-      setMarketAnalysisError("");
-      setMarketAnalysisResult(null);
-
-      setMarketAnalysisDiagnostics([{ // AJ_MARKET_ANALYSIS_ROTATING_LOG_V1
-        at: new Date().toISOString(),
-        level: "info",
-        stage: "client.request",
-        message: "Market Analysis button clicked.",
-        details: {
-          selectedSearchText: String(searchText ?? "").trim().slice(0, 120) || null,
-          preset: "NIFTY 50 Market Sentiment",
-        },
-      }]);
-
-      try {
-        let response = await fetch("/api/market-analysis/run", {
-          method: "POST",
-          credentials: "include",
-          cache: "no-store",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify({
-            selectedSymbol: (selectedInstrument ? instrumentLabel(selectedInstrument) : "NIFTY 50").slice(0, 120),
-            analysisMode,
-            niftyNearestExpiry,
-          }), // AJ_MARKET_ANALYSIS_REQUEST_LOG_CONTEXT_V1
-        });
-
-        let payload = await response.json().catch(() => null);
-        responseCode = String(payload?.code ?? "");
-
-        if (responseCode === "OFF_SESSION_ANALYSIS_REQUIRED") {
-          setShowOffSessionAnalysisPrompt(true);
-          setMarketAnalysisDiagnostics(previous => [...previous, {
-            at: new Date().toISOString(),
-            level: "info",
-            stage: "market_data.off_session_choice_required",
-            message: "The market is closed. Choose pre-market or post-market analysis to continue.",
-            details: { endpoint: "/api/market-analysis/run" },
-          }].slice(-60));
-          return;
-        }
-
-        // AJ_PUTER_MARKET_ANALYSIS_CLIENT_V1
-        if (response.ok && payload?.requiresBrowserAI === true) {
-          const prepared = payload;
-          let rawOutput = "";
-          try {
-            rawOutput = await puterChat(String(prepared.prompt || ""), String(prepared.model || "gpt-6-luna"));
-          } catch (puterError) {
-            const message = puterError instanceof Error ? puterError.message : "Puter browser request failed.";
-            response = await fetch("/api/market-analysis/puter-result", {
-              method: "POST", credentials: "include", cache: "no-store",
-              headers: { "Content-Type": "application/json", Accept: "application/json" },
-              body: JSON.stringify({ analysisToken: prepared.analysisToken, error: message }),
-            });
-            payload = await response.json().catch(() => null);
-          }
-          if (rawOutput) {
-            response = await fetch("/api/market-analysis/puter-result", {
-              method: "POST", credentials: "include", cache: "no-store",
-              headers: { "Content-Type": "application/json", Accept: "application/json" },
-              body: JSON.stringify({ analysisToken: prepared.analysisToken, rawOutput }),
-            });
-            payload = await response.json().catch(() => null);
-          }
-        }
-
-        if (Array.isArray(payload?.diagnostics)) {
-          const responseProvider = typeof payload.provider === "string" ? payload.provider : "";
-          const responseModel = typeof payload.model === "string" ? payload.model : "";
-          const responseDiagnostics = (payload.diagnostics as MarketAnalysisDiagnostic[]).map(event =>
-            event.stage === "analysis.completed"
-              ? { ...event, details: { ...(event.details ?? {}), provider: event.details?.provider || responseProvider, model: event.details?.model || responseModel } }
-              : event
-          );
-          setMarketAnalysisDiagnostics(previous => { // AJ_MARKET_ANALYSIS_RESPONSE_LOG_MERGE_V1
-            const startEvent = previous.find(event => event.stage === "client.request");
-            return [...(startEvent ? [startEvent] : []), ...responseDiagnostics];
-          });
-        }
-
-        if (!response.ok || !payload?.success) {
-          throw new Error(payload?.error || "Market analysis request failed.");
-        }
-
-        setMarketAnalysisResult(payload as MarketAnalysisPayload);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "Market analysis failed.";
-        if (responseCode === "OFF_SESSION_ANALYSIS_REQUIRED") return;
-        setMarketAnalysisResult(null);
-        setMarketAnalysisError(message);
-
-        setMarketAnalysisDiagnostics(previous => [...previous, {
-          at: new Date().toISOString(),
-          level: "error",
-          stage: "client.error",
-          message,
-          details: {
-            selectedSearchText: String(searchText ?? "").trim().slice(0, 120) || null,
-            endpoint: "/api/market-analysis/run",
-          },
-        }].slice(-60));
-      } finally {
-        setMarketAnalysisBusy(false);
-        if (responseCode !== "OFF_SESSION_ANALYSIS_REQUIRED") {
-          offSessionAnalysisModeRef.current = null;
-        }
-      }
-    }}
-    id="aj-market-analysis-run"
-    className="aj-card-title"
-    style={{
-      display: "inline-flex",
-      alignItems: "center",
-      gap: 8,
-      margin: 0,
-      padding: "10px 14px",
-      borderRadius: 9,
-      border: `1px solid ${algoHomeTheme === "light" ? "#2563eb" : "rgba(59,130,246,.55)"}`,
-      background: algoHomeTheme === "light" ? "#e8eef8" : "rgba(37,99,235,.16)",
-      color: algoHomeTheme === "light" ? "#1d4ed8" : "#bfdbfe",
-      fontSize: 14,
-      fontWeight: 800,
-      cursor: marketAnalysisBusy ? "wait" : "pointer",
-      opacity: marketAnalysisBusy ? 0.75 : 1,
-      fontFamily: "inherit"
-    }}
-  >
-    {marketAnalysisBusy ? "Analyzing market…" : <><TrendingUp size={16} /> Market Analysis</>}
-  </button>}
-                <div className="aj-eyebrow">MARKET ANALYSIS DIRECTION</div>
+                  background: algoHomeTheme === "light" ? "#ffffff" : "rgba(9,15,29,.96)",
+                  border: `1px solid ${algoHomeTheme === "light" ? "#dce4ef" : "rgba(96,165,250,.16)"}`,
+                  color: algoHomeTheme === "light" ? "#172033" : "#e7edf7"
+                }}
+              >
                 <div
-                  className={`aj-market-direction-signal ${marketAnalysisError && !marketAnalysisResult && !marketAnalysisBusy ? "is-unavailable" : ""}`}
                   style={{
-                    color: marketAnalysisResult?.sentiment === "POSITIVE"
-                      ? "#16a34a"
-                      : marketAnalysisResult?.sentiment === "NEGATIVE"
-                        ? "#dc2626"
-                        : algoHomeTheme === "light" ? "#102A56" : "#e2e8f0"
+                    display: "flex",
+                    alignItems: "flex-start",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    flexWrap: "wrap",
+                    marginBottom: 13
                   }}
                 >
-                  {marketAnalysisBusy
-                    ? <><Circle size={20} /><span>ANALYZING MARKET…</span></>
-                    : marketAnalysisResult?.sentiment === "POSITIVE"
-                      ? <><TrendingUp size={22} strokeWidth={2.5} /><span>BUY SIGNAL</span></>
-                      : marketAnalysisResult?.sentiment === "NEGATIVE"
-                        ? <><ArrowDownRight size={22} strokeWidth={2.5} /><span>SELL SIGNAL</span></>
-                        : marketAnalysisResult
-                          ? <><Circle size={15} /><span>NEUTRAL · NO TRADE</span></>
-                          : <><Circle size={15} /><span>{marketAnalysisError ? "ANALYSIS UNAVAILABLE" : "WAITING FOR ANALYSIS"}</span></>}
-                </div>
-              </div>
-
-              <div className="aj-market-direction-details">
-                <div className="aj-market-direction-row">
-                  <span>Direction</span>
-                  <strong
+                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 850 }}>
+                    Signal Breakdown
+                  </h3>
+                  <span
                     style={{
-                      color: marketAnalysisResult?.sentiment === "POSITIVE"
-                        ? "#16a34a"
-                        : marketAnalysisResult?.sentiment === "NEGATIVE"
-                          ? "#dc2626"
-                          : algoHomeTheme === "light" ? "#102A56" : "#e2e8f0"
+                      padding: "4px 8px",
+                      borderRadius: 999,
+                      fontSize: 9,
+                      fontWeight: 850,
+                      letterSpacing: ".06em",
+                      color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8",
+                      background: algoHomeTheme === "light" ? "#f1f5f9" : "rgba(148,163,184,.10)",
+                      border: `1px solid ${algoHomeTheme === "light" ? "#e2e8f0" : "rgba(148,163,184,.14)"}`
                     }}
                   >
-                    {marketAnalysisResult?.sentiment === "POSITIVE"
-                      ? "BULLISH · CALL"
-                      : marketAnalysisResult?.sentiment === "NEGATIVE"
-                        ? "BEARISH · PUT"
-                        : marketAnalysisResult
-                          ? "NEUTRAL"
-                          : "NOT AVAILABLE"}
-                  </strong>
+                    {marketAnalysisBusy ? "ANALYZING" : marketAnalysisResult ? "AI RESULTS" : marketAnalysisError ? "DATA CHECK" : "READY TO ANALYZE"}
+                  </span>
+                  <p
+                    style={{
+                      flexBasis: "100%",
+                      margin: "-4px 0 0",
+                      color: algoHomeTheme === "light" ? "#64748b" : "#8190a8",
+                      fontSize: 11,
+                      lineHeight: 1.5
+                    }}
+                  >
+                    {marketAnalysisError || (marketAnalysisResult ? marketAnalysisResult.reason + " · " + marketAnalysisResult.dataStatus : "Click Market Analysis to fetch a verified market snapshot and AI sentiment. No sample values are presented as analysis.")}
+                  </p>
                 </div>
-                <div className="aj-market-direction-reason" style={{ color: algoHomeTheme === "light" ? "#102A56" : "#cbd5e1", opacity: 1 }}>
-                  {marketAnalysisBusy
-                    ? "Market analysis is running."
-                    : marketAnalysisResult?.reason || marketAnalysisError || "Run Market Analysis to determine the final direction."}
-                </div>
-                <div className="aj-market-direction-note" style={{ color: algoHomeTheme === "light" ? "#526987" : "#8190a8", opacity: 1 }}>
-                  This direction follows the real Market Analysis result. It does not submit an order.
-                </div>
-              </div>
-            </div>
 
-            <div className="aj-execution-lower-grid">
-              <div className="aj-pipeline-card">
-                <div className="aj-eyebrow">EXECUTION PIPELINE</div>
-                <div className="aj-pipeline-steps">
-                  {[
-                  ["01", "Signal", lifecycleState, "#4ade80"],
-                  ["02", "Option", selectedIsOption ? selectedLabel : previewStrike !== null ? "Mentor strike" : "Waiting", selectedIsOption || previewStrike !== null ? "#4ade80" : "#94a3b8"],
-                    ["03", "Order", paperTradingEnabled ? "Paper order" : quickTradeEnabled ? "Quick Trade" : "Disabled", paperTradingEnabled ? "#67e8f9" : quickTradeEnabled ? "#16a34a" : "#94a3b8"],
-                    ["04", "Filled", paperTradingEnabled ? "Simulated" : quickTradeEnabled ? "Live mode" : "Disabled", paperTradingEnabled ? "#67e8f9" : quickTradeEnabled ? "#16a34a" : "#94a3b8"],
-                  ].map(([step, label, value, color]) => (
-                    <div className="aj-pipeline-step" key={String(step)}>
-                      <span className="aj-pipeline-number">{step}</span>
-                      <span className="aj-pipeline-label">{label}</span>
-                      <strong
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(92px, 1fr))",
+                    gap: 9
+                  }}
+                >
+                  {(marketAnalysisResult?.breakdown ?? ([
+                    { label: "AI SENTIMENT", value: "NOT ANALYSED", tone: "neutral" },
+                    { label: "NIFTY 50", value: "No verified quote", tone: "plain" },
+                    { label: "GLOBAL CUES", value: "Not analysed", tone: "plain" },
+                    { label: "ASIAN CUES", value: "Not analysed", tone: "plain" },
+                    { label: "CRUDE OIL", value: "Not analysed", tone: "plain" },
+                    { label: "USD/INR", value: "Not analysed", tone: "plain" },
+                    { label: "GAP ANALYSIS", value: "Not analysed", tone: "plain" },
+                    { label: "DATA STATUS", value: "Awaiting analysis", tone: "plain" }
+                  ] as const)).map((item) => (
+                    <div
+                      key={item.label}
+                      title={`${item.label}: ${item.value}. Preview placeholder only.`}
+                      style={{
+                        minWidth: 0,
+                        minHeight: 34,
+                        padding: "6px 8px",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 6,
+                        textAlign: "center",
+                        borderRadius: 11,
+                        background: algoHomeTheme === "light" ? "#f1f5f9" : "rgba(148,163,184,.08)",
+                        border: `1px solid ${algoHomeTheme === "light" ? "#edf1f6" : "rgba(148,163,184,.06)"}`
+                      }}
+                    >
+                      <span
                         style={{
-                          color: String(color),
-                          ...(label === "Option" && selectedIsOption
-                            ? { maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }
-                            : {}),
+                          fontSize: 9,
+                          lineHeight: 1.3,
+                          fontWeight: 850,
+                          letterSpacing: ".035em",
+                          color: algoHomeTheme === "light" ? "#64748b" : "#8493aa"
                         }}
-                        title={label === "Option" && selectedIsOption ? selectedLabel : undefined}
-                      >{value}</strong>
+                      >
+                        {item.label}
+                      </span>
+
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          justifyContent: "center",
+                          alignItems: "center",
+                          maxWidth: "100%",
+                          padding: item.tone === "plain" ? "0" : "5px 10px",
+                          borderRadius: 999,
+                          fontSize: 11,
+                          fontWeight: item.tone === "plain" ? 500 : 750,
+                          overflowWrap: "anywhere",
+                          color: item.tone === "negative"
+                            ? (algoHomeTheme === "light" ? "#dc2626" : "#f87171")
+                            : (algoHomeTheme === "light" ? "#64748b" : "#aebbd0"),
+                          background: item.tone === "negative"
+                            ? (algoHomeTheme === "light" ? "#fff1f2" : "rgba(248,113,113,.09)")
+                            : "transparent"
+                        }}
+                      >
+                        {item.value}
+                      </span>
                     </div>
                   ))}
                 </div>
-                <div className="aj-lifecycle-inline">
-                  <div className="aj-eyebrow">SIGNAL LIFECYCLE</div>
-                  <div className="aj-lifecycle-track">
-                    {[
-                      ["Signal", "DETECTED", true],
-                      ["Entry", "WAITING", false],
-                      ["Position", "PENDING", false],
-                      ["Targets", "PENDING", false],
-                      ["Exit", "PENDING", false],
-                    ].map(([label, state, active]) => (
-                      <div className="aj-lifecycle-stage" key={String(label)}>
-                        <span className={`aj-lifecycle-marker ${active ? "is-active" : ""}`}>
-                          {active ? "✓" : "○"}
-                        </span>
-                        <span className="aj-lifecycle-label">{label}</span>
-                        <strong className={active ? "is-active" : ""}>{state}</strong>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+
               </div>
 
-              <div className="aj-targets-card">
-                <div className="aj-eyebrow">TARGETS & RISK</div>
-                <div className="aj-targets aj-targets-compact aj-targets-ladder">
-                  <div className={`aj-target ${previewTargets.tp3Hit ? "hit" : "wait"}`}>
-                    <span className="aj-target-name"><span className={`aj-target-check ${previewTargets.tp3Hit ? "is-hit" : ""}`}>✓</span>TP3 · {previewPrice(previewTargets.tp3)}</span><span>{previewTargets.tp3Hit ? "✓ HIT" : "WAITING"}</span>
-                  </div>
-<div className="aj-target wait aj-target-step">
-                    <span className="aj-target-name"><span className={`aj-target-check ${previewTargets.tp2Hit ? "is-hit" : ""}`}>✓</span>TP2 · {previewPrice(previewTargets.tp2)}</span><span>{previewTargets.tp2Hit ? "✓ HIT" : "WAITING"}</span>
-                  </div>
-<div className={`aj-target ${previewTargets.tp1Hit ? "hit" : "wait"} aj-target-step`}>
-                    <span className="aj-target-name"><span className={`aj-target-check ${previewTargets.tp1Hit ? "is-hit" : ""}`}>✓</span>TP1 · {previewPrice(previewTargets.tp1)}</span><span>{previewTargets.tp1Hit ? "✓ HIT" : "WAITING"}</span>
-                  </div>
-                  <div className="aj-target stop">
-                    <span>Stop Loss · {previewPrice(previewStop)}</span><span>{previewStop !== null && previewStop !== undefined ? "INDICATOR LEVEL" : "—"}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-</div>
-
-            {/* AJ_TRADE_SETUP_GENERATOR_V1 — Trade Setup Generator from Market Analysis */}
-            
-
-
-
-</div>
-
-
-
-</section>
-
-        {/* AJ_SIGNAL_BREAKDOWN_FULL_WIDTH_V2 */}
-{/* AJ_MARKET_ANALYSIS_BREAKDOWN_V1 */}
-          <div
-            className="aj-panel aj-card aj-signal-breakdown-card"
-            style={{
-              minWidth: 0,
-
-              background: algoHomeTheme === "light" ? "#ffffff" : "rgba(9,15,29,.96)",
-              border: `1px solid ${algoHomeTheme === "light" ? "#dce4ef" : "rgba(96,165,250,.16)"}`,
-              color: algoHomeTheme === "light" ? "#172033" : "#e7edf7"
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "flex-start",
-                justifyContent: "space-between",
-                gap: 12,
-                flexWrap: "wrap",
-                marginBottom: 13
-              }}
-            >
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 850 }}>
-                Signal Breakdown
-              </h3>
-              <span
+              {}
+              <section
+                data-aj-market-analysis-technical-log="true"
                 style={{
-                  padding: "4px 8px",
-                  borderRadius: 999,
-                  fontSize: 9,
-                  fontWeight: 850,
-                  letterSpacing: ".06em",
-                  color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8",
-                  background: algoHomeTheme === "light" ? "#f1f5f9" : "rgba(148,163,184,.10)",
-                  border: `1px solid ${algoHomeTheme === "light" ? "#e2e8f0" : "rgba(148,163,184,.14)"}`
-                }}
-              >
-                {marketAnalysisBusy ? "ANALYZING" : marketAnalysisResult ? "AI RESULTS" : marketAnalysisError ? "DATA CHECK" : "READY TO ANALYZE"}
-              </span>
-              <p
-                style={{
-                  flexBasis: "100%",
-                  margin: "-4px 0 0",
-                  color: algoHomeTheme === "light" ? "#64748b" : "#8190a8",
-                  fontSize: 11,
-                  lineHeight: 1.5
-                }}
-              >
-                {marketAnalysisError || (marketAnalysisResult ? marketAnalysisResult.reason + " · " + marketAnalysisResult.dataStatus : "Click Market Analysis to fetch a verified market snapshot and AI sentiment. No sample values are presented as analysis.")}
-              </p>
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(92px, 1fr))",
-                gap: 9
-              }}
-            >
-              {(marketAnalysisResult?.breakdown ?? ([
-                { label: "AI SENTIMENT", value: "NOT ANALYSED", tone: "neutral" },
-                { label: "NIFTY 50", value: "No verified quote", tone: "plain" },
-                { label: "GLOBAL CUES", value: "Not analysed", tone: "plain" },
-                { label: "ASIAN CUES", value: "Not analysed", tone: "plain" },
-                { label: "CRUDE OIL", value: "Not analysed", tone: "plain" },
-                { label: "USD/INR", value: "Not analysed", tone: "plain" },
-                { label: "GAP ANALYSIS", value: "Not analysed", tone: "plain" },
-                { label: "DATA STATUS", value: "Awaiting analysis", tone: "plain" }
-              ] as const)).map((item) => (
-                <div
-                  key={item.label}
-                  title={`${item.label}: ${item.value}. Preview placeholder only.`}
-                  style={{
-                    minWidth: 0,
-                    minHeight: 34,
-                    padding: "6px 8px",
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 6,
-                    textAlign: "center",
-                    borderRadius: 11,
-                    background: algoHomeTheme === "light" ? "#f1f5f9" : "rgba(148,163,184,.08)",
-                    border: `1px solid ${algoHomeTheme === "light" ? "#edf1f6" : "rgba(148,163,184,.06)"}`
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: 9,
-                      lineHeight: 1.3,
-                      fontWeight: 850,
-                      letterSpacing: ".035em",
-                      color: algoHomeTheme === "light" ? "#64748b" : "#8493aa"
-                    }}
-                  >
-                    {item.label}
-                  </span>
-
-                  <span
-                    style={{
-                      display: "inline-flex",
-                      justifyContent: "center",
-                      alignItems: "center",
-                      maxWidth: "100%",
-                      padding: item.tone === "plain" ? "0" : "5px 10px",
-                      borderRadius: 999,
-                      fontSize: 11,
-                      fontWeight: item.tone === "plain" ? 500 : 750,
-                      overflowWrap: "anywhere",
-                      color: item.tone === "negative"
-                        ? (algoHomeTheme === "light" ? "#dc2626" : "#f87171")
-                        : (algoHomeTheme === "light" ? "#64748b" : "#aebbd0"),
-                      background: item.tone === "negative"
-                        ? (algoHomeTheme === "light" ? "#fff1f2" : "rgba(248,113,113,.09)")
-                        : "transparent"
-                    }}
-                  >
-                    {item.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-          </div>
-
-{/* AJ_MARKET_ANALYSIS_TECHNICAL_LOG_PANEL_V2 */}
-<section
-  data-aj-market-analysis-technical-log="true"
-  style={{
-    width: "100%",
-    minWidth: 0,
-    marginTop: 10,
-    border: "1px solid " + (algoHomeTheme === "light" ? "#d7e0ea" : "rgba(148,163,184,.18)"),
-    borderRadius: 10,
-    background: algoHomeTheme === "light" ? "#ffffff" : "#0b1220",
-    color: algoHomeTheme === "light" ? "#1f2937" : "#e5edf8",
-    overflow: "hidden",
-  }}
->
-  <details>
-    <summary
-      style={{
-        cursor: "pointer",
-        padding: "9px 12px",
-        fontSize: 12,
-        fontWeight: 800,
-        color: algoHomeTheme === "light" ? "#334155" : "#cbd5e1",
-      }}
-    >
-      Technical Log · latest run · {marketAnalysisDiagnostics.length} events
-    </summary>
-
-    <div style={{ padding: "0 10px 10px" }}>
-      {marketAnalysisError && (
-        <div
-          role="alert"
-          style={{
-            padding: "7px 8px",
-            marginBottom: 6,
-            borderRadius: 6,
-            background: algoHomeTheme === "light" ? "#fef2f2" : "rgba(127,29,29,.2)",
-            color: algoHomeTheme === "light" ? "#991b1b" : "#fca5a5",
-            fontSize: 11,
-            overflowWrap: "anywhere",
-          }}
-        >
-          {marketAnalysisError}
-        </div>
-      )}
-
-      <pre
-        aria-live="polite"
-        style={{
-          margin: 0,
-          boxSizing: "border-box",
-          width: "100%",
-          maxHeight: 155,
-          minHeight: 52,
-          overflowY: "auto",
-          whiteSpace: "pre-wrap",
-          overflowWrap: "anywhere",
-          border: "1px solid " + (algoHomeTheme === "light" ? "#e2e8f0" : "rgba(148,163,184,.16)"),
-          borderRadius: 7,
-          padding: "9px 10px",
-          background: algoHomeTheme === "light" ? "#f8fafc" : "#050a14",
-          color: marketAnalysisError
-            ? (algoHomeTheme === "light" ? "#b91c1c" : "#fca5a5")
-            : (algoHomeTheme === "light" ? "#334155" : "#cbd5e1"),
-          fontFamily: "Consolas, ui-monospace, monospace",
-          fontSize: 11,
-          lineHeight: 1.65,
-        }}
-      >
-        {formatMarketAnalysisTechnicalLog(marketAnalysisDiagnostics) ||
-          "Waiting for current Market Analysis to complete. Click the button to start a new run."}
-      </pre>
-    </div>
-  </details>
-</section>
-
-
-        {/* AJ_TRADE_SETUP_FULL_WIDTH_BELOW_DASHBOARD_V1 */}
-<div
-              className="aj-panel aj-card aj-trade-setup-card"
-              style={{
-                marginTop: 16,
-                padding: 16,
-                border: `1px solid ${algoHomeTheme === "light" ? "#dce4ef" : "rgba(96,165,250,.16)"}`,
-                borderRadius: 12,
-                background: algoHomeTheme === "light" ? "#f8fafc" : "rgba(9,15,29,.96)",
-                color: algoHomeTheme === "light" ? "#172033" : "#e7edf7"
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 850 }}>Trade Setup Generator</h3>
-                <span style={{ padding: "4px 8px", borderRadius: 999, fontSize: 9, fontWeight: 850, letterSpacing: ".06em", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", background: algoHomeTheme === "light" ? "#f1f5f9" : "rgba(148,163,184,.10)", border: `1px solid ${algoHomeTheme === "light" ? "#e2e8f0" : "rgba(148,163,184,.14)"}` }}>
-                  {tradeSetupDiscoveryBusy ? "ANALYZING" : generateSetupBusy ? "GENERATING" : generateSetupResult ? "PROPOSAL READY" : selectedInstrument ? `CHART · ${instrumentLabel(selectedInstrument)}` : "ANALYZE INDEX OPTIONS"}
-                </span>
-              </div>
-
-              <p style={{ margin: "0 0 12px", fontSize: 12, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", lineHeight: 1.5 }}>
-                Enter your capital, choose a reward/risk target, then save a proposal or place an order using the enabled trade mode.
-              </p>
-
-              <div role="group" aria-label="Trade setup broker context" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap", fontSize: 11 }}>
-                <span style={{ fontWeight: 700 }}>Market-data source</span>
-                <strong>{FEED_LABELS[feed]}</strong>
-              </div>
-
-              <div style={{ marginBottom: 10, padding: "9px 11px", borderRadius: 8, border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ee" : "rgba(148,163,184,.18)"}`, fontSize: 11, color: algoHomeTheme === "light" ? "#475569" : "#cbd5e1" }}>
-                <strong style={{ marginRight: 6, color: algoHomeTheme === "light" ? "#172033" : "#e7edf7" }}>Chart instrument:</strong>
-                {selectedInstrument ? instrumentLabel(selectedInstrument) : "None selected — Generate Trade Setup will analyze the market and shortlist NIFTY 50 / SENSEX from this broker’s Option Chain (o)."}
-              </div>
-              {tradeSetupDiscovery && (
-                <div role="status" style={{ marginBottom: 10, fontSize: 11, color: algoHomeTheme === "light" ? "#475569" : "#cbd5e1" }}>
-                  Market analysis: <strong>{tradeSetupDiscovery.sentiment}</strong> · Suggested underlying: <strong>{selectedTradeSetupCandidate?.displayName || tradeSetupDiscovery.recommendedRoot}</strong>
-                  {selectedTradeSetupCandidate?.expiry ? ` · Nearest broker expiry: ${formatExpiry(selectedTradeSetupCandidate.expiry, feed) || selectedTradeSetupCandidate.expiry}` : " · No active option expiry found"}
-                </div>
-              )}
-              {tradeSetupDiscoveryError && <p role="alert" style={{ margin: "0 0 10px", color: "#ef4444", fontSize: 11 }}>{tradeSetupDiscoveryError}</p>}
-
-              <div
-                className="aj-trade-setup-action-grid"
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-                  gap: 10,
                   width: "100%",
-                  marginBottom: 10,
-                  alignItems: "stretch"
+                  minWidth: 0,
+                  marginTop: 10,
+                  border: "1px solid " + (algoHomeTheme === "light" ? "#d7e0ea" : "rgba(148,163,184,.18)"),
+                  borderRadius: 10,
+                  background: algoHomeTheme === "light" ? "#ffffff" : "#0b1220",
+                  color: algoHomeTheme === "light" ? "#1f2937" : "#e5edf8",
+                  overflow: "hidden",
                 }}
               >
-                <button
-                  type="button"
-                  className="aj-primary"
-                  onClick={() => {
-                    if (marketAnalysisBusy || tradeSetupDiscoveryBusy || generateSetupBusy) return;
-                    tradeSetupDiscoveryAbortRef.current?.abort();
-                    tradeSetupDiscoveryAbortRef.current = new AbortController();
-                    tradeSetupDiscoveryPendingRef.current = true;
-                    tradeSetupDiscoveryTargetRef.current = {
-                      feed,
-                      instrument: selectedInstrument,
-                      chart: {
-                        chartSymbol: indicatorSnapshots.chartSymbol,
-                        chartSpotPrice: indicatorSnapshots.chartSpotPrice,
-                        chartSpotTimestamp: indicatorSnapshots.chartSpotTimestamp,
-                        isOptionChart: indicatorSnapshots.isOptionChart,
-                      },
-                    };
-                    setTradeSetupDiscoveryBusy(true);
-                    setTradeSetupDiscoveryError("");
-                    setTradeSetupDiscovery(null);
-                    setGenerateSetupError("");
-                    setMarketAnalysisError("");
-                    setMarketAnalysisResult(null);
-                    window.setTimeout(() => document.getElementById("aj-market-analysis-run")?.click(), 0);
-                  }}
-                  disabled={generateSetupBusy || marketAnalysisBusy || tradeSetupDiscoveryBusy}
-                  id="aj-generate-trade-setup"
-                  aria-busy={generateSetupBusy || marketAnalysisBusy || tradeSetupDiscoveryBusy}
-                  style={{ width: "100%", minWidth: 0, height: 46, padding: "0 8px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, whiteSpace: "nowrap", fontSize: 12, lineHeight: 1, boxSizing: "border-box" }}
-                >
-                  {tradeSetupDiscoveryBusy || marketAnalysisBusy
-                    ? <><span className="aj-spinner" style={{ width: 13, height: 13, borderWidth: 2, flex: "0 0 auto" }} />Analyzing market…</>
-                    : generateSetupBusy
-                    ? <><span className="aj-spinner" style={{ width: 13, height: 13, borderWidth: 2, flex: "0 0 auto" }} />Generating…</>
-                    : <><Target size={14} style={{ flex: "0 0 auto" }} />Analyze & Generate Trade Setup</>}
-                </button>
+                <details>
+                  <summary
+                    style={{
+                      cursor: "pointer",
+                      padding: "9px 12px",
+                      fontSize: 12,
+                      fontWeight: 800,
+                      color: algoHomeTheme === "light" ? "#334155" : "#cbd5e1",
+                    }}
+                  >
+                    Technical Log · latest run · {marketAnalysisDiagnostics.length} events
+                  </summary>
 
-                <button
-                  type="button"
-                  className="aj-primary aj-light-theme-action"
-                  disabled={proposalQueueBusy || !proposalRows.some((item) => item.status === "APPROVED") || (!paperTradingEnabled && !quickTradeEnabled)}
-                  onClick={() => void runApprovedQueue()}
-                  title="Process only explicitly approved proposals after confirmation."
-                  style={{ width: "100%", minWidth: 0, height: 46, padding: "0 8px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, whiteSpace: "nowrap", fontSize: 12, lineHeight: 1, boxSizing: "border-box" }}
-                >
-                  <Bot size={14} style={{ flex: "0 0 auto" }} />{proposalQueueBusy ? "Working…" : "Run Approved Queue"}
-                </button>
-
-                <button
-                  type="button"
-                  className="aj-secondary aj-pause-button"
-                  disabled={proposalQueueBusy}
-                  onClick={() => void toggleProposalPause()}
-                  aria-pressed={proposalQueuePaused}
-                  title={proposalQueuePaused ? "Resume approved proposal execution." : "Pause execution; proposal generation and review remain available."}
-                  style={{ width: "100%", minWidth: 0, height: 46, padding: "0 8px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, whiteSpace: "nowrap", fontSize: 12, lineHeight: 1, boxSizing: "border-box" }}
-                >
-                  <Pause size={14} style={{ flex: "0 0 auto" }} />{proposalQueuePaused ? "Resume" : "Pause"}
-                </button>
-
-                <button
-                  type="button"
-                  className="aj-secondary aj-exit-button"
-                  disabled
-                  style={{ width: "100%", minWidth: 0, height: 46, padding: "0 8px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, whiteSpace: "nowrap", fontSize: 12, lineHeight: 1, boxSizing: "border-box" }}
-                >
-                  <Square size={14} style={{ flex: "0 0 auto" }} />Exit / Close
-                </button>
-              </div>
-
-              {showTradeSetupForm && (
-                <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !generateSetupBusy) setShowTradeSetupForm(false); }} style={{ position: "fixed", inset: 0, zIndex: 1000, display: "grid", placeItems: "center", padding: 18, background: "rgba(2,6,23,.76)" }}>
-                  <form role="dialog" aria-modal="true" aria-labelledby="trade-setup-form-title" onSubmit={handleGenerateTradeSetup} style={{ width: "min(760px, 100%)", maxHeight: "92vh", overflowY: "auto", padding: 20, borderRadius: 14, border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(96,165,250,.30)"}`, background: algoHomeTheme === "light" ? "#ffffff" : "#0b1220", color: algoHomeTheme === "light" ? "#172033" : "#e7edf7", boxShadow: "0 24px 80px rgba(0,0,0,.45)" }}>
-                    <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
-                      <div>
-                        <h2 id="trade-setup-form-title" style={{ margin: 0, fontSize: 19 }}>Generate Trade Setup</h2>
-                        <p style={{ margin: "6px 0 0", fontSize: 11, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{FEED_LABELS[feed]} · primary account · {selectedTradeSetupCandidate?.displayName || "Index discovery"}</p>
+                  <div style={{ padding: "0 10px 10px" }}>
+                    {marketAnalysisError && (
+                      <div
+                        role="alert"
+                        style={{
+                          padding: "7px 8px",
+                          marginBottom: 6,
+                          borderRadius: 6,
+                          background: algoHomeTheme === "light" ? "#fef2f2" : "rgba(127,29,29,.2)",
+                          color: algoHomeTheme === "light" ? "#991b1b" : "#fca5a5",
+                          fontSize: 11,
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        {marketAnalysisError}
                       </div>
-                      <button type="button" className="aj-secondary" onClick={() => setShowTradeSetupForm(false)} disabled={generateSetupBusy} aria-label="Close trade setup form" style={{ minWidth: 34, height: 32, padding: 0 }}><X size={16} /></button>
-                    </div>
+                    )}
 
-                    {selectedTradeSetupCandidate && (
-                      <section style={{ marginBottom: 15, padding: 12, borderRadius: 9, border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ee" : "rgba(148,163,184,.2)"}`, background: algoHomeTheme === "light" ? "#f8fafc" : "rgba(15,23,42,.55)" }}>
-                        {tradeSetupDiscovery && tradeSetupDiscovery.candidates.length > 1 && (
-                          <fieldset style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
-                            <legend style={{ marginBottom: 7, fontSize: 11, fontWeight: 800 }}>Index shortlist · choose the underlying</legend>
-                            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
-                              {tradeSetupDiscovery.candidates.map((candidate) => (
-                                <button key={candidate.root} type="button" className={candidate.root === selectedTradeSetupCandidate.root ? "aj-primary" : "aj-secondary"} onClick={() => { setTradeSetupSelectedRoot(candidate.root); setTradeSetupOptionSide(tradeSetupDiscovery.sentiment === "POSITIVE" ? "CE" : tradeSetupDiscovery.sentiment === "NEGATIVE" ? "PE" : null); setTradeSetupInstrumentType("OPTION"); }} style={{ minHeight: 46, padding: "6px 9px", textAlign: "left" }}>
-                                  <strong style={{ display: "block", fontSize: 11 }}>{candidate.displayName}{candidate.root === tradeSetupDiscovery.recommendedRoot ? " · Suggested" : ""}</strong>
-                                  <small style={{ fontSize: 9, opacity: .82 }}>{candidate.changePercent === null ? "Trend quote unavailable" : `${candidate.changePercent > 0 ? "+" : ""}${candidate.changePercent.toFixed(2)}%`} · {candidate.expiry ? `expiry ${formatExpiry(candidate.expiry, feed) || candidate.expiry}` : "no active expiry"}</small>
-                                </button>
-                              ))}
-                            </div>
-                          </fieldset>
-                        )}
+                    <pre
+                      aria-live="polite"
+                      style={{
+                        margin: 0,
+                        boxSizing: "border-box",
+                        width: "100%",
+                        maxHeight: 155,
+                        minHeight: 52,
+                        overflowY: "auto",
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
+                        border: "1px solid " + (algoHomeTheme === "light" ? "#e2e8f0" : "rgba(148,163,184,.16)"),
+                        borderRadius: 7,
+                        padding: "9px 10px",
+                        background: algoHomeTheme === "light" ? "#f8fafc" : "#050a14",
+                        color: marketAnalysisError
+                          ? (algoHomeTheme === "light" ? "#b91c1c" : "#fca5a5")
+                          : (algoHomeTheme === "light" ? "#334155" : "#cbd5e1"),
+                        fontFamily: "Consolas, ui-monospace, monospace",
+                        fontSize: 11,
+                        lineHeight: 1.65,
+                      }}
+                    >
+                      {formatMarketAnalysisTechnicalLog(marketAnalysisDiagnostics) ||
+                        "Waiting for current Market Analysis to complete. Click the button to start a new run."}
+                    </pre>
+                  </div>
+                </details>
+              </section>
 
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", alignItems: "baseline", fontSize: 11 }}>
-                          <strong style={{ fontSize: 13 }}>{selectedTradeSetupCandidate.displayName}</strong>
-                          {selectedTradeSetupCandidate.spotPrice !== null && <span>Underlying {money(selectedTradeSetupCandidate.spotPrice)}</span>}
-                          {selectedTradeSetupCandidate.spotFresh && <span style={{ color: "#16a34a" }}>Fresh quote</span>}
-                          {selectedTradeSetupCandidate.spotFresh && selectedTradeSetupCandidate.spotAsOf && <small style={{ color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
-                            As of {new Date(selectedTradeSetupCandidate.spotAsOf).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}{selectedTradeSetupCandidate.spotAgeMinutes !== null ? ` · ${Math.floor(selectedTradeSetupCandidate.spotAgeMinutes)} min old` : ""}
-                          </small>}
-                          {selectedTradeSetupCandidate.expiry && <span>Nearest expiry: {formatExpiry(selectedTradeSetupCandidate.expiry, feed) || selectedTradeSetupCandidate.expiry}</span>}
+              {}
+              <div
+                className="aj-panel aj-card aj-trade-setup-card"
+                style={{
+                  marginTop: 16,
+                  padding: 16,
+                  border: `1px solid ${algoHomeTheme === "light" ? "#dce4ef" : "rgba(96,165,250,.16)"}`,
+                  borderRadius: 12,
+                  background: algoHomeTheme === "light" ? "#f8fafc" : "rgba(9,15,29,.96)",
+                  color: algoHomeTheme === "light" ? "#172033" : "#e7edf7"
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
+                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 850 }}>Trade Setup Generator</h3>
+                  <span style={{ padding: "4px 8px", borderRadius: 999, fontSize: 9, fontWeight: 850, letterSpacing: ".06em", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", background: algoHomeTheme === "light" ? "#f1f5f9" : "rgba(148,163,184,.10)", border: `1px solid ${algoHomeTheme === "light" ? "#e2e8f0" : "rgba(148,163,184,.14)"}` }}>
+                    {tradeSetupDiscoveryBusy ? "ANALYZING" : generateSetupBusy ? "GENERATING" : generateSetupResult ? "PROPOSAL READY" : selectedInstrument ? `CHART · ${instrumentLabel(selectedInstrument)}` : "ANALYZE INDEX OPTIONS"}
+                  </span>
+                </div>
+
+                <p style={{ margin: "0 0 12px", fontSize: 12, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", lineHeight: 1.5 }}>
+                  Enter your capital, choose a reward/risk target, then save a proposal or place an order using the enabled trade mode.
+                </p>
+
+                <div role="group" aria-label="Trade setup broker context" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap", fontSize: 11 }}>
+                  <span style={{ fontWeight: 700 }}>Market-data source</span>
+                  <strong>{FEED_LABELS[feed]}</strong>
+                </div>
+
+                <div style={{ marginBottom: 10, padding: "9px 11px", borderRadius: 8, border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ee" : "rgba(148,163,184,.18)"}`, fontSize: 11, color: algoHomeTheme === "light" ? "#475569" : "#cbd5e1" }}>
+                  <strong style={{ marginRight: 6, color: algoHomeTheme === "light" ? "#172033" : "#e7edf7" }}>Chart instrument:</strong>
+                  {selectedInstrument ? instrumentLabel(selectedInstrument) : "None selected — Generate Trade Setup will analyze the market and shortlist NIFTY 50 / SENSEX from this broker’s Option Chain (o)."}
+                </div>
+                {tradeSetupDiscovery && (
+                  <div role="status" style={{ marginBottom: 10, fontSize: 11, color: algoHomeTheme === "light" ? "#475569" : "#cbd5e1" }}>
+                    Market analysis: <strong>{tradeSetupDiscovery.sentiment}</strong> · Suggested underlying: <strong>{selectedTradeSetupCandidate?.displayName || tradeSetupDiscovery.recommendedRoot}</strong>
+                    {selectedTradeSetupCandidate?.expiry ? ` · Nearest broker expiry: ${formatExpiry(selectedTradeSetupCandidate.expiry, feed) || selectedTradeSetupCandidate.expiry}` : " · No active option expiry found"}
+                  </div>
+                )}
+                {tradeSetupDiscoveryError && <p role="alert" style={{ margin: "0 0 10px", color: "#ef4444", fontSize: 11 }}>{tradeSetupDiscoveryError}</p>}
+
+                <div
+                  className="aj-trade-setup-action-grid"
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                    gap: 10,
+                    width: "100%",
+                    marginBottom: 10,
+                    alignItems: "stretch"
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="aj-primary"
+                    onClick={() => {
+                      if (marketAnalysisBusy || tradeSetupDiscoveryBusy || generateSetupBusy) return;
+                      tradeSetupDiscoveryAbortRef.current?.abort();
+                      tradeSetupDiscoveryAbortRef.current = new AbortController();
+                      tradeSetupDiscoveryPendingRef.current = true;
+                      tradeSetupDiscoveryTargetRef.current = {
+                        feed,
+                        instrument: selectedInstrument,
+                        chart: {
+                          chartSymbol: indicatorSnapshots.chartSymbol,
+                          chartSpotPrice: indicatorSnapshots.chartSpotPrice,
+                          chartSpotTimestamp: indicatorSnapshots.chartSpotTimestamp,
+                          isOptionChart: indicatorSnapshots.isOptionChart,
+                        },
+                      };
+                      setTradeSetupDiscoveryBusy(true);
+                      setTradeSetupDiscoveryError("");
+                      setTradeSetupDiscovery(null);
+                      setGenerateSetupError("");
+                      setMarketAnalysisError("");
+                      setMarketAnalysisResult(null);
+                      window.setTimeout(() => document.getElementById("aj-market-analysis-run")?.click(), 0);
+                    }}
+                    disabled={generateSetupBusy || marketAnalysisBusy || tradeSetupDiscoveryBusy}
+                    id="aj-generate-trade-setup"
+                    aria-busy={generateSetupBusy || marketAnalysisBusy || tradeSetupDiscoveryBusy}
+                    style={{ width: "100%", minWidth: 0, height: 46, padding: "0 8px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, whiteSpace: "nowrap", fontSize: 12, lineHeight: 1, boxSizing: "border-box" }}
+                  >
+                    {tradeSetupDiscoveryBusy || marketAnalysisBusy
+                      ? <><span className="aj-spinner" style={{ width: 13, height: 13, borderWidth: 2, flex: "0 0 auto" }} />Analyzing market…</>
+                      : generateSetupBusy
+                        ? <><span className="aj-spinner" style={{ width: 13, height: 13, borderWidth: 2, flex: "0 0 auto" }} />Generating…</>
+                        : <><Target size={14} style={{ flex: "0 0 auto" }} />Analyze & Generate Trade Setup</>}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="aj-primary aj-light-theme-action"
+                    disabled={proposalQueueBusy || !proposalRows.some((item) => item.status === "APPROVED") || (!paperTradingEnabled && !quickTradeEnabled)}
+                    onClick={() => void runApprovedQueue()}
+                    title="Process only explicitly approved proposals after confirmation."
+                    style={{ width: "100%", minWidth: 0, height: 46, padding: "0 8px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, whiteSpace: "nowrap", fontSize: 12, lineHeight: 1, boxSizing: "border-box" }}
+                  >
+                    <Bot size={14} style={{ flex: "0 0 auto" }} />{proposalQueueBusy ? "Working…" : "Run Approved Queue"}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="aj-secondary aj-pause-button"
+                    disabled={proposalQueueBusy}
+                    onClick={() => void toggleProposalPause()}
+                    aria-pressed={proposalQueuePaused}
+                    title={proposalQueuePaused ? "Resume approved proposal execution." : "Pause execution; proposal generation and review remain available."}
+                    style={{ width: "100%", minWidth: 0, height: 46, padding: "0 8px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, whiteSpace: "nowrap", fontSize: 12, lineHeight: 1, boxSizing: "border-box" }}
+                  >
+                    <Pause size={14} style={{ flex: "0 0 auto" }} />{proposalQueuePaused ? "Resume" : "Pause"}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="aj-secondary aj-exit-button"
+                    disabled
+                    style={{ width: "100%", minWidth: 0, height: 46, padding: "0 8px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, whiteSpace: "nowrap", fontSize: 12, lineHeight: 1, boxSizing: "border-box" }}
+                  >
+                    <Square size={14} style={{ flex: "0 0 auto" }} />Exit / Close
+                  </button>
+                </div>
+
+                {showTradeSetupForm && (
+                  <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !generateSetupBusy) setShowTradeSetupForm(false); }} style={{ position: "fixed", inset: 0, zIndex: 1000, display: "grid", placeItems: "center", padding: 18, background: "rgba(2,6,23,.76)" }}>
+                    <form role="dialog" aria-modal="true" aria-labelledby="trade-setup-form-title" onSubmit={handleGenerateTradeSetup} style={{ width: "min(760px, 100%)", maxHeight: "92vh", overflowY: "auto", padding: 20, borderRadius: 14, border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(96,165,250,.30)"}`, background: algoHomeTheme === "light" ? "#ffffff" : "#0b1220", color: algoHomeTheme === "light" ? "#172033" : "#e7edf7", boxShadow: "0 24px 80px rgba(0,0,0,.45)" }}>
+                      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
+                        <div>
+                          <h2 id="trade-setup-form-title" style={{ margin: 0, fontSize: 19 }}>Generate Trade Setup</h2>
+                          <p style={{ margin: "6px 0 0", fontSize: 11, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{FEED_LABELS[feed]} · primary account · {selectedTradeSetupCandidate?.displayName || "Index discovery"}</p>
                         </div>
-                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 9 }}>
-                          <span style={{ fontSize: 10, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>Market status</span>
-                          <strong style={{ display: "inline-flex", alignItems: "center", minHeight: 25, padding: "2px 9px", borderRadius: 999, fontSize: 13, letterSpacing: ".04em", color: tradeSetupDiscovery?.sentiment === "POSITIVE" ? "#22c55e" : tradeSetupDiscovery?.sentiment === "NEGATIVE" ? "#fb7185" : "#fbbf24", background: tradeSetupDiscovery?.sentiment === "POSITIVE" ? "rgba(34,197,94,.12)" : tradeSetupDiscovery?.sentiment === "NEGATIVE" ? "rgba(244,63,94,.12)" : "rgba(245,158,11,.13)", border: `1px solid ${tradeSetupDiscovery?.sentiment === "POSITIVE" ? "rgba(34,197,94,.32)" : tradeSetupDiscovery?.sentiment === "NEGATIVE" ? "rgba(244,63,94,.32)" : "rgba(245,158,11,.32)"}` }}>
-                            {tradeSetupDiscovery?.sentiment === "POSITIVE" ? "BULLISH" : tradeSetupDiscovery?.sentiment === "NEGATIVE" ? "BEARISH" : "NEUTRAL"}
-                          </strong>
-                        </div>
-                        <p style={{ margin: "5px 0 0", fontSize: 10, lineHeight: 1.45, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
-                          {tradeSetupDiscovery?.reason || "Market snapshot analysis completed."} {selectedTradeSetupCandidate.isIndex ? "The recommendation uses verified index quotes and this broker’s listed contracts." : "This sentiment is broad-market context; the selected stock price comes from its chart."}
-                        </p>
+                        <button type="button" className="aj-secondary" onClick={() => setShowTradeSetupForm(false)} disabled={generateSetupBusy} aria-label="Close trade setup form" style={{ minWidth: 34, height: 32, padding: 0 }}><X size={16} /></button>
+                      </div>
 
-                        {!selectedTradeSetupCandidate.isIndex && selectedTradeSetupCandidate.expiry && (
-                          <fieldset style={{ border: 0, padding: 0, margin: "12px 0 0" }}>
-                            <legend style={{ marginBottom: 7, fontSize: 11, fontWeight: 800 }}>Trade instrument</legend>
-                            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                              {([["EQUITY", "Stock buying"], ["OPTION", "Stock options"]] as const).map(([value, label]) => (
-                                <label key={value} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 10px", borderRadius: 7, border: `1px solid ${tradeSetupInstrumentType === value ? "#3b82f6" : "rgba(148,163,184,.24)"}`, cursor: "pointer", fontSize: 10, fontWeight: 700 }}>
-                                  <input type="radio" name="tradeSetupInstrumentType" checked={tradeSetupInstrumentType === value} onChange={() => setTradeSetupInstrumentType(value)} />{label}
-                                </label>
-                              ))}
-                            </div>
-                          </fieldset>
-                        )}
+                      {selectedTradeSetupCandidate && (
+                        <section style={{ marginBottom: 15, padding: 12, borderRadius: 9, border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ee" : "rgba(148,163,184,.2)"}`, background: algoHomeTheme === "light" ? "#f8fafc" : "rgba(15,23,42,.55)" }}>
+                          {tradeSetupDiscovery && tradeSetupDiscovery.candidates.length > 1 && (
+                            <fieldset style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
+                              <legend style={{ marginBottom: 7, fontSize: 11, fontWeight: 800 }}>Index shortlist · choose the underlying</legend>
+                              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+                                {tradeSetupDiscovery.candidates.map((candidate) => (
+                                  <button key={candidate.root} type="button" className={candidate.root === selectedTradeSetupCandidate.root ? "aj-primary" : "aj-secondary"} onClick={() => { setTradeSetupSelectedRoot(candidate.root); setTradeSetupOptionSide(tradeSetupDiscovery.sentiment === "POSITIVE" ? "CE" : tradeSetupDiscovery.sentiment === "NEGATIVE" ? "PE" : null); setTradeSetupInstrumentType("OPTION"); }} style={{ minHeight: 46, padding: "6px 9px", textAlign: "left" }}>
+                                    <strong style={{ display: "block", fontSize: 11 }}>{candidate.displayName}{candidate.root === tradeSetupDiscovery.recommendedRoot ? " · Suggested" : ""}</strong>
+                                    <small style={{ fontSize: 9, opacity: .82 }}>{candidate.changePercent === null ? "Trend quote unavailable" : `${candidate.changePercent > 0 ? "+" : ""}${candidate.changePercent.toFixed(2)}%`} · {candidate.expiry ? `expiry ${formatExpiry(candidate.expiry, feed) || candidate.expiry}` : "no active expiry"}</small>
+                                  </button>
+                                ))}
+                              </div>
+                            </fieldset>
+                          )}
 
-                        {tradeSetupInstrumentType === "OPTION" && (
-                          <div style={{ marginTop: 12 }}>
-                            <fieldset style={{ border: 0, padding: 0, margin: "0 0 10px" }}>
-                              <legend style={{ marginBottom: 7, fontSize: 11, fontWeight: 800 }}>Option direction {tradeSetupDiscovery?.sentiment === "NEUTRAL" ? "· choose CE or PE" : `· AI trend suggests ${tradeSetupDiscovery?.sentiment === "POSITIVE" ? "CE" : "PE"}`}</legend>
-                              <div style={{ display: "flex", gap: 8 }}>
-                                {(["CE", "PE"] as const).map((side) => (
-                                  <label key={side} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 7, border: `1px solid ${tradeSetupOptionSide === side ? "#3b82f6" : "rgba(148,163,184,.24)"}`, cursor: "pointer", fontSize: 10, fontWeight: 800 }}>
-                                    <input type="radio" name="tradeSetupOptionSide" checked={tradeSetupOptionSide === side} onChange={() => setTradeSetupOptionSide(side)} />{side === "CE" ? "Call (CE)" : "Put (PE)"}
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", alignItems: "baseline", fontSize: 11 }}>
+                            <strong style={{ fontSize: 13 }}>{selectedTradeSetupCandidate.displayName}</strong>
+                            {selectedTradeSetupCandidate.spotPrice !== null && <span>Underlying {money(selectedTradeSetupCandidate.spotPrice)}</span>}
+                            {selectedTradeSetupCandidate.spotFresh && <span style={{ color: "#16a34a" }}>Fresh quote</span>}
+                            {selectedTradeSetupCandidate.spotFresh && selectedTradeSetupCandidate.spotAsOf && <small style={{ color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
+                              As of {new Date(selectedTradeSetupCandidate.spotAsOf).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}{selectedTradeSetupCandidate.spotAgeMinutes !== null ? ` · ${Math.floor(selectedTradeSetupCandidate.spotAgeMinutes)} min old` : ""}
+                            </small>}
+                            {selectedTradeSetupCandidate.expiry && <span>Nearest expiry: {formatExpiry(selectedTradeSetupCandidate.expiry, feed) || selectedTradeSetupCandidate.expiry}</span>}
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 9 }}>
+                            <span style={{ fontSize: 10, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>Market status</span>
+                            <strong style={{ display: "inline-flex", alignItems: "center", minHeight: 25, padding: "2px 9px", borderRadius: 999, fontSize: 13, letterSpacing: ".04em", color: tradeSetupDiscovery?.sentiment === "POSITIVE" ? "#22c55e" : tradeSetupDiscovery?.sentiment === "NEGATIVE" ? "#fb7185" : "#fbbf24", background: tradeSetupDiscovery?.sentiment === "POSITIVE" ? "rgba(34,197,94,.12)" : tradeSetupDiscovery?.sentiment === "NEGATIVE" ? "rgba(244,63,94,.12)" : "rgba(245,158,11,.13)", border: `1px solid ${tradeSetupDiscovery?.sentiment === "POSITIVE" ? "rgba(34,197,94,.32)" : tradeSetupDiscovery?.sentiment === "NEGATIVE" ? "rgba(244,63,94,.32)" : "rgba(245,158,11,.32)"}` }}>
+                              {tradeSetupDiscovery?.sentiment === "POSITIVE" ? "BULLISH" : tradeSetupDiscovery?.sentiment === "NEGATIVE" ? "BEARISH" : "NEUTRAL"}
+                            </strong>
+                          </div>
+                          <p style={{ margin: "5px 0 0", fontSize: 10, lineHeight: 1.45, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
+                            {tradeSetupDiscovery?.reason || "Market snapshot analysis completed."} {selectedTradeSetupCandidate.isIndex ? "The recommendation uses verified index quotes and this broker’s listed contracts." : "This sentiment is broad-market context; the selected stock price comes from its chart."}
+                          </p>
+
+                          {!selectedTradeSetupCandidate.isIndex && selectedTradeSetupCandidate.expiry && (
+                            <fieldset style={{ border: 0, padding: 0, margin: "12px 0 0" }}>
+                              <legend style={{ marginBottom: 7, fontSize: 11, fontWeight: 800 }}>Trade instrument</legend>
+                              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                {([["EQUITY", "Stock buying"], ["OPTION", "Stock options"]] as const).map(([value, label]) => (
+                                  <label key={value} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 10px", borderRadius: 7, border: `1px solid ${tradeSetupInstrumentType === value ? "#3b82f6" : "rgba(148,163,184,.24)"}`, cursor: "pointer", fontSize: 10, fontWeight: 700 }}>
+                                    <input type="radio" name="tradeSetupInstrumentType" checked={tradeSetupInstrumentType === value} onChange={() => setTradeSetupInstrumentType(value)} />{label}
                                   </label>
                                 ))}
                               </div>
                             </fieldset>
-                            <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-                              <legend style={{ marginBottom: 7, fontSize: 11, fontWeight: 800 }}>Strike preference · ITM selected by default</legend>
-                              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 7 }}>
-                                {(["ITM", "ATM", "OTM"] as const).map((moneyness) => {
-                                  const contract = tradeSetupOptionSide ? selectedTradeSetupCandidate.contracts[tradeSetupOptionSide][moneyness] : null;
-                                  return (
-                                    <button key={moneyness} type="button" className={tradeSetupMoneyness === moneyness ? "aj-primary" : "aj-secondary"} disabled={!contract} onClick={() => setTradeSetupMoneyness(moneyness)} style={{ minHeight: 54, padding: "6px 8px", display: "grid", gap: 3, textAlign: "left" }}>
-                                      <strong style={{ fontSize: 10 }}>{moneyness}</strong>
-                                      <small style={{ fontSize: 9, opacity: .82 }}>{contract ? instrumentLabel(contract) : !tradeSetupOptionSide ? "Choose CE or PE first" : (selectedTradeSetupCandidate.spotFresh ? "No listed strike" : "Need a fresh spot quote")}</small>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </fieldset>
-                            {!selectedTradeSetupCandidate.expiry && <p role="status" style={{ margin: "8px 0 0", color: "#f59e0b", fontSize: 10 }}>This broker master returned no active option contracts for {selectedTradeSetupCandidate.displayName}.</p>}
-                            {selectedTradeSetupCandidate.expiry && !selectedTradeSetupCandidate.spotFresh && <p role="status" style={{ margin: "8px 0 0", color: "#f59e0b", fontSize: 10 }}>{selectedChartMatchesProposal ? "The exact option selected on the chart can be proposed as selected; moneyness is not verified without a fresh underlying quote." : "Contracts are listed, but a quote no older than 15 minutes is required before ITM/ATM/OTM can be identified."}</p>}
-                            {selectedTradeSetupCandidate.spotFresh && tradeSetupOptionSide && selectedProposalInstrument && <p style={{ margin: "8px 0 0", fontSize: 10, color: algoHomeTheme === "light" ? "#334155" : "#cbd5e1" }}>Selected contract: <strong>{instrumentLabel(selectedProposalInstrument)}</strong></p>}
-                            {!selectedTradeSetupCandidate.spotFresh && selectedChartMatchesProposal && selectedProposalInstrument && <p style={{ margin: "8px 0 0", fontSize: 10, color: algoHomeTheme === "light" ? "#334155" : "#cbd5e1" }}>Chart-selected contract: <strong>{instrumentLabel(selectedProposalInstrument)}</strong></p>}
-                          </div>
-                        )}
-                      </section>
-                    )}
+                          )}
 
-                    <fieldset style={{ border: 0, padding: 0, margin: "0 0 16px" }}>
-                      <legend style={{ marginBottom: 8, fontSize: 12, fontWeight: 800 }}>Proposal source</legend>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-                        {([
-                          ["AI_SKILLS", "AI Skills", "Fresh market data and your configured trading skills"],
-                          ["AJ_INDICATOR", "AJIndicator", "Use the current AJIndicator BUY setup"],
-                          ["AJ_SPOT_SNIPER", "AJSpotSniper", "Use the current open Sniper BUY trade"],
-                        ] as const).map(([source, label, description]) => (
-                          <label key={source} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 10, borderRadius: 9, border: `1px solid ${tradeSetupForm.source === source ? "#3b82f6" : (algoHomeTheme === "light" ? "#dbe3ee" : "rgba(148,163,184,.2)")}`, background: tradeSetupForm.source === source ? (algoHomeTheme === "light" ? "#eff6ff" : "rgba(59,130,246,.13)") : "transparent", cursor: "pointer" }}>
-                            <input type="radio" name="tradeSetupSource" value={source} checked={tradeSetupForm.source === source} onChange={() => {
-                              setTradeSetupForm((current) => ({ ...current, source }));
-                              if (source === "AJ_INDICATOR") setAlgoIndicators((current) => ({ ...current, ajindicator: true }));
-                              if (source === "AJ_SPOT_SNIPER") setAlgoIndicators((current) => ({ ...current, ajspotsniper: true }));
-                            }} style={{ marginTop: 2, accentColor: "#3b82f6" }} />
-                            <span><strong style={{ display: "block", fontSize: 11 }}>{label}</strong><small style={{ display: "block", marginTop: 4, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 9, lineHeight: 1.4 }}>{description}</small></span>
-                          </label>
-                        ))}
+                          {tradeSetupInstrumentType === "OPTION" && (
+                            <div style={{ marginTop: 12 }}>
+                              <fieldset style={{ border: 0, padding: 0, margin: "0 0 10px" }}>
+                                <legend style={{ marginBottom: 7, fontSize: 11, fontWeight: 800 }}>Option direction {tradeSetupDiscovery?.sentiment === "NEUTRAL" ? "· choose CE or PE" : `· AI trend suggests ${tradeSetupDiscovery?.sentiment === "POSITIVE" ? "CE" : "PE"}`}</legend>
+                                <div style={{ display: "flex", gap: 8 }}>
+                                  {(["CE", "PE"] as const).map((side) => (
+                                    <label key={side} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 7, border: `1px solid ${tradeSetupOptionSide === side ? "#3b82f6" : "rgba(148,163,184,.24)"}`, cursor: "pointer", fontSize: 10, fontWeight: 800 }}>
+                                      <input type="radio" name="tradeSetupOptionSide" checked={tradeSetupOptionSide === side} onChange={() => setTradeSetupOptionSide(side)} />{side === "CE" ? "Call (CE)" : "Put (PE)"}
+                                    </label>
+                                  ))}
+                                </div>
+                              </fieldset>
+                              <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+                                <legend style={{ marginBottom: 7, fontSize: 11, fontWeight: 800 }}>Strike preference · ITM selected by default</legend>
+                                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 7 }}>
+                                  {(["ITM", "ATM", "OTM"] as const).map((moneyness) => {
+                                    const contract = tradeSetupOptionSide ? selectedTradeSetupCandidate.contracts[tradeSetupOptionSide][moneyness] : null;
+                                    return (
+                                      <button key={moneyness} type="button" className={tradeSetupMoneyness === moneyness ? "aj-primary" : "aj-secondary"} disabled={!contract} onClick={() => setTradeSetupMoneyness(moneyness)} style={{ minHeight: 54, padding: "6px 8px", display: "grid", gap: 3, textAlign: "left" }}>
+                                        <strong style={{ fontSize: 10 }}>{moneyness}</strong>
+                                        <small style={{ fontSize: 9, opacity: .82 }}>{contract ? instrumentLabel(contract) : !tradeSetupOptionSide ? "Choose CE or PE first" : (selectedTradeSetupCandidate.spotFresh ? "No listed strike" : "Need a fresh spot quote")}</small>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </fieldset>
+                              {!selectedTradeSetupCandidate.expiry && <p role="status" style={{ margin: "8px 0 0", color: "#f59e0b", fontSize: 10 }}>This broker master returned no active option contracts for {selectedTradeSetupCandidate.displayName}.</p>}
+                              {selectedTradeSetupCandidate.expiry && !selectedTradeSetupCandidate.spotFresh && <p role="status" style={{ margin: "8px 0 0", color: "#f59e0b", fontSize: 10 }}>{selectedChartMatchesProposal ? "The exact option selected on the chart can be proposed as selected; moneyness is not verified without a fresh underlying quote." : "Contracts are listed, but a quote no older than 15 minutes is required before ITM/ATM/OTM can be identified."}</p>}
+                              {selectedTradeSetupCandidate.spotFresh && tradeSetupOptionSide && selectedProposalInstrument && <p style={{ margin: "8px 0 0", fontSize: 10, color: algoHomeTheme === "light" ? "#334155" : "#cbd5e1" }}>Selected contract: <strong>{instrumentLabel(selectedProposalInstrument)}</strong></p>}
+                              {!selectedTradeSetupCandidate.spotFresh && selectedChartMatchesProposal && selectedProposalInstrument && <p style={{ margin: "8px 0 0", fontSize: 10, color: algoHomeTheme === "light" ? "#334155" : "#cbd5e1" }}>Chart-selected contract: <strong>{instrumentLabel(selectedProposalInstrument)}</strong></p>}
+                            </div>
+                          )}
+                        </section>
+                      )}
+
+                      <fieldset style={{ border: 0, padding: 0, margin: "0 0 16px" }}>
+                        <legend style={{ marginBottom: 8, fontSize: 12, fontWeight: 800 }}>Proposal source</legend>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+                          {([
+                            ["AI_SKILLS", "AI Skills", "Fresh market data and your configured trading skills"],
+                            ["AJ_INDICATOR", "AJIndicator", "Use the current AJIndicator BUY setup"],
+                            ["AJ_SPOT_SNIPER", "AJSpotSniper", "Use the current open Sniper BUY trade"],
+                          ] as const).map(([source, label, description]) => (
+                            <label key={source} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 10, borderRadius: 9, border: `1px solid ${tradeSetupForm.source === source ? "#3b82f6" : (algoHomeTheme === "light" ? "#dbe3ee" : "rgba(148,163,184,.2)")}`, background: tradeSetupForm.source === source ? (algoHomeTheme === "light" ? "#eff6ff" : "rgba(59,130,246,.13)") : "transparent", cursor: "pointer" }}>
+                              <input type="radio" name="tradeSetupSource" value={source} checked={tradeSetupForm.source === source} onChange={() => {
+                                setTradeSetupForm((current) => ({ ...current, source }));
+                                if (source === "AJ_INDICATOR") setAlgoIndicators((current) => ({ ...current, ajindicator: true }));
+                                if (source === "AJ_SPOT_SNIPER") setAlgoIndicators((current) => ({ ...current, ajspotsniper: true }));
+                              }} style={{ marginTop: 2, accentColor: "#3b82f6" }} />
+                              <span><strong style={{ display: "block", fontSize: 11 }}>{label}</strong><small style={{ display: "block", marginTop: 4, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 9, lineHeight: 1.4 }}>{description}</small></span>
+                            </label>
+                          ))}
+                        </div>
+                        {tradeSetupForm.source !== "AI_SKILLS" && <p role="status" style={{ margin: "8px 0 0", fontSize: 10, color: indicatorSetupSignal ? "#16a34a" : (algoHomeTheme === "light" ? "#b45309" : "#fbbf24") }}>
+                          {indicatorSetupStatus}
+                        </p>}
+                      </fieldset>
+
+                      <label style={{ display: "grid", gap: 6, marginBottom: 12, fontSize: 11, fontWeight: 800 }}>
+                        Trading budget / capital (INR)
+                        <input
+                          required type="number" min="1" step="any" inputMode="decimal"
+                          value={tradeSetupForm.budget}
+                          onChange={(event) => {
+                            const budget = event.target.value;
+                            setTradeSetupForm((current) => ({ ...current, budget, ...deriveTradeSetupRiskValues(budget, current.min_reward_risk) }));
+                          }}
+                          placeholder="Example: 10000"
+                          aria-label="Trading budget or capital in Indian rupees"
+                          style={{ height: 42, boxSizing: "border-box", padding: "0 10px", border: "1px solid var(--border-primary)", borderRadius: 7, background: "var(--bg-panel-secondary)", color: "var(--text-primary)", fontSize: 14 }}
+                        />
+                      </label>
+
+                      <fieldset style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
+                        <legend style={{ marginBottom: 7, fontSize: 11, fontWeight: 800 }}>Minimum reward for each ₹1 at risk</legend>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+                          {([["2", "1 : 2", "Balanced target"], ["3", "1 : 3", "Higher target"]] as const).map(([ratio, title, description]) => (
+                            <label key={ratio} style={{ display: "flex", alignItems: "center", gap: 9, minHeight: 46, padding: "7px 10px", borderRadius: 8, border: `1px solid ${tradeSetupForm.min_reward_risk === ratio ? "#3b82f6" : (algoHomeTheme === "light" ? "#dbe3ee" : "rgba(148,163,184,.24)")}`, background: tradeSetupForm.min_reward_risk === ratio ? (algoHomeTheme === "light" ? "#eff6ff" : "rgba(59,130,246,.13)") : "transparent", cursor: "pointer" }}>
+                              <input
+                                type="radio" name="tradeSetupRewardRisk" value={ratio}
+                                checked={tradeSetupForm.min_reward_risk === ratio}
+                                onChange={() => setTradeSetupForm((current) => ({ ...current, ...deriveTradeSetupRiskValues(current.budget, ratio) }))}
+                                style={{ accentColor: "#3b82f6" }}
+                              />
+                              <span><strong style={{ fontSize: 12 }}>{title}</strong><small style={{ display: "block", marginTop: 2, opacity: .75, fontSize: 9 }}>{description}</small></span>
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+                      <div role="status" style={{ marginBottom: 12, padding: "8px 10px", borderRadius: 7, background: algoHomeTheme === "light" ? "#f8fafc" : "rgba(15,23,42,.55)", fontSize: 10, lineHeight: 1.5 }}>
+                        Defaults from your capital: risk cap {money(Number(tradeSetupForm.max_loss_per_trade_inr))} per trade · cash reserve {tradeSetupForm.cash_buffer_pct}% · order cap {money(Number(tradeSetupForm.max_order_inr))} · target at least 1:{tradeSetupForm.min_reward_risk}.
+                        <span style={{ display: "block", marginTop: 3, opacity: .75 }}>These are editable starting limits, not a return promise. A broker’s minimum lot or fresh quote may make a trade too large for this budget.</span>
                       </div>
-                      {tradeSetupForm.source !== "AI_SKILLS" && <p role="status" style={{ margin: "8px 0 0", fontSize: 10, color: indicatorSetupSignal ? "#16a34a" : (algoHomeTheme === "light" ? "#b45309" : "#fbbf24") }}>
-                        {indicatorSetupStatus}
-                      </p>}
-                    </fieldset>
 
-                    <label style={{ display: "grid", gap: 6, marginBottom: 12, fontSize: 11, fontWeight: 800 }}>
-                      Trading budget / capital (INR)
-                      <input
-                        required type="number" min="1" step="any" inputMode="decimal"
-                        value={tradeSetupForm.budget}
-                        onChange={(event) => {
-                          const budget = event.target.value;
-                          setTradeSetupForm((current) => ({ ...current, budget, ...deriveTradeSetupRiskValues(budget, current.min_reward_risk) }));
-                        }}
-                        placeholder="Example: 10000"
-                        aria-label="Trading budget or capital in Indian rupees"
-                        style={{ height: 42, boxSizing: "border-box", padding: "0 10px", border: "1px solid var(--border-primary)", borderRadius: 7, background: "var(--bg-panel-secondary)", color: "var(--text-primary)", fontSize: 14 }}
-                      />
-                    </label>
-
-                    <fieldset style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
-                      <legend style={{ marginBottom: 7, fontSize: 11, fontWeight: 800 }}>Minimum reward for each ₹1 at risk</legend>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
-                        {([ ["2", "1 : 2", "Balanced target"], ["3", "1 : 3", "Higher target" ] ] as const).map(([ratio, title, description]) => (
-                          <label key={ratio} style={{ display: "flex", alignItems: "center", gap: 9, minHeight: 46, padding: "7px 10px", borderRadius: 8, border: `1px solid ${tradeSetupForm.min_reward_risk === ratio ? "#3b82f6" : (algoHomeTheme === "light" ? "#dbe3ee" : "rgba(148,163,184,.24)")}`, background: tradeSetupForm.min_reward_risk === ratio ? (algoHomeTheme === "light" ? "#eff6ff" : "rgba(59,130,246,.13)") : "transparent", cursor: "pointer" }}>
-                            <input
-                              type="radio" name="tradeSetupRewardRisk" value={ratio}
-                              checked={tradeSetupForm.min_reward_risk === ratio}
-                              onChange={() => setTradeSetupForm((current) => ({ ...current, ...deriveTradeSetupRiskValues(current.budget, ratio) }))}
-                              style={{ accentColor: "#3b82f6" }}
-                            />
-                            <span><strong style={{ fontSize: 12 }}>{title}</strong><small style={{ display: "block", marginTop: 2, opacity: .75, fontSize: 9 }}>{description}</small></span>
+                      <details style={{ marginBottom: 14, border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ee" : "rgba(148,163,184,.2)"}`, borderRadius: 8, padding: "9px 10px" }}>
+                        <summary style={{ cursor: "pointer", fontSize: 11, fontWeight: 800 }}>Adjust risk limits and order settings</summary>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10, marginTop: 10 }}>
+                          {TRADE_SETUP_RISK_FIELDS.map(([key, label, help]) => (
+                            <label key={key} style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
+                              <span style={{ display: "flex", alignItems: "center", gap: 5 }}>{label}<span title={help} aria-label={help} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
+                              <input title={help} aria-label={`${label}. ${help}`} required type="number" min="0.01" step="any" value={tradeSetupForm[key]} onChange={(event) => setTradeSetupForm((current) => ({ ...current, [key]: event.target.value }))} style={{ height: 36, boxSizing: "border-box", padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
+                            </label>
+                          ))}
+                          {tradeSetupInstrumentType === "OPTION" && <label style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
+                            <span style={{ display: "flex", alignItems: "center", gap: 5 }}>Option premium stop-loss (%)<span title={TRADE_SETUP_OPTION_STOP_HELP} aria-label={TRADE_SETUP_OPTION_STOP_HELP} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
+                            <input title={TRADE_SETUP_OPTION_STOP_HELP} aria-label={`Option premium stop-loss (%). ${TRADE_SETUP_OPTION_STOP_HELP}`} required type="number" min="0.01" max="99.99" step="any" value={tradeSetupForm.option_stop_loss_pct} onChange={(event) => setTradeSetupForm((current) => ({ ...current, option_stop_loss_pct: event.target.value }))} style={{ height: 36, boxSizing: "border-box", padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
+                          </label>}
+                          <label style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
+                            <span style={{ display: "flex", alignItems: "center", gap: 5 }}>Product<span title={TRADE_SETUP_PRODUCT_HELP} aria-label={TRADE_SETUP_PRODUCT_HELP} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
+                            <select title={TRADE_SETUP_PRODUCT_HELP} aria-label={`Product. ${TRADE_SETUP_PRODUCT_HELP}`} value={tradeSetupForm.product} onChange={(event) => setTradeSetupForm((current) => ({ ...current, product: event.target.value === "CNC" ? "CNC" : "MIS" }))} style={{ height: 36, padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }}>
+                              <option value="MIS">Intraday (MIS)</option><option value="CNC">Delivery (CNC)</option>
+                            </select>
                           </label>
-                        ))}
+                        </div>
+                      </details>
+
+                      {activeProposalSlots >= 2 && <p role="status" style={{ margin: "12px 0 0", color: "#f59e0b", fontSize: 10 }}>Both proposal slots are in use. Cancel or finish a queued proposal before creating another one.</p>}
+                      {generateSetupError && <p role="alert" style={{ margin: "12px 0 0", color: "#ef4444", fontSize: 11 }}>{generateSetupError}</p>}
+                      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+                        <button type="button" className="aj-secondary" onClick={() => setShowTradeSetupForm(false)} disabled={generateSetupBusy} style={{ minHeight: 38, padding: "0 14px" }}>Cancel</button>
+                        <button type="submit" name="tradeSetupAction" value="queue" className="aj-secondary" disabled={generateSetupBusy || activeProposalSlots >= 2 || !selectedProposalInstrument || (tradeSetupInstrumentType === "OPTION" && ((!selectedTradeSetupCandidate?.spotFresh && !selectedChartMatchesProposal) || !tradeSetupOptionSide)) || (tradeSetupForm.source !== "AI_SKILLS" && !indicatorSetupSignal)} aria-busy={generateSetupBusy} style={{ minHeight: 38, padding: "0 14px" }}>
+                          {generateSetupBusy ? "Working…" : "Save proposal to queue"}
+                        </button>
+                        <button type="submit" name="tradeSetupAction" value="direct" className="aj-primary" disabled={generateSetupBusy || activeProposalSlots >= 2 || (!paperTradingEnabled && !quickTradeEnabled) || !selectedProposalInstrument || (tradeSetupInstrumentType === "OPTION" && ((!selectedTradeSetupCandidate?.spotFresh && !selectedChartMatchesProposal) || !tradeSetupOptionSide)) || (tradeSetupForm.source !== "AI_SKILLS" && !indicatorSetupSignal)} aria-busy={generateSetupBusy} title={!paperTradingEnabled && !quickTradeEnabled ? "Turn on Paper Trade or Quick Trade to place an order. Saving to the proposal queue remains available." : "The server checks the enabled trade mode, fresh broker quote, risk limits and market session before placing the order."} style={{ minHeight: 38, padding: "0 16px" }}>
+                          {generateSetupBusy ? "Working…" : paperTradingEnabled ? "Place order · Paper" : quickTradeEnabled ? "Place order · Quick Trade" : "Place order"}
+                        </button>
                       </div>
-                    </fieldset>
-                    <div role="status" style={{ marginBottom: 12, padding: "8px 10px", borderRadius: 7, background: algoHomeTheme === "light" ? "#f8fafc" : "rgba(15,23,42,.55)", fontSize: 10, lineHeight: 1.5 }}>
-                      Defaults from your capital: risk cap {money(Number(tradeSetupForm.max_loss_per_trade_inr))} per trade · cash reserve {tradeSetupForm.cash_buffer_pct}% · order cap {money(Number(tradeSetupForm.max_order_inr))} · target at least 1:{tradeSetupForm.min_reward_risk}.
-                      <span style={{ display: "block", marginTop: 3, opacity: .75 }}>These are editable starting limits, not a return promise. A broker’s minimum lot or fresh quote may make a trade too large for this budget.</span>
-                    </div>
-
-                    <details style={{ marginBottom: 14, border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ee" : "rgba(148,163,184,.2)"}`, borderRadius: 8, padding: "9px 10px" }}>
-                      <summary style={{ cursor: "pointer", fontSize: 11, fontWeight: 800 }}>Adjust risk limits and order settings</summary>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10, marginTop: 10 }}>
-                        {TRADE_SETUP_RISK_FIELDS.map(([key, label, help]) => (
-                          <label key={key} style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
-                            <span style={{ display: "flex", alignItems: "center", gap: 5 }}>{label}<span title={help} aria-label={help} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
-                            <input title={help} aria-label={`${label}. ${help}`} required type="number" min="0.01" step="any" value={tradeSetupForm[key]} onChange={(event) => setTradeSetupForm((current) => ({ ...current, [key]: event.target.value }))} style={{ height: 36, boxSizing: "border-box", padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
-                          </label>
-                        ))}
-                        {tradeSetupInstrumentType === "OPTION" && <label style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
-                          <span style={{ display: "flex", alignItems: "center", gap: 5 }}>Option premium stop-loss (%)<span title={TRADE_SETUP_OPTION_STOP_HELP} aria-label={TRADE_SETUP_OPTION_STOP_HELP} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
-                          <input title={TRADE_SETUP_OPTION_STOP_HELP} aria-label={`Option premium stop-loss (%). ${TRADE_SETUP_OPTION_STOP_HELP}`} required type="number" min="0.01" max="99.99" step="any" value={tradeSetupForm.option_stop_loss_pct} onChange={(event) => setTradeSetupForm((current) => ({ ...current, option_stop_loss_pct: event.target.value }))} style={{ height: 36, boxSizing: "border-box", padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
-                        </label>}
-                        <label style={{ display: "grid", gap: 5, fontSize: 10, fontWeight: 700 }}>
-                          <span style={{ display: "flex", alignItems: "center", gap: 5 }}>Product<span title={TRADE_SETUP_PRODUCT_HELP} aria-label={TRADE_SETUP_PRODUCT_HELP} tabIndex={0} style={{ color: "#60a5fa", cursor: "help", fontSize: 12, lineHeight: 1 }}>ⓘ</span></span>
-                          <select title={TRADE_SETUP_PRODUCT_HELP} aria-label={`Product. ${TRADE_SETUP_PRODUCT_HELP}`} value={tradeSetupForm.product} onChange={(event) => setTradeSetupForm((current) => ({ ...current, product: event.target.value === "CNC" ? "CNC" : "MIS" }))} style={{ height: 36, padding: "0 9px", border: "1px solid var(--border-primary)", borderRadius: 6, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }}>
-                            <option value="MIS">Intraday (MIS)</option><option value="CNC">Delivery (CNC)</option>
-                          </select>
-                        </label>
-                      </div>
-                    </details>
-
-                    {activeProposalSlots >= 2 && <p role="status" style={{ margin: "12px 0 0", color: "#f59e0b", fontSize: 10 }}>Both proposal slots are in use. Cancel or finish a queued proposal before creating another one.</p>}
-                    {generateSetupError && <p role="alert" style={{ margin: "12px 0 0", color: "#ef4444", fontSize: 11 }}>{generateSetupError}</p>}
-                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
-                      <button type="button" className="aj-secondary" onClick={() => setShowTradeSetupForm(false)} disabled={generateSetupBusy} style={{ minHeight: 38, padding: "0 14px" }}>Cancel</button>
-                      <button type="submit" name="tradeSetupAction" value="queue" className="aj-secondary" disabled={generateSetupBusy || activeProposalSlots >= 2 || !selectedProposalInstrument || (tradeSetupInstrumentType === "OPTION" && ((!selectedTradeSetupCandidate?.spotFresh && !selectedChartMatchesProposal) || !tradeSetupOptionSide)) || (tradeSetupForm.source !== "AI_SKILLS" && !indicatorSetupSignal)} aria-busy={generateSetupBusy} style={{ minHeight: 38, padding: "0 14px" }}>
-                        {generateSetupBusy ? "Working…" : "Save proposal to queue"}
-                      </button>
-                      <button type="submit" name="tradeSetupAction" value="direct" className="aj-primary" disabled={generateSetupBusy || activeProposalSlots >= 2 || (!paperTradingEnabled && !quickTradeEnabled) || !selectedProposalInstrument || (tradeSetupInstrumentType === "OPTION" && ((!selectedTradeSetupCandidate?.spotFresh && !selectedChartMatchesProposal) || !tradeSetupOptionSide)) || (tradeSetupForm.source !== "AI_SKILLS" && !indicatorSetupSignal)} aria-busy={generateSetupBusy} title={!paperTradingEnabled && !quickTradeEnabled ? "Turn on Paper Trade or Quick Trade to place an order. Saving to the proposal queue remains available." : "The server checks the enabled trade mode, fresh broker quote, risk limits and market session before placing the order."} style={{ minHeight: 38, padding: "0 16px" }}>
-                        {generateSetupBusy ? "Working…" : paperTradingEnabled ? "Place order · Paper" : quickTradeEnabled ? "Place order · Quick Trade" : "Place order"}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              )}
-
-              {(generateSetupError || generateSetupResult) && (
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-                  {generateSetupError && (
-                    <span style={{ color: algoHomeTheme === "light" ? "#dc2626" : "#f87171", fontSize: 11, fontWeight: 600 }}>{generateSetupError}</span>
-                  )}
-                  {generateSetupResult && (
-                    <button
-                      type="button"
-                      className="aj-secondary"
-                      onClick={() => { setGenerateSetupResult(null); setGenerateSetupError(""); }}
-                      style={{ minWidth: 88, height: 32, padding: "0 10px", whiteSpace: "nowrap" }}
-                    >
-                      <X size={13} style={{ marginRight: 5 }} />Clear
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {generateSetupResult && (
-                <div style={{ marginTop: 10, padding: 14, borderRadius: 8, background: algoHomeTheme === "light" ? "#ffffff" : "rgba(148,163,184,.07)", border: `1px solid ${algoHomeTheme === "light" ? "#e2e8f0" : "rgba(148,163,184,.12)"}` }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
-                    <strong style={{ fontSize: 13, color: algoHomeTheme === "light" ? "#172033" : "#f8fafc" }}>
-                      Trade Setup · {String(generateSetupResult.status || "RESULT").replace(/_/g, " ")}
-                    </strong>
-                    <span style={{ fontSize: 10, fontWeight: 800, color: generateSetupResult.approval?.orderSubmitted === false ? (algoHomeTheme === "light" ? "#166534" : "#86efac") : (algoHomeTheme === "light" ? "#64748b" : "#94a3b8") }}>
-                      {generateSetupResult.approval?.orderSubmitted === false ? "SETUP READY FOR REVIEW" : "SETUP REVIEW"}
-                    </span>
+                    </form>
                   </div>
-                  <pre style={{ margin: 0, padding: 12, borderRadius: 6, overflowX: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 420, overflowY: "auto", background: algoHomeTheme === "light" ? "#f8fafc" : "rgba(2,6,23,.55)", color: algoHomeTheme === "light" ? "#334155" : "#cbd5e1", fontSize: 11, lineHeight: 1.6, fontFamily: "Consolas, ui-monospace, monospace" }}>
-                    {JSON.stringify(generateSetupResult, null, 2)}
-                  </pre>
-                </div>
-              )}
+                )}
 
-              <section aria-label="Proposal review queue" style={{ marginTop: 12, padding: 12, borderRadius: 8, background: algoHomeTheme === "light" ? "#fff" : "rgba(2,6,23,.4)", border: `1px solid ${algoHomeTheme === "light" ? "#e2e8f0" : "rgba(148,163,184,.12)"}` }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
-                  <strong style={{ fontSize: 13 }}>Proposal review · {feed.toUpperCase()} · primary account</strong>
-                  <span style={{ fontSize: 10, color: proposalQueuePaused ? "#d97706" : (algoHomeTheme === "light" ? "#64748b" : "#94a3b8") }}>{proposalQueuePaused ? "EXECUTION PAUSED" : `${proposalRows.filter((item) => ["PENDING_APPROVAL", "APPROVED", "EXECUTING", "EXECUTION_UNKNOWN"].includes(item.status)).length} active`}</span>
-                </div>
-                {proposalQueueMessage && <p role="status" style={{ margin: "4px 0 8px", fontSize: 11, color: proposalQueueMessage.toLowerCase().includes("fail") || proposalQueueMessage.toLowerCase().includes("unavailable") ? "#dc2626" : (algoHomeTheme === "light" ? "#475569" : "#cbd5e1") }}>{proposalQueueMessage}</p>}
-                {proposalRows.length === 0 ? <p style={{ margin: 0, fontSize: 11, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{proposalQueueMessage || "No proposals are queued for this broker account."}</p> : <div style={{ display: "grid", gap: 8 }}>
-                  {proposalRows.map((row) => <div key={row.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: "9px 10px", borderRadius: 7, background: algoHomeTheme === "light" ? "#f8fafc" : "rgba(15,23,42,.7)" }}>
-                    <div style={{ minWidth: 150, flex: "1 1 240px" }}>
-                      <strong style={{ fontSize: 11 }}>{String(row.proposal.symbol || "Signal")}</strong>
-                      <div style={{ fontSize: 10, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{row.source} · {row.status.replace(/_/g, " ")}{row.status === "PENDING_APPROVAL" && (row.proposal as Record<string, unknown>)?.requiresFreshQuote === true ? " · FRESH QUOTE NEEDED BEFORE APPROVAL" : ""}</div>
+                {(generateSetupError || generateSetupResult) && (
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+                    {generateSetupError && (
+                      <span style={{ color: algoHomeTheme === "light" ? "#dc2626" : "#f87171", fontSize: 11, fontWeight: 600 }}>{generateSetupError}</span>
+                    )}
+                    {generateSetupResult && (
+                      <button
+                        type="button"
+                        className="aj-secondary"
+                        onClick={() => { setGenerateSetupResult(null); setGenerateSetupError(""); }}
+                        style={{ minWidth: 88, height: 32, padding: "0 10px", whiteSpace: "nowrap" }}
+                      >
+                        <X size={13} style={{ marginRight: 5 }} />Clear
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {generateSetupResult && (
+                  <div style={{ marginTop: 10, padding: 14, borderRadius: 8, background: algoHomeTheme === "light" ? "#ffffff" : "rgba(148,163,184,.07)", border: `1px solid ${algoHomeTheme === "light" ? "#e2e8f0" : "rgba(148,163,184,.12)"}` }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+                      <strong style={{ fontSize: 13, color: algoHomeTheme === "light" ? "#172033" : "#f8fafc" }}>
+                        Trade Setup · {String(generateSetupResult.status || "RESULT").replace(/_/g, " ")}
+                      </strong>
+                      <span style={{ fontSize: 10, fontWeight: 800, color: generateSetupResult.approval?.orderSubmitted === false ? (algoHomeTheme === "light" ? "#166534" : "#86efac") : (algoHomeTheme === "light" ? "#64748b" : "#94a3b8") }}>
+                        {generateSetupResult.approval?.orderSubmitted === false ? "SETUP READY FOR REVIEW" : "SETUP REVIEW"}
+                      </span>
                     </div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      {row.status === "PENDING_APPROVAL" && <>
-                        <button type="button" className="aj-primary" disabled={proposalQueueBusy} onClick={() => void changeProposal(row.id, "approve")} style={{ minHeight: 30, padding: "0 9px", fontSize: 10 }}>Review & approve</button>
-                        <button type="button" className="aj-secondary" disabled={proposalQueueBusy} onClick={() => void changeProposal(row.id, "reject")} style={{ minHeight: 30, padding: "0 9px", fontSize: 10 }}>Reject</button>
-                        <button type="button" className="aj-secondary" disabled={proposalQueueBusy} onClick={() => void changeProposal(row.id, "cancel")} style={{ minHeight: 30, padding: "0 9px", fontSize: 10 }}>Cancel</button>
-                      </>}
-                      {row.status === "APPROVED" && <button type="button" className="aj-primary" disabled={proposalQueueBusy || (!paperTradingEnabled && !quickTradeEnabled) || proposalQueuePaused} onClick={() => void changeProposal(row.id, "execute")} style={{ minHeight: 30, padding: "0 9px", fontSize: 10 }}>Execute · {paperTradingEnabled ? "Paper" : "Quick"}</button>}
-                    </div>
-                  </div>)}
-                </div>}
-              </section>
-            </div>
+                    <pre style={{ margin: 0, padding: 12, borderRadius: 6, overflowX: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 420, overflowY: "auto", background: algoHomeTheme === "light" ? "#f8fafc" : "rgba(2,6,23,.55)", color: algoHomeTheme === "light" ? "#334155" : "#cbd5e1", fontSize: 11, lineHeight: 1.6, fontFamily: "Consolas, ui-monospace, monospace" }}>
+                      {JSON.stringify(generateSetupResult, null, 2)}
+                    </pre>
+                  </div>
+                )}
 
+                <section aria-label="Proposal review queue" style={{ marginTop: 12, padding: 12, borderRadius: 8, background: algoHomeTheme === "light" ? "#fff" : "rgba(2,6,23,.4)", border: `1px solid ${algoHomeTheme === "light" ? "#e2e8f0" : "rgba(148,163,184,.12)"}` }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
+                    <strong style={{ fontSize: 13 }}>Proposal review · {feed.toUpperCase()} · primary account</strong>
+                    <span style={{ fontSize: 10, color: proposalQueuePaused ? "#d97706" : (algoHomeTheme === "light" ? "#64748b" : "#94a3b8") }}>{proposalQueuePaused ? "EXECUTION PAUSED" : `${proposalRows.filter((item) => ["PENDING_APPROVAL", "APPROVED", "EXECUTING", "EXECUTION_UNKNOWN"].includes(item.status)).length} active`}</span>
+                  </div>
+                  {proposalQueueMessage && <p role="status" style={{ margin: "4px 0 8px", fontSize: 11, color: proposalQueueMessage.toLowerCase().includes("fail") || proposalQueueMessage.toLowerCase().includes("unavailable") ? "#dc2626" : (algoHomeTheme === "light" ? "#475569" : "#cbd5e1") }}>{proposalQueueMessage}</p>}
+                  {proposalRows.length === 0 ? <p style={{ margin: 0, fontSize: 11, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{proposalQueueMessage || "No proposals are queued for this broker account."}</p> : <div style={{ display: "grid", gap: 8 }}>
+                    {proposalRows.map((row) => <div key={row.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: "9px 10px", borderRadius: 7, background: algoHomeTheme === "light" ? "#f8fafc" : "rgba(15,23,42,.7)" }}>
+                      <div style={{ minWidth: 150, flex: "1 1 240px" }}>
+                        <strong style={{ fontSize: 11 }}>{String(row.proposal.symbol || "Signal")}</strong>
+                        <div style={{ fontSize: 10, color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{row.source} · {row.status.replace(/_/g, " ")}{row.status === "PENDING_APPROVAL" && (row.proposal as Record<string, unknown>)?.requiresFreshQuote === true ? " · FRESH QUOTE NEEDED BEFORE APPROVAL" : ""}</div>
+                      </div>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        {row.status === "PENDING_APPROVAL" && <>
+                          <button type="button" className="aj-primary" disabled={proposalQueueBusy} onClick={() => void changeProposal(row.id, "approve")} style={{ minHeight: 30, padding: "0 9px", fontSize: 10 }}>Review & approve</button>
+                          <button type="button" className="aj-secondary" disabled={proposalQueueBusy} onClick={() => void changeProposal(row.id, "reject")} style={{ minHeight: 30, padding: "0 9px", fontSize: 10 }}>Reject</button>
+                          <button type="button" className="aj-secondary" disabled={proposalQueueBusy} onClick={() => void changeProposal(row.id, "cancel")} style={{ minHeight: 30, padding: "0 9px", fontSize: 10 }}>Cancel</button>
+                        </>}
+                        {row.status === "APPROVED" && <button type="button" className="aj-primary" disabled={proposalQueueBusy || (!paperTradingEnabled && !quickTradeEnabled) || proposalQueuePaused} onClick={() => void changeProposal(row.id, "execute")} style={{ minHeight: 30, padding: "0 9px", fontSize: 10 }}>Execute · {paperTradingEnabled ? "Paper" : "Quick"}</button>}
+                      </div>
+                    </div>)}
+                  </div>}
+                </section>
+              </div>
 
-        {/* Duplicate Trade Setup Generator removed; primary generator remains below Market Analysis Direction. */}
+              {/* Duplicate Trade Setup Generator removed; primary generator remains below Market Analysis Direction. */}
 
-        {/* ====================================================
+              {/* ====================================================
             PERFORMANCE SUMMARY
             ==================================================== */}
-        <section className="aj-panel aj-card" style={{ marginBottom: 18 }}>
-          <div className="aj-card-header" style={{ marginBottom: 12 }}>
-            <div><h2 className="aj-card-title">Performance</h2><div className="aj-card-subtitle">Broker account figures · paper bot activity is shown in Bot Status</div></div>
-            <TrendingUp size={18} color="#60a5fa" />
-          </div>
-          <div className="aj-performance">
-            <div className="aj-metric"><span>Realized P&amp;L</span><strong className={realizedPnl === null ? "" : realizedPnl >= 0 ? "aj-positive" : "aj-negative"} title={executionPnl?.brokerReportedRealizedPnlTotal !== null && executionPnl?.brokerReportedRealizedPnlTotal !== undefined ? "Broker-reported realized P&L" : "Gross FIFO estimate from available trade-book rows; charges excluded; history may be intraday-only"}>{displayMoney(realizedPnl)}</strong></div>
-            <div className="aj-metric"><span>Unrealized P&amp;L</span><strong className={unrealized === null ? "" : unrealized >= 0 ? "aj-positive" : "aj-negative"}>{displayMoney(unrealized)}</strong></div>
-            <div className="aj-metric"><span>Active Positions</span><strong>{executionSnapshot || paperExecutionSnapshot ? openPositions.length : "—"}</strong></div>
-            <div className="aj-metric"><span>Available Trades</span><strong>{executionSnapshot || paperExecutionSnapshot ? executionTrades.length : "—"}</strong></div>
-            <div className="aj-metric"><span>Working Orders</span><strong>{executionSnapshot || paperExecutionSnapshot ? openOrderRows.length : "—"}</strong></div>
-            <div className="aj-metric"><span>Account</span><strong style={{ fontSize: 13 }}>{feed.toUpperCase()} · primary</strong></div>
-          </div>
-        </section>
-        {/* ====================================================
+              <section className="aj-panel aj-card" style={{ marginBottom: 18 }}>
+                <div className="aj-card-header" style={{ marginBottom: 12 }}>
+                  <div><h2 className="aj-card-title">Performance</h2><div className="aj-card-subtitle">Broker account figures · paper bot activity is shown in Bot Status</div></div>
+                  <TrendingUp size={18} color="#60a5fa" />
+                </div>
+                <div className="aj-performance">
+                  <div className="aj-metric"><span>Realized P&amp;L</span><strong className={realizedPnl === null ? "" : realizedPnl >= 0 ? "aj-positive" : "aj-negative"} title={executionPnl?.brokerReportedRealizedPnlTotal !== null && executionPnl?.brokerReportedRealizedPnlTotal !== undefined ? "Broker-reported realized P&L" : "Gross FIFO estimate from available trade-book rows; charges excluded; history may be intraday-only"}>{displayMoney(realizedPnl)}</strong></div>
+                  <div className="aj-metric"><span>Unrealized P&amp;L</span><strong className={unrealized === null ? "" : unrealized >= 0 ? "aj-positive" : "aj-negative"}>{displayMoney(unrealized)}</strong></div>
+                  <div className="aj-metric"><span>Active Positions</span><strong>{executionSnapshot || paperExecutionSnapshot ? openPositions.length : "—"}</strong></div>
+                  <div className="aj-metric"><span>Available Trades</span><strong>{executionSnapshot || paperExecutionSnapshot ? executionTrades.length : "—"}</strong></div>
+                  <div className="aj-metric"><span>Working Orders</span><strong>{executionSnapshot || paperExecutionSnapshot ? openOrderRows.length : "—"}</strong></div>
+                  <div className="aj-metric"><span>Account</span><strong style={{ fontSize: 13 }}>{feed.toUpperCase()} · primary</strong></div>
+                </div>
+              </section>
+              {/* ====================================================
             POSITIONS / ORDERS / HISTORY
             ==================================================== */}
 
-        <section className="aj-panel aj-activity">
+              <section className="aj-panel aj-activity">
 
-          <div className="aj-tabs">
+                <div className="aj-tabs">
 
-            {(
-              [
-                ["positions", "Positions"],
-                ["orders", "Orders"],
-                ["trades", "Trade Book"],
-                ["history", "Order History"],
-              ] as [
-                ActivityTab,
-                string,
-              ][]
-            ).map(
-              ([key, label]) => (
-                <button
-                  type="button"
-                  key={key}
-                  className={`aj-tab ${
-                    activityTab === key
-                      ? "active"
-                      : ""
-                  }`}
-                  onClick={() =>
-                    setActivityTab(key)
-                  }
-                >
-                  {label}
-                </button>
-              ),
-            )}
-
-            <div
-              className="aj-light-theme-live-monitoring"
-              style={{
-                marginLeft: "auto",
-                display: "flex",
-                alignItems: "center",
-                flexWrap: "wrap",
-                justifyContent: "flex-end",
-                gap: 8,
-                padding: "0 10px",
-                color: paperTradingEnabled
-                  ? (algoHomeTheme === "light" ? "#0e7490" : "#67e8f9")
-                  : executionUiState.error
-                    ? (algoHomeTheme === "light" ? "#b45309" : "#fbbf24")
-                    : (algoHomeTheme === "light" ? "#56647a" : "#94a3b8"),
-                fontSize: 10,
-              }}
-            >
-              <Clock3 size={12} />
-              {executionUiState.loading
-                ? "Refreshing broker account snapshot…"
-                : executionUiState.error
-                  ? `${executionErrorMessage(executionUiState.errorCode, executionUiState.error)}${executionSnapshot ? ` · Last good snapshot ${executionTimestamp(executionSnapshot.returnedAt)}` : ""}`
-                  : executionSnapshot
-                    ? `Broker account · ${executionSnapshot.broker.toUpperCase()} · Updated ${executionTimestamp(executionSnapshot.returnedAt)} · Paper ledger included separately`
-                    : "Broker account data unavailable"}
-              <button
-                type="button"
-                onClick={() => { void refreshBrokerData(); setExecutionRefreshVersion((value) => value + 1); }}
-                disabled={executionUiState.loading}
-                title="Refresh broker orders, trades, positions and P&L in either trading mode"
-                style={{
-                  border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}`,
-                  borderRadius: 7,
-                  padding: "5px 8px",
-                  background: "transparent",
-                  color: "inherit",
-                  cursor: executionUiState.loading ? "not-allowed" : "pointer",
-                  opacity: executionUiState.loading ? .6 : 1,
-                  fontSize: 10,
-                  fontWeight: 750,
-                }}
-              >
-                Refresh
-              </button>
-            </div>
-
-          </div>
-
-          <div className="aj-table-wrap">
-
-            {activityTab === "positions" && (
-              <>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
-                <span role="status" aria-live="polite" style={{ color: positionActionMessage.toLowerCase().includes("failed") ? "#dc2626" : (algoHomeTheme === "light" ? "#475569" : "#cbd5e1"), fontSize: 11 }}>
-                  {positionActionMessage || "Broker Live Positions and Paper Trade Positions are shown together. Use Mode filters"}
-                </span>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <select value={activityModeFilter} onChange={(event) => setActivityModeFilter(event.target.value)} aria-label="Filter positions by mode" style={{ fontSize: 10, padding: "5px 7px", borderRadius: 7, background: "transparent", color: "inherit", border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}` }}>
-                    <option value="ALL">All modes</option><option value="NORMAL">NORMAL</option><option value="QT">QT</option><option value="PT">PT</option><option value="MIXED">MIXED</option>
-                  </select>
-                  <button type="button" className="aj-secondary aj-exit-button" onClick={() => void exitAllPositions()} disabled={positionActionBusy || livePositions.length === 0} style={{ minHeight: 32, padding: "0 10px", fontSize: 10, fontWeight: 800 }}>
-                    {positionActionBusy ? "Processing…" : `Exit All · ${livePositions.length}`}
-                  </button>
-                </div>
-              </div>
-              <table className="aj-table">
-                <thead><tr><th>Symbol</th><th>Mode</th><th>Side</th><th>Qty</th><th>Avg Fill</th><th>LTP</th><th>Profit</th><th>Strategy</th><th>Status</th><th>Action</th></tr></thead>
-                <tbody>
-                  {filteredPositions.length === 0 && (
-                    <tr><td colSpan={10} style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
-                      {executionUiState.loading && !executionSnapshot
-                        ? "Loading broker positions…"
-                        : paperSnapshotLoading && !paperExecutionSnapshot
-                          ? "Loading Paper Trade positions…"
-                          : paperSnapshotError && !executionSnapshot && !paperExecutionSnapshot
-                            ? `Account data unavailable: ${paperSnapshotError}`
-                            : accountDataEmptyMessage}
-                    </td></tr>
+                  {(
+                    [
+                      ["positions", "Positions"],
+                      ["orders", "Orders"],
+                      ["trades", "Trade Book"],
+                      ["history", "Order History"],
+                    ] as [
+                      ActivityTab,
+                      string,
+                    ][]
+                  ).map(
+                    ([key, label]) => (
+                      <button
+                        type="button"
+                        key={key}
+                        className={`aj-tab ${activityTab === key
+                          ? "active"
+                          : ""
+                          }`}
+                        onClick={() =>
+                          setActivityTab(key)
+                        }
+                      >
+                        {label}
+                      </button>
+                    ),
                   )}
-                  {filteredPositions.map((item) => {
-                    const canExit = getClientMarketSession(item.exchange).isOpen;
-                    return <tr key={`${item.reportMode}-${item.positionKey}`}>
-                      <td style={{ color: "white", fontWeight: 800 }}>{item.symbol}</td>
-                      <td><strong>{item.reportMode}</strong></td>
-                      <td className={item.side === "BUY" ? "aj-positive" : item.side === "SELL" ? "aj-negative" : ""}>{item.side}</td>
-                      <td>{item.qty}</td>
-                      <td>{executionPrice(item.avg)}</td>
-                      <td>{executionPrice(item.ltp)}</td>
-                      <td className={item.pnl === null ? "" : item.pnl >= 0 ? "aj-positive" : "aj-negative"} title={item.pnl === null ? "P&L unavailable for this position" : "Broker-reported P&L or Paper Trade simulation estimate"}>{displayMoney(item.pnl)}</td>
-                      <td>{item.strategy}</td>
-                      <td>{item.status}</td>
-                      <td><button type="button" className="aj-secondary aj-exit-button" onClick={() => void exitPosition(item)} disabled={positionActionBusy || !canExit} title={!canExit ? getClientMarketSession(item.exchange).message : `Exit ${item.reportMode} position`} style={{ minHeight: 28, padding: "0 8px", fontSize: 10 }}>Exit</button></td>
-                    </tr>;
-                  })}
-                </tbody>
-              </table>
-              </>
-            )}
 
-            {activityTab === "orders" && (
-              <div className="aj-order-history">
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "8px 0 14px" }}>
-                  <strong style={{ fontSize: 12 }}>Show working orders</strong>
-                  {[{ value: 1, label: "Today" }, { value: 7, label: "Last 7 days" }, { value: 30, label: "Last 30 days" }, { value: 0, label: "All history" }].map((option) => (
-                    <button type="button" key={option.value} onClick={() => setHistoryDays(option.value)} aria-pressed={historyDays === option.value} className={`aj-tab ${historyDays === option.value ? "active" : ""}`}>{option.label}</button>
-                  ))}
-                  <select value={activityModeFilter} onChange={(event) => setActivityModeFilter(event.target.value)} aria-label="Filter orders by mode" style={{ fontSize: 10, padding: "5px 7px", borderRadius: 7, background: "transparent", color: "inherit", border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}` }}>
-                    <option value="ALL">All modes</option><option value="NORMAL">NORMAL</option><option value="QT">QT</option><option value="PT">PT</option>
-                  </select>
-                  <span style={{ marginLeft: "auto", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{openOrderRows.length} working orders · {feed.toUpperCase()}</span>
-                </div>
-                {groupedOrders.length === 0 ? (
-                  <div style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{accountDataEmptyMessage}</div>
-                ) : groupedOrders.map(([dateKey, items], index) => {
-                  const dateLabel = dateKey === "undated" ? "Date unavailable" : new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(`${dateKey}T00:00:00+05:30`));
-                  return <details key={dateKey} open={index === 0} style={{ border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ed" : "rgba(148,163,184,.18)"}`, borderRadius: 9, marginBottom: 8, overflow: "hidden" }}>
-                    <summary style={{ cursor: "pointer", padding: "11px 13px", fontWeight: 750, display: "flex", justifyContent: "space-between", gap: 12 }}><span>{dateLabel}</span><span style={{ color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{items.length} orders</span></summary>
-                    <div style={{ overflowX: "auto" }}>
-                      <table className="aj-table">
-                        <thead><tr><th>Time</th><th>Symbol</th><th>Mode</th><th>Side</th><th>Qty</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead>
-                        <tbody>{items.map((item, rowIndex) => {
-                          return <tr key={`${item.brokerOrderId || item.recordKey || item.symbol}-${item.orderTime || rowIndex}`}>
-                            <td>{executionTimestamp(item.orderTime)}</td><td style={{ fontWeight: 800 }}>{item.symbol || "—"}</td><td><strong>{item.reportMode}</strong></td>
-                            <td className={String(item.side).toUpperCase() === "BUY" ? "aj-positive" : "aj-negative"}>{item.side || "—"}</td>
-                            <td>{item.quantity ?? "—"} · filled {item.filledQuantity ?? 0}</td><td>{executionPrice(item.averageFillPrice ?? item.limitPrice)}</td>
-                            <td title={item.statusMessage || ""}>{item.statusMessage ? `${item.status || "UNKNOWN"} · ${item.statusMessage}` : item.status || "UNKNOWN"}</td>
-                            <td style={{ whiteSpace: "nowrap" }}>{!terminalOrderStatuses.has(String(item.status).toUpperCase()) && <>
-                              <button type="button" className="aj-secondary" disabled={positionActionBusy} onClick={() => void mutateOrder(item, "cancel")} style={{ minHeight: 27, padding: "0 7px", fontSize: 9 }}>Cancel</button>
-                              {String(item.orderType || "").toUpperCase() === "LIMIT" && <button type="button" className="aj-secondary" disabled={positionActionBusy} onClick={() => void mutateOrder(item, "modify")} style={{ minHeight: 27, padding: "0 7px", fontSize: 9, marginLeft: 4 }}>Modify</button>}
-                            </>}</td>
-                          </tr>;
-                        })}</tbody>
-                      </table>
-                    </div>
-                  </details>;
-                })}
-              </div>
-            )}
-
-            {activityTab === "trades" && (
-              <div className="aj-order-history">
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "8px 0 14px" }}>
-                  <strong style={{ fontSize: 12 }}>Show trade book</strong>
-                  {[{ value: 1, label: "Today" }, { value: 7, label: "Last 7 days" }, { value: 30, label: "Last 30 days" }, { value: 0, label: "All history" }].map((option) => (
-                    <button type="button" key={option.value} onClick={() => setHistoryDays(option.value)} aria-pressed={historyDays === option.value} className={`aj-tab ${historyDays === option.value ? "active" : ""}`}>{option.label}</button>
-                  ))}
-                  <select value={activityModeFilter} onChange={(event) => setActivityModeFilter(event.target.value)} aria-label="Filter trades by mode" style={{ fontSize: 10, padding: "5px 7px", borderRadius: 7, background: "transparent", color: "inherit", border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}` }}>
-                    <option value="ALL">All modes</option><option value="NORMAL">NORMAL</option><option value="QT">QT</option><option value="PT">PT</option>
-                  </select>
-                  <span style={{ marginLeft: "auto", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{filteredTrades.length} trades · {feed.toUpperCase()}</span>
-                </div>
-                {groupedTrades.length === 0 ? <div style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{accountDataEmptyMessage}</div> :
-                  groupedTrades.map(([dateKey, items], index) => {
-                    const dateLabel = dateKey === "undated" ? "Date unavailable" : new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(`${dateKey}T00:00:00+05:30`));
-                    return <details key={dateKey} open={index === 0} style={{ border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ed" : "rgba(148,163,184,.18)"}`, borderRadius: 9, marginBottom: 8, overflow: "hidden" }}>
-                      <summary style={{ cursor: "pointer", padding: "11px 13px", fontWeight: 750, display: "flex", justifyContent: "space-between", gap: 12 }}><span>{dateLabel}</span><span style={{ color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{items.length} trades</span></summary>
-                      <div style={{ overflowX: "auto" }}><table className="aj-table">
-                        <thead><tr><th>Time</th><th>Symbol</th><th>Mode</th><th>Side</th><th>Qty</th><th>Fill price</th></tr></thead>
-                        <tbody>{items.map((trade) => <tr key={`${trade.tradeKey}-${trade.timestamp}`}>
-                          <td>{executionTimestamp(trade.timestamp)}</td><td style={{ fontWeight: 800 }}>{trade.symbol || "—"}</td><td><strong>{trade.reportMode}</strong></td>
-                          <td className={String(trade.side).toUpperCase() === "BUY" ? "aj-positive" : "aj-negative"}>{trade.side || "UNKNOWN"}</td><td>{trade.quantity}</td><td>{executionPrice(trade.price)}</td>
-                        </tr>)}</tbody>
-                      </table></div>
-                    </details>;
-                  })}
-              </div>
-            )}
-
-            {activityTab === "history" && (
-              <div className="aj-order-history">
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "8px 0 14px" }}>
-                  <strong style={{ fontSize: 12 }}>Show order history</strong>
-                  {[{ value: 1, label: "Today" }, { value: 7, label: "Last 7 days" }, { value: 30, label: "Last 30 days" }, { value: 0, label: "All history" }].map((option) => (
+                  <div
+                    className="aj-light-theme-live-monitoring"
+                    style={{
+                      marginLeft: "auto",
+                      display: "flex",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      justifyContent: "flex-end",
+                      gap: 8,
+                      padding: "0 10px",
+                      color: paperTradingEnabled
+                        ? (algoHomeTheme === "light" ? "#0e7490" : "#67e8f9")
+                        : executionUiState.error
+                          ? (algoHomeTheme === "light" ? "#b45309" : "#fbbf24")
+                          : (algoHomeTheme === "light" ? "#56647a" : "#94a3b8"),
+                      fontSize: 10,
+                    }}
+                  >
+                    <Clock3 size={12} />
+                    {executionUiState.loading
+                      ? "Refreshing broker account snapshot…"
+                      : executionUiState.error
+                        ? `${executionErrorMessage(executionUiState.errorCode, executionUiState.error)}${executionSnapshot ? ` · Last good snapshot ${executionTimestamp(executionSnapshot.returnedAt)}` : ""}`
+                        : executionSnapshot
+                          ? `Broker account · ${executionSnapshot.broker.toUpperCase()} · Updated ${executionTimestamp(executionSnapshot.returnedAt)} · Paper ledger included separately`
+                          : "Broker account data unavailable"}
                     <button
                       type="button"
-                      key={option.value}
-                      onClick={() => setHistoryDays(option.value)}
-                      aria-pressed={historyDays === option.value}
-                      className={`aj-tab ${historyDays === option.value ? "active" : ""}`}
+                      onClick={() => { void refreshBrokerData(); setExecutionRefreshVersion((value) => value + 1); }}
+                      disabled={executionUiState.loading}
+                      title="Refresh broker orders, trades, positions and P&L in either trading mode"
+                      style={{
+                        border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}`,
+                        borderRadius: 7,
+                        padding: "5px 8px",
+                        background: "transparent",
+                        color: "inherit",
+                        cursor: executionUiState.loading ? "not-allowed" : "pointer",
+                        opacity: executionUiState.loading ? .6 : 1,
+                        fontSize: 10,
+                        fontWeight: 750,
+                      }}
                     >
-                      {option.label}
+                      Refresh
                     </button>
-                  ))}
-                  <select value={activityModeFilter} onChange={(event) => setActivityModeFilter(event.target.value)} aria-label="Filter order history by mode" style={{ fontSize: 10, padding: "5px 7px", borderRadius: 7, background: "transparent", color: "inherit", border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}` }}>
-                    <option value="ALL">All modes</option><option value="NORMAL">NORMAL</option><option value="QT">QT</option><option value="PT">PT</option>
-                  </select>
-                  <span style={{ marginLeft: "auto", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>
-                    {filteredHistoryOrders.length} orders · {feed.toUpperCase()}
-                  </span>
-                </div>
-                {groupedHistory.length === 0 ? (
-                  <div style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
-                    {!executionSnapshot && !paperExecutionSnapshot
-                      ? `No broker or Paper Trade records are currently available for ${feed.toUpperCase()}.`
-                      : `No ${historyDays ? `orders in the selected ${historyDays === 1 ? "day" : `${historyDays}-day`} range` : "order history"} for ${feed.toUpperCase()} with the selected mode filter.`}
                   </div>
-                ) : groupedHistory.map(([dateKey, items], index) => {
-                  const dateLabel = dateKey === "undated" ? "Date unavailable" : new Intl.DateTimeFormat("en-IN", {
-                    day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata",
-                  }).format(new Date(`${dateKey}T00:00:00+05:30`));
-                  return (
-                    <details key={dateKey} open={index === 0} style={{ border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ed" : "rgba(148,163,184,.18)"}`, borderRadius: 9, marginBottom: 8, overflow: "hidden" }}>
-                      <summary style={{ cursor: "pointer", padding: "11px 13px", fontWeight: 750, display: "flex", justifyContent: "space-between", gap: 12 }}>
-                        <span>{dateLabel}</span>
-                        <span style={{ color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{items.length} orders</span>
-                      </summary>
-                      <div style={{ overflowX: "auto" }}>
-                        <table className="aj-table">
-                          <thead><tr><th>Time</th><th>Symbol</th><th>Mode</th><th>Side</th><th>Qty</th><th>Filled</th><th>Status / lifecycle</th><th>Fill / limit price</th></tr></thead>
-                          <tbody>{items.map((item, rowIndex) => (
-                            <tr key={`${item.brokerOrderId ?? item.symbol}-${item.orderTime ?? rowIndex}`}>
-                              <td>{executionTimestamp(item.orderTime)}</td>
-                              <td style={{ fontWeight: 800 }}>{item.symbol || "—"}</td>
-                              <td><strong>{item.reportMode}</strong></td>
-                              <td className={String(item.side).toUpperCase() === "BUY" ? "aj-positive" : String(item.side).toUpperCase() === "SELL" ? "aj-negative" : ""}>{item.side || "—"}</td>
-                              <td>{item.quantity ?? "—"}</td>
-                              <td>{item.filledQuantity ?? "—"}</td>
-                              <td title={item.statusMessage || ""}>{item.statusMessage ? `${item.status || "UNKNOWN"} · ${item.statusMessage}` : item.status || "UNKNOWN"}</td>
-                              <td>{executionPrice(item.averageFillPrice ?? item.limitPrice)}</td>
-                            </tr>
-                          ))}</tbody>
-                        </table>
+
+                </div>
+
+                <div className="aj-table-wrap">
+
+                  {activityTab === "positions" && (
+                    <>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
+                        <span role="status" aria-live="polite" style={{ color: positionActionMessage.toLowerCase().includes("failed") ? "#dc2626" : (algoHomeTheme === "light" ? "#475569" : "#cbd5e1"), fontSize: 11 }}>
+                          {positionActionMessage || "Broker Live Positions and Paper Trade Positions are shown together. Use Mode filters"}
+                        </span>
+                        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                          <select value={activityModeFilter} onChange={(event) => setActivityModeFilter(event.target.value)} aria-label="Filter positions by mode" style={{ fontSize: 10, padding: "5px 7px", borderRadius: 7, background: "transparent", color: "inherit", border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}` }}>
+                            <option value="ALL">All modes</option><option value="NORMAL">NORMAL</option><option value="QT">QT</option><option value="PT">PT</option><option value="MIXED">MIXED</option>
+                          </select>
+                          <button type="button" className="aj-secondary aj-exit-button" onClick={() => void exitAllPositions()} disabled={positionActionBusy || livePositions.length === 0} style={{ minHeight: 32, padding: "0 10px", fontSize: 10, fontWeight: 800 }}>
+                            {positionActionBusy ? "Processing…" : `Exit All · ${livePositions.length}`}
+                          </button>
+                        </div>
                       </div>
-                    </details>
-                  );
-                })}
-              </div>
-            )}
+                      <table className="aj-table">
+                        <thead><tr><th>Symbol</th><th>Mode</th><th>Side</th><th>Qty</th><th>Avg Fill</th><th>LTP</th><th>Profit</th><th>Strategy</th><th>Status</th><th>Action</th></tr></thead>
+                        <tbody>
+                          {filteredPositions.length === 0 && (
+                            <tr><td colSpan={10} style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
+                              {executionUiState.loading && !executionSnapshot
+                                ? "Loading broker positions…"
+                                : paperSnapshotLoading && !paperExecutionSnapshot
+                                  ? "Loading Paper Trade positions…"
+                                  : paperSnapshotError && !executionSnapshot && !paperExecutionSnapshot
+                                    ? `Account data unavailable: ${paperSnapshotError}`
+                                    : accountDataEmptyMessage}
+                            </td></tr>
+                          )}
+                          {filteredPositions.map((item) => {
+                            const canExit = getClientMarketSession(item.exchange).isOpen;
+                            return <tr key={`${item.reportMode}-${item.positionKey}`}>
+                              <td style={{ color: "white", fontWeight: 800 }}>{item.symbol}</td>
+                              <td><strong>{item.reportMode}</strong></td>
+                              <td className={item.side === "BUY" ? "aj-positive" : item.side === "SELL" ? "aj-negative" : ""}>{item.side}</td>
+                              <td>{item.qty}</td>
+                              <td>{executionPrice(item.avg)}</td>
+                              <td>{executionPrice(item.ltp)}</td>
+                              <td className={item.pnl === null ? "" : item.pnl >= 0 ? "aj-positive" : "aj-negative"} title={item.pnl === null ? "P&L unavailable for this position" : "Broker-reported P&L or Paper Trade simulation estimate"}>{displayMoney(item.pnl)}</td>
+                              <td>{item.strategy}</td>
+                              <td>{item.status}</td>
+                              <td><button type="button" className="aj-secondary aj-exit-button" onClick={() => void exitPosition(item)} disabled={positionActionBusy || !canExit} title={!canExit ? getClientMarketSession(item.exchange).message : `Exit ${item.reportMode} position`} style={{ minHeight: 28, padding: "0 8px", fontSize: 10 }}>Exit</button></td>
+                            </tr>;
+                          })}
+                        </tbody>
+                      </table>
+                    </>
+                  )}
 
-          </div>
+                  {activityTab === "orders" && (
+                    <div className="aj-order-history">
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "8px 0 14px" }}>
+                        <strong style={{ fontSize: 12 }}>Show working orders</strong>
+                        {[{ value: 1, label: "Today" }, { value: 7, label: "Last 7 days" }, { value: 30, label: "Last 30 days" }, { value: 0, label: "All history" }].map((option) => (
+                          <button type="button" key={option.value} onClick={() => setHistoryDays(option.value)} aria-pressed={historyDays === option.value} className={`aj-tab ${historyDays === option.value ? "active" : ""}`}>{option.label}</button>
+                        ))}
+                        <select value={activityModeFilter} onChange={(event) => setActivityModeFilter(event.target.value)} aria-label="Filter orders by mode" style={{ fontSize: 10, padding: "5px 7px", borderRadius: 7, background: "transparent", color: "inherit", border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}` }}>
+                          <option value="ALL">All modes</option><option value="NORMAL">NORMAL</option><option value="QT">QT</option><option value="PT">PT</option>
+                        </select>
+                        <span style={{ marginLeft: "auto", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{openOrderRows.length} working orders · {feed.toUpperCase()}</span>
+                      </div>
+                      {groupedOrders.length === 0 ? (
+                        <div style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{accountDataEmptyMessage}</div>
+                      ) : groupedOrders.map(([dateKey, items], index) => {
+                        const dateLabel = dateKey === "undated" ? "Date unavailable" : new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(`${dateKey}T00:00:00+05:30`));
+                        return <details key={dateKey} open={index === 0} style={{ border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ed" : "rgba(148,163,184,.18)"}`, borderRadius: 9, marginBottom: 8, overflow: "hidden" }}>
+                          <summary style={{ cursor: "pointer", padding: "11px 13px", fontWeight: 750, display: "flex", justifyContent: "space-between", gap: 12 }}><span>{dateLabel}</span><span style={{ color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{items.length} orders</span></summary>
+                          <div style={{ overflowX: "auto" }}>
+                            <table className="aj-table">
+                              <thead><tr><th>Time</th><th>Symbol</th><th>Mode</th><th>Side</th><th>Qty</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead>
+                              <tbody>{items.map((item, rowIndex) => {
+                                return <tr key={`${item.brokerOrderId || item.recordKey || item.symbol}-${item.orderTime || rowIndex}`}>
+                                  <td>{executionTimestamp(item.orderTime)}</td><td style={{ fontWeight: 800 }}>{item.symbol || "—"}</td><td><strong>{item.reportMode}</strong></td>
+                                  <td className={String(item.side).toUpperCase() === "BUY" ? "aj-positive" : "aj-negative"}>{item.side || "—"}</td>
+                                  <td>{item.quantity ?? "—"} · filled {item.filledQuantity ?? 0}</td><td>{executionPrice(item.averageFillPrice ?? item.limitPrice)}</td>
+                                  <td title={item.statusMessage || ""}>{item.statusMessage ? `${item.status || "UNKNOWN"} · ${item.statusMessage}` : item.status || "UNKNOWN"}</td>
+                                  <td style={{ whiteSpace: "nowrap" }}>{!terminalOrderStatuses.has(String(item.status).toUpperCase()) && <>
+                                    <button type="button" className="aj-secondary" disabled={positionActionBusy} onClick={() => void mutateOrder(item, "cancel")} style={{ minHeight: 27, padding: "0 7px", fontSize: 9 }}>Cancel</button>
+                                    {String(item.orderType || "").toUpperCase() === "LIMIT" && <button type="button" className="aj-secondary" disabled={positionActionBusy} onClick={() => void mutateOrder(item, "modify")} style={{ minHeight: 27, padding: "0 7px", fontSize: 9, marginLeft: 4 }}>Modify</button>}
+                                  </>}</td>
+                                </tr>;
+                              })}</tbody>
+                            </table>
+                          </div>
+                        </details>;
+                      })}
+                    </div>
+                  )}
 
-        </section>
+                  {activityTab === "trades" && (
+                    <div className="aj-order-history">
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "8px 0 14px" }}>
+                        <strong style={{ fontSize: 12 }}>Show trade book</strong>
+                        {[{ value: 1, label: "Today" }, { value: 7, label: "Last 7 days" }, { value: 30, label: "Last 30 days" }, { value: 0, label: "All history" }].map((option) => (
+                          <button type="button" key={option.value} onClick={() => setHistoryDays(option.value)} aria-pressed={historyDays === option.value} className={`aj-tab ${historyDays === option.value ? "active" : ""}`}>{option.label}</button>
+                        ))}
+                        <select value={activityModeFilter} onChange={(event) => setActivityModeFilter(event.target.value)} aria-label="Filter trades by mode" style={{ fontSize: 10, padding: "5px 7px", borderRadius: 7, background: "transparent", color: "inherit", border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}` }}>
+                          <option value="ALL">All modes</option><option value="NORMAL">NORMAL</option><option value="QT">QT</option><option value="PT">PT</option>
+                        </select>
+                        <span style={{ marginLeft: "auto", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{filteredTrades.length} trades · {feed.toUpperCase()}</span>
+                      </div>
+                      {groupedTrades.length === 0 ? <div style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>{accountDataEmptyMessage}</div> :
+                        groupedTrades.map(([dateKey, items], index) => {
+                          const dateLabel = dateKey === "undated" ? "Date unavailable" : new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(`${dateKey}T00:00:00+05:30`));
+                          return <details key={dateKey} open={index === 0} style={{ border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ed" : "rgba(148,163,184,.18)"}`, borderRadius: 9, marginBottom: 8, overflow: "hidden" }}>
+                            <summary style={{ cursor: "pointer", padding: "11px 13px", fontWeight: 750, display: "flex", justifyContent: "space-between", gap: 12 }}><span>{dateLabel}</span><span style={{ color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{items.length} trades</span></summary>
+                            <div style={{ overflowX: "auto" }}><table className="aj-table">
+                              <thead><tr><th>Time</th><th>Symbol</th><th>Mode</th><th>Side</th><th>Qty</th><th>Fill price</th></tr></thead>
+                              <tbody>{items.map((trade) => <tr key={`${trade.tradeKey}-${trade.timestamp}`}>
+                                <td>{executionTimestamp(trade.timestamp)}</td><td style={{ fontWeight: 800 }}>{trade.symbol || "—"}</td><td><strong>{trade.reportMode}</strong></td>
+                                <td className={String(trade.side).toUpperCase() === "BUY" ? "aj-positive" : "aj-negative"}>{trade.side || "UNKNOWN"}</td><td>{trade.quantity}</td><td>{executionPrice(trade.price)}</td>
+                              </tr>)}</tbody>
+                            </table></div>
+                          </details>;
+                        })}
+                    </div>
+                  )}
 
-        {/* ====================================================
+                  {activityTab === "history" && (
+                    <div className="aj-order-history">
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "8px 0 14px" }}>
+                        <strong style={{ fontSize: 12 }}>Show order history</strong>
+                        {[{ value: 1, label: "Today" }, { value: 7, label: "Last 7 days" }, { value: 30, label: "Last 30 days" }, { value: 0, label: "All history" }].map((option) => (
+                          <button
+                            type="button"
+                            key={option.value}
+                            onClick={() => setHistoryDays(option.value)}
+                            aria-pressed={historyDays === option.value}
+                            className={`aj-tab ${historyDays === option.value ? "active" : ""}`}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                        <select value={activityModeFilter} onChange={(event) => setActivityModeFilter(event.target.value)} aria-label="Filter order history by mode" style={{ fontSize: 10, padding: "5px 7px", borderRadius: 7, background: "transparent", color: "inherit", border: `1px solid ${algoHomeTheme === "light" ? "#cbd5e1" : "rgba(148,163,184,.25)"}` }}>
+                          <option value="ALL">All modes</option><option value="NORMAL">NORMAL</option><option value="QT">QT</option><option value="PT">PT</option>
+                        </select>
+                        <span style={{ marginLeft: "auto", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>
+                          {filteredHistoryOrders.length} orders · {feed.toUpperCase()}
+                        </span>
+                      </div>
+                      {groupedHistory.length === 0 ? (
+                        <div style={{ padding: 24, textAlign: "center", color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8" }}>
+                          {!executionSnapshot && !paperExecutionSnapshot
+                            ? `No broker or Paper Trade records are currently available for ${feed.toUpperCase()}.`
+                            : `No ${historyDays ? `orders in the selected ${historyDays === 1 ? "day" : `${historyDays}-day`} range` : "order history"} for ${feed.toUpperCase()} with the selected mode filter.`}
+                        </div>
+                      ) : groupedHistory.map(([dateKey, items], index) => {
+                        const dateLabel = dateKey === "undated" ? "Date unavailable" : new Intl.DateTimeFormat("en-IN", {
+                          day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata",
+                        }).format(new Date(`${dateKey}T00:00:00+05:30`));
+                        return (
+                          <details key={dateKey} open={index === 0} style={{ border: `1px solid ${algoHomeTheme === "light" ? "#dbe3ed" : "rgba(148,163,184,.18)"}`, borderRadius: 9, marginBottom: 8, overflow: "hidden" }}>
+                            <summary style={{ cursor: "pointer", padding: "11px 13px", fontWeight: 750, display: "flex", justifyContent: "space-between", gap: 12 }}>
+                              <span>{dateLabel}</span>
+                              <span style={{ color: algoHomeTheme === "light" ? "#64748b" : "#94a3b8", fontSize: 11 }}>{items.length} orders</span>
+                            </summary>
+                            <div style={{ overflowX: "auto" }}>
+                              <table className="aj-table">
+                                <thead><tr><th>Time</th><th>Symbol</th><th>Mode</th><th>Side</th><th>Qty</th><th>Filled</th><th>Status / lifecycle</th><th>Fill / limit price</th></tr></thead>
+                                <tbody>{items.map((item, rowIndex) => (
+                                  <tr key={`${item.brokerOrderId ?? item.symbol}-${item.orderTime ?? rowIndex}`}>
+                                    <td>{executionTimestamp(item.orderTime)}</td>
+                                    <td style={{ fontWeight: 800 }}>{item.symbol || "—"}</td>
+                                    <td><strong>{item.reportMode}</strong></td>
+                                    <td className={String(item.side).toUpperCase() === "BUY" ? "aj-positive" : String(item.side).toUpperCase() === "SELL" ? "aj-negative" : ""}>{item.side || "—"}</td>
+                                    <td>{item.quantity ?? "—"}</td>
+                                    <td>{item.filledQuantity ?? "—"}</td>
+                                    <td title={item.statusMessage || ""}>{item.statusMessage ? `${item.status || "UNKNOWN"} · ${item.statusMessage}` : item.status || "UNKNOWN"}</td>
+                                    <td>{executionPrice(item.averageFillPrice ?? item.limitPrice)}</td>
+                                  </tr>
+                                ))}</tbody>
+                              </table>
+                            </div>
+                          </details>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                </div>
+
+              </section>
+
+              {/* ====================================================
             FULL-WIDTH STRATEGY LIBRARY
             ==================================================== */}
-        <section style={{ marginBottom: 30 }}>
-          <StrategyLibrary masterBrokers={[feed]} />
-        </section>
+              <section style={{ marginBottom: 30 }}>
+                <StrategyLibrary masterBrokers={[feed]} />
+              </section>
 
-        {showOffSessionAnalysisPrompt && (
-          <div
-            role="presentation"
-            onMouseDown={event => { if (event.target === event.currentTarget) { setShowOffSessionAnalysisPrompt(false); if (tradeSetupDiscoveryPendingRef.current) { tradeSetupDiscoveryPendingRef.current = false; setTradeSetupDiscoveryBusy(false); setTradeSetupDiscoveryError("Market analysis was cancelled."); } } }}
-            style={{ position: "fixed", inset: 0, zIndex: 2147483000, display: "grid", placeItems: "center", padding: 20, background: "rgba(2,6,23,.72)" }}
-          >
-            <section
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="aj-off-session-analysis-title"
-              className="aj-panel aj-card"
-              style={{ width: "min(460px, 100%)", padding: 22, border: "1px solid rgba(59,130,246,.55)", boxShadow: "0 24px 70px rgba(0,0,0,.45)" }}
-            >
-              <h2 id="aj-off-session-analysis-title" style={{ margin: "0 0 10px", fontSize: 18 }}>Market is closed</h2>
-              <p style={{ margin: "0 0 18px", color: "var(--text-secondary)", lineHeight: 1.55 }}>
-                Live market data is unavailable outside market hours or on a holiday. Choose the analysis you want to run using the latest verified market snapshot. Quote timestamps will be shown with the result.
-              </p>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-                {([["PRE_MARKET", "Pre-market analysis"], ["POST_MARKET", "Post-market analysis"]] as const).map(([mode, label]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    className="aj-primary"
-                    onClick={() => {
-                      offSessionAnalysisModeRef.current = mode;
-                      setShowOffSessionAnalysisPrompt(false);
-                      setMarketAnalysisError("");
-                      window.setTimeout(() => document.getElementById("aj-market-analysis-run")?.click(), 0);
-                    }}
-                    style={{ flex: "1 1 180px", justifyContent: "center" }}
+              {showOffSessionAnalysisPrompt && (
+                <div
+                  role="presentation"
+                  onMouseDown={event => { if (event.target === event.currentTarget) { setShowOffSessionAnalysisPrompt(false); if (tradeSetupDiscoveryPendingRef.current) { tradeSetupDiscoveryPendingRef.current = false; setTradeSetupDiscoveryBusy(false); setTradeSetupDiscoveryError("Market analysis was cancelled."); } } }}
+                  style={{ position: "fixed", inset: 0, zIndex: 2147483000, display: "grid", placeItems: "center", padding: 20, background: "rgba(2,6,23,.72)" }}
+                >
+                  <section
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="aj-off-session-analysis-title"
+                    className="aj-panel aj-card"
+                    style={{ width: "min(460px, 100%)", padding: 22, border: "1px solid rgba(59,130,246,.55)", boxShadow: "0 24px 70px rgba(0,0,0,.45)" }}
                   >
-                    {label}
-                  </button>
-                ))}
-                <button type="button" className="aj-secondary" onClick={() => { setShowOffSessionAnalysisPrompt(false); if (tradeSetupDiscoveryPendingRef.current) { tradeSetupDiscoveryPendingRef.current = false; setTradeSetupDiscoveryBusy(false); setTradeSetupDiscoveryError("Market analysis was cancelled."); } }} style={{ flex: "1 1 100%", justifyContent: "center" }}>
-                  Cancel
-                </button>
+                    <h2 id="aj-off-session-analysis-title" style={{ margin: "0 0 10px", fontSize: 18 }}>Market is closed</h2>
+                    <p style={{ margin: "0 0 18px", color: "var(--text-secondary)", lineHeight: 1.55 }}>
+                      Live market data is unavailable outside market hours or on a holiday. Choose the analysis you want to run using the latest verified market snapshot. Quote timestamps will be shown with the result.
+                    </p>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                      {([["PRE_MARKET", "Pre-market analysis"], ["POST_MARKET", "Post-market analysis"]] as const).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          className="aj-primary"
+                          onClick={() => {
+                            offSessionAnalysisModeRef.current = mode;
+                            setShowOffSessionAnalysisPrompt(false);
+                            setMarketAnalysisError("");
+                            window.setTimeout(() => document.getElementById("aj-market-analysis-run")?.click(), 0);
+                          }}
+                          style={{ flex: "1 1 180px", justifyContent: "center" }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                      <button type="button" className="aj-secondary" onClick={() => { setShowOffSessionAnalysisPrompt(false); if (tradeSetupDiscoveryPendingRef.current) { tradeSetupDiscoveryPendingRef.current = false; setTradeSetupDiscoveryBusy(false); setTradeSetupDiscoveryError("Market analysis was cancelled."); } }} style={{ flex: "1 1 100%", justifyContent: "center" }}>
+                        Cancel
+                      </button>
+                    </div>
+                  </section>
+                </div>
+              )}
+
+              <div className="aj-footer">
+                AJ Institutional AlgoHomes ·{" "}
+                {FEED_LABELS[feed]} · Dashboard. Live orders are submitted by this AlgoHomes.
               </div>
-            </section>
-          </div>
-        )}
 
-        <div className="aj-footer">
-          AJ Institutional AlgoHomes ·{" "}
-          {FEED_LABELS[feed]} · Dashboard. Live orders are submitted by this AlgoHomes.
-        </div>
-
-          </>
-        )}
+            </>
+          )}
         </div>
       </div>
     </main>
   );
 }
-
-
-
-

@@ -1,203 +1,171 @@
-//=========================================
-// server/feeds/InstrumentMapper.ts
-//=========================================
-
 import {
-    InstrumentRegistry
+  InstrumentRegistry
 } from "../../src/config/InstrumentRegistry.ts";
 
 import {
-    AJLoggingGate
+  AJLoggingGate
 } from "../../src/indicators/AJIndicator/debug/AJLoggingGate.ts";
-
-//================================================================
 
 export interface InstrumentSource {
 
-    //--------------------------------------------------
-    // Common
-    //--------------------------------------------------
+  // Common
 
-    symbol?: string;
+  symbol?: string;
 
-    exchange?: string;
+  exchange?: string;
 
-    //--------------------------------------------------
-    // Zerodha
-    //--------------------------------------------------
+  // Zerodha
 
-    instrumentToken?: number;
+  instrumentToken?: number;
 
-    //--------------------------------------------------
-    // Dhan
-    //--------------------------------------------------
+  // Dhan
 
-    securityId?: string;
+  securityId?: string;
 
-    //--------------------------------------------------
-    // Upstox
-    //--------------------------------------------------
+  // Upstox
 
-    instrumentKey?: string;
+  instrumentKey?: string;
 
-    //--------------------------------------------------
-    // Alice Blue
-    //--------------------------------------------------
+  // Alice Blue
 
-    token?: string;
+  token?: string;
 
-    //--------------------------------------------------
-    // Generic
-    //--------------------------------------------------
+  // Generic
 
-    [key: string]: unknown;
+  [key: string]: unknown;
 
 }
 
-//==================================================
 // GENERIC INSTRUMENT RESOLVER
-//==================================================
 
 export function getInstrument(
 
-    symbol: string,
+  symbol: string,
 
-    datasource: string
+  datasource: string
 
 ): InstrumentSource | null {
 
-    const key =
-        symbol
-            .trim()
-            .toUpperCase();
+  const key =
+    symbol
+      .trim()
+      .toUpperCase();
 
-    const provider =
-        datasource
-            .trim()
-            .toLowerCase();
+  const provider =
+    datasource
+      .trim()
+      .toLowerCase();
 
-    const item =
-        InstrumentRegistry[
-            key as keyof typeof InstrumentRegistry
-        ];
+  const item =
+    InstrumentRegistry[
+    key as keyof typeof InstrumentRegistry
+    ];
 
-    if (!item) {
-        AJLoggingGate.warn(
-            "[InstrumentMapper]",
-            "Instrument not found:",
-            key
-        );
-        return null;
-    }
+  if (!item) {
+    AJLoggingGate.warn(
+      "[InstrumentMapper]",
+      "Instrument not found:",
+      key
+    );
+    return null;
+  }
 
-    const source =
-        (item as Record<string, unknown>)[provider];
-    if (!source || typeof source !== "object") {
-        AJLoggingGate.warn(
-            "[InstrumentMapper]",
-            `Provider '${provider}' not configured for ${key}`
-        );
-        return null;
-    }
-    return source as InstrumentSource;
+  const source =
+    (item as Record<string, unknown>)[provider];
+  if (!source || typeof source !== "object") {
+    AJLoggingGate.warn(
+      "[InstrumentMapper]",
+      `Provider '${provider}' not configured for ${key}`
+    );
+    return null;
+  }
+  return source as InstrumentSource;
 }
 
-//==================================================
 // PROVIDER CONFIGURED ?
-//==================================================
 
 export function hasProvider(
-    symbol: string,
-    datasource: string
+  symbol: string,
+  datasource: string
 ): boolean {
-    return (
-        getInstrument(
-            symbol,
-            datasource
-        )
-        !==
-        null
-    );
+  return (
+    getInstrument(
+      symbol,
+      datasource
+    )
+    !==
+    null
+  );
 }
 
-//==================================================
 // PROVIDER SYMBOL
-//==================================================
 
 export function getProviderSymbol(
-    symbol: string,
-    datasource: string
+  symbol: string,
+  datasource: string
 ): string {
-    const source =
-        getInstrument(
-            symbol,
-            datasource
-        );
-    return (
-        source?.symbol
-        ||
-        symbol
+  const source =
+    getInstrument(
+      symbol,
+      datasource
     );
+  return (
+    source?.symbol
+    ||
+    symbol
+  );
 }
 
-//==================================================
 // ZERODHA TOKEN
-//==================================================
 
 export function getZerodhaToken(
-    symbol: string
+  symbol: string
 ): number | undefined {
-    return getInstrument(
-        symbol,
-        "zerodha"
-    )?.instrumentToken;
+  return getInstrument(
+    symbol,
+    "zerodha"
+  )?.instrumentToken;
 }
 
-//==================================================
 // DHAN SECURITY ID
-//==================================================
 
 export function getDhanSecurityId(
-    symbol: string
+  symbol: string
 ): string | undefined {
-    return getInstrument(
-        symbol,
-        "dhan"
-    )?.securityId;
+  return getInstrument(
+    symbol,
+    "dhan"
+  )?.securityId;
 }
 
-//==================================================
 // UPSTOX KEY
-//==================================================
 
 export function getUpstoxKey(
-    symbol: string
+  symbol: string
 ): string | undefined {
-    return getInstrument(
-        symbol,
-        "upstox"
-    )?.instrumentKey;
+  return getInstrument(
+    symbol,
+    "upstox"
+  )?.instrumentKey;
 }
 
-//==================================================
 // ALICEBLUE TOKEN
-//==================================================
 
 export function getAliceBlueInstrument(
-    symbol: string
+  symbol: string
 ): InstrumentSource | undefined {
 
-    return getInstrument(
-        symbol,
-        "aliceblue"
-    ) ?? undefined;
+  return getInstrument(
+    symbol,
+    "aliceblue"
+  ) ?? undefined;
 }
 
 export function getAliceBlueToken(
-    symbol: string
+  symbol: string
 ): string | undefined {
 
-    return getAliceBlueInstrument(
-        symbol
-    )?.token;
+  return getAliceBlueInstrument(
+    symbol
+  )?.token;
 }

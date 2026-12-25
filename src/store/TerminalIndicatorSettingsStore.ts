@@ -1,16 +1,15 @@
-// File : src/store/TerminalIndicatorSettingsStore.ts
 import type { ChartIndicators } from "../types/ChartConfig";
 import { EMA_DEFAULT_SETTINGS } from "../indicators/EMA";
 
 export type TerminalConfigurableIndicator = Exclude<keyof ChartIndicators, "ajindicator" | "ajspotsniper" | "ema9" | "ema21" | "ema50">;
 
 export interface TerminalIndicatorSettings {
-  ema: { fastPeriod: number; slowPeriod: number; volumeSmaPeriod: number; showSignalLabels: boolean };
-  vwap: { showBands: boolean; bandMultiplier: number };
-  supertrend: { period: number; multiplier: number };
-  rsi: { period: number; overbought: number; oversold: number };
-  atr: { period: number };
-  adx: { period: number; strongTrend: number; weakTrend: number };
+  ema: { fastPeriod: number; slowPeriod: number; volumeSmaPeriod: number; showSignalLabels: boolean; };
+  vwap: { showBands: boolean; bandMultiplier: number; };
+  supertrend: { period: number; multiplier: number; };
+  rsi: { period: number; overbought: number; oversold: number; };
+  atr: { period: number; };
+  adx: { period: number; strongTrend: number; weakTrend: number; };
 }
 
 export const DEFAULT_TERMINAL_INDICATOR_SETTINGS: TerminalIndicatorSettings = {

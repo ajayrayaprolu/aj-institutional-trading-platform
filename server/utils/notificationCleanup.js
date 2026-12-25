@@ -1,9 +1,5 @@
-//=====================================================================
-// File : server/utils/notificationCleanup.js
-//=====================================================================
 // Notification retention cleanup for aj_notifications table.
 // Runs daily at 08:30 IST and deletes notifications older than 2 days.
-//=====================================================================
 
 import { scheduleDailyAt0830IST } from "./dailyIstScheduler.js";
 import Database from "better-sqlite3";
@@ -42,7 +38,7 @@ export function startNotificationCleanup() {
 
   if (!fs.existsSync(DB_PATH)) {
     console.warn("[NOTIFICATION CLEANUP] Database not found at:", DB_PATH);
-    return () => {}; // No-op stop function
+    return () => { }; // No-op stop function
   }
 
   const db = new Database(DB_PATH, { readonly: false });

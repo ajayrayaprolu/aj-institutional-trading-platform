@@ -1,19 +1,14 @@
 /****************************************************************************************
- * File:
- * ExecutionTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Execution/ExecutionTypes.ts
  *
  * Purpose:
- * Canonical execution contracts for the AJ v2 institutional trading engine.
+ * Canonical execution contracts for the AJ Institutional trading engine.
  *
  * This file defines the shared execution contracts consumed by the
  * Execution Engine, Trade Management Engine,
  * Trailing Engine, Exit Engine and ReEntry Engine.
  *
  * Responsibilities:
- * -----------------
  * • Define execution input contracts
  * • Define execution planning contracts
  * • Define execution risk contracts
@@ -52,424 +47,319 @@
  *         └── ReEntry Engine
  *
  ****************************************************************************************/
-//==================================================================================================
 // ExecutionTypes.ts
-// Canonical Execution Contracts (AJ v2)
+// Canonical Execution Contracts (AJ Institutional)
 // Block 1
-//==================================================================================================
 
 import { EngineState } from "../../core/EngineState";
 
-//======================================================
 // AUTHORITY ACTION
-//======================================================
 
 export type ExecutionAction =
-    | "BUY"
-    | "SELL"
-    | "WAIT";
+  | "BUY"
+  | "SELL"
+  | "WAIT";
 
-//======================================================
 // EXECUTION MODE
-//======================================================
 
 export type ExecutionMode =
-    | "SCORE"
-    | "AI"
-    | "AI_SMC";
+  | "SCORE"
+  | "AI"
+  | "AI_SMC";
 
-//======================================================
 // EXECUTION CONTEXT
-//======================================================
 
 export interface ExecutionContext {
 
-    //--------------------------------------------------
-    // ENGINE
-    //--------------------------------------------------
+  // ENGINE
 
-    state: EngineState;
-    tradeMode: ExecutionMode;
+  state: EngineState;
+  tradeMode: ExecutionMode;
 
-    //--------------------------------------------------
-    // AUTHORITY
-    //--------------------------------------------------
+  // AUTHORITY
 
-    authorityAction: ExecutionAction;
-    executionApproved: boolean;
+  authorityAction: ExecutionAction;
+  executionApproved: boolean;
 
-    //--------------------------------------------------
-    // CONFIDENCE
-    //--------------------------------------------------
+  // CONFIDENCE
 
-    confidence: number;
+  confidence: number;
 
-    //--------------------------------------------------
-    // RISK QUALIFICATION
-    //--------------------------------------------------
+  // RISK QUALIFICATION
 
-    riskApproved: boolean;
-    riskScore: number;
+  riskApproved: boolean;
+  riskScore: number;
 
-    //--------------------------------------------------
-    // MULTI TIMEFRAME
-    //--------------------------------------------------
+  // MULTI TIMEFRAME
 
-    mtfAgreement: boolean;
-    mtfAlignment: number;
+  mtfAgreement: boolean;
+  mtfAlignment: number;
 
-    //--------------------------------------------------
-    // TREND
-    //--------------------------------------------------
+  // TREND
 
-    trendBull: boolean;
-    trendBear: boolean;
-    trendStrength: number;
+  trendBull: boolean;
+  trendBear: boolean;
+  trendStrength: number;
 
-    //--------------------------------------------------
-    // MOMENTUM
-    //--------------------------------------------------
+  // MOMENTUM
 
-    momentumBull: boolean;
-    momentumBear: boolean;
-    momentumStrength: number;
+  momentumBull: boolean;
+  momentumBear: boolean;
+  momentumStrength: number;
 
-    //--------------------------------------------------
-    // VOLATILITY
-    //--------------------------------------------------
+  // VOLATILITY
 
-    volatilityScore: number;
-    atr: number;
+  volatilityScore: number;
+  atr: number;
 
-    //--------------------------------------------------
-    // TRADE
-    //--------------------------------------------------
+  // TRADE
 
-    tradeDir: number;
-    entryPrice: number;
-    currentPrice: number;
-    high: number;
-    low: number;
+  tradeDir: number;
+  entryPrice: number;
+  currentPrice: number;
+  high: number;
+  low: number;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  // POSITION
 
-    inPosition: boolean;
-    positionSize: number;
+  inPosition: boolean;
+  positionSize: number;
 
-    //--------------------------------------------------
-    // TARGETS
-    //--------------------------------------------------
+  // TARGETS
 
-    slPrice: number;
-    tp1: number;
-    tp2: number;
-    tp3: number;
+  slPrice: number;
+  tp1: number;
+  tp2: number;
+  tp3: number;
 
-    //--------------------------------------------------
-    // SESSION
-    //--------------------------------------------------
+  // SESSION
 
-    sessionOpen: boolean;
-    sessionHigh: number;
-    sessionLow: number;
-    dayHigh: number;
-    dayLow: number;
+  sessionOpen: boolean;
+  sessionHigh: number;
+  sessionLow: number;
+  dayHigh: number;
+  dayLow: number;
 
-    //--------------------------------------------------
-    // LIFECYCLE
-    //--------------------------------------------------
+  // LIFECYCLE
 
-    barsInTrade: number;
-    maxHoldingBars: number;
-    tradeAge: number;
+  barsInTrade: number;
+  maxHoldingBars: number;
+  tradeAge: number;
 
-    //--------------------------------------------------
-    // RV-EXEC-01
-    //
-    // Required so RuntimeExecutionEngine can tell the entry
-    // candle apart from subsequent candles - without this,
-    // TP/SL detection ran against the entry candle's own
-    // high/low with no memory of prior ticks, causing trades
-    // to instantly cascade ARMED -> CLOSED on the same bar
-    // they armed on.
-    //--------------------------------------------------
+  // RV-EXEC-01
+  // Required so RuntimeExecutionEngine can tell the entry
+  // candle apart from subsequent candles - without this,
+  // TP/SL detection ran against the entry candle's own
+  // high/low with no memory of prior ticks, causing trades
+  // to instantly cascade ARMED -> CLOSED on the same bar
+  // they armed on.
 
-    barIndex: number;
-    entryBarIndex: number;
+  barIndex: number;
+  entryBarIndex: number;
 
-	//--------------------------------------------------
-	// RE-ENTRY
-	//--------------------------------------------------
-	
-	reEntryCount?: number;
-	barsSinceExit?: number;
-	reEntryCooldown?: number;
-	
-	//--------------------------------------------------
-	// SMC
-	//--------------------------------------------------
-	
-	bosBull?: boolean;
-	bosBear?: boolean;
-	chochBull?: boolean;
-	chochBear?: boolean;
-	liquiditySweep?: boolean;
-	fvgRetest?: boolean;
-	
-	//--------------------------------------------------
-	// RISK
-	//--------------------------------------------------
-	
-	accountRiskPercent?: number;
+  // RE-ENTRY
 
-    //--------------------------------------------------
-    // STRATEGY FLAGS
-    //--------------------------------------------------
+  reEntryCount?: number;
+  barsSinceExit?: number;
+  reEntryCooldown?: number;
 
-    isScalping: boolean;
-    isSwingTrade: boolean;
-    isOptionsTrade: boolean;
-    isPaperTrade: boolean;
+  // SMC
+
+  bosBull?: boolean;
+  bosBear?: boolean;
+  chochBull?: boolean;
+  chochBear?: boolean;
+  liquiditySweep?: boolean;
+  fvgRetest?: boolean;
+
+  // RISK
+
+  accountRiskPercent?: number;
+
+  // STRATEGY FLAGS
+
+  isScalping: boolean;
+  isSwingTrade: boolean;
+  isOptionsTrade: boolean;
+  isPaperTrade: boolean;
 
 }
-//======================================================
 // EXECUTION PLAN
-//======================================================
 
 export interface ExecutionPlan {
 
-    //--------------------------------------------------
-    // DECISION
-    //--------------------------------------------------
+  // DECISION
 
-    action: ExecutionAction;
-    approved: boolean;
+  action: ExecutionAction;
+  approved: boolean;
 
-    //--------------------------------------------------
-    // ENTRY
-    //--------------------------------------------------
+  // ENTRY
 
-    entryPrice: number;
-    limitPrice?: number;
-    triggerPrice?: number;
+  entryPrice: number;
+  limitPrice?: number;
+  triggerPrice?: number;
 
-    //--------------------------------------------------
-    // STOPS
-    //--------------------------------------------------
+  // STOPS
 
-    stopLoss: number;
-    initialStop: number;
-    trailingStop: number;
-    breakEvenPrice?: number;
+  stopLoss: number;
+  initialStop: number;
+  trailingStop: number;
+  breakEvenPrice?: number;
 
-    //--------------------------------------------------
-    // TARGETS
-    //--------------------------------------------------
+  // TARGETS
 
-    tp1: number;
-    tp2: number;
-    tp3: number;
+  tp1: number;
+  tp2: number;
+  tp3: number;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  // POSITION
 
-    positionSize: number;
-    quantity?: number;
-    riskAmount?: number;
-    capitalRequired?: number;
+  positionSize: number;
+  quantity?: number;
+  riskAmount?: number;
+  capitalRequired?: number;
 
 }
 
-//======================================================
 // EXECUTION RISK
-//======================================================
 
 export interface ExecutionRisk {
 
-    //--------------------------------------------------
-    // RISK
-    //--------------------------------------------------
+  // RISK
 
-    accountRiskPercent: number;
-    tradeRisk: number;
-    rewardRiskRatio: number;
+  accountRiskPercent: number;
+  tradeRisk: number;
+  rewardRiskRatio: number;
 
-    //--------------------------------------------------
-    // VOLATILITY
-    //--------------------------------------------------
+  // VOLATILITY
 
-    atr: number;
-    volatilityScore: number;
+  atr: number;
+  volatilityScore: number;
 
-    //--------------------------------------------------
-    // QUALIFICATION
-    //--------------------------------------------------
+  // QUALIFICATION
 
-    riskApproved: boolean;
-    riskScore: number;
+  riskApproved: boolean;
+  riskScore: number;
 
-    //--------------------------------------------------
-    // PROTECTION
-    //--------------------------------------------------
+  // PROTECTION
 
-    maxLoss: number;
-    maxPositionSize: number;
+  maxLoss: number;
+  maxPositionSize: number;
 
 }
 
-//======================================================
 // EXECUTION TARGETS
-//======================================================
 
 export interface ExecutionTargets {
 
-    //--------------------------------------------------
-    // ENTRY
-    //--------------------------------------------------
+  // ENTRY
 
-    entry: number;
+  entry: number;
 
-    //--------------------------------------------------
-    // STOPS
-    //--------------------------------------------------
+  // STOPS
 
-    stopLoss: number;
-    trailingStop: number;
-    breakEven: number;
+  stopLoss: number;
+  trailingStop: number;
+  breakEven: number;
 
-    //--------------------------------------------------
-    // TARGETS
-    //--------------------------------------------------
+  // TARGETS
 
-    tp1: number;
-    tp2: number;
-    tp3: number;
+  tp1: number;
+  tp2: number;
+  tp3: number;
 
-    //--------------------------------------------------
-    // STATUS
-    //--------------------------------------------------
+  // STATUS
 
-    tp1Hit: boolean;
-    tp2Hit: boolean;
-    tp3Hit: boolean;
-    stopLossHit: boolean;
+  tp1Hit: boolean;
+  tp2Hit: boolean;
+  tp3Hit: boolean;
+  stopLossHit: boolean;
 
 }
 
-//======================================================
 // EXECUTION DIAGNOSTICS
-//======================================================
 
 export interface ExecutionDiagnostics {
 
-    //--------------------------------------------------
-    // EXECUTION GATES
-    //--------------------------------------------------
+  // EXECUTION GATES
 
-    authorityApproved: boolean;
-    authorityAction: ExecutionAction;
-    executionReady: boolean;
-    validTrade: boolean;
-    executionPlanApproved: boolean;
-    confidenceApproved: boolean;
-    riskApproved: boolean;
-    mtfApproved: boolean;
-    trendApproved: boolean;
-    momentumApproved: boolean;
+  authorityApproved: boolean;
+  authorityAction: ExecutionAction;
+  executionReady: boolean;
+  validTrade: boolean;
+  executionPlanApproved: boolean;
+  confidenceApproved: boolean;
+  riskApproved: boolean;
+  mtfApproved: boolean;
+  trendApproved: boolean;
+  momentumApproved: boolean;
 
-    //--------------------------------------------------
-    // GATE FAILURES
-    //--------------------------------------------------
+  // GATE FAILURES
 
-    failedGates: string[];
+  failedGates: string[];
 
-    //--------------------------------------------------
-    // METRICS
-    //--------------------------------------------------
+  // METRICS
 
-    confidence: number;
-    riskScore: number;
-    executionScore: number;
-    positionRisk: number;
-    rewardRisk: number;
+  confidence: number;
+  riskScore: number;
+  executionScore: number;
+  positionRisk: number;
+  rewardRisk: number;
 }
 
-//======================================================
 // OPTIONAL EXECUTION OPTIMIZER
-//======================================================
 
 export interface ExecutionOptimizationResult {
 
-    //--------------------------------------------------
-    // EXECUTION
-    //--------------------------------------------------
+  // EXECUTION
 
-    executionAllowed: boolean;
-    recommendation: string;
+  executionAllowed: boolean;
+  recommendation: string;
 
-    //--------------------------------------------------
-    // SCORES
-    //--------------------------------------------------
+  // SCORES
 
-    executionScore: number;
-    baseScore: number;
-    confidenceScore: number;
-    riskScore: number;
-    regimeScore: number;
-    parameterScore: number;
-    institutionalBoost: number;
+  executionScore: number;
+  baseScore: number;
+  confidenceScore: number;
+  riskScore: number;
+  regimeScore: number;
+  parameterScore: number;
+  institutionalBoost: number;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  // POSITION
 
-    recommendedPosition: number;
-    riskAdjusted: boolean;
+  recommendedPosition: number;
+  riskAdjusted: boolean;
 
 }
 
-//======================================================
 // EXECUTION SUMMARY
-//======================================================
 
 export interface ExecutionSummary {
 
-    //--------------------------------------------------
-    // DECISION
-    //--------------------------------------------------
+  // DECISION
 
-    action: ExecutionAction;
-    approved: boolean;
+  action: ExecutionAction;
+  approved: boolean;
 
-    //--------------------------------------------------
-    // TRADE
-    //--------------------------------------------------
+  // TRADE
 
-    entryPrice: number;
-    stopLoss: number;
-    tp1: number;
-    tp2: number;
-    tp3: number;
+  entryPrice: number;
+  stopLoss: number;
+  tp1: number;
+  tp2: number;
+  tp3: number;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  // POSITION
 
-    positionSize: number;
+  positionSize: number;
 
-    //--------------------------------------------------
-    // QUALITY
-    //--------------------------------------------------
+  // QUALITY
 
-    confidence: number;
-    riskScore: number;
-    executionScore: number;
+  confidence: number;
+  riskScore: number;
+  executionScore: number;
 
 }
 
-//======================================================
 // END OF FILE
-//======================================================

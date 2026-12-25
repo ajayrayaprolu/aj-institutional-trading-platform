@@ -1,19 +1,19 @@
-//==========================================
-// src/components/ChartQuickTradePanel.tsx
-//==========================================
-
+//=======================================
+//src/components/ChartQuickTradePanel.tsx
+//=======================================
 import { useEffect, useState, type CSSProperties } from "react";
-import { getClientMarketSession } from "../utils/MarketSession";
+import { getClientMarketSession } from "../core/MarketSession";
 import { useExecutionModeStatus } from "../utils/useExecutionMode";
 
-export type ChartPosition = { positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; stopLoss?: number | null; tp1?: number | null; tp2?: number | null; tp3?: number | null; stopLossArmed?: boolean; tp1Armed?: boolean; tp2Armed?: boolean; tp3Armed?: boolean; trailingDistance?: number | null;
-    tp1Lots?: number;
-    tp2Lots?: number;
-    tp3Lots?: number };
-type ChartOrder = { orderId: string; status: string; price?: number };
-type ResolvedOptionContract = { lotSize?: number; instrumentId?: string; brokerSymbol?: string; tickSize?: number };
+export type ChartPosition = {
+  positionKey: string; netQuantity: number; averagePrice?: number; mode: "quick" | "paper"; lotSize?: number; initialQuantity?: number; hitTargets?: number[]; stopLoss?: number | null; tp1?: number | null; tp2?: number | null; tp3?: number | null; stopLossArmed?: boolean; tp1Armed?: boolean; tp2Armed?: boolean; tp3Armed?: boolean; trailingDistance?: number | null;
+  tp1Lots?: number;
+  tp2Lots?: number;
+  tp3Lots?: number;
+};
+type ChartOrder = { orderId: string; status: string; price?: number; };
+type ResolvedOptionContract = { lotSize?: number; instrumentId?: string; brokerSymbol?: string; tickSize?: number; };
 
-// AJ_PRICE_AXIS_ORDER_MENU_V1
 export type ChartPriceOrderRequest = {
   side: "BUY" | "SELL";
   orderType: "LIMIT" | "SL" | "SL-M";
@@ -109,7 +109,7 @@ export default function ChartQuickTradePanel({
   const validLotSize = Number.isInteger(effectiveLotSize) && effectiveLotSize > 0;
   const configuredTickSize = Number(tickSize || resolvedOption?.tickSize);
   const tick = Number.isFinite(configuredTickSize) && configuredTickSize > 0 ? configuredTickSize : 0.05;
-  // AJ_BROKER_CONTRACT_FIRST_V1: the selected broker's own contract lookup wins over contract details carried by the chart tile
+  // the selected broker's own contract lookup wins over contract details carried by the chart tile
   // (for example a Fyers tile carrying IndStocks details); the tile's values are only a fallback if the lookup returns nothing.
   const effectiveBrokerSymbol = String(resolvedOption?.brokerSymbol || brokerSymbol || "").trim();
   const effectiveInstrumentId = String(resolvedOption?.instrumentId || instrumentId || "").trim();
@@ -128,11 +128,11 @@ export default function ChartQuickTradePanel({
   const canTrade = contractReady && session.isOpen && Boolean(selectedMode) && !busy && !contractLookupLoading;
   const unavailableReason = busy ? "Submitting order…"
     : contractLookupLoading ? "Loading the exact broker contract and units per lot…"
-    : !broker ? "Select a supported broker."
-      : !contractReady ? (isOptionChart && !validLotSize ? (contractLookupError || "The option lot size is missing from the selected broker contract master.") : "The selected chart instrument is not fully resolved for this broker.")
-        : !selectedMode ? "Turn on Paper Trade or Quick Trade for this broker on AlgoHome."
-          : !session.isOpen ? session.message
-            : "Ready to place a manual market order for this selected contract.";
+      : !broker ? "Select a supported broker."
+        : !contractReady ? (isOptionChart && !validLotSize ? (contractLookupError || "The option lot size is missing from the selected broker contract master.") : "The selected chart instrument is not fully resolved for this broker.")
+          : !selectedMode ? "Turn on Paper Trade or Quick Trade for this broker on AlgoHome."
+            : !session.isOpen ? session.message
+              : "Ready to place a manual market order for this selected contract.";
   const countLabel = isOptionChart ? `${quantityCount} ${quantityCount === 1 ? "lot" : "lots"}` : `${quantityCount} ${quantityCount === 1 ? "share" : "shares"}`;
   const quantityHint = isOptionChart
     ? validLotSize ? `${countLabel} = ${units.toLocaleString("en-IN")} qty` : "Master lot size unavailable"
@@ -140,13 +140,13 @@ export default function ChartQuickTradePanel({
   const buyUnavailableReason = unavailableReason;
   const blockedLabel = busy ? "ORDER SUBMITTING"
     : contractLookupLoading ? "RESOLVING CONTRACT"
-    : !selectedMode ? "MODE OFF"
-      : !contractReady ? (isOptionChart && !validLotSize ? "LOT SIZE MISSING" : "CONTRACT NOT READY")
-        : !session.isOpen ? "MARKET CLOSED"
-          : "";
+      : !selectedMode ? "MODE OFF"
+        : !contractReady ? (isOptionChart && !validLotSize ? "LOT SIZE MISSING" : "CONTRACT NOT READY")
+          : !session.isOpen ? "MARKET CLOSED"
+            : "";
 
   useEffect(() => {
-    const propContractComplete = false; // AJ_BROKER_CONTRACT_FIRST_V1: always resolve through the selected broker's own contract master
+    const propContractComplete = false; // always resolve through the selected broker's own contract master
     if (!isOptionChart || !broker || propContractComplete || !underlying || !expiry || !Number.isFinite(Number(strike)) || Number(strike) <= 0 || !/^(CE|PE)$/i.test(String(optionType || ""))) {
       let active = true;
       void Promise.resolve().then(() => {
@@ -261,9 +261,9 @@ export default function ChartQuickTradePanel({
           tp2Armed: position.tp2Armed === true,
           tp3Armed: position.tp3Armed === true,
           trailingDistance: Number(position.trailingDistance) || undefined,
-            tp1Lots: position.tp1Lots !== undefined && position.tp1Lots !== null && Number.isInteger(Number(position.tp1Lots)) ? Number(position.tp1Lots) : undefined,
-            tp2Lots: position.tp2Lots !== undefined && position.tp2Lots !== null && Number.isInteger(Number(position.tp2Lots)) ? Number(position.tp2Lots) : undefined,
-            tp3Lots: position.tp3Lots !== undefined && position.tp3Lots !== null && Number.isInteger(Number(position.tp3Lots)) ? Number(position.tp3Lots) : undefined,
+          tp1Lots: position.tp1Lots !== undefined && position.tp1Lots !== null && Number.isInteger(Number(position.tp1Lots)) ? Number(position.tp1Lots) : undefined,
+          tp2Lots: position.tp2Lots !== undefined && position.tp2Lots !== null && Number.isInteger(Number(position.tp2Lots)) ? Number(position.tp2Lots) : undefined,
+          tp3Lots: position.tp3Lots !== undefined && position.tp3Lots !== null && Number.isInteger(Number(position.tp3Lots)) ? Number(position.tp3Lots) : undefined,
         }) : null;
         setOpenPosition(nextPosition);
         onPositionChange?.(nextPosition);
@@ -287,7 +287,7 @@ export default function ChartQuickTradePanel({
       window.removeEventListener("aj:execution-order-updated", refreshChartAccount);
     };
   }, [selectedMode, broker, accountKey, brokerNativeSymbol, exactExchange, onPositionChange, effectiveLotSize]);
-  // AJ_MSG_AUTOCLEAR_V1: status/error text clears itself after 15 s and when the contract or trade mode changes
+  // status/error text clears itself after 15 s and when the contract or trade mode changes
   useEffect(() => {
     if (!message) return;
     const timer = window.setTimeout(() => setMessage(""), 15_000);
@@ -313,7 +313,7 @@ export default function ChartQuickTradePanel({
 
   const submit = async (
     side: "BUY" | "SELL",
-    orderSpec?: { orderType: "MARKET" | "LIMIT" | "SL" | "SL-M"; limitPrice?: number; triggerPrice?: number }
+    orderSpec?: { orderType: "MARKET" | "LIMIT" | "SL" | "SL-M"; limitPrice?: number; triggerPrice?: number; }
   ) => {
     if (!contractReady || !session.isOpen || busy || !selectedMode) {
       const reason = !selectedMode
@@ -508,130 +508,130 @@ export default function ChartQuickTradePanel({
 
   return (
     <>
-    <section
-      aria-label="Chart Buy and Sell"
-      onClick={event => event.stopPropagation()}
-      style={{
-        boxSizing: "border-box", width: "100%", flex: "0 0 30px", height: 30, minHeight: 30,
-        position: "relative", display: "flex", alignItems: "center", justifyContent: "center",
-        padding: "1px 6px", overflow: "hidden",
-        borderTop: "1px solid var(--border-primary)", borderBottom: "1px solid var(--border-primary)",
-        background: "var(--bg-panel)", color: "var(--text-primary)",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minWidth: 0, maxWidth: "100%", whiteSpace: "nowrap" }}>
-        {/* AJ_TILE_MODE_BADGE_V1: the mode THIS tile's broker is in */}
-        <span title={selectedMode === "quick" ? "This broker is in LIVE Quick Trade mode: Buy/Sell sends real orders." : selectedMode === "paper" ? "This broker is in PAPER mode: Buy/Sell is simulated." : "Trade mode is off for this broker."} style={{ flex: "0 0 auto", padding: "1px 4px", borderRadius: 3, fontSize: 8, fontWeight: 800, letterSpacing: 0.3, color: "#fff", background: selectedMode === "quick" ? "#047857" : selectedMode === "paper" ? "#b45309" : "#475569" }}>{selectedMode === "quick" ? "LIVE" : selectedMode === "paper" ? "PAPER" : "OFF"}</span>
-        <span title={premium === undefined ? "Latest chart price unavailable" : "Indicative chart price; market execution price may differ"} style={{ flex: "0 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", fontSize: 10, fontWeight: 700 }}>
-          {premium === undefined ? "₹—" : money(premium)}
-        </span>
-        <button type="button" disabled={!canTrade} title={unavailableReason} aria-label={`Sell selected chart contract. ${unavailableReason}`} onClick={() => void submit("SELL")} style={{ ...buttonBase, background: "#e3262e", flex: "0 0 auto" }}>
-          {busy ? "…" : "Sell"}
-        </button>
-        <div title={quantityHint} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 3, whiteSpace: "nowrap", flex: "0 0 auto" }}>
-          <button type="button" aria-label="Decrease order quantity" disabled={busy || !validCount || quantityCount <= 1} onClick={() => setQuantityInput(String(Math.max(1, (validCount ? quantityCount : 1) - 1)))} style={controlButton}>−</button>
-          <input aria-label={isOptionChart ? "Order quantity in lots" : "Order quantity in shares"} title={quantityHint} inputMode="numeric" type="number" min="1" max="1000" step="1" value={quantityInput} onChange={event => setQuantityInput(event.target.value)} style={{ boxSizing: "border-box", width: 38, height: 20, textAlign: "center", background: "var(--bg-panel-secondary)", color: "var(--text-primary)", border: "1px solid var(--border-primary)", borderRadius: 3, padding: "0 1px", fontSize: 10 }} />
-          <button type="button" aria-label="Increase order quantity" disabled={busy || (validCount && quantityCount >= 1000)} onClick={() => setQuantityInput(String(Math.min(1000, (validCount ? quantityCount : 0) + 1)))} style={controlButton}>+</button>
-        </div>
-        <button type="button" disabled={!canTrade} title={buyTitle} aria-label={`Buy selected chart contract. ${buyTitle}`} onClick={() => void submit("BUY")} style={{ ...buttonBase, background: "#079b60", flex: "0 0 auto" }}>
-          {busy ? "…" : "Buy"}
-        </button>
-        <span title={estimate === undefined ? (isOptionChart ? `Estimated cost unavailable: ${quantityHint}; latest option premium is missing.` : "Estimated order value unavailable: latest chart price is missing.") : `Estimated ${isOptionChart ? "option cost" : "order value"}: ${money(premium!)} × ${units.toLocaleString("en-IN")} units (${quantityHint}); market execution price may differ.`} aria-label={estimate === undefined ? "Estimated order value unavailable" : `Estimated total ${money(estimate)}`} style={{ flex: "0 0 auto", whiteSpace: "nowrap", fontSize: 9, fontWeight: 800, color: estimate === undefined ? "#94a3b8" : "var(--text-primary)" }}>
-          {estimate === undefined ? "Total ₹—" : `Total ${money(estimate)}`}
-        </span>
-        {blockedLabel && <span title={unavailableReason} style={{ flex: "0 0 auto", maxWidth: 112, overflow: "hidden", textOverflow: "ellipsis", color: !session.isOpen ? "#f59e0b" : "#94a3b8", fontSize: 8, fontWeight: 800 }}>{blockedLabel}</span>}
-        {(openPosition?.positionKey || openOrders.length > 0) && <button type="button" disabled={!selectedMode || busy} title={exitTitle} onClick={exitChartExecution} style={{ ...buttonBase, cursor: !selectedMode || busy ? "not-allowed" : "pointer", opacity: !selectedMode || busy ? 0.55 : 1, background: "#7f1d1d", flex: "0 0 auto" }}>{openPosition?.positionKey ? "Exit" : "Cancel"}</button>}
-        {message && !/accepted/i.test(message) && <span role="status" title={message} style={{ flex: "0 1 150px", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: "#f59e0b", fontSize: 8, fontWeight: 700 }}>{message}</span>}
-      </div>
-    </section>
-    {/* AJ_PRICE_AXIS_ORDER_MENU_V1 */}
-    {priceOrderRequest && (
-      <div
-        role="presentation"
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) onPriceOrderRequestHandled?.();
-        }}
+      <section
+        aria-label="Chart Buy and Sell"
+        onClick={event => event.stopPropagation()}
         style={{
-          position: "fixed", inset: 0, zIndex: 12000,
-          display: "flex", alignItems: "center", justifyContent: "center",
-          padding: 16, background: "rgba(2, 6, 23, 0.58)"
+          boxSizing: "border-box", width: "100%", flex: "0 0 30px", height: 30, minHeight: 30,
+          position: "relative", display: "flex", alignItems: "center", justifyContent: "center",
+          padding: "1px 6px", overflow: "hidden",
+          borderTop: "1px solid var(--border-primary)", borderBottom: "1px solid var(--border-primary)",
+          background: "var(--bg-panel)", color: "var(--text-primary)",
         }}
       >
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minWidth: 0, maxWidth: "100%", whiteSpace: "nowrap" }}>
+          {/* the mode THIS tile's broker is in */}
+          <span title={selectedMode === "quick" ? "This broker is in LIVE Quick Trade mode: Buy/Sell sends real orders." : selectedMode === "paper" ? "This broker is in PAPER mode: Buy/Sell is simulated." : "Trade mode is off for this broker."} style={{ flex: "0 0 auto", padding: "1px 4px", borderRadius: 3, fontSize: 8, fontWeight: 800, letterSpacing: 0.3, color: "#fff", background: selectedMode === "quick" ? "#047857" : selectedMode === "paper" ? "#b45309" : "#475569" }}>{selectedMode === "quick" ? "LIVE" : selectedMode === "paper" ? "PAPER" : "OFF"}</span>
+          <span title={premium === undefined ? "Latest chart price unavailable" : "Indicative chart price; market execution price may differ"} style={{ flex: "0 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", fontSize: 10, fontWeight: 700 }}>
+            {premium === undefined ? "₹—" : money(premium)}
+          </span>
+          <button type="button" disabled={!canTrade} title={unavailableReason} aria-label={`Sell selected chart contract. ${unavailableReason}`} onClick={() => void submit("SELL")} style={{ ...buttonBase, background: "#e3262e", flex: "0 0 auto" }}>
+            {busy ? "…" : "Sell"}
+          </button>
+          <div title={quantityHint} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 3, whiteSpace: "nowrap", flex: "0 0 auto" }}>
+            <button type="button" aria-label="Decrease order quantity" disabled={busy || !validCount || quantityCount <= 1} onClick={() => setQuantityInput(String(Math.max(1, (validCount ? quantityCount : 1) - 1)))} style={controlButton}>−</button>
+            <input aria-label={isOptionChart ? "Order quantity in lots" : "Order quantity in shares"} title={quantityHint} inputMode="numeric" type="number" min="1" max="1000" step="1" value={quantityInput} onChange={event => setQuantityInput(event.target.value)} style={{ boxSizing: "border-box", width: 38, height: 20, textAlign: "center", background: "var(--bg-panel-secondary)", color: "var(--text-primary)", border: "1px solid var(--border-primary)", borderRadius: 3, padding: "0 1px", fontSize: 10 }} />
+            <button type="button" aria-label="Increase order quantity" disabled={busy || (validCount && quantityCount >= 1000)} onClick={() => setQuantityInput(String(Math.min(1000, (validCount ? quantityCount : 0) + 1)))} style={controlButton}>+</button>
+          </div>
+          <button type="button" disabled={!canTrade} title={buyTitle} aria-label={`Buy selected chart contract. ${buyTitle}`} onClick={() => void submit("BUY")} style={{ ...buttonBase, background: "#079b60", flex: "0 0 auto" }}>
+            {busy ? "…" : "Buy"}
+          </button>
+          <span title={estimate === undefined ? (isOptionChart ? `Estimated cost unavailable: ${quantityHint}; latest option premium is missing.` : "Estimated order value unavailable: latest chart price is missing.") : `Estimated ${isOptionChart ? "option cost" : "order value"}: ${money(premium!)} × ${units.toLocaleString("en-IN")} units (${quantityHint}); market execution price may differ.`} aria-label={estimate === undefined ? "Estimated order value unavailable" : `Estimated total ${money(estimate)}`} style={{ flex: "0 0 auto", whiteSpace: "nowrap", fontSize: 9, fontWeight: 800, color: estimate === undefined ? "#94a3b8" : "var(--text-primary)" }}>
+            {estimate === undefined ? "Total ₹—" : `Total ${money(estimate)}`}
+          </span>
+          {blockedLabel && <span title={unavailableReason} style={{ flex: "0 0 auto", maxWidth: 112, overflow: "hidden", textOverflow: "ellipsis", color: !session.isOpen ? "#f59e0b" : "#94a3b8", fontSize: 8, fontWeight: 800 }}>{blockedLabel}</span>}
+          {(openPosition?.positionKey || openOrders.length > 0) && <button type="button" disabled={!selectedMode || busy} title={exitTitle} onClick={exitChartExecution} style={{ ...buttonBase, cursor: !selectedMode || busy ? "not-allowed" : "pointer", opacity: !selectedMode || busy ? 0.55 : 1, background: "#7f1d1d", flex: "0 0 auto" }}>{openPosition?.positionKey ? "Exit" : "Cancel"}</button>}
+          {message && !/accepted/i.test(message) && <span role="status" title={message} style={{ flex: "0 1 150px", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: "#f59e0b", fontSize: 8, fontWeight: 700 }}>{message}</span>}
+        </div>
+      </section>
+      {}
+      {priceOrderRequest && (
         <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="aj-price-order-title"
-          onClick={(event) => event.stopPropagation()}
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) onPriceOrderRequestHandled?.();
+          }}
           style={{
-            width: "min(420px, 100%)", boxSizing: "border-box",
-            padding: 16, borderRadius: 10,
-            border: "1px solid var(--border-primary)",
-            background: "var(--bg-panel)", color: "var(--text-primary)",
-            boxShadow: "var(--shadow)", display: "flex", flexDirection: "column", gap: 11
+            position: "fixed", inset: 0, zIndex: 12000,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            padding: 16, background: "rgba(2, 6, 23, 0.58)"
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <strong id="aj-price-order-title" style={{ fontSize: 14 }}>{priceOrderRequest.label}</strong>
-            <button type="button" aria-label="Close price order dialog" onClick={() => onPriceOrderRequestHandled?.()}
-              style={{ border: "1px solid var(--border-primary)", borderRadius: 4, background: "var(--bg-panel-secondary)", color: "var(--text-primary)", padding: "3px 8px", cursor: "pointer" }}>×</button>
-          </div>
-          <div style={{ fontSize: 11, color: "var(--text-secondary)" }}>
-            {symbol} · {exactExchange} · {selectedMode === "quick" ? "LIVE QUICK TRADE" : selectedMode === "paper" ? "PAPER" : "TRADE MODE OFF"}
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 9 }}>
-            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11 }}>
-              {isOptionChart ? "Lots" : "Quantity"}
-              <input type="number" min="1" max="1000" step="1" value={quantityInput}
-                onChange={(event) => setQuantityInput(event.target.value)}
-                style={{ width: "100%", boxSizing: "border-box", height: 32, padding: "4px 7px", border: "1px solid var(--border-primary)", borderRadius: 4, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
-            </label>
-            {priceOrderRequest.orderType !== "SL-M" && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="aj-price-order-title"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "min(420px, 100%)", boxSizing: "border-box",
+              padding: 16, borderRadius: 10,
+              border: "1px solid var(--border-primary)",
+              background: "var(--bg-panel)", color: "var(--text-primary)",
+              boxShadow: "var(--shadow)", display: "flex", flexDirection: "column", gap: 11
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <strong id="aj-price-order-title" style={{ fontSize: 14 }}>{priceOrderRequest.label}</strong>
+              <button type="button" aria-label="Close price order dialog" onClick={() => onPriceOrderRequestHandled?.()}
+                style={{ border: "1px solid var(--border-primary)", borderRadius: 4, background: "var(--bg-panel-secondary)", color: "var(--text-primary)", padding: "3px 8px", cursor: "pointer" }}>×</button>
+            </div>
+            <div style={{ fontSize: 11, color: "var(--text-secondary)" }}>
+              {symbol} · {exactExchange} · {selectedMode === "quick" ? "LIVE QUICK TRADE" : selectedMode === "paper" ? "PAPER" : "TRADE MODE OFF"}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 9 }}>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11 }}>
-                {priceOrderRequest.orderType === "SL" ? "Limit price (₹)" : "Limit price (₹)"}
-                <input type="number" min="0.01" step={tick} value={priceOrderLimitInput}
-                  onChange={(event) => setPriceOrderLimitInput(event.target.value)}
+                {isOptionChart ? "Lots" : "Quantity"}
+                <input type="number" min="1" max="1000" step="1" value={quantityInput}
+                  onChange={(event) => setQuantityInput(event.target.value)}
                   style={{ width: "100%", boxSizing: "border-box", height: 32, padding: "4px 7px", border: "1px solid var(--border-primary)", borderRadius: 4, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
               </label>
-            )}
-            {priceOrderRequest.orderType !== "LIMIT" && (
-              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, gridColumn: priceOrderRequest.orderType === "SL-M" ? "1 / -1" : "1 / -1" }}>
-                Stop trigger price (₹)
-                <input type="number" min="0.01" step={tick} value={priceOrderTriggerInput}
-                  onChange={(event) => setPriceOrderTriggerInput(event.target.value)}
-                  style={{ width: "100%", boxSizing: "border-box", height: 32, padding: "4px 7px", border: "1px solid var(--border-primary)", borderRadius: 4, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
-              </label>
-            )}
-          </div>
-          <div style={{ padding: "7px 9px", borderRadius: 5, background: "var(--bg-panel-secondary)", fontSize: 10, color: "var(--text-secondary)" }}>
-            {quantityHint}. Estimated current value: {estimate === undefined ? "unavailable" : money(estimate)}. Final execution price is determined by the broker.
-          </div>
-          {selectedMode === "paper" && ["SL", "SL-M"].includes(priceOrderRequest.orderType) && (
-            <div role="alert" style={{ color: "#b45309", fontSize: 11 }}>
-              Stop-trigger orders are not currently simulated in Paper mode. Use Quick Trade with a supported broker for these order types.
+              {priceOrderRequest.orderType !== "SL-M" && (
+                <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11 }}>
+                  {priceOrderRequest.orderType === "SL" ? "Limit price (₹)" : "Limit price (₹)"}
+                  <input type="number" min="0.01" step={tick} value={priceOrderLimitInput}
+                    onChange={(event) => setPriceOrderLimitInput(event.target.value)}
+                    style={{ width: "100%", boxSizing: "border-box", height: 32, padding: "4px 7px", border: "1px solid var(--border-primary)", borderRadius: 4, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
+                </label>
+              )}
+              {priceOrderRequest.orderType !== "LIMIT" && (
+                <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, gridColumn: priceOrderRequest.orderType === "SL-M" ? "1 / -1" : "1 / -1" }}>
+                  Stop trigger price (₹)
+                  <input type="number" min="0.01" step={tick} value={priceOrderTriggerInput}
+                    onChange={(event) => setPriceOrderTriggerInput(event.target.value)}
+                    style={{ width: "100%", boxSizing: "border-box", height: 32, padding: "4px 7px", border: "1px solid var(--border-primary)", borderRadius: 4, background: "var(--bg-panel-secondary)", color: "var(--text-primary)" }} />
+                </label>
+              )}
             </div>
-          )}
-          {selectedMode === "quick" && broker === "indstocks" && ["SL", "SL-M"].includes(priceOrderRequest.orderType) && (
-            <div role="alert" style={{ color: "#b45309", fontSize: 11 }}>
-              INDstocks currently supports MARKET and LIMIT only in this execution adapter.
+            <div style={{ padding: "7px 9px", borderRadius: 5, background: "var(--bg-panel-secondary)", fontSize: 10, color: "var(--text-secondary)" }}>
+              {quantityHint}. Estimated current value: {estimate === undefined ? "unavailable" : money(estimate)}. Final execution price is determined by the broker.
             </div>
-          )}
-          {message && !/accepted/i.test(message) && (
-            <div role="alert" style={{ color: "#b45309", fontSize: 11 }}>{message}</div>
-          )}
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-            <button type="button" disabled={busy} onClick={() => onPriceOrderRequestHandled?.()}
-              style={{ padding: "7px 12px", border: "1px solid var(--border-primary)", borderRadius: 5, background: "var(--bg-panel-secondary)", color: "var(--text-primary)", cursor: "pointer" }}>Cancel</button>
-            <button type="button" disabled={!canTrade || busy || !validCount || units <= 0 ||
-              (selectedMode === "paper" && ["SL", "SL-M"].includes(priceOrderRequest.orderType)) ||
-              (selectedMode === "quick" && broker === "indstocks" && ["SL", "SL-M"].includes(priceOrderRequest.orderType))}
-              onClick={() => void submitPriceOrder()}
-              style={{ padding: "7px 14px", border: 0, borderRadius: 5, background: priceOrderRequest.side === "BUY" ? "#079b60" : "#e3262e", color: "#fff", fontWeight: 800, cursor: "pointer", opacity: !canTrade || busy ? 0.55 : 1 }}>
-              {busy ? "Submitting…" : `${priceOrderRequest.side} ${priceOrderRequest.orderType === "LIMIT" ? "LIMIT" : priceOrderRequest.orderType === "SL-M" ? "STOP" : "STOP LIMIT"}`}
-            </button>
+            {selectedMode === "paper" && ["SL", "SL-M"].includes(priceOrderRequest.orderType) && (
+              <div role="alert" style={{ color: "#b45309", fontSize: 11 }}>
+                Stop-trigger orders are not currently simulated in Paper mode. Use Quick Trade with a supported broker for these order types.
+              </div>
+            )}
+            {selectedMode === "quick" && broker === "indstocks" && ["SL", "SL-M"].includes(priceOrderRequest.orderType) && (
+              <div role="alert" style={{ color: "#b45309", fontSize: 11 }}>
+                INDstocks currently supports MARKET and LIMIT only in this execution adapter.
+              </div>
+            )}
+            {message && !/accepted/i.test(message) && (
+              <div role="alert" style={{ color: "#b45309", fontSize: 11 }}>{message}</div>
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" disabled={busy} onClick={() => onPriceOrderRequestHandled?.()}
+                style={{ padding: "7px 12px", border: "1px solid var(--border-primary)", borderRadius: 5, background: "var(--bg-panel-secondary)", color: "var(--text-primary)", cursor: "pointer" }}>Cancel</button>
+              <button type="button" disabled={!canTrade || busy || !validCount || units <= 0 ||
+                (selectedMode === "paper" && ["SL", "SL-M"].includes(priceOrderRequest.orderType)) ||
+                (selectedMode === "quick" && broker === "indstocks" && ["SL", "SL-M"].includes(priceOrderRequest.orderType))}
+                onClick={() => void submitPriceOrder()}
+                style={{ padding: "7px 14px", border: 0, borderRadius: 5, background: priceOrderRequest.side === "BUY" ? "#079b60" : "#e3262e", color: "#fff", fontWeight: 800, cursor: "pointer", opacity: !canTrade || busy ? 0.55 : 1 }}>
+                {busy ? "Submitting…" : `${priceOrderRequest.side} ${priceOrderRequest.orderType === "LIMIT" ? "LIMIT" : priceOrderRequest.orderType === "SL-M" ? "STOP" : "STOP LIMIT"}`}
+              </button>
+            </div>
           </div>
         </div>
-      </div>
-    )}
+      )}
     </>
   );
 }

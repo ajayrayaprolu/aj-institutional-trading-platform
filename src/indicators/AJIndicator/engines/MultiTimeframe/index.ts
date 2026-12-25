@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * index.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/MultiTimeframe/index.ts
  *
  * Purpose:
- * Public exports for the AJ v2 Multi-Timeframe Engine.
+ * Public exports for the AJ Institutional Multi-Timeframe Engine.
  *
  * This barrel file exposes the Multi-Timeframe Engine,
  * result contract and reusable types through a single
@@ -30,52 +26,44 @@
  * Authority
  ****************************************************************************************/
 
-//======================================================
 // ENGINE
-//======================================================
 
 export { MultiTimeframeEngine } from "./MultiTimeframeEngine";
 
-//======================================================
 // RESULT
-//======================================================
 
 export type {
-    MultiTimeframeResult
+  MultiTimeframeResult
 } from "./MultiTimeframeResult";
 
-//======================================================
 // TYPES
-//======================================================
 
 export type {
 
-    MultiTimeframeInput,
+  MultiTimeframeInput,
 
-    TimeframeVote,
+  TimeframeVote,
 
-    TimeframeDirection,
+  TimeframeDirection,
 
-    TimeframeName,
+  TimeframeName,
 
-    DominantTrend,
+  DominantTrend,
 
-    AgreementLevel,
+  AgreementLevel,
 
-    AgreementMetrics,
+  AgreementMetrics,
 
-    ConflictMetrics,
+  ConflictMetrics,
 
-    MultiTimeframeConfiguration
+  MultiTimeframeConfiguration
 
 } from "./MultiTimeframeTypes";
 
-//======================================================
 // DEFAULT CONFIGURATION
-//======================================================
 
 export {
 
-    DefaultMultiTimeframeConfiguration
+  DefaultMultiTimeframeConfiguration
 
 } from "./MultiTimeframeTypes";

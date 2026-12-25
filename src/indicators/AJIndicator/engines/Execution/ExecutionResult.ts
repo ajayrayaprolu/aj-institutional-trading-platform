@@ -1,18 +1,13 @@
 /****************************************************************************************
- * File:
- * ExecutionResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Execution/ExecutionResult.ts
  *
  * Purpose:
- * Canonical institutional execution result for AJ v2.
+ * Canonical institutional execution result for AJ Institutional.
  *
  * This contract represents the complete output produced by the
  * Execution Engine after Authority has approved a trade.
  *
  * Responsibilities:
- * -----------------
  * • Execution status
  * • Execution plan
  * • Risk information
@@ -50,159 +45,127 @@
  *
  ****************************************************************************************/
 
-import type {RuntimeExecutionResult} from "../../../../runtime/execution";
+import type { RuntimeExecutionResult } from "../../../../runtime/execution";
 
 import type {
-	ExecutionPlan,
-	ExecutionRisk,
-	ExecutionTargets,
-	ExecutionDiagnostics
+  ExecutionPlan,
+  ExecutionRisk,
+  ExecutionTargets,
+  ExecutionDiagnostics
 } from "./ExecutionTypes";
 
 import type { LifecycleResult } from "../Lifecycle/LifecycleResult";
 
-//======================================================
 // EXECUTION RESULT
-//======================================================
 
 export interface ExecutionResult
-extends RuntimeExecutionResult {
+  extends RuntimeExecutionResult {
 
-    //--------------------------------------------------
-    // EXECUTION
-    //--------------------------------------------------
+  // EXECUTION
 
-    executionApproved:boolean;
+  executionApproved: boolean;
 
-    executionAction:
-        | "BUY"
-        | "SELL"
-        | "WAIT";
+  executionAction:
+  | "BUY"
+  | "SELL"
+  | "WAIT";
 
-    canEnter:boolean;
+  canEnter: boolean;
 
-    //--------------------------------------------------
-    // PLAN
-    //--------------------------------------------------
+  // PLAN
 
-    plan:ExecutionPlan;
+  plan: ExecutionPlan;
 
-    //--------------------------------------------------
-    // RISK
-    //--------------------------------------------------
+  // RISK
 
-    risk:ExecutionRisk;
+  risk: ExecutionRisk;
 
-    //--------------------------------------------------
-    // TARGETS
-    //--------------------------------------------------
+  // TARGETS
 
-    targets:ExecutionTargets;
+  targets: ExecutionTargets;
 
-    //--------------------------------------------------
-    // LIFECYCLE
-    //--------------------------------------------------
+  // LIFECYCLE
 
-    lifecycle?: LifecycleResult;
+  lifecycle?: LifecycleResult;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  // POSITION
 
-    positionSize: number;
-    remainingPosition: number;
-    partialExitQty?: number;
+  positionSize: number;
+  remainingPosition: number;
+  partialExitQty?: number;
 
-    //--------------------------------------------------
-    // TARGET STATUS
-    //--------------------------------------------------
+  // TARGET STATUS
 
-    tp1Hit: boolean;
-    tp2Hit: boolean;
-    tp3Hit: boolean;
-    stopLossHit: boolean;
+  tp1Hit: boolean;
+  tp2Hit: boolean;
+  tp3Hit: boolean;
+  stopLossHit: boolean;
 
-    //--------------------------------------------------
-    // BREAK EVEN
-    //--------------------------------------------------
+  // BREAK EVEN
 
-    breakEvenPrice?: number;
+  breakEvenPrice?: number;
 
-    //--------------------------------------------------
-    // TRAILING
-    //--------------------------------------------------
+  // TRAILING
 
-    trailingStop: number;
+  trailingStop: number;
 
-    trailingMode?:
-        | "NONE"
-        | "BREAKEVEN"
-        | "ATR"
-        | "SWING"
-        | "STRUCTURE";
+  trailingMode?:
+  | "NONE"
+  | "BREAKEVEN"
+  | "ATR"
+  | "SWING"
+  | "STRUCTURE";
 
-    trailDistance?:number;
+  trailDistance?: number;
 
-    //--------------------------------------------------
-    // RE-ENTRY
-    //--------------------------------------------------
+  // RE-ENTRY
 
-    // Re-entry is populated by the lifecycle/management path, but the
-    // planning-only ExecutionEngine result does not produce this field.
-    // Keep it optional so both result paths satisfy the shared contract.
-    reentryPrice?: number;
-    reentryAllowed?: boolean;
-    reentryTriggered?: boolean;
-    reEntryStopLoss?: number;
-    trailingActive?: boolean;
+  // Re-entry is populated by the lifecycle/management path, but the
+  // planning-only ExecutionEngine result does not produce this field.
+  // Keep it optional so both result paths satisfy the shared contract.
+  reentryPrice?: number;
+  reentryAllowed?: boolean;
+  reentryTriggered?: boolean;
+  reEntryStopLoss?: number;
+  trailingActive?: boolean;
 
-    //--------------------------------------------------
-    // TRADE MANAGEMENT
-    //--------------------------------------------------
+  // TRADE MANAGEMENT
 
-    scaleInExecuted?: boolean;
-    scaleOutExecuted?: boolean;
+  scaleInExecuted?: boolean;
+  scaleOutExecuted?: boolean;
 
-    //--------------------------------------------------
-    // EXIT
-    //--------------------------------------------------
+  // EXIT
 
-    exitReason?:
-        | "NONE"
-        | "STOPLOSS"
-        | "TP1"
-        | "TP2"
-        | "TP3"
-        | "TRAILING_STOP"
-        | "BREAKEVEN"
-        | "FAILED_BREAKOUT"
-        | "REVERSAL"
-        | "TIME_EXIT"
-        | "FORCE_EXIT"
-        | "MANUAL_EXIT";
+  exitReason?:
+  | "NONE"
+  | "STOPLOSS"
+  | "TP1"
+  | "TP2"
+  | "TP3"
+  | "TRAILING_STOP"
+  | "BREAKEVEN"
+  | "FAILED_BREAKOUT"
+  | "REVERSAL"
+  | "TIME_EXIT"
+  | "FORCE_EXIT"
+  | "MANUAL_EXIT";
 
-    //--------------------------------------------------
-    // EXECUTION METRICS
-    //--------------------------------------------------
+  // EXECUTION METRICS
 
-    executionScore: number;
-    confidence: number;
-    institutionalConfidence: number;
-    riskScore: number;
-    mtfAlignment: number;
-    executionQuality: number;
+  executionScore: number;
+  confidence: number;
+  institutionalConfidence: number;
+  riskScore: number;
+  mtfAlignment: number;
+  executionQuality: number;
 
-    //--------------------------------------------------
-    // INSTITUTIONAL DIAGNOSTICS
-    //--------------------------------------------------
+  // INSTITUTIONAL DIAGNOSTICS
 
-	diagnostics: ExecutionDiagnostics;
+  diagnostics: ExecutionDiagnostics;
 
-    //--------------------------------------------------
-    // DEBUG
-    //--------------------------------------------------
+  // DEBUG
 
-    metadata?:Record<string,unknown>;
-    notes?:string[];
+  metadata?: Record<string, unknown>;
+  notes?: string[];
 
 }

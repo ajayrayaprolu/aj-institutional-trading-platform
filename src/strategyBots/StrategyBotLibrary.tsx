@@ -1,6 +1,3 @@
-//=======================================================
-// File : src\strategyBots\StrategyBotLibrary.tsx
-//========================================================
 import React, { useCallback, useEffect, useState } from 'react';
 import StrategyBotBuilder from './StrategyBotBuilder';
 import { loadStrategyBotStrikeGuidance, type StrategyBotStrikeGuidance } from './strategyBotStrikeGuidance';
@@ -14,7 +11,7 @@ const errorMessage = (error: unknown): string => error instanceof Error ? error.
 const KIND: Record<string, string> = { ma_cross: 'MA Crossover', momentum: 'Momentum', breakout: 'Breakout', stock_option: 'Signal driven' };
 
 // masterBrokers = the broker ids currently selected in AlgoHome's top master-broker selector.
-export default function StrategyLibrary({ masterBrokers }: { masterBrokers: string[] }) {
+export default function StrategyLibrary({ masterBrokers }: { masterBrokers: string[]; }) {
   const [bots, setBots] = useState<StrategyBotConfig[]>([]);
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<StrategyBotConfig | null>(null);
@@ -34,7 +31,7 @@ export default function StrategyLibrary({ masterBrokers }: { masterBrokers: stri
   const guideSymbol = current?.symbols[0] ?? '';
   const guidePref = current?.option.expiry ?? 'nearest';
   const guideKey = `${broker}|${guideSymbol}|${guidePref}`;
-  const [guide, setGuide] = useState<{ key: string; data?: StrategyBotStrikeGuidance; error?: string } | null>(null);
+  const [guide, setGuide] = useState<{ key: string; data?: StrategyBotStrikeGuidance; error?: string; } | null>(null);
   useEffect(() => {
     if (!broker || !guideSymbol) return;
     const controller = new AbortController();
@@ -63,7 +60,7 @@ export default function StrategyLibrary({ masterBrokers }: { masterBrokers: stri
       void Promise.resolve().then(() => { if (active) setState(null); });
       return () => { active = false; };
     }
-    const f = () => botState(curId, broker).then((next) => { if (active) setState(next); }).catch(() => {});
+    const f = () => botState(curId, broker).then((next) => { if (active) setState(next); }).catch(() => { });
     void Promise.resolve().then(f);
     const t = setInterval(f, 3000);
     return () => { active = false; clearInterval(t); };

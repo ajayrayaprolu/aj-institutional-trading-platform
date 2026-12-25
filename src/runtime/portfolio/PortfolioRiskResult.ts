@@ -1,46 +1,33 @@
-//======================================================
-// src\runtime\Portfolio\PortfolioRiskResult.ts : PortfolioRiskResult.ts
 // Canonical Portfolio Risk Contract
-//======================================================
-//======================================================
 // PortfolioRiskResult.ts
 // Canonical Phase 11 Portfolio Risk Contract
-//======================================================
 
 export interface PortfolioRiskResult {
 
-    //--------------------------------------------------
-    // RISK
-    //--------------------------------------------------
+  // RISK
 
-    riskAllowed: boolean;
+  riskAllowed: boolean;
 
-    portfolioRisk: number;
+  portfolioRisk: number;
 
-    positionRisk: number;
+  positionRisk: number;
 
-    recommendedRisk: number;
+  recommendedRisk: number;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  // POSITION
 
-    maxPositionSize: number;
+  maxPositionSize: number;
 
-    //--------------------------------------------------
-    // UTILIZATION
-    //--------------------------------------------------
+  // UTILIZATION
 
-    dailyRiskUsed: number;
+  dailyRiskUsed: number;
 
-    exposure: number;
+  exposure: number;
 
-    correlationRisk: number;
+  correlationRisk: number;
 
-    //--------------------------------------------------
-    // RECOMMENDATION
-    //--------------------------------------------------
+  // RECOMMENDATION
 
-    recommendation: string;
+  recommendation: string;
 
 }

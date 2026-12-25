@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * TrendTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Trend/TrendTypes.ts
  *
  * Purpose:
- * Canonical input contracts and reusable types for the AJ v2
+ * Canonical input contracts and reusable types for the AJ Institutional
  * Trend Engine.
  *
  * This file contains only contracts, enums and configuration.
@@ -27,246 +23,208 @@
  * Confidence
  ****************************************************************************************/
 
-//======================================================
 // TREND DIRECTION
-//======================================================
 
 export type TrendDirection =
-    | "BULLISH"
-    | "BEARISH"
-    | "NEUTRAL";
+  | "BULLISH"
+  | "BEARISH"
+  | "NEUTRAL";
 
-//======================================================
 // TREND STRENGTH
-//======================================================
 
 export type TrendStrength =
-    | "WEAK"
-    | "MODERATE"
-    | "STRONG"
-    | "VERY_STRONG";
+  | "WEAK"
+  | "MODERATE"
+  | "STRONG"
+  | "VERY_STRONG";
 
-//======================================================
 // TREND STAGE
-//======================================================
 
 export type TrendStage =
-    | "RANGE"
-    | "ACCELERATION"
-    | "CONTINUATION"
-    | "PULLBACK"
-    | "DECELERATION";
+  | "RANGE"
+  | "ACCELERATION"
+  | "CONTINUATION"
+  | "PULLBACK"
+  | "DECELERATION";
 
-//======================================================
 // ALPHA TREND STATE
-//======================================================
 
 export type AlphaTrendState =
-    | "BULLISH"
-    | "BEARISH"
-    | "NEUTRAL";
+  | "BULLISH"
+  | "BEARISH"
+  | "NEUTRAL";
 
-//======================================================
 // TREND PHASE
-//======================================================
 
 export type TrendPhase =
-    | "EARLY"
-    | "BUILDING"
-    | "MATURE"
-    | "EXHAUSTION"
-    | "REVERSAL";
+  | "EARLY"
+  | "BUILDING"
+  | "MATURE"
+  | "EXHAUSTION"
+  | "REVERSAL";
 
-//======================================================
 // HTF ALIGNMENT
-//======================================================
 
 export interface HigherTimeframeAlignment {
 
-    enabled: boolean;
+  enabled: boolean;
 
-    aligned: boolean;
+  aligned: boolean;
 
-    direction: -1 | 0 | 1;
+  direction: -1 | 0 | 1;
 
-    timeframe?: string;
+  timeframe?: string;
 
-    strength: number;
+  strength: number;
 
 }
 
-//======================================================
 // EMA STRUCTURE
-//======================================================
 
 export interface EMAStructure {
 
-    ema20: number;
+  ema20: number;
 
-    ema50: number;
+  ema50: number;
 
-    ema200: number;
+  ema200: number;
 
-    ema20Slope: number;
+  ema20Slope: number;
 
-    ema50Slope: number;
+  ema50Slope: number;
 
-    ema200Slope: number;
+  ema200Slope: number;
 
 }
 
-//======================================================
 // ADX INFORMATION
-//======================================================
 
 export interface ADXInformation {
 
-    adx: number;
+  adx: number;
 
-    plusDI?: number;
+  plusDI?: number;
 
-    minusDI?: number;
+  minusDI?: number;
 
 }
 
-//======================================================
 // ALPHA TREND
-//======================================================
 
 export interface AlphaTrendInformation {
 
-    enabled?: boolean;
+  enabled?: boolean;
 
-    bullish: boolean;
+  bullish: boolean;
 
-    bearish: boolean;
+  bearish: boolean;
 
-    value?: number;
+  value?: number;
 
 }
 
-//======================================================
 // TREND METRICS
-//======================================================
 
 export interface TrendMetrics {
 
-    alignmentScore: number;
+  alignmentScore: number;
 
-    slopeScore: number;
+  slopeScore: number;
 
-    strengthScore: number;
+  strengthScore: number;
 
-    maturityScore: number;
+  maturityScore: number;
 
-    continuationScore: number;
+  continuationScore: number;
 
-    exhaustionScore: number;
+  exhaustionScore: number;
 
 }
 
-//======================================================
 // ENGINE INPUT
-//======================================================
 
 export interface TrendInput {
 
-    //--------------------------------------------------
-    // PRICE
-    //--------------------------------------------------
+  // PRICE
 
-    open?: number;
+  open?: number;
 
-    high?: number;
+  high?: number;
 
-    low?: number;
+  low?: number;
 
-    close: number;
+  close: number;
 
-    //--------------------------------------------------
-    // EMA
-    //--------------------------------------------------
+  // EMA
 
-    ema20: number;
+  ema20: number;
 
-    ema50: number;
+  ema50: number;
 
-    ema200: number;
+  ema200: number;
 
-    ema20Slope: number;
+  ema20Slope: number;
 
-    ema50Slope: number;
+  ema50Slope: number;
 
-    ema200Slope: number;
+  ema200Slope: number;
 
-    //--------------------------------------------------
-    // ADX
-    //--------------------------------------------------
+  // ADX
 
-    adx: number;
+  adx: number;
 
-    plusDI?: number;
+  plusDI?: number;
 
-    minusDI?: number;
+  minusDI?: number;
 
-    //--------------------------------------------------
-    // HTF
-    //--------------------------------------------------
+  // HTF
 
-    htfTrend: -1 | 0 | 1;
+  htfTrend: -1 | 0 | 1;
 
-    htfStrength?: number;
+  htfStrength?: number;
 
-    //--------------------------------------------------
-    // OPTIONAL ALPHA TREND
-    //--------------------------------------------------
+  // OPTIONAL ALPHA TREND
 
-    alphaTrend?: number;
+  alphaTrend?: number;
 
-    alphaTrendBull?: boolean;
+  alphaTrendBull?: boolean;
 
-    alphaTrendBear?: boolean;
+  alphaTrendBear?: boolean;
 
-    //--------------------------------------------------
-    // OPTIONAL ATR
-    //--------------------------------------------------
+  // OPTIONAL ATR
 
-    atr?: number;
+  atr?: number;
 
 }
 
-//======================================================
 // ENGINE CONFIGURATION
-//======================================================
 
 export interface TrendConfiguration {
 
-    strongADX: number;
+  strongADX: number;
 
-    veryStrongADX: number;
+  veryStrongADX: number;
 
-    matureTrendADX: number;
+  matureTrendADX: number;
 
-    exhaustionADX: number;
+  exhaustionADX: number;
 
-    slopeThreshold: number;
+  slopeThreshold: number;
 
 }
 
-//======================================================
 // DEFAULT CONFIGURATION
-//======================================================
 
 export const DefaultTrendConfiguration: TrendConfiguration = {
 
-    strongADX: 25,
+  strongADX: 25,
 
-    veryStrongADX: 40,
+  veryStrongADX: 40,
 
-    matureTrendADX: 30,
+  matureTrendADX: 30,
 
-    exhaustionADX: 55,
+  exhaustionADX: 55,
 
-    slopeThreshold: 0.01
+  slopeThreshold: 0.01
 
 };

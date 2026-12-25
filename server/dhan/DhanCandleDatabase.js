@@ -1,48 +1,45 @@
-//==============================================
-// server/dhan/DhanCandleDatabase.js
-//===============================================
 import fs from "fs";
 import path from "path";
 import Database from "better-sqlite3";
 
 const DATA_DIR = path.resolve(
-    process.cwd(),
-    "server",
-    "dhan",
-    "data"
+  process.cwd(),
+  "server",
+  "dhan",
+  "data"
 );
 
 const DATABASE_FILE = path.join(
-    DATA_DIR,
-    "dhan-candle-cache.db"
+  DATA_DIR,
+  "dhan-candle-cache.db"
 );
 
 const RETENTION_DAYS = Math.max(
-    1,
-    Number(process.env.DHAN_CANDLE_RETENTION_DAYS ?? 14) || 14
+  1,
+  Number(process.env.DHAN_CANDLE_RETENTION_DAYS ?? 14) || 14
 );
 
 const RETENTION_SECONDS =
-    RETENTION_DAYS * 24 * 60 * 60;
+  RETENTION_DAYS * 24 * 60 * 60;
 
 let db = null;
 let cleanupTimer = null;
 
 function createDatabase() {
 
-    if (db) {
-        return db;
-    }
+  if (db) {
+    return db;
+  }
 
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(DATA_DIR, { recursive: true });
 
-    db = new Database(DATABASE_FILE);
+  db = new Database(DATABASE_FILE);
 
-    db.pragma("journal_mode = WAL");
-    db.pragma("synchronous = NORMAL");
-    db.pragma("busy_timeout = 5000");
+  db.pragma("journal_mode = WAL");
+  db.pragma("synchronous = NORMAL");
+  db.pragma("busy_timeout = 5000");
 
-    db.exec(`
+  db.exec(`
         CREATE TABLE IF NOT EXISTS candles (
             exchange TEXT NOT NULL,
             security_id TEXT NOT NULL,
@@ -69,53 +66,53 @@ function createDatabase() {
         ON candles(timestamp);
     `);
 
-    cleanupOldCandles();
+  cleanupOldCandles();
 
-    cleanupTimer = setInterval(() => {
-        try {
-            cleanupOldCandles();
-        } catch (error) {
-            console.error(
-                "[DHAN CANDLE DB] Retention cleanup failed:",
-                error?.message ?? error
-            );
-        }
-    }, 60 * 60 * 1000);
-
-    if (cleanupTimer.unref) {
-        cleanupTimer.unref();
+  cleanupTimer = setInterval(() => {
+    try {
+      cleanupOldCandles();
+    } catch (error) {
+      console.error(
+        "[DHAN CANDLE DB] Retention cleanup failed:",
+        error?.message ?? error
+      );
     }
+  }, 60 * 60 * 1000);
 
-    console.log(
-        "[DHAN CANDLE DB] SQLite initialized:",
-        DATABASE_FILE,
-        "retentionDays:",
-        RETENTION_DAYS
-    );
+  if (cleanupTimer.unref) {
+    cleanupTimer.unref();
+  }
 
-    return db;
+  console.log(
+    "[DHAN CANDLE DB] SQLite initialized:",
+    DATABASE_FILE,
+    "retentionDays:",
+    RETENTION_DAYS
+  );
+
+  return db;
 }
 
 export function getDhanCandleDatabase() {
-    return createDatabase();
+  return createDatabase();
 }
 
 export function upsertCandles(exchange, securityId, resolution, candles) {
 
-    if (
-        !exchange ||
-        !securityId ||
-        !resolution ||
-        !Array.isArray(candles) ||
-        candles.length === 0
-    ) {
-        return 0;
-    }
+  if (
+    !exchange ||
+    !securityId ||
+    !resolution ||
+    !Array.isArray(candles) ||
+    candles.length === 0
+  ) {
+    return 0;
+  }
 
-    const database = createDatabase();
-    const now = Math.floor(Date.now() / 1000);
+  const database = createDatabase();
+  const now = Math.floor(Date.now() / 1000);
 
-    const insert = database.prepare(`
+  const insert = database.prepare(`
         INSERT INTO candles (
             exchange,
             security_id,
@@ -153,40 +150,40 @@ export function upsertCandles(exchange, securityId, resolution, candles) {
             created_at = excluded.created_at
     `);
 
-    const transaction = database.transaction(rows => {
+  const transaction = database.transaction(rows => {
 
-        for (const candle of rows) {
+    for (const candle of rows) {
 
-            const timestamp = Number(candle?.time);
+      const timestamp = Number(candle?.time);
 
-            if (!Number.isFinite(timestamp)) {
-                continue;
-            }
+      if (!Number.isFinite(timestamp)) {
+        continue;
+      }
 
-            insert.run({
-                exchange: String(exchange).trim().toUpperCase(),
-                security_id: String(securityId).trim(),
-                resolution: String(resolution).trim(),
-                timestamp,
-                open: Number(candle.open),
-                high: Number(candle.high),
-                low: Number(candle.low),
-                close: Number(candle.close),
-                volume: Number(candle.volume ?? 0),
-                created_at: now
-            });
-        }
-    });
+      insert.run({
+        exchange: String(exchange).trim().toUpperCase(),
+        security_id: String(securityId).trim(),
+        resolution: String(resolution).trim(),
+        timestamp,
+        open: Number(candle.open),
+        high: Number(candle.high),
+        low: Number(candle.low),
+        close: Number(candle.close),
+        volume: Number(candle.volume ?? 0),
+        created_at: now
+      });
+    }
+  });
 
-    transaction(candles);
+  transaction(candles);
 
-    return candles.length;
+  return candles.length;
 }
 
 export function getCoverage(exchange, securityId, resolution, fromSeconds, toSeconds) {
 
-    const row = createDatabase()
-        .prepare(`
+  const row = createDatabase()
+    .prepare(`
             SELECT
                 MIN(timestamp) AS min_time,
                 MAX(timestamp) AS max_time,
@@ -197,25 +194,25 @@ export function getCoverage(exchange, securityId, resolution, fromSeconds, toSec
               AND resolution = ?
               AND timestamp BETWEEN ? AND ?
         `)
-        .get(
-            String(exchange).trim().toUpperCase(),
-            String(securityId).trim(),
-            String(resolution).trim(),
-            Number(fromSeconds),
-            Number(toSeconds)
-        );
+    .get(
+      String(exchange).trim().toUpperCase(),
+      String(securityId).trim(),
+      String(resolution).trim(),
+      Number(fromSeconds),
+      Number(toSeconds)
+    );
 
-    return {
-        minTime: row?.min_time ?? null,
-        maxTime: row?.max_time ?? null,
-        count: Number(row?.count ?? 0)
-    };
+  return {
+    minTime: row?.min_time ?? null,
+    maxTime: row?.max_time ?? null,
+    count: Number(row?.count ?? 0)
+  };
 }
 
 export function getCandles(exchange, securityId, resolution, fromSeconds, toSeconds) {
 
-    const rows = createDatabase()
-        .prepare(`
+  const rows = createDatabase()
+    .prepare(`
             SELECT
                 timestamp,
                 open,
@@ -230,68 +227,68 @@ export function getCandles(exchange, securityId, resolution, fromSeconds, toSeco
               AND timestamp BETWEEN ? AND ?
             ORDER BY timestamp ASC
         `)
-        .all(
-            String(exchange).trim().toUpperCase(),
-            String(securityId).trim(),
-            String(resolution).trim(),
-            Number(fromSeconds),
-            Number(toSeconds)
-        );
+    .all(
+      String(exchange).trim().toUpperCase(),
+      String(securityId).trim(),
+      String(resolution).trim(),
+      Number(fromSeconds),
+      Number(toSeconds)
+    );
 
-    return rows.map(row => ({
-        time: Number(row.timestamp),
-        open: Number(row.open),
-        high: Number(row.high),
-        low: Number(row.low),
-        close: Number(row.close),
-        volume: Number(row.volume ?? 0)
-    }));
+  return rows.map(row => ({
+    time: Number(row.timestamp),
+    open: Number(row.open),
+    high: Number(row.high),
+    low: Number(row.low),
+    close: Number(row.close),
+    volume: Number(row.volume ?? 0)
+  }));
 }
 
 export function cleanupOldCandles() {
 
-    const database = createDatabaseWithoutCleanupLoop();
+  const database = createDatabaseWithoutCleanupLoop();
 
-    const cutoff =
-        Math.floor(Date.now() / 1000) - RETENTION_SECONDS;
+  const cutoff =
+    Math.floor(Date.now() / 1000) - RETENTION_SECONDS;
 
-    const result = database
-        .prepare(`DELETE FROM candles WHERE timestamp < ?`)
-        .run(cutoff);
+  const result = database
+    .prepare(`DELETE FROM candles WHERE timestamp < ?`)
+    .run(cutoff);
 
-    try {
-        database.pragma("wal_checkpoint(TRUNCATE)");
-    } catch {
-        // Non-fatal maintenance.
-    }
+  try {
+    database.pragma("wal_checkpoint(TRUNCATE)");
+  } catch {
+    // Non-fatal maintenance.
+  }
 
-    if (result.changes > 0) {
-        console.log(
-            "[DHAN CANDLE DB] Retention cleanup:",
-            result.changes,
-            "rows removed; retentionDays:",
-            RETENTION_DAYS
-        );
-    }
+  if (result.changes > 0) {
+    console.log(
+      "[DHAN CANDLE DB] Retention cleanup:",
+      result.changes,
+      "rows removed; retentionDays:",
+      RETENTION_DAYS
+    );
+  }
 
-    return result.changes;
+  return result.changes;
 }
 
 function createDatabaseWithoutCleanupLoop() {
 
-    if (db) {
-        return db;
-    }
+  if (db) {
+    return db;
+  }
 
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(DATA_DIR, { recursive: true });
 
-    db = new Database(DATABASE_FILE);
+  db = new Database(DATABASE_FILE);
 
-    db.pragma("journal_mode = WAL");
-    db.pragma("synchronous = NORMAL");
-    db.pragma("busy_timeout = 5000");
+  db.pragma("journal_mode = WAL");
+  db.pragma("synchronous = NORMAL");
+  db.pragma("busy_timeout = 5000");
 
-    db.exec(`
+  db.exec(`
         CREATE TABLE IF NOT EXISTS candles (
             exchange TEXT NOT NULL,
             security_id TEXT NOT NULL,
@@ -318,49 +315,49 @@ function createDatabaseWithoutCleanupLoop() {
         ON candles(timestamp);
     `);
 
-    return db;
+  return db;
 }
 
 export function getDhanCandleDatabaseStatus() {
 
-    const row = createDatabase()
-        .prepare(`
+  const row = createDatabase()
+    .prepare(`
             SELECT
                 COUNT(*) AS count,
                 MIN(timestamp) AS min_time,
                 MAX(timestamp) AS max_time
             FROM candles
         `)
-        .get();
+    .get();
 
-    return {
-        databaseFile: DATABASE_FILE,
-        count: Number(row?.count ?? 0),
-        minTime: row?.min_time ?? null,
-        maxTime: row?.max_time ?? null,
-        retentionDays: RETENTION_DAYS
-    };
+  return {
+    databaseFile: DATABASE_FILE,
+    count: Number(row?.count ?? 0),
+    minTime: row?.min_time ?? null,
+    maxTime: row?.max_time ?? null,
+    retentionDays: RETENTION_DAYS
+  };
 }
 
 export function dhanCandleDatabasePath() {
-    return DATABASE_FILE;
+  return DATABASE_FILE;
 }
 
 export function dhanCandleRetentionDays() {
-    return RETENTION_DAYS;
+  return RETENTION_DAYS;
 }
 
 export function closeDhanCandleDatabase() {
 
-    if (cleanupTimer) {
-        clearInterval(cleanupTimer);
-        cleanupTimer = null;
-    }
+  if (cleanupTimer) {
+    clearInterval(cleanupTimer);
+    cleanupTimer = null;
+  }
 
-    if (!db) {
-        return;
-    }
+  if (!db) {
+    return;
+  }
 
-    db.close();
-    db = null;
+  db.close();
+  db = null;
 }

@@ -1,12 +1,9 @@
-//======================================================
-//File :src\services\AIProviders\registry\providerResolver.ts
-//======================================================
 import type { AIConnection, AIProviderSource } from "../types/aiProvidertypes";
 import type { AIProtocol } from "../types/aiProtocoltypes";
 
 export type ResolvedAISource =
-  | { kind: "builtin"; source: AIProviderSource }
-  | { kind: "custom"; source: AIConnection };
+  | { kind: "builtin"; source: AIProviderSource; }
+  | { kind: "custom"; source: AIConnection; };
 
 export function resolveAISource(
   sourceId: string,

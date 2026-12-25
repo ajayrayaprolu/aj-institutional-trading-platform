@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * ConfidenceFactors.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Confidence/ConfidenceFactors.ts
  *
  * Purpose:
- * Canonical institutional confidence factors used by the AJ v2
+ * Canonical institutional confidence factors used by the AJ Institutional
  * Confidence Engine.
  *
  * These factors define the weighted evidence contributing to the
@@ -14,297 +10,237 @@
  ****************************************************************************************/
 
 import type {
-    EvidenceCategory
+  EvidenceCategory
 } from "./ConfidenceEvidence";
 
-//======================================================
 // FACTOR SEVERITY
-//======================================================
 
 export type ConfidenceFactorSeverity =
-    | "LOW"
-    | "MEDIUM"
-    | "HIGH"
-    | "CRITICAL";
+  | "LOW"
+  | "MEDIUM"
+  | "HIGH"
+  | "CRITICAL";
 
-//======================================================
 // FACTOR DIRECTION
-//======================================================
 
 export type ConfidenceFactorDirection =
-    | "POSITIVE"
-    | "NEGATIVE"
-    | "NEUTRAL";
+  | "POSITIVE"
+  | "NEGATIVE"
+  | "NEUTRAL";
 
-//======================================================
 // FACTOR
-//======================================================
 
 export interface ConfidenceFactor {
 
-    //--------------------------------------------------
-    // IDENTIFICATION
-    //--------------------------------------------------
+  // IDENTIFICATION
 
-    id: string;
+  id: string;
 
-    name: string;
+  name: string;
 
-    description?: string;
+  description?: string;
 
-    //--------------------------------------------------
-    // CATEGORY
-    //--------------------------------------------------
+  // CATEGORY
 
-    category: EvidenceCategory;
+  category: EvidenceCategory;
 
-    //--------------------------------------------------
-    // WEIGHT
-    //--------------------------------------------------
+  // WEIGHT
 
-    weight: number;
+  weight: number;
 
-    maxWeight: number;
+  maxWeight: number;
 
-    //--------------------------------------------------
-    // RESULT
-    //--------------------------------------------------
+  // RESULT
 
-    direction: ConfidenceFactorDirection;
+  direction: ConfidenceFactorDirection;
 
-    severity: ConfidenceFactorSeverity;
+  severity: ConfidenceFactorSeverity;
 
-    active: boolean;
+  active: boolean;
 
-    //--------------------------------------------------
-    // CONTRIBUTION
-    //--------------------------------------------------
+  // CONTRIBUTION
 
-    contribution: number;
+  contribution: number;
 
-    //--------------------------------------------------
-    // OPTIONAL
-    //--------------------------------------------------
+  // OPTIONAL
 
-    confidence?: number;
+  confidence?: number;
 
-    metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
 
 }
 
-//======================================================
 // FACTOR SUMMARY
-//======================================================
 
 export interface ConfidenceFactorSummary {
 
-    positiveFactors: ConfidenceFactor[];
+  positiveFactors: ConfidenceFactor[];
 
-    negativeFactors: ConfidenceFactor[];
+  negativeFactors: ConfidenceFactor[];
 
-    neutralFactors: ConfidenceFactor[];
+  neutralFactors: ConfidenceFactor[];
 
-    totalPositiveWeight: number;
+  totalPositiveWeight: number;
 
-    totalNegativeWeight: number;
+  totalNegativeWeight: number;
 
-    netWeight: number;
+  netWeight: number;
 
 }
 
-//======================================================
 // DEFAULT WEIGHTS
-//======================================================
 
 export const ConfidenceWeights = {
 
-    //--------------------------------------------------
-    // TREND
-    //--------------------------------------------------
+  // TREND
 
-    EMA_ALIGNMENT: 10,
-    EMA_SLOPE: 8,
-    ALPHA_TREND: 8,
-    HTF_ALIGNMENT: 12,
+  EMA_ALIGNMENT: 10,
+  EMA_SLOPE: 8,
+  ALPHA_TREND: 8,
+  HTF_ALIGNMENT: 12,
 
-    // AJ v2 compatibility aliases
-    TREND: 10,
-    TREND_QUALITY: 8,
-    HTF_TREND: 12,
+  // AJ Institutional compatibility aliases
+  TREND: 10,
+  TREND_QUALITY: 8,
+  HTF_TREND: 12,
 
-    //--------------------------------------------------
-    // MOMENTUM
-    //--------------------------------------------------
+  // MOMENTUM
 
-    ADX: 8,
-    RSI: 6,
-    MOMENTUM: 6,
+  ADX: 8,
+  RSI: 6,
+  MOMENTUM: 6,
 
-    IMPULSE: 6,
-    BREAKOUT: 6,
+  IMPULSE: 6,
+  BREAKOUT: 6,
 
-    //--------------------------------------------------
-    // ORDER FLOW
-    //--------------------------------------------------
+  // ORDER FLOW
 
-    CVD: 8,
-    VOLUME: 6,
+  CVD: 8,
+  VOLUME: 6,
 
-    ORDER_FLOW: 8,
-    ORDER_FLOW_QUALITY: 6,
+  ORDER_FLOW: 8,
+  ORDER_FLOW_QUALITY: 6,
 
-    //--------------------------------------------------
-    // MARKET STRUCTURE
-    //--------------------------------------------------
+  // MARKET STRUCTURE
 
-    BOS: 12,
-    CHOCH: 10,
+  BOS: 12,
+  CHOCH: 10,
 
-    STRUCTURE_QUALITY: 8,
+  STRUCTURE_QUALITY: 8,
 
-    //--------------------------------------------------
-    // LIQUIDITY
-    //--------------------------------------------------
+  // LIQUIDITY
 
-    LIQUIDITY_SWEEP: 10,
-    STOP_HUNT: 8,
+  LIQUIDITY_SWEEP: 10,
+  STOP_HUNT: 8,
 
-    //--------------------------------------------------
-    // ORDER BLOCK
-    //--------------------------------------------------
+  // ORDER BLOCK
 
-    ORDER_BLOCK: 10,
+  ORDER_BLOCK: 10,
 
-    //--------------------------------------------------
-    // FAIR VALUE GAP
-    //--------------------------------------------------
+  // FAIR VALUE GAP
 
-    FVG: 8,
+  FVG: 8,
 
-    //--------------------------------------------------
-    // PRICE ACTION
-    //--------------------------------------------------
+  // PRICE ACTION
 
-    ENGULFING: 5,
-    PIN_BAR: 5,
-    REJECTION: 6,
-    CANDLE_QUALITY: 5,
+  ENGULFING: 5,
+  PIN_BAR: 5,
+  REJECTION: 6,
+  CANDLE_QUALITY: 5,
 
-    //--------------------------------------------------
-    // MARKET STATE
-    //--------------------------------------------------
+  // MARKET STATE
 
-    TRENDING_MARKET: 6,
-    ACCUMULATION: 5,
-    DISTRIBUTION: 5,
+  TRENDING_MARKET: 6,
+  ACCUMULATION: 5,
+  DISTRIBUTION: 5,
 
-    //--------------------------------------------------
-    // VOLATILITY
-    //--------------------------------------------------
+  // VOLATILITY
 
-    ATR: 5,
-    VOLATILITY_REGIME: 5,
+  ATR: 5,
+  VOLATILITY_REGIME: 5,
 
-    VOLATILITY: 5,
+  VOLATILITY: 5,
 
-    //--------------------------------------------------
-    // MULTI TIMEFRAME
-    //--------------------------------------------------
+  // MULTI TIMEFRAME
 
-    MULTI_TIMEFRAME: 10,
-    DOMINANT_TIMEFRAME: 8,
-    INSTITUTIONAL_ALIGNMENT: 10,
+  MULTI_TIMEFRAME: 10,
+  DOMINANT_TIMEFRAME: 8,
+  INSTITUTIONAL_ALIGNMENT: 10,
 
-    //--------------------------------------------------
-    // RISK
-    //--------------------------------------------------
+  // RISK
 
-    RISK_REWARD: 10,
+  RISK_REWARD: 10,
 
-    RISK_QUALIFICATION: 10,
-    RISK_SCORE: 10,
+  RISK_QUALIFICATION: 10,
+  RISK_SCORE: 10,
 
-    //--------------------------------------------------
-    // CONFLUENCE
-    //--------------------------------------------------
+  // CONFLUENCE
 
-    INSTITUTIONAL_CONFLUENCE: 15,
+  INSTITUTIONAL_CONFLUENCE: 15,
 
-    //--------------------------------------------------
-    // SESSION
-    //--------------------------------------------------
+  // SESSION
 
-    SESSION: 5,
+  SESSION: 5,
 
-    //--------------------------------------------------
-    // NEWS
-    //--------------------------------------------------
+  // NEWS
 
-    NEWS_FILTER: 8
+  NEWS_FILTER: 8
 
 } as const;
 
-//======================================================
 // TRADE GRADE
-//======================================================
 
 export type ConfidenceGrade =
-    | "A+"
-    | "A"
-    | "B"
-    | "C"
-    | "D"
-    | "F";
+  | "A+"
+  | "A"
+  | "B"
+  | "C"
+  | "D"
+  | "F";
 
-//======================================================
 // CONFIDENCE CLASS
-//======================================================
 
 export type ConfidenceClass =
-    | "VERY_HIGH"
-    | "HIGH"
-    | "MEDIUM"
-    | "LOW"
-    | "VERY_LOW";
+  | "VERY_HIGH"
+  | "HIGH"
+  | "MEDIUM"
+  | "LOW"
+  | "VERY_LOW";
 
-//======================================================
 // GRADE CALCULATOR
-//======================================================
 
 export function confidenceToGrade(
-    confidence: number
+  confidence: number
 ): ConfidenceGrade {
 
-    if (confidence >= 95) return "A+";
+  if (confidence >= 95) return "A+";
 
-    if (confidence >= 85) return "A";
+  if (confidence >= 85) return "A";
 
-    if (confidence >= 75) return "B";
+  if (confidence >= 75) return "B";
 
-    if (confidence >= 65) return "C";
+  if (confidence >= 65) return "C";
 
-    if (confidence >= 50) return "D";
+  if (confidence >= 50) return "D";
 
-    return "F";
+  return "F";
 
 }
 
-//======================================================
 // CLASS CALCULATOR
-//======================================================
 
 export function confidenceToClass(
-    confidence: number
+  confidence: number
 ): ConfidenceClass {
 
-    if (confidence >= 90) return "VERY_HIGH";
+  if (confidence >= 90) return "VERY_HIGH";
 
-    if (confidence >= 75) return "HIGH";
+  if (confidence >= 75) return "HIGH";
 
-    if (confidence >= 60) return "MEDIUM";
+  if (confidence >= 60) return "MEDIUM";
 
-    if (confidence >= 40) return "LOW";
+  if (confidence >= 40) return "LOW";
 
-    return "VERY_LOW";
+  return "VERY_LOW";
 
 }

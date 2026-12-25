@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * index.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/PriceAction/index.ts
  *
  * Purpose:
- * Public exports for the AJ v2 Price Action Engine.
+ * Public exports for the AJ Institutional Price Action Engine.
  *
  * This barrel file provides a single import point for the
  * Price Action module and keeps the engine architecture
@@ -29,42 +25,34 @@
  * Confidence
  ****************************************************************************************/
 
-//======================================================
 // ENGINE
-//======================================================
 
 export { PriceActionEngine } from "./PriceActionEngine";
 
-//======================================================
 // TYPES
-//======================================================
 
 export type {
-    PriceActionInput,
-    PriceActionCandle,
-    CandleMetrics,
-    CompressionState,
-    ExpansionState,
-    ReversalEvidence,
-    PriceActionConfiguration,
-    CandleQuality,
-    WickQuality,
-    RejectionType,
-    PriceActionPattern
+  PriceActionInput,
+  PriceActionCandle,
+  CandleMetrics,
+  CompressionState,
+  ExpansionState,
+  ReversalEvidence,
+  PriceActionConfiguration,
+  CandleQuality,
+  WickQuality,
+  RejectionType,
+  PriceActionPattern
 } from "./PriceActionTypes";
 
-//======================================================
 // RESULT
-//======================================================
 
 export type {
-    PriceActionResult
+  PriceActionResult
 } from "./PriceActionResult";
 
-//======================================================
 // DEFAULT CONFIGURATION
-//======================================================
 
 export {
-    DefaultPriceActionConfiguration
+  DefaultPriceActionConfiguration
 } from "./PriceActionTypes";

@@ -1,43 +1,37 @@
-//===========================================================
-// src/indicators/AJIndicator/options/OptionRecommendation.ts
-//===========================================================
 import {
-    OptionRecommendationEngine
+  OptionRecommendationEngine
 }
-from "./OptionRecommendationEngine";
+  from "./OptionRecommendationEngine";
 
 import type {
-    OptionRecommendationResult
+  OptionRecommendationResult
 }
-from "./OptionRecommendationResult";
+  from "./OptionRecommendationResult";
 
 export class OptionRecommendation {
 
-    //--------------------------------------------------
-    // BUILD
-    //--------------------------------------------------
+  // BUILD
 
-    static evaluate(
+  static evaluate(
 
-        underlying: string,
+    underlying: string,
 
-        strike: number,
+    strike: number,
 
-        direction: number
+    direction: number
 
-    ): OptionRecommendationResult {
+  ): OptionRecommendationResult {
 
-        return OptionRecommendationEngine.build(
+    return OptionRecommendationEngine.build(
 
-            underlying,
+      underlying,
 
-            strike,
+      strike,
 
-            direction
+      direction
 
-        );
+    );
 
-    }
+  }
 
 }
-

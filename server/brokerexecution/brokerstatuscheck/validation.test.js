@@ -1,4 +1,3 @@
-// File : server/brokerexecution/brokerstatuscheck/validation.test.js
 import test from "node:test";
 import assert from "node:assert/strict";
 import { OrderValidationError, validateOrderIntent } from "../validation.js";
@@ -31,16 +30,20 @@ test("live order submission remains hard-disabled and cannot be enabled by reque
   };
   const service = new ExecutionService({ store: fakeStore, adapterFactory: () => null, accountKey: "test" });
   assert.throws(
-    () => service.createDryRunOrderIntent({ broker: "fyers", scope: { tenantId: "test-tenant", userId: "validation-test-user" }, order: {
-      symbol: "NSE:NIFTY26OCT25000CE", exchange: "NFO", product: "MIS", side: "BUY",
-      orderType: "MARKET", quantity: 75, clientRequestId: "sig-1", dryRun: false,
-    } }),
+    () => service.createDryRunOrderIntent({
+      broker: "fyers", scope: { tenantId: "test-tenant", userId: "validation-test-user" }, order: {
+        symbol: "NSE:NIFTY26OCT25000CE", exchange: "NFO", product: "MIS", side: "BUY",
+        orderType: "MARKET", quantity: 75, clientRequestId: "sig-1", dryRun: false,
+      }
+    }),
     (error) => error.code === "LIVE_EXECUTION_DISABLED" && error.httpStatus === 423,
   );
-  const result = service.createDryRunOrderIntent({ broker: "fyers", scope: { tenantId: "test-tenant", userId: "validation-test-user" }, order: {
-    symbol: "NSE:NIFTY26OCT25000CE", exchange: "NFO", product: "MIS", side: "BUY",
-    orderType: "MARKET", quantity: 75, clientRequestId: "sig-2", dryRun: true,
-  } });
+  const result = service.createDryRunOrderIntent({
+    broker: "fyers", scope: { tenantId: "test-tenant", userId: "validation-test-user" }, order: {
+      symbol: "NSE:NIFTY26OCT25000CE", exchange: "NFO", product: "MIS", side: "BUY",
+      orderType: "MARKET", quantity: 75, clientRequestId: "sig-2", dryRun: true,
+    }
+  });
   assert.equal(result.simulationOnly, true);
   assert.equal(result.liveOrderSubmitted, false);
   assert.equal(result.order.status, "DRY_RUN");

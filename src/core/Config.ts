@@ -1,15 +1,14 @@
-// File : src/core/Config.ts
 export const Config = {
 
-    riskReward: 3,
+  riskReward: 3,
 
-    partialExit1: 30,
+  partialExit1: 30,
 
-    partialExit2: 70,
+  partialExit2: 70,
 
-    partialExit3: 100,
+  partialExit3: 100,
 
-    atrPeriod: 14,
+  atrPeriod: 14,
 
-    adxPeriod: 14
+  adxPeriod: 14
 };

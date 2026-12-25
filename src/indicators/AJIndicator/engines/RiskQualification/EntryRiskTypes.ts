@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * EntryRiskTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/RiskQualification/EntryRiskTypes.ts
  *
  * Purpose:
- * Canonical input contract for the AJ v2 Institutional Entry Risk Engine.
+ * Canonical input contract for the AJ Institutional Institutional Entry Risk Engine.
  *
  * Responsibilities:
- * -----------------
  * • Defines every input required to build an institutional trade plan.
  * • Consumes outputs from Authority, Confidence, Risk Qualification,
  *   Trend, Momentum, Volatility, Multi-Timeframe and Runtime.
@@ -33,168 +28,134 @@
  *          └── Initial Risk Profile
  ****************************************************************************************/
 
-//======================================================
 // ENTRY RISK INPUT
-//======================================================
 
 export interface EntryRiskInput {
 
-    //--------------------------------------------------
-    // ENGINE
-    //--------------------------------------------------
+  // ENGINE
 
-    engineState: string;
+  engineState: string;
 
-    //--------------------------------------------------
-    // AUTHORITY
-    //--------------------------------------------------
+  // AUTHORITY
 
-    authorityDecision:
-        | "BUY"
-        | "SELL"
-        | "WAIT";
+  authorityDecision:
+  | "BUY"
+  | "SELL"
+  | "WAIT";
 
-    authorityApproved: boolean;
+  authorityApproved: boolean;
 
-    //--------------------------------------------------
-    // CONFIDENCE
-    //--------------------------------------------------
+  // CONFIDENCE
 
-    confidence: number;
+  confidence: number;
 
-    confidenceGrade?: string;
+  confidenceGrade?: string;
 
-    //--------------------------------------------------
-    // RISK QUALIFICATION
-    //--------------------------------------------------
+  // RISK QUALIFICATION
 
-    riskQualified: boolean;
+  riskQualified: boolean;
 
-    riskDecision?:
-        | "TRADE"
-        | "WAIT"
-        | "NO_TRADE";
+  riskDecision?:
+  | "TRADE"
+  | "WAIT"
+  | "NO_TRADE";
 
-    riskScore?: number;
+  riskScore?: number;
 
-    //--------------------------------------------------
-    // TRADE
-    //--------------------------------------------------
+  // TRADE
 
-    tradeDirectionFinal: number;
+  tradeDirectionFinal: number;
 
-    entryPrice: number;
+  entryPrice: number;
 
-    //--------------------------------------------------
-    // VOLATILITY
-    //--------------------------------------------------
+  // VOLATILITY
 
-    atr: number;
+  atr: number;
 
-    atrMultiplier?: number;
+  atrMultiplier?: number;
 
-    volatilityScore?: number;
+  volatilityScore?: number;
 
-    //--------------------------------------------------
-    // TREND
-    //--------------------------------------------------
+  // TREND
 
-    trendDirection?: number;
+  trendDirection?: number;
 
-    trendStrength?: number;
+  trendStrength?: number;
 
-    trendQuality?: number;
+  trendQuality?: number;
 
-    //--------------------------------------------------
-    // MOMENTUM
-    //--------------------------------------------------
+  // MOMENTUM
 
-    momentumScore?: number;
+  momentumScore?: number;
 
-    breakoutStrength?: number;
+  breakoutStrength?: number;
 
-    impulseStrength?: number;
+  impulseStrength?: number;
 
-    //--------------------------------------------------
-    // MULTI TIMEFRAME
-    //--------------------------------------------------
+  // MULTI TIMEFRAME
 
-    mtfAlignment?: number;
+  mtfAlignment?: number;
 
-    dominantTimeframe?: string;
+  dominantTimeframe?: string;
 
-    //--------------------------------------------------
-    // RUNTIME PRICE
-    //--------------------------------------------------
+  // RUNTIME PRICE
 
-    currentPrice: number;
+  currentPrice: number;
 
-    high: number;
+  high: number;
 
-    low: number;
+  low: number;
 
-    //--------------------------------------------------
-    // POSITION
-    //--------------------------------------------------
+  // POSITION
 
-    positionSize: number;
+  positionSize: number;
 
-    accountSize?: number;
+  accountSize?: number;
 
-    //--------------------------------------------------
-    // RISK SETTINGS
-    //--------------------------------------------------
+  // RISK SETTINGS
 
-    accountRiskPercent?: number;
+  accountRiskPercent?: number;
 
-    maxRiskPercent?: number;
+  maxRiskPercent?: number;
 
-    rewardRiskTarget?: number;
+  rewardRiskTarget?: number;
 
-    //--------------------------------------------------
-    // EXECUTION FLAGS
-    //--------------------------------------------------
+  // EXECUTION FLAGS
 
-    allowBreakEven?: boolean;
+  allowBreakEven?: boolean;
 
-    allowTrailing?: boolean;
+  allowTrailing?: boolean;
 
-    allowScaleIn?: boolean;
+  allowScaleIn?: boolean;
 
-    allowScaleOut?: boolean;
+  allowScaleOut?: boolean;
 
-    //--------------------------------------------------
-    // STRATEGY MODE
-    //--------------------------------------------------
+  // STRATEGY MODE
 
-    isScalping: boolean;
+  isScalping: boolean;
 
-    isAdvancedMode: boolean;
+  isAdvancedMode: boolean;
 
-    isOptionsMode: boolean;
+  isOptionsMode: boolean;
 
-    isSwingTrade?: boolean;
+  isSwingTrade?: boolean;
 
-    isPaperTrade?: boolean;
+  isPaperTrade?: boolean;
 
-    //--------------------------------------------------
-    // SESSION
-    //--------------------------------------------------
+  // SESSION
 
-    sessionName?: string;
+  sessionName?: string;
 
-    sessionHigh?: number;
+  sessionHigh?: number;
 
-    sessionLow?: number;
+  sessionLow?: number;
 
-    //--------------------------------------------------
-    // DIAGNOSTICS
-    //--------------------------------------------------
+  // DIAGNOSTICS
 
-    symbol?: string;
+  symbol?: string;
 
-    timeframe?: string;
+  timeframe?: string;
 
-    timestamp?: number;
+  timestamp?: number;
 
 }

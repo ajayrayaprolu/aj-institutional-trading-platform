@@ -1,373 +1,322 @@
-//======================================================
-// src/debug/DebugSnapshot.ts
 // Institutional Runtime Debug Snapshot
 // Phase 13
-//======================================================
 
 export interface DebugSnapshot {
 
+  // GENERAL
 
-    //--------------------------------------------------
-    // GENERAL
-    //--------------------------------------------------
+  timestamp: number;
 
-    timestamp: number;
+  symbol: string;
 
-    symbol: string;
+  timeframe: string;
 
-    timeframe: string;
+  // ENGINE
 
+  engineState: string;
 
-    //--------------------------------------------------
-    // ENGINE
-    //--------------------------------------------------
+  direction: string;
 
-    engineState: string;
+  tradeScore: number;
 
-    direction: string;
+  executionAllowed: boolean;
 
-    tradeScore: number;
+  // AI
 
-    executionAllowed: boolean;
+  aiConfidence: number;
 
+  institutionalConfidence: number;
 
-    //--------------------------------------------------
-    // AI
-    //--------------------------------------------------
+  executionConfidence: number;
 
-    aiConfidence: number;
+  // TREND
 
-    institutionalConfidence: number;
+  trend: string;
 
-    executionConfidence: number;
+  trendStrength: number;
 
+  regime: string;
 
-    //--------------------------------------------------
-    // TREND
-    //--------------------------------------------------
+  // STRUCTURE
 
-    trend: string;
+  bos: boolean;
 
-    trendStrength: number;
+  choch: boolean;
 
-    regime: string;
+  liquidity: boolean;
 
+  fvg: boolean;
 
-    //--------------------------------------------------
-    // STRUCTURE
-    //--------------------------------------------------
+  // EXECUTION
 
-    bos: boolean;
+  entry: number;
 
-    choch: boolean;
+  stop: number;
 
-    liquidity: boolean;
+  tp1: number;
 
-    fvg: boolean;
+  tp2: number;
 
+  tp3: number;
 
-    //--------------------------------------------------
-    // EXECUTION
-    //--------------------------------------------------
+  // OPTIONS
 
-    entry: number;
+  optionSymbol: string;
 
-    stop: number;
+  // RENDERING
 
-    tp1: number;
+  markers: number;
 
-    tp2: number;
+  signals: number;
 
-    tp3: number;
-
-
-    //--------------------------------------------------
-    // OPTIONS
-    //--------------------------------------------------
-
-    optionSymbol: string;
-
-
-    //--------------------------------------------------
-    // RENDERING
-    //--------------------------------------------------
-
-    markers: number;
-
-    signals: number;
-
-    zones: number;
+  zones: number;
 
 }
 
-
-//======================================================
-
 type RuntimeSnapshotInput = {
-    symbol?: string;
-    timeframe?: string;
-    engineState?: string;
-    direction?: string | number;
-    tradeScore?: number;
-    executionAllowed?: boolean;
-    aiConfidence?: number;
-    institutionalConfidence?: number;
-    executionConfidence?: number;
-    trend?: string;
-    trendStrength?: number;
-    regime?: string;
-    bos?: boolean;
-    choch?: boolean;
-    liquidity?: boolean;
-    fvg?: boolean;
-    entryPrice?: number;
-    stopLoss?: number;
-    tp1?: number;
-    tp2?: number;
-    tp3?: number;
-    optionSymbol?: string;
-    markers?: readonly unknown[];
-    signals?: readonly unknown[];
-    zones?: readonly unknown[];
+  symbol?: string;
+  timeframe?: string;
+  engineState?: string;
+  direction?: string | number;
+  tradeScore?: number;
+  executionAllowed?: boolean;
+  aiConfidence?: number;
+  institutionalConfidence?: number;
+  executionConfidence?: number;
+  trend?: string;
+  trendStrength?: number;
+  regime?: string;
+  bos?: boolean;
+  choch?: boolean;
+  liquidity?: boolean;
+  fvg?: boolean;
+  entryPrice?: number;
+  stopLoss?: number;
+  tp1?: number;
+  tp2?: number;
+  tp3?: number;
+  optionSymbol?: string;
+  markers?: readonly unknown[];
+  signals?: readonly unknown[];
+  zones?: readonly unknown[];
 };
 
 export class DebugSnapshotBuilder {
 
+  // EMPTY
 
-    //--------------------------------------------------
-    // EMPTY
-    //--------------------------------------------------
+  static empty():
 
-    static empty():
+    DebugSnapshot {
 
-        DebugSnapshot {
+    return {
 
-        return {
+      timestamp:
+        Date.now(),
 
-            timestamp:
-                Date.now(),
+      symbol:
+        "",
 
-            symbol:
-                "",
+      timeframe:
+        "",
 
-            timeframe:
-                "",
+      engineState:
+        "WAIT",
 
+      direction:
+        "NONE",
 
-            engineState:
-                "WAIT",
+      tradeScore:
+        0,
 
-            direction:
-                "NONE",
+      executionAllowed:
+        false,
 
-            tradeScore:
-                0,
+      aiConfidence:
+        0,
 
-            executionAllowed:
-                false,
+      institutionalConfidence:
+        0,
 
+      executionConfidence:
+        0,
 
-            aiConfidence:
-                0,
+      trend:
+        "UNKNOWN",
 
-            institutionalConfidence:
-                0,
+      trendStrength:
+        0,
 
-            executionConfidence:
-                0,
+      regime:
+        "UNKNOWN",
 
+      bos:
+        false,
 
-            trend:
-                "UNKNOWN",
+      choch:
+        false,
 
-            trendStrength:
-                0,
+      liquidity:
+        false,
 
-            regime:
-                "UNKNOWN",
+      fvg:
+        false,
 
+      entry:
+        0,
 
-            bos:
-                false,
+      stop:
+        0,
 
-            choch:
-                false,
+      tp1:
+        0,
 
-            liquidity:
-                false,
+      tp2:
+        0,
 
-            fvg:
-                false,
+      tp3:
+        0,
 
+      optionSymbol:
+        "",
 
-            entry:
-                0,
+      markers:
+        0,
 
-            stop:
-                0,
+      signals:
+        0,
 
-            tp1:
-                0,
+      zones:
+        0
 
-            tp2:
-                0,
+    };
 
-            tp3:
-                0,
+  }
 
+  // BUILD
 
-            optionSymbol:
-                "",
+  static fromRuntime(
 
+    runtime: RuntimeSnapshotInput
 
-            markers:
-                0,
+  ): DebugSnapshot {
 
-            signals:
-                0,
+    if (
 
-            zones:
-                0
+      !runtime
 
-        };
+    ) {
+
+      return this.empty();
 
     }
 
+    return {
 
-    //--------------------------------------------------
-    // BUILD
-    //--------------------------------------------------
+      timestamp:
+        Date.now(),
 
-    static fromRuntime(
+      symbol:
+        runtime.symbol
+        ?? "",
 
-        runtime: RuntimeSnapshotInput
+      timeframe:
+        runtime.timeframe
+        ?? "",
 
-    ): DebugSnapshot {
+      engineState:
+        runtime.engineState
+        ?? "WAIT",
 
-        if (
+      direction:
+        String(runtime.direction ?? "NONE"),
 
-            !runtime
+      tradeScore:
+        runtime.tradeScore
+        ?? 0,
 
-        ) {
+      executionAllowed:
+        runtime.executionAllowed
+        ?? false,
 
-            return this.empty();
+      aiConfidence:
+        runtime.aiConfidence
+        ?? 0,
 
-        }
+      institutionalConfidence:
+        runtime.institutionalConfidence
+        ?? 0,
 
+      executionConfidence:
+        runtime.executionConfidence
+        ?? 0,
 
-        return {
+      trend:
+        runtime.trend
+        ?? "UNKNOWN",
 
-            timestamp:
-                Date.now(),
+      trendStrength:
+        runtime.trendStrength
+        ?? 0,
 
-            symbol:
-                runtime.symbol
-                ?? "",
+      regime:
+        runtime.regime
+        ?? "UNKNOWN",
 
-            timeframe:
-                runtime.timeframe
-                ?? "",
+      bos:
+        runtime.bos
+        ?? false,
 
+      choch:
+        runtime.choch
+        ?? false,
 
-            engineState:
-                runtime.engineState
-                ?? "WAIT",
+      liquidity:
+        runtime.liquidity
+        ?? false,
 
-            direction:
-                String(runtime.direction ?? "NONE"),
+      fvg:
+        runtime.fvg
+        ?? false,
 
-            tradeScore:
-                runtime.tradeScore
-                ?? 0,
+      entry:
+        runtime.entryPrice
+        ?? 0,
 
-            executionAllowed:
-                runtime.executionAllowed
-                ?? false,
+      stop:
+        runtime.stopLoss
+        ?? 0,
 
+      tp1:
+        runtime.tp1
+        ?? 0,
 
-            aiConfidence:
-                runtime.aiConfidence
-                ?? 0,
+      tp2:
+        runtime.tp2
+        ?? 0,
 
-            institutionalConfidence:
-                runtime.institutionalConfidence
-                ?? 0,
+      tp3:
+        runtime.tp3
+        ?? 0,
 
-            executionConfidence:
-                runtime.executionConfidence
-                ?? 0,
+      optionSymbol:
+        runtime.optionSymbol
+        ?? "",
 
+      markers:
+        runtime.markers?.length
+        ?? 0,
 
-            trend:
-                runtime.trend
-                ?? "UNKNOWN",
+      signals:
+        runtime.signals?.length
+        ?? 0,
 
-            trendStrength:
-                runtime.trendStrength
-                ?? 0,
+      zones:
+        runtime.zones?.length
+        ?? 0
 
-            regime:
-                runtime.regime
-                ?? "UNKNOWN",
+    };
 
-
-            bos:
-                runtime.bos
-                ?? false,
-
-            choch:
-                runtime.choch
-                ?? false,
-
-            liquidity:
-                runtime.liquidity
-                ?? false,
-
-            fvg:
-                runtime.fvg
-                ?? false,
-
-
-            entry:
-                runtime.entryPrice
-                ?? 0,
-
-            stop:
-                runtime.stopLoss
-                ?? 0,
-
-            tp1:
-                runtime.tp1
-                ?? 0,
-
-            tp2:
-                runtime.tp2
-                ?? 0,
-
-            tp3:
-                runtime.tp3
-                ?? 0,
-
-
-            optionSymbol:
-                runtime.optionSymbol
-                ?? "",
-
-
-            markers:
-                runtime.markers?.length
-                ?? 0,
-
-            signals:
-                runtime.signals?.length
-                ?? 0,
-
-            zones:
-                runtime.zones?.length
-                ?? 0
-
-        };
-
-    }
+  }
 
 }

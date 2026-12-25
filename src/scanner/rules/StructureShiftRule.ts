@@ -1,6 +1,5 @@
-// File : src/scanner/rules/StructureShiftRule.ts
 import type { Candle }
-from "../../types/Candle";
+  from "../../types/Candle";
 
 export function StructureShiftRule(
   candles: Candle[]
@@ -51,9 +50,9 @@ export function StructureShiftRule(
 
   if (
     recentHigh >
-      previousHigh &&
+    previousHigh &&
     recentLow >
-      previousLow
+    previousLow
   ) {
 
     return {
@@ -69,9 +68,9 @@ export function StructureShiftRule(
 
   if (
     recentHigh <
-      previousHigh &&
+    previousHigh &&
     recentLow <
-      previousLow
+    previousLow
   ) {
 
     return {

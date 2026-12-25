@@ -1,7 +1,3 @@
-//==================================================================
-// File: src\services\AIProviders\registry\customProviderRegistry.ts
-//=================================================================
-
 import type { AIConnection } from "../types/aiProvidertypes";
 
 export class CustomProviderRegistry {

@@ -1,4 +1,3 @@
-// File : server/brokerexecution/skills/strategies/equityRiskSizing.js
 function fail(code, message) {
   return Object.assign(new Error(message), { code, httpStatus: 422 });
 }
@@ -10,9 +9,9 @@ export function sizeEquityRiskForLevels({ price, stopLoss, target, tickSize, max
   const buffer = Number(config?.cash_buffer_pct), positionPct = Number(config?.max_position_pct);
   const maxOrder = Number(config?.max_order_inr), minOrder = Number(config?.min_order_inr), minRR = Number(config?.min_reward_risk);
   if (![entry, stop, take, tick, capQuantity, budget, maxLoss, buffer, positionPct, maxOrder, minOrder, minRR].every(Number.isFinite) ||
-      !(entry > 0 && stop > 0 && stop < entry && take > entry && tick > 0 && Number.isInteger(capQuantity) && capQuantity > 0 &&
-        budget > 0 && maxLoss > 0 && buffer >= 0 && buffer < 100 && positionPct > 0 && positionPct <= 100 &&
-        maxOrder > 0 && minOrder > 0 && minRR > 0)) {
+    !(entry > 0 && stop > 0 && stop < entry && take > entry && tick > 0 && Number.isInteger(capQuantity) && capQuantity > 0 &&
+      budget > 0 && maxLoss > 0 && buffer >= 0 && buffer < 100 && positionPct > 0 && positionPct <= 100 &&
+      maxOrder > 0 && minOrder > 0 && minRR > 0)) {
     throw fail("EQUITY_RISK_INPUT_INVALID", "A fresh price, valid plan levels, positive share quantity and complete risk configuration are required.");
   }
   const aligned = value => Math.abs(value / tick - Math.round(value / tick)) < 1e-6;

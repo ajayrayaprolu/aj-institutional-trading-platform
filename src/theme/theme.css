@@ -1,4 +1,4 @@
-/* File : src/theme/theme.css */
+
 /*======================================
   src/theme/theme.css
   AJ Institutional
@@ -35,7 +35,6 @@
 
   --bg-toolbar: var(--dark-surface-color);
 
-  /* AJ_SHARED_CHART_BACKGROUND_DEFAULT_V3 */
   --bg-chart: var(--dark-surface-color);
 
   --bg-chart-header: var(--dark-surface-color);
@@ -202,7 +201,6 @@
 
   --accent-border: var(--accent-border);
 }
-
 
 /*========================================================
   LIGHT THEME
@@ -399,7 +397,6 @@
   --accent-border: var(--accent-border);
 }
 
-
 /*========================================================
   GLOBAL APPLICATION SURFACE
 ========================================================*/
@@ -436,7 +433,6 @@ body,
   text-overflow: ellipsis;
   max-width: 80%;
 }
-
 
 /*========================================================
   GLOBAL FORM CONTROLS
@@ -503,7 +499,6 @@ option {
     var(--text-primary);
 }
 
-
 /*========================================================
   COMMON APPLICATION PANELS
 ========================================================*/
@@ -528,7 +523,6 @@ option {
   border-color:
     var(--border-primary);
 }
-
 
 /*========================================================
   THEME TRANSITION

@@ -1,6 +1,5 @@
-// File : src/scanner/rules/LiquiditySweepRule.ts
 import type { Candle }
-from "../../types/Candle";
+  from "../../types/Candle";
 
 export function LiquiditySweepRule(
   candles: Candle[]
@@ -14,7 +13,7 @@ export function LiquiditySweepRule(
 
   const last =
     candles[
-      candles.length - 1
+    candles.length - 1
     ];
 
   const previousHigh =
@@ -38,18 +37,18 @@ export function LiquiditySweepRule(
   const bullishSweep =
 
     last.high >
-      previousHigh &&
+    previousHigh &&
 
     last.close <
-      previousHigh;
+    previousHigh;
 
   const bearishSweep =
 
     last.low <
-      previousLow &&
+    previousLow &&
 
     last.close >
-      previousLow;
+    previousLow;
 
   if (
     bullishSweep ||

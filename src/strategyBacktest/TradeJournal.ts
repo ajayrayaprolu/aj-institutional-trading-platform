@@ -1,10 +1,7 @@
-//==============================================
-// File : src/strategyBacktest/TradeJournal.ts
-//================================================
 import type {
   Trade
 }
-from "./Trade";
+  from "./Trade";
 
 export class TradeJournal {
 

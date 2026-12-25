@@ -1,4 +1,3 @@
-// File : src/zones/zoneEngine.ts
 export interface Zone {
 
   top: number;
@@ -6,9 +5,9 @@ export interface Zone {
   bottom: number;
 
   type:
-    | "DEMAND"
-    | "SUPPLY"
-    | "NEUTRAL";
+  | "DEMAND"
+  | "SUPPLY"
+  | "NEUTRAL";
 }
 
 export function createDemandZone(

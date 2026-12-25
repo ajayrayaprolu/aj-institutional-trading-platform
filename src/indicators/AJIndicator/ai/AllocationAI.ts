@@ -1,265 +1,230 @@
-// File : src/indicators/AJIndicator/ai/AllocationAI.ts
-//======================================================
 // AllocationAI.ts — Part 1
 // Phase 12 AI Layer
 // Allocation Decision Intelligence Engine
-//======================================================
 
 import type { PortfolioEngineResult } from "../../../runtime/portfolio/PortfolioEngine";
 import type { PortfolioAIResult } from "./PortfolioAI";
 import type { AllocationSignal } from "../../../runtime/portfolio/AllocationTypes";
 
-//======================================================
 // ALLOCATION AI RESULT
-//======================================================
 
 export interface AllocationAIResult {
 
-    allocationScore: number;
+  allocationScore: number;
 
-    capitalAllocationPct: number;
+  capitalAllocationPct: number;
 
-    positionScalingFactor: number;
+  positionScalingFactor: number;
 
-    riskAdjustedSize: number;
+  riskAdjustedSize: number;
 
-    diversificationFactor: number;
+  diversificationFactor: number;
 
-    allocationMode: "FULL" | "PARTIAL" | "MINIMAL" | "BLOCKED";
+  allocationMode: "FULL" | "PARTIAL" | "MINIMAL" | "BLOCKED";
 
-    executionAllowed: boolean;
+  executionAllowed: boolean;
 
 }
 
-//======================================================
 // ALLOCATION AI ENGINE
-//======================================================
 
 export class AllocationAI {
 
-    //--------------------------------------------------
-    // CLAMP
-    //--------------------------------------------------
+  // CLAMP
 
-    protected static clamp(value: number, min: number, max: number): number {
-        return Math.max(min, Math.min(max, value));
-    }
+  protected static clamp(value: number, min: number, max: number): number {
+    return Math.max(min, Math.min(max, value));
+  }
 
-    //--------------------------------------------------
-    // BASE ALLOCATION SCORE
-    //--------------------------------------------------
+  // BASE ALLOCATION SCORE
 
-    protected static baseScore(
-        portfolio: PortfolioEngineResult,
-        portfolioAI: PortfolioAIResult
-    ): number {
+  protected static baseScore(
+    portfolio: PortfolioEngineResult,
+    portfolioAI: PortfolioAIResult
+  ): number {
 
-        const score =
-            portfolio.portfolioScore * 0.4 +
-            portfolioAI.convictionScore * 0.3 +
-            portfolioAI.portfolioHealthScore * 0.3;
+    const score =
+      portfolio.portfolioScore * 0.4 +
+      portfolioAI.convictionScore * 0.3 +
+      portfolioAI.portfolioHealthScore * 0.3;
 
-        return this.clamp(score, 0, 100);
-    }
+    return this.clamp(score, 0, 100);
+  }
 
-    //--------------------------------------------------
-    // CAPITAL ALLOCATION MODEL
-    //--------------------------------------------------
+  // CAPITAL ALLOCATION MODEL
 
-    protected static capitalAllocation(
-        portfolioAI: PortfolioAIResult
-    ): number {
+  protected static capitalAllocation(
+    portfolioAI: PortfolioAIResult
+  ): number {
 
-        const biasMultiplier =
-            portfolioAI.allocationBias === "AGGRESSIVE" ? 0.95 :
-            portfolioAI.allocationBias === "MODERATE" ? 0.70 :
-            portfolioAI.allocationBias === "CONSERVATIVE" ? 0.45 :
+    const biasMultiplier =
+      portfolioAI.allocationBias === "AGGRESSIVE" ? 0.95 :
+        portfolioAI.allocationBias === "MODERATE" ? 0.70 :
+          portfolioAI.allocationBias === "CONSERVATIVE" ? 0.45 :
             0.20;
 
-        return this.clamp(
-            portfolioAI.capitalDeployment * biasMultiplier,
-            0,
-            100
-        );
-    }
+    return this.clamp(
+      portfolioAI.capitalDeployment * biasMultiplier,
+      0,
+      100
+    );
+  }
 
-    //--------------------------------------------------
-    // POSITION SCALING MODEL
-    //--------------------------------------------------
+  // POSITION SCALING MODEL
 
-    protected static positionScaling(
-        portfolio: PortfolioEngineResult,
-        portfolioAI: PortfolioAIResult
-    ): number {
+  protected static positionScaling(
+    portfolio: PortfolioEngineResult,
+    portfolioAI: PortfolioAIResult
+  ): number {
 
-        const base =
-            portfolio.executionEligibility ? 1.0 : 0.5;
+    const base =
+      portfolio.executionEligibility ? 1.0 : 0.5;
 
-        const riskPenalty =
-            portfolioAI.riskAppetite / 100;
+    const riskPenalty =
+      portfolioAI.riskAppetite / 100;
 
-        return this.clamp(base * riskPenalty, 0, 1.5);
-    }
+    return this.clamp(base * riskPenalty, 0, 1.5);
+  }
 
-    //--------------------------------------------------
-    // MAIN ENGINE (Part 2 expands gating logic)
-    //--------------------------------------------------
+  // MAIN ENGINE (Part 2 expands gating logic)
 
-    static evaluate(
-        portfolio: PortfolioEngineResult,
-        portfolioAI: PortfolioAIResult,
-        _signal: AllocationSignal
-    ): AllocationAIResult {
-        void _signal;
+  static evaluate(
+    portfolio: PortfolioEngineResult,
+    portfolioAI: PortfolioAIResult,
+    _signal: AllocationSignal
+  ): AllocationAIResult {
+    void _signal;
 
-        const allocationScore =
-            this.baseScore(portfolio, portfolioAI);
+    const allocationScore =
+      this.baseScore(portfolio, portfolioAI);
 
-        const capitalAllocationPct =
-            this.capitalAllocation(portfolioAI);
+    const capitalAllocationPct =
+      this.capitalAllocation(portfolioAI);
 
-        const positionScalingFactor =
-            this.positionScaling(portfolio, portfolioAI);
+    const positionScalingFactor =
+      this.positionScaling(portfolio, portfolioAI);
 
-        //--------------------------------------------------
-        // PLACEHOLDER METRICS (Part 2)
-        //--------------------------------------------------
+    // PLACEHOLDER METRICS (Part 2)
 
-        const riskAdjustedSize = 0;
+    const riskAdjustedSize = 0;
 
-        const diversificationFactor = 0;
+    const diversificationFactor = 0;
 
-        const allocationMode = "BLOCKED";
+    const allocationMode = "BLOCKED";
 
-        const executionAllowed = false;
+    const executionAllowed = false;
 
-        return {
-            allocationScore,
-            capitalAllocationPct,
-            positionScalingFactor,
-            riskAdjustedSize,
-            diversificationFactor,
-            allocationMode,
-            executionAllowed
-        };
-    }
+    return {
+      allocationScore,
+      capitalAllocationPct,
+      positionScalingFactor,
+      riskAdjustedSize,
+      diversificationFactor,
+      allocationMode,
+      executionAllowed
+    };
+  }
 }
-//======================================================
 // AllocationAI.ts — Part 2
 // Institutional Allocation Control Layer
-//======================================================
-//======================================================
 // EXTENDED ENGINE
-//======================================================
 
 export class AllocationAIExtended extends AllocationAI {
 
-    //--------------------------------------------------
-    // RISK-ADJUSTED SIZE MODEL
-    //--------------------------------------------------
+  // RISK-ADJUSTED SIZE MODEL
 
-    private static riskAdjustedSize(
-        capitalPct: number,
-        scaling: number,
-        riskAppetite: number
-    ): number {
+  private static riskAdjustedSize(
+    capitalPct: number,
+    scaling: number,
+    riskAppetite: number
+  ): number {
 
-        return this.clamp(
-            capitalPct * scaling * (riskAppetite / 100),
-            0,
-            100
-        );
-    }
+    return this.clamp(
+      capitalPct * scaling * (riskAppetite / 100),
+      0,
+      100
+    );
+  }
 
-    //--------------------------------------------------
-    // DIVERSIFICATION FACTOR
-    //--------------------------------------------------
+  // DIVERSIFICATION FACTOR
 
-    private static diversificationFactor(
-        portfolio: PortfolioEngineResult,
-        portfolioAI: PortfolioAIResult
-    ): number {
+  private static diversificationFactor(
+    portfolio: PortfolioEngineResult,
+    portfolioAI: PortfolioAIResult
+  ): number {
 
-        const exposure = portfolio.exposure.exposureRisk ?? 0;
-        const corr = portfolioAI.diversificationPreference ?? 50;
+    const exposure = portfolio.exposure.exposureRisk ?? 0;
+    const corr = portfolioAI.diversificationPreference ?? 50;
 
-        return this.clamp(
-            (100 - exposure) * 0.5 +
-            corr * 0.5,
-            0,
-            100
-        );
-    }
+    return this.clamp(
+      (100 - exposure) * 0.5 +
+      corr * 0.5,
+      0,
+      100
+    );
+  }
 
-    //--------------------------------------------------
-    // ALLOCATION MODE CLASSIFIER
-    //--------------------------------------------------
+  // ALLOCATION MODE CLASSIFIER
 
-    private static allocationMode(
-        score: number,
-        risk: number,
-        allowed: boolean
-    ): AllocationAIResult["allocationMode"] {
+  private static allocationMode(
+    score: number,
+    risk: number,
+    allowed: boolean
+  ): AllocationAIResult["allocationMode"] {
 
-        if (!allowed) return "BLOCKED";
+    if (!allowed) return "BLOCKED";
 
-        if (score >= 75 && risk >= 60) return "FULL";
+    if (score >= 75 && risk >= 60) return "FULL";
 
-        if (score >= 55) return "PARTIAL";
+    if (score >= 55) return "PARTIAL";
 
-        if (score >= 35) return "MINIMAL";
+    if (score >= 35) return "MINIMAL";
 
-        return "BLOCKED";
-    }
+    return "BLOCKED";
+  }
 
-    //--------------------------------------------------
-    // FINAL EVALUATION
-    //--------------------------------------------------
+  // FINAL EVALUATION
 
-    static override evaluate(
-        portfolio: PortfolioEngineResult,
-        portfolioAI: PortfolioAIResult,
-        signal: AllocationSignal
-    ) {
+  static override evaluate(
+    portfolio: PortfolioEngineResult,
+    portfolioAI: PortfolioAIResult,
+    signal: AllocationSignal
+  ) {
 
-        const base = super.evaluate(portfolio, portfolioAI, signal);
+    const base = super.evaluate(portfolio, portfolioAI, signal);
 
-        //--------------------------------------------------
-        // FINAL METRICS
-        //--------------------------------------------------
+    // FINAL METRICS
 
-        const riskAdjustedSize =
-            this.riskAdjustedSize(
-                base.capitalAllocationPct,
-                base.positionScalingFactor,
-                portfolioAI.riskAppetite
-            );
+    const riskAdjustedSize =
+      this.riskAdjustedSize(
+        base.capitalAllocationPct,
+        base.positionScalingFactor,
+        portfolioAI.riskAppetite
+      );
 
-        const diversificationFactor =
-            this.diversificationFactor(portfolio, portfolioAI);
+    const diversificationFactor =
+      this.diversificationFactor(portfolio, portfolioAI);
 
-        //--------------------------------------------------
-        // FINAL GATE CONDITIONS
-        //--------------------------------------------------
+    // FINAL GATE CONDITIONS
 
-        const executionAllowed =
-            base.allocationScore >= 55 &&
-            portfolioAI.aiAllocationAllowed &&
-            diversificationFactor >= 50;
+    const executionAllowed =
+      base.allocationScore >= 55 &&
+      portfolioAI.aiAllocationAllowed &&
+      diversificationFactor >= 50;
 
-        const allocationMode =
-            this.allocationMode(
-                base.allocationScore,
-                portfolioAI.riskAppetite,
-                executionAllowed
-            );
+    const allocationMode =
+      this.allocationMode(
+        base.allocationScore,
+        portfolioAI.riskAppetite,
+        executionAllowed
+      );
 
-        return {
-            ...base,
-            riskAdjustedSize,
-            diversificationFactor,
-            allocationMode,
-            executionAllowed
-        };
-    }
+    return {
+      ...base,
+      riskAdjustedSize,
+      diversificationFactor,
+      allocationMode,
+      executionAllowed
+    };
+  }
 }

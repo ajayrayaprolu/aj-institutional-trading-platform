@@ -1,18 +1,12 @@
 /******************************************************************************
- * File:
- * AJDecisionSnapshot.ts
  *
- * Path:
- * src/indicators/AJIndicator/debug/AJDecisionSnapshot.ts
  *
- * AJ v2 - Canonical Decision Snapshot
+ * AJ Institutional - Canonical Decision Snapshot
  *
  * Purpose
- * ---------------------------------------------------------------------------
  * Immutable snapshot of the completed AJ decision pipeline.
  *
  * Responsibilities
- * ---------------------------------------------------------------------------
  * • Single source of truth for Debug UI
  * • Consumed by AJDebugBuilder
  * • Consumed by DebugEngine
@@ -21,7 +15,6 @@
  * • No calculations
  *
  * Notes
- * ---------------------------------------------------------------------------
  * This object is created exactly once by AJDecisionEngine after every engine
  * has completed execution.
  ******************************************************************************/
@@ -33,121 +26,107 @@ import type { ExecutionAuthorityResult } from "../engines/Authority";
 import type { ExecutionResult } from "../engines/Execution";
 import type { AJIndicatorResult } from "../AJTypes";
 
-//------------------------------------------------------
 // Optional Engine Results
-//------------------------------------------------------
 
 export interface AIConfidenceResult {
-    [key: string]: unknown;
+  [key: string]: unknown;
 }
 
 export interface SMCResult {
-    [key: string]: unknown;
+  [key: string]: unknown;
 }
 
 export interface MarketStateResult {
-    [key: string]: unknown;
+  [key: string]: unknown;
 }
 
 export interface StateMachineResult {
-    [key: string]: unknown;
+  [key: string]: unknown;
 }
 
 export interface OptionValidationResult {
-    [key: string]: unknown;
+  [key: string]: unknown;
 }
 
 export interface AJPipelineTrace {
-    [key: string]: unknown;
+  [key: string]: unknown;
 }
 
-//======================================================
 // AJ DECISION SNAPSHOT
-//======================================================
 
 export interface AJDecisionSnapshot {
 
-    //--------------------------------------------------
-    // RUNTIME
-    //--------------------------------------------------
+  // RUNTIME
 
-    readonly runtime: AJRuntimeContext;
+  readonly runtime: AJRuntimeContext;
 
-    //--------------------------------------------------
-    // ENGINE RESULTS
-    //--------------------------------------------------
+  // ENGINE RESULTS
 
-    readonly context: ContextResult;
+  readonly context: ContextResult;
 
-    readonly confidence: ConfidenceResult;
+  readonly confidence: ConfidenceResult;
 
-    readonly authority: ExecutionAuthorityResult;
+  readonly authority: ExecutionAuthorityResult;
 
-    readonly execution: ExecutionResult;
+  readonly execution: ExecutionResult;
 
-    readonly state?: StateMachineResult;
+  readonly state?: StateMachineResult;
 
-    readonly option?: OptionValidationResult;
+  readonly option?: OptionValidationResult;
 
-    //--------------------------------------------------
-    // OPTIONAL ENGINE OUTPUTS
-    //--------------------------------------------------
+  // OPTIONAL ENGINE OUTPUTS
 
-    readonly ai?: AIConfidenceResult;
+  readonly ai?: AIConfidenceResult;
 
-    readonly smc?: SMCResult;
+  readonly smc?: SMCResult;
 
-    readonly marketState?: MarketStateResult;
-	
-	//--------------------------------------------------
-    // CANONICAL AUTHORIZATION
-    //--------------------------------------------------
+  readonly marketState?: MarketStateResult;
 
-    readonly authorization?: {
+  // CANONICAL AUTHORIZATION
 
-        approved: boolean;
+  readonly authorization?: {
 
-        requestedMode: string;
+    approved: boolean;
 
-        effectiveMode: string;
+    requestedMode: string;
 
-        environment: string;
+    effectiveMode: string;
 
-        marketProfile: string;
+    environment: string;
 
-        strategyProfile: string;
+    marketProfile: string;
 
-        baseScore: number;
+    strategyProfile: string;
 
-        finalConfidence: number;
+    baseScore: number;
 
-        requiredConfidence: number;
+    finalConfidence: number;
 
-        riskScore: number;
+    requiredConfidence: number;
 
-        requiredRisk: number;
+    riskScore: number;
 
-        executionScore: number;
+    requiredRisk: number;
 
-        requiredExecution: number;
+    executionScore: number;
 
-        blockers: string[];
+    requiredExecution: number;
 
-        warnings: string[];
+    blockers: string[];
 
-        marketRegime: string;
+    warnings: string[];
 
-        syncState: string;
-    };
+    marketRegime: string;
 
-    //--------------------------------------------------
-    // PIPELINE
-    //--------------------------------------------------
+    syncState: string;
+  };
 
-    readonly diagnostics?:
-        AJIndicatorResult["pipelineDiagnostics"];
+  // PIPELINE
 
-    readonly trace?:
-        AJPipelineTrace;
+  readonly diagnostics?:
+  AJIndicatorResult["pipelineDiagnostics"];
+
+  readonly trace?:
+  AJPipelineTrace;
 
 }

@@ -1,4 +1,3 @@
-// File : server/brokerexecution/brokerstatuscheck/fyers-adapter.test.js
 import test from "node:test";
 import assert from "node:assert/strict";
 import { FyersExecutionAdapter } from "../brokers/FyersExecutionAdapter.js";
@@ -58,7 +57,6 @@ test("FYERS adapter never sends a live order even if asked directly", async () =
   assert.equal(requested, false);
 });
 
-
 test("read adapter contract rejects declared methods without verified capability flags", () => {
   const adapter = {
     broker: "fyers",
@@ -73,7 +71,6 @@ test("read adapter contract rejects declared methods without verified capability
   );
 });
 
-
 test("FYERS HTTP auth failures are classified before attempting JSON parsing", async () => {
   const adapter = new FyersExecutionAdapter({
     tokenProvider: () => "app-id:unit-test-token",
@@ -85,7 +82,6 @@ test("FYERS HTTP auth failures are classified before attempting JSON parsing", a
     (error) => error.code === "BROKER_HTTP_401" && error.httpStatus === 401,
   );
 });
-
 
 test("FYERS adapter retries rate-limited read requests using Retry-After", async () => {
   let calls = 0;

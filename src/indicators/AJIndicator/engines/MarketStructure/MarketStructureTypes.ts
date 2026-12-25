@@ -1,18 +1,14 @@
 /****************************************************************************************
- * File:
- * MarketStructureTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/MarketStructure/MarketStructureTypes.ts
  *
  * Purpose:
  * Defines all shared contracts, enums and configuration used by the
- * AJ v2 Market Structure Engine.
+ * AJ Institutional Market Structure Engine.
  *
  * This file contains types only.
  * No calculation or business logic should exist here.
  *
- * AJ v2 Architecture
+ * AJ Institutional Architecture
  *
  * MarketState
  *      │
@@ -23,178 +19,156 @@
  * MarketStructure
  ****************************************************************************************/
 
-//--------------------------------------------------
 // MARKET BIAS
-//--------------------------------------------------
 
 export type MarketBias =
-    | -1
-    | 0
-    | 1;
+  | -1
+  | 0
+  | 1;
 
-//--------------------------------------------------
 // BOS TYPE
-//--------------------------------------------------
 
 export type BOSStrength =
-    | "NONE"
-    | "WEAK"
-    | "NORMAL"
-    | "STRONG"
-    | "FAILED";
+  | "NONE"
+  | "WEAK"
+  | "NORMAL"
+  | "STRONG"
+  | "FAILED";
 
-//--------------------------------------------------
 // STRUCTURE SIDE
-//--------------------------------------------------
 
 export type StructureSide =
-    | "BULLISH"
-    | "BEARISH"
-    | "NEUTRAL";
+  | "BULLISH"
+  | "BEARISH"
+  | "NEUTRAL";
 
-//--------------------------------------------------
 // MARKET STRUCTURE TYPE
-//--------------------------------------------------
 
 export type MarketStructureType =
-    | "RANGE"
-    | "ACCUMULATION"
-    | "DISTRIBUTION"
-    | "TRENDING_BULL"
-    | "TRENDING_BEAR"
-    | "STRONG_BULL_BOS"
-    | "STRONG_BEAR_BOS"
-    | "BULL_CHOCH"
-    | "BEAR_CHOCH";
+  | "RANGE"
+  | "ACCUMULATION"
+  | "DISTRIBUTION"
+  | "TRENDING_BULL"
+  | "TRENDING_BEAR"
+  | "STRONG_BULL_BOS"
+  | "STRONG_BEAR_BOS"
+  | "BULL_CHOCH"
+  | "BEAR_CHOCH";
 
-//--------------------------------------------------
 // STRUCTURE EVENT
-//--------------------------------------------------
 
 export interface StructureEvent {
 
-    index: number;
+  index: number;
 
-    price: number;
+  price: number;
 
-    timestamp: number;
+  timestamp: number;
 
-    side: StructureSide;
+  side: StructureSide;
 
-    strength: BOSStrength;
+  strength: BOSStrength;
 
-    confidence: number;
+  confidence: number;
 
 }
 
-//--------------------------------------------------
 // BOS INFORMATION
-//--------------------------------------------------
 
 export interface BOSInformation {
 
-    detected: boolean;
+  detected: boolean;
 
-    bullish: boolean;
+  bullish: boolean;
 
-    bearish: boolean;
+  bearish: boolean;
 
-    strength: BOSStrength;
+  strength: BOSStrength;
 
-    confidence: number;
+  confidence: number;
 
-    breakDistance: number;
+  breakDistance: number;
 
 }
 
-//--------------------------------------------------
 // CHOCH INFORMATION
-//--------------------------------------------------
 
 export interface CHOCHInformation {
 
-    detected: boolean;
+  detected: boolean;
 
-    bullish: boolean;
+  bullish: boolean;
 
-    bearish: boolean;
+  bearish: boolean;
 
-    confidence: number;
+  confidence: number;
 
 }
 
-//--------------------------------------------------
 // INTERNAL STRUCTURE
-//--------------------------------------------------
 
 export interface InternalStructure {
 
-    bullish: boolean;
+  bullish: boolean;
 
-    bearish: boolean;
+  bearish: boolean;
 
-    confidence: number;
+  confidence: number;
 
 }
 
-//--------------------------------------------------
 // EXTERNAL STRUCTURE
-//--------------------------------------------------
 
 export interface ExternalStructure {
 
-    bullish: boolean;
+  bullish: boolean;
 
-    bearish: boolean;
+  bearish: boolean;
 
-    confidence: number;
+  confidence: number;
 
 }
 
-//--------------------------------------------------
 // MARKET STRUCTURE CONFIGURATION
-//--------------------------------------------------
 
 export interface MarketStructureConfig {
 
-    swingLength: number;
+  swingLength: number;
 
-    minimumBreakPercent: number;
+  minimumBreakPercent: number;
 
-    minimumConfidence: number;
+  minimumConfidence: number;
 
-    enableInternalBos: boolean;
+  enableInternalBos: boolean;
 
-    enableExternalBos: boolean;
+  enableExternalBos: boolean;
 
-    enableFailedBosDetection: boolean;
+  enableFailedBosDetection: boolean;
 
-    enableWeakBosDetection: boolean;
+  enableWeakBosDetection: boolean;
 
-    enableStrongBosDetection: boolean;
+  enableStrongBosDetection: boolean;
 
 }
 
-//--------------------------------------------------
 // DEFAULT CONFIGURATION
-//--------------------------------------------------
 
 export const DEFAULT_MARKET_STRUCTURE_CONFIG: MarketStructureConfig = {
 
-    swingLength: 10,
+  swingLength: 10,
 
-    minimumBreakPercent: 0.10,
+  minimumBreakPercent: 0.10,
 
-    minimumConfidence: 60,
+  minimumConfidence: 60,
 
-    enableInternalBos: true,
+  enableInternalBos: true,
 
-    enableExternalBos: true,
+  enableExternalBos: true,
 
-    enableFailedBosDetection: true,
+  enableFailedBosDetection: true,
 
-    enableWeakBosDetection: true,
+  enableWeakBosDetection: true,
 
-    enableStrongBosDetection: true
+  enableStrongBosDetection: true
 
 };

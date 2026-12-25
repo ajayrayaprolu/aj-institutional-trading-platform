@@ -1,16 +1,11 @@
 /****************************************************************************************
- * File:
- * InstitutionalScoring.ts
  *
- * Path:
- * src/scanner/InstitutionalScoring.ts
  *
- * AJ v2 - Institutional Scanner Scoring Engine
+ * AJ Institutional - Institutional Scanner Scoring Engine
  *
  * Purpose
- * -------
  * InstitutionalScoring is the canonical scanner ranking engine within the
- * AJ v2 Institutional Scanner framework.
+ * AJ Institutional Institutional Scanner framework.
  *
  * The engine evaluates detected scanner signals and assigns institutional
  * quality scores across multiple market dimensions to prioritize trading
@@ -21,7 +16,6 @@
  * volatility and liquidity to produce a normalized institutional score.
  *
  * Responsibilities
- * ----------------
  * • Evaluate trend quality.
  * • Evaluate momentum quality.
  * • Evaluate volatility quality.
@@ -31,7 +25,6 @@
  * • Return immutable InstitutionalScore.
  *
  * Functional Areas
- * ----------------
  *
  * Trend Analysis
  * • Break of Structure (BOS).
@@ -58,7 +51,6 @@
  * • Produce composite ranking score.
  *
  * Inputs
- * ------
  * InstitutionalScoring consumes:
  *
  * • ScanResult
@@ -66,7 +58,6 @@
  * • Institutional pattern identifiers
  *
  * Outputs
- * -------
  * InstitutionalScore provides:
  *
  * Trend Metrics
@@ -85,7 +76,6 @@
  * • compositeScore
  *
  * Upstream Dependencies
- * ---------------------
  * InstitutionalScoring consumes results produced by:
  *
  * • Scanner Engine
@@ -95,7 +85,6 @@
  * • Liquidity Detection
  *
  * Downstream Consumers
- * --------------------
  * InstitutionalScore is consumed by:
  *
  * • ScannerPanel
@@ -105,7 +94,6 @@
  * • Scanner Analytics
  *
  * Design Principles
- * -----------------
  * • Single Responsibility Principle.
  * • Deterministic scoring model.
  * • Immutable output.
@@ -119,7 +107,7 @@
  * • No order management.
  * • Market-independent implementation.
  *
- * AJ v2 Scanner Pipeline
+ * AJ Institutional Scanner Pipeline
  *
  * Market Data
  *        │
@@ -142,7 +130,6 @@
  * User Selection
  *
  * Notes
- * -----
  * • InstitutionalScoring evaluates scanner candidates only.
  * • It does not determine trade direction.
  * • It does not generate BUY or SELL signals.
@@ -151,10 +138,10 @@
  * • It does not perform risk qualification.
  * • It does not place or manage orders.
  * • InstitutionalScore represents the canonical scanner ranking output
- *   within the AJ v2 Institutional Scanner architecture.
+ *   within the AJ Institutional Institutional Scanner architecture.
  ****************************************************************************************/
 
-import type {ScanResult} from "./ScannerTypes";
+import type { ScanResult } from "./ScannerTypes";
 
 export interface InstitutionalScore {
 
@@ -180,9 +167,7 @@ export class InstitutionalScoring {
     const signal =
       result.signal;
 
-    //-----------------------------------
     // Trend
-    //-----------------------------------
 
     if (
       signal.includes("BOS")
@@ -194,9 +179,7 @@ export class InstitutionalScoring {
     )
       trendScore += 20;
 
-    //-----------------------------------
     // Momentum
-    //-----------------------------------
 
     if (
       signal.includes("BREAKOUT")
@@ -208,9 +191,7 @@ export class InstitutionalScoring {
     )
       momentumScore += 20;
 
-    //-----------------------------------
     // Volatility
-    //-----------------------------------
 
     if (
       signal.includes("FVG")
@@ -222,9 +203,7 @@ export class InstitutionalScoring {
     )
       volatilityScore += 25;
 
-    //-----------------------------------
     // Liquidity
-    //-----------------------------------
 
     if (
       signal.includes("ORDER_BLOCK")

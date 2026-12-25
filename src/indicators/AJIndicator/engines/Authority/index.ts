@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * index.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Authority/index.ts
  *
  * Purpose:
- * Public barrel exports for the AJ v2 Institutional Authority subsystem.
+ * Public barrel exports for the AJ Institutional Institutional Authority subsystem.
  *
  * Responsibilities:
- * -----------------
  * • Exposes the Authority Decision engine.
  * • Exposes the Execution Authority engine.
  * • Exposes all Authority contracts.
@@ -44,28 +39,20 @@
  * Execution
  ****************************************************************************************/
 
-//======================================================
 // AUTHORITY DECISION ENGINE
-//======================================================
 
 export * from "./AuthorityDecision";
 
-//======================================================
 // AUTHORITY DECISION CONTRACTS
-//======================================================
 
 export * from "./AuthorityDecisionTypes";
 export * from "./AuthorityDecisionResult";
 
-//======================================================
 // EXECUTION AUTHORITY ENGINE
-//======================================================
 
 export * from "./ExecutionAuthority";
 
-//======================================================
 // EXECUTION AUTHORITY CONTRACTS
-//======================================================
 
 export * from "./ExecutionAuthorityTypes";
 export * from "./ExecutionAuthorityResult";

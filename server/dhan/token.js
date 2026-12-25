@@ -1,10 +1,7 @@
-// File : server/dhan/token.js
 // AJ_BROKER_ORCHESTRATOR:dhan  (generated from scripts/broker-orchestrator/templates/server/token.js)
-//
 // Dhan credentials come ONLY from the encrypted per-user SQLite settings store
 // (Integrations & Settings -> Dhan card). Sessions are stored per tenant/user/account in the
 // scoped broker-session SQLite store, never in JSON files.
-//
 // Two ways to get a token (the user chooses by which fields they fill in):
 //   1. DHAN_CLIENT_ID + DHAN_ACCESS_TOKEN  -> token pasted from web.dhan.co (valid 24h). When it is
 //      close to expiry we try GET /v2/RenewToken to extend it.
@@ -28,8 +25,10 @@ const cachedTokens = new Map(), cachedExpiries = new Map(), cachedClients = new 
 const inFlights = new Map(), refreshFlights = new Map();
 const cooldowns = new Map(), failureCounts = new Map(), failureReasons = new Map(), scopeEpochs = new Map();
 const keepAliveAgent = new https.Agent({ keepAlive: true, maxSockets: 4 });
-const http = axios.create({ timeout: 15000, httpsAgent: keepAliveAgent, validateStatus: () => true,
-  headers: { Accept: "application/json" } });
+const http = axios.create({
+  timeout: 15000, httpsAgent: keepAliveAgent, validateStatus: () => true,
+  headers: { Accept: "application/json" }
+});
 
 function effectiveScope(scope) {
   const tenantId = String(scope?.tenantId ?? "").trim();
@@ -226,11 +225,13 @@ export function getTokenStatus(scope) {
   const hasToken = Boolean((cachedTokens.get(key) || disk?.accessToken) && expiry > Date.now());
   const clientId = savedCredential(scope, "DHAN_CLIENT_ID");
   const configured = Boolean(clientId && (savedCredential(scope, "DHAN_ACCESS_TOKEN") || (savedCredential(scope, "DHAN_PIN") && savedCredential(scope, "DHAN_TOTP_SECRET"))));
-  return { configured, hasToken, expiresAt: expiry ? new Date(expiry).toISOString() : null,
+  return {
+    configured, hasToken, expiresAt: expiry ? new Date(expiry).toISOString() : null,
     minutesRemaining: expiry ? Math.max(0, Math.round((expiry - Date.now()) / 60000)) : 0,
     sessionStoredInSqlite: Boolean(disk), consecutiveFailures: failureCounts.get(key) || 0,
     lastFailureReason: failureReasons.get(key) || null,
-    cooldownSecondsRemaining: Math.max(0, Math.ceil(((cooldowns.get(key) || 0) - Date.now()) / 1000)) };
+    cooldownSecondsRemaining: Math.max(0, Math.ceil(((cooldowns.get(key) || 0) - Date.now()) / 1000))
+  };
 }
 
 export function getSessionPath(scope) {

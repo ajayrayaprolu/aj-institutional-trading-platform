@@ -1,35 +1,32 @@
-//=================================================
-// server\zerodha\ZerodhaContractDatabase.js
-//================================================
 import fs from "fs";
 import path from "path";
 import Database from "better-sqlite3";
 
 const DATA_DIR = path.join(
-    process.cwd(),
-    "server",
-    "zerodha",
-    "data"
+  process.cwd(),
+  "server",
+  "zerodha",
+  "data"
 );
 
 const DATABASE_FILE = path.join(
-    DATA_DIR,
-    "zerodha-contract-master.db"
+  DATA_DIR,
+  "zerodha-contract-master.db"
 );
 
 let db = null;
 
 function ensureDataDirectory() {
-    if (!fs.existsSync(DATA_DIR)) {
-        fs.mkdirSync(DATA_DIR, {
-            recursive: true
-        });
-    }
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, {
+      recursive: true
+    });
+  }
 }
 
 function createSchema(database) {
 
-    database.exec(`
+  database.exec(`
         CREATE TABLE IF NOT EXISTS instruments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
 
@@ -109,80 +106,80 @@ function createSchema(database) {
 
 export function initializeZerodhaContractDatabase() {
 
-    if (db) {
-        return db;
-    }
-
-    ensureDataDirectory();
-
-    db = new Database(DATABASE_FILE);
-
-    db.pragma("journal_mode = WAL");
-    db.pragma("synchronous = NORMAL");
-    db.pragma("foreign_keys = ON");
-
-    createSchema(db);
-
-	console.log(
-		"[ZERODHA CONTRACT DB] SQLite initialized"
-	);
-
+  if (db) {
     return db;
+  }
+
+  ensureDataDirectory();
+
+  db = new Database(DATABASE_FILE);
+
+  db.pragma("journal_mode = WAL");
+  db.pragma("synchronous = NORMAL");
+  db.pragma("foreign_keys = ON");
+
+  createSchema(db);
+
+  console.log(
+    "[ZERODHA CONTRACT DB] SQLite initialized"
+  );
+
+  return db;
 }
 
 export function getZerodhaContractDatabase() {
 
-    if (!db) {
-        initializeZerodhaContractDatabase();
-    }
+  if (!db) {
+    initializeZerodhaContractDatabase();
+  }
 
-    return db;
+  return db;
 }
 
 export function closeZerodhaContractDatabase() {
 
-    if (db) {
-        db.close();
-        db = null;
-    }
+  if (db) {
+    db.close();
+    db = null;
+  }
 }
 
 export function zerodhaContractDatabasePath() {
-    return DATABASE_FILE;
+  return DATABASE_FILE;
 }
 
 export function getInstrumentCount() {
 
-    const database = getZerodhaContractDatabase();
+  const database = getZerodhaContractDatabase();
 
-    return database
-        .prepare(`
+  return database
+    .prepare(`
             SELECT COUNT(*) AS count
             FROM instruments
         `)
-        .get()
-        .count;
+    .get()
+    .count;
 }
 
 export function deactivateAllZerodhaInstruments() {
 
-    const database = getZerodhaContractDatabase();
+  const database = getZerodhaContractDatabase();
 
-    return database
-        .prepare(`
+  return database
+    .prepare(`
             UPDATE instruments
             SET active_status = 0,
                 last_updated = CURRENT_TIMESTAMP
             WHERE feed_source = 'zerodha'
         `)
-        .run();
+    .run();
 }
 
 export function upsertZerodhaInstrument(instrument) {
 
-    const database = getZerodhaContractDatabase();
+  const database = getZerodhaContractDatabase();
 
-    const statement = database.prepare(`
+  const statement = database.prepare(`
         INSERT INTO instruments (
             exchange,
             segment,
@@ -244,64 +241,64 @@ export function upsertZerodhaInstrument(instrument) {
             last_updated = CURRENT_TIMESTAMP
     `);
 
-    return statement.run({
-        exchange: instrument.exchange,
-        segment: instrument.segment,
-        symbol: instrument.symbol,
-        trading_symbol: instrument.trading_symbol,
-        display_name: instrument.display_name ?? null,
-        instrument_type: instrument.instrument_type ?? null,
-        expiry: instrument.expiry ?? null,
-        strike: instrument.strike ?? null,
-        option_type: instrument.option_type ?? null,
-        underlying: instrument.underlying ?? null,
-        token_identifier:
-            instrument.token_identifier ??
-            instrument.instrument_token ??
-            null
-    });
+  return statement.run({
+    exchange: instrument.exchange,
+    segment: instrument.segment,
+    symbol: instrument.symbol,
+    trading_symbol: instrument.trading_symbol,
+    display_name: instrument.display_name ?? null,
+    instrument_type: instrument.instrument_type ?? null,
+    expiry: instrument.expiry ?? null,
+    strike: instrument.strike ?? null,
+    option_type: instrument.option_type ?? null,
+    underlying: instrument.underlying ?? null,
+    token_identifier:
+      instrument.token_identifier ??
+      instrument.instrument_token ??
+      null
+  });
 }
 
 export function upsertZerodhaInstruments(instruments) {
 
-    const database = getZerodhaContractDatabase();
+  const database = getZerodhaContractDatabase();
 
-    const insert = database.transaction((items) => {
+  const insert = database.transaction((items) => {
 
-        for (const instrument of items) {
-            upsertZerodhaInstrument(instrument);
-        }
+    for (const instrument of items) {
+      upsertZerodhaInstrument(instrument);
+    }
 
-    });
+  });
 
-    insert(instruments);
+  insert(instruments);
 
-    return instruments.length;
+  return instruments.length;
 }
 
 export function getAllZerodhaInstruments() {
 
-    const database = getZerodhaContractDatabase();
+  const database = getZerodhaContractDatabase();
 
-    return database
-        .prepare(`
+  return database
+    .prepare(`
             SELECT *
             FROM instruments
             WHERE feed_source = 'zerodha'
               AND active_status = 1
             ORDER BY exchange, trading_symbol
         `)
-        .all();
+    .all();
 }
 
 export function getZerodhaInstrumentByTradingSymbol(
-    tradingSymbol
+  tradingSymbol
 ) {
 
-    const database = getZerodhaContractDatabase();
+  const database = getZerodhaContractDatabase();
 
-    return database
-        .prepare(`
+  return database
+    .prepare(`
             SELECT *
             FROM instruments
             WHERE feed_source = 'zerodha'
@@ -309,17 +306,17 @@ export function getZerodhaInstrumentByTradingSymbol(
               AND trading_symbol = ?
             LIMIT 1
         `)
-        .get(tradingSymbol);
+    .get(tradingSymbol);
 }
 
 export function getZerodhaInstrumentByToken(
-    tokenIdentifier
+  tokenIdentifier
 ) {
 
-    const database = getZerodhaContractDatabase();
+  const database = getZerodhaContractDatabase();
 
-    return database
-        .prepare(`
+  return database
+    .prepare(`
             SELECT *
             FROM instruments
             WHERE feed_source = 'zerodha'
@@ -327,19 +324,19 @@ export function getZerodhaInstrumentByToken(
               AND token_identifier = ?
             LIMIT 1
         `)
-        .get(String(tokenIdentifier));
+    .get(String(tokenIdentifier));
 }
 
 export default {
-    initializeZerodhaContractDatabase,
-    getZerodhaContractDatabase,
-    closeZerodhaContractDatabase,
-    zerodhaContractDatabasePath,
-    getInstrumentCount,
-    deactivateAllZerodhaInstruments,
-    upsertZerodhaInstrument,
-    upsertZerodhaInstruments,
-    getAllZerodhaInstruments,
-    getZerodhaInstrumentByTradingSymbol,
-    getZerodhaInstrumentByToken
+  initializeZerodhaContractDatabase,
+  getZerodhaContractDatabase,
+  closeZerodhaContractDatabase,
+  zerodhaContractDatabasePath,
+  getInstrumentCount,
+  deactivateAllZerodhaInstruments,
+  upsertZerodhaInstrument,
+  upsertZerodhaInstruments,
+  getAllZerodhaInstruments,
+  getZerodhaInstrumentByTradingSymbol,
+  getZerodhaInstrumentByToken
 };

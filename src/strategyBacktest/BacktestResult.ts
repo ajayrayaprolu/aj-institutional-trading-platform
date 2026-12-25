@@ -1,10 +1,7 @@
-//===============================================
-// File : src/strategyBacktest/BacktestResult.ts
-//==============================================
 import type {
   Trade
 }
-from "./Trade";
+  from "./Trade";
 
 export interface BacktestResult {
 

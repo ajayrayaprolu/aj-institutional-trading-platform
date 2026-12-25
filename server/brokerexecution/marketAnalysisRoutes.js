@@ -1,9 +1,3 @@
-// File : server/brokerexecution/marketAnalysisRoutes.js
-//================================
-// server/marketAnalysisRoute.js
-//================================
-
-// AJ_MARKET_ANALYSIS_API_V1
 // Authenticated, read-only market analysis. No broker order APIs are called.
 import express from "express";
 import fs from "node:fs";
@@ -25,7 +19,6 @@ const brokerConfigFile = path.join(dataDir, "broker-config.json");
 const integrationConfigFile = path.join(dataDir, "integration-config.json");
 const aiConfigFile = path.join(dataDir, "ai-strategy-config.json");
 const LEGACY_AI_CONFIG_FILE = aiConfigFile;
-// AJ_PUTER_MARKET_ANALYSIS_V1
 const DEFAULT_PUTER_MODEL = "gpt-6-luna";
 const PUTER_MODEL_IDS = new Set(["gpt-6-luna", "gpt-6-sol", "gpt-6-astra", "gpt-5.6-luna", "gpt-5.4-nano", "claude-sonnet-4-5", "gemini-2.5-flash"]);
 const pendingPuterAnalyses = new Map();
@@ -86,7 +79,7 @@ OUTPUT RESTRICTIONS:
 - Ensure the response is syntactically valid JSON and both property values are strings.
 - Choose the sentiment from the supplied evidence; do not copy a fixed example or assume a predetermined sentiment.
 
-Return only the JSON object. Do not include a sample or explanatory text outside it.` 
+Return only the JSON object. Do not include a sample or explanatory text outside it.`
   },
   {
     id: "portfolio_detailed",
@@ -392,7 +385,6 @@ function readProviderKeys() {
   };
 }
 
-// AJ_MARKET_ANALYSIS_FILE_LOG_V1
 // Writes structured analysis events to a daily IST log file.
 // API keys, prompts and raw provider responses are not logged here.
 function appendMarketAnalysisLog(event) {
@@ -470,8 +462,6 @@ function getPresets(settings) {
 
   return [...builtins, ...customPrompts];
 }
-
-// AJ_AI_PROMPT_RESET_V1
 
 function providerStatus(keys) {
   return {
@@ -830,8 +820,8 @@ function buildBreakdown(sentiment, snapshot) {
   const gapValue = snapshot.gap.percent === null
     ? "Unavailable"
     : snapshot.gap.type + " · " +
-      (snapshot.gap.percent > 0 ? "+" : "") +
-      snapshot.gap.percent.toFixed(2) + "%";
+    (snapshot.gap.percent > 0 ? "+" : "") +
+    snapshot.gap.percent.toFixed(2) + "%";
 
   return [
     { label: "AI SENTIMENT", value: sentiment, tone: sentiment === "POSITIVE" ? "positive" : sentiment === "NEGATIVE" ? "negative" : "neutral" },
@@ -957,7 +947,6 @@ async function requestProvider(provider, apiKey, prompt, maxTokens = 800) {
   const body = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    // AJ_GEMINI_503_DIAGNOSTIC_V1
     const status = response.status;
     let reason;
 
@@ -998,7 +987,7 @@ async function requestProvider(provider, apiKey, prompt, maxTokens = 800) {
   return { text, model };
 }
 
-// AJ_STRATEGY_DRAFT_V1 — structured strategy generation; never executes or deploys trades.
+// structured strategy generation; never executes or deploys trades.
 router.post("/strategy-draft", async (req, res) => {
   res.set("Cache-Control", "no-store");
   const provider = String(req.body?.provider || "").toLowerCase();
@@ -1123,7 +1112,6 @@ router.put("/config", (req, res) => {
       labelOverrides[id] = value.trim();
     }
 
-    // AJ_AI_PROMPT_RESET_HANDLER_V1
     const resetPromptIds = Array.isArray(body.resetPromptIds)
       ? body.resetPromptIds
       : [];
@@ -1183,7 +1171,6 @@ router.put("/config", (req, res) => {
   }
 });
 
-// AJ_PUTER_MARKET_ANALYSIS_COMPLETE_V1
 router.post("/puter-result", (req, res) => {
   res.set("Cache-Control", "no-store");
   const token = typeof req.body?.analysisToken === "string" ? req.body.analysisToken : "";
@@ -1256,7 +1243,6 @@ router.post("/puter-result", (req, res) => {
 router.post("/run", async (req, res) => {
   res.set("Cache-Control", "no-store");
 
-  // AJ_MARKET_ANALYSIS_TECHNICAL_DIAGNOSTICS_V1
   const traceId = Date.now().toString(36) + "-" +
     Math.random().toString(36).slice(2, 9);
   const diagnosticEvents = [];
@@ -1447,18 +1433,18 @@ router.post("/run", async (req, res) => {
           validation.valid
             ? "Provider output passed sentiment JSON validation."
             : "Provider replied, but output failed sentiment JSON validation.", {
-            provider,
-            model: response.model,
-            responseLength: String(response.text || "").length,
-            jsonParsed: Boolean(validation.parsed),
-            returnedKeys: validation.parsed && typeof validation.parsed === "object"
-              ? Object.keys(validation.parsed).slice(0, 15)
-              : [],
-            sentimentAllowed: ["POSITIVE", "NEGATIVE", "NEUTRAL"].includes(validation.sentiment),
-            reasonPresent: Boolean(validation.reason),
-            issue: validation.issue,
-            startsWithJsonObject: /^\s*\{/.test(String(response.text || "")),
-          });
+          provider,
+          model: response.model,
+          responseLength: String(response.text || "").length,
+          jsonParsed: Boolean(validation.parsed),
+          returnedKeys: validation.parsed && typeof validation.parsed === "object"
+            ? Object.keys(validation.parsed).slice(0, 15)
+            : [],
+          sentimentAllowed: ["POSITIVE", "NEGATIVE", "NEUTRAL"].includes(validation.sentiment),
+          reasonPresent: Boolean(validation.reason),
+          issue: validation.issue,
+          startsWithJsonObject: /^\s*\{/.test(String(response.text || "")),
+        });
 
         if (validation.valid) {
           chosen = {
@@ -1579,4 +1565,3 @@ router.post("/run", async (req, res) => {
 });
 
 export default router;
-

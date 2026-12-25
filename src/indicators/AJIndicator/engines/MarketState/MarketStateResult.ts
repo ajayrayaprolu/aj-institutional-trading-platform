@@ -1,9 +1,5 @@
 /****************************************************************************************
- * File:
- * MarketStateResult.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/MarketState/MarketStateResult.ts
  *
  * Purpose:
  * Canonical output contract produced by the MarketStateEngine.
@@ -13,7 +9,7 @@
  * trade scores, confidence engine results, execution decisions,
  * or authority information.
  *
- * AJ v2 Architecture:
+ * AJ Institutional Architecture:
  * Raw Market Data
  *      │
  *      ▼
@@ -22,92 +18,74 @@
  * OrderFlowEngine
  ****************************************************************************************/
 
-//======================================================
 // MarketStateResult
-//======================================================
 
 export interface MarketStateResult {
 
-    //--------------------------------------------------
-    // PRIMARY MARKET REGIME
-    //--------------------------------------------------
+  // PRIMARY MARKET REGIME
 
-    marketState:
-        | "TREND_BULL"
-        | "TREND_BEAR"
-        | "RANGE"
-        | "EXPANSION"
-        | "COMPRESSION"
-        | "ACCUMULATION"
-        | "DISTRIBUTION"
-        | "UNKNOWN";
+  marketState:
+  | "TREND_BULL"
+  | "TREND_BEAR"
+  | "RANGE"
+  | "EXPANSION"
+  | "COMPRESSION"
+  | "ACCUMULATION"
+  | "DISTRIBUTION"
+  | "UNKNOWN";
 
-    //--------------------------------------------------
-    // TREND
-    //--------------------------------------------------
+  // TREND
 
-    bullishTrend: boolean;
+  bullishTrend: boolean;
 
-    bearishTrend: boolean;
+  bearishTrend: boolean;
 
-    ranging: boolean;
+  ranging: boolean;
 
-    //--------------------------------------------------
-    // VOLATILITY
-    //--------------------------------------------------
+  // VOLATILITY
 
-    expansion: boolean;
+  expansion: boolean;
 
-    compression: boolean;
+  compression: boolean;
 
-    highVolatility: boolean;
+  highVolatility: boolean;
 
-    lowVolatility: boolean;
+  lowVolatility: boolean;
 
-    //--------------------------------------------------
-    // SMART MONEY REGIME
-    //--------------------------------------------------
+  // SMART MONEY REGIME
 
-    accumulation: boolean;
+  accumulation: boolean;
 
-    distribution: boolean;
+  distribution: boolean;
 
-    //--------------------------------------------------
-    // SESSION
-    //--------------------------------------------------
+  // SESSION
 
-    asianSession: boolean;
+  asianSession: boolean;
 
-    europeanSession: boolean;
+  europeanSession: boolean;
 
-    usSession: boolean;
+  usSession: boolean;
 
-    indianSession: boolean;
+  indianSession: boolean;
 
-    openingDrive: boolean;
+  openingDrive: boolean;
 
-    closingSession: boolean;
+  closingSession: boolean;
 
-    //--------------------------------------------------
-    // NEWS / EVENT
-    //--------------------------------------------------
+  // NEWS / EVENT
 
-    newsEvent: boolean;
+  newsEvent: boolean;
 
-    //--------------------------------------------------
-    // MARKET QUALITY
-    //--------------------------------------------------
+  // MARKET QUALITY
 
-    marketQuality: boolean;
+  marketQuality: boolean;
 
-    confidence: number;
+  confidence: number;
 
-    //--------------------------------------------------
-    // PRICE EXTREMES
-    //--------------------------------------------------
+  // PRICE EXTREMES
 
-    currentDayHigh: number;
+  currentDayHigh: number;
 
-    currentDayLow: number;
+  currentDayLow: number;
 
 }

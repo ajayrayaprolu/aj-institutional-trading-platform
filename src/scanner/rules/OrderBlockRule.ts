@@ -1,6 +1,5 @@
-// File : src/scanner/rules/OrderBlockRule.ts
 import type { Candle }
-from "../../types/Candle";
+  from "../../types/Candle";
 
 export function OrderBlockRule(
   candles: Candle[]
@@ -14,12 +13,12 @@ export function OrderBlockRule(
 
   const impulse =
     candles[
-      candles.length - 1
+    candles.length - 1
     ];
 
   const base =
     candles[
-      candles.length - 4
+    candles.length - 4
     ];
 
   const bullish =

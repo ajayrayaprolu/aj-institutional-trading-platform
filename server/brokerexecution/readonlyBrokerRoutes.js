@@ -1,7 +1,3 @@
-// File : server/brokerexecution/readonlyBrokerRoutes.js
-//==================================
-// server\brokerexecution\readonlyBrokerRoute.js
-//=================================
 import express from "express";
 import fs from "node:fs";
 import path from "node:path";
@@ -14,7 +10,6 @@ import { resolveAliceBlueToken } from "../aliceblue/symbolMaster.js";
 import { getAccessToken as getIndstocksAccessToken, refreshToken as refreshIndstocksAccessToken } from "../indstocks/token.js";
 import { getAccessToken as getDhanAccessToken, refreshToken as refreshDhanAccessToken } from "../dhan/token.js";
 
-
 const router = express.Router();
 const TIMEOUT = 10_000;
 const BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
@@ -24,7 +19,7 @@ const INDEX_LABELS = [
   { key: "sensex", label: "SENSEX" },
 ];
 
-const authDbPath=path.join(process.cwd(),"server","uiauth","data","aj-auth.sqlite");
+const authDbPath = path.join(process.cwd(), "server", "uiauth", "data", "aj-auth.sqlite");
 
 // Resolve the log identity from the authenticated user row. Never trust an
 // email/login supplied by the client request. Cache briefly because the
@@ -53,49 +48,45 @@ function resolveLogUserEmail(userId) {
     return null;
   }
 }
-function resolveReadonlyScope(req,broker) { return resolveBrokerSessionScope(req,broker); }
-/* Previous resolver retained in patch history only; never called. */
-function _legacyResolveReadonlyScope(req,broker) {
-  const userId=String(req.ajUser?.id ?? req.ajUser?.sub ?? "").trim();
-  if(!userId) throw Object.assign(new Error("Sign in required."),{code:"AUTHENTICATION_REQUIRED",httpStatus:401});
-  if(!fs.existsSync(authDbPath)) throw Object.assign(new Error("Authentication database is unavailable."),{code:"AUTH_DATABASE_UNAVAILABLE",httpStatus:503});
-  const db=new Database(authDbPath,{readonly:true,fileMustExist:true});
+function resolveReadonlyScope(req, broker) { return resolveBrokerSessionScope(req, broker); }
+
+function _legacyResolveReadonlyScope(req, broker) {
+  const userId = String(req.ajUser?.id ?? req.ajUser?.sub ?? "").trim();
+  if (!userId) throw Object.assign(new Error("Sign in required."), { code: "AUTHENTICATION_REQUIRED", httpStatus: 401 });
+  if (!fs.existsSync(authDbPath)) throw Object.assign(new Error("Authentication database is unavailable."), { code: "AUTH_DATABASE_UNAVAILABLE", httpStatus: 503 });
+  const db = new Database(authDbPath, { readonly: true, fileMustExist: true });
   try {
-    const platformRole=String(db.prepare("SELECT role FROM aj_platform_roles WHERE user_id=?").get(userId)?.role ?? "").toLowerCase();
-    const platformAdmin=["primary_admin","secondary_admin"].includes(platformRole);
-    let tenantId="platform", brokers=["fyers","indstocks","aliceblue","zerodha", "dhan"];
-    if(platformAdmin) {
-      const requested=String(req.query?.tenantId ?? req.body?.tenantId ?? "").trim();
-      if(requested){ const row=db.prepare("SELECT id FROM aj_tenants WHERE id=? AND status='active'").get(requested); if(!row) throw Object.assign(new Error("Selected tenant is not active."),{code:"TENANT_NOT_FOUND",httpStatus:404}); tenantId=String(row.id); }
+    const platformRole = String(db.prepare("SELECT role FROM aj_platform_roles WHERE user_id=?").get(userId)?.role ?? "").toLowerCase();
+    const platformAdmin = ["primary_admin", "secondary_admin"].includes(platformRole);
+    let tenantId = "platform", brokers = ["fyers", "indstocks", "aliceblue", "zerodha", "dhan"];
+    if (platformAdmin) {
+      const requested = String(req.query?.tenantId ?? req.body?.tenantId ?? "").trim();
+      if (requested) { const row = db.prepare("SELECT id FROM aj_tenants WHERE id=? AND status='active'").get(requested); if (!row) throw Object.assign(new Error("Selected tenant is not active."), { code: "TENANT_NOT_FOUND", httpStatus: 404 }); tenantId = String(row.id); }
     } else {
-      const requested=String(req.query?.tenantId ?? req.body?.tenantId ?? "").trim();
-      const membership=requested ? db.prepare("SELECT m.tenant_id FROM aj_tenant_memberships m JOIN aj_tenants t ON t.id=m.tenant_id WHERE m.user_id=? AND m.tenant_id=? AND m.status='active' AND t.status='active' LIMIT 1").get(userId,requested) : db.prepare("SELECT m.tenant_id FROM aj_tenant_memberships m JOIN aj_tenants t ON t.id=m.tenant_id WHERE m.user_id=? AND m.status='active' AND t.status='active' ORDER BY m.created_at ASC LIMIT 1").get(userId);
-      if(!membership) throw Object.assign(new Error("An active tenant membership is required."),{code:"TENANT_MEMBERSHIP_REQUIRED",httpStatus:403});
-      tenantId=String(membership.tenant_id);
-      const access=db.prepare("SELECT brokers_json FROM aj_tenant_access WHERE tenant_id=? AND user_id=?").get(tenantId,userId);
-      try{brokers=JSON.parse(access?.brokers_json ?? "[]");}catch{brokers=[];}
-      if(!Array.isArray(brokers) || !brokers.includes(broker)) throw Object.assign(new Error("This broker is not assigned to your account."),{code:"BROKER_ACCESS_DENIED",httpStatus:403});
+      const requested = String(req.query?.tenantId ?? req.body?.tenantId ?? "").trim();
+      const membership = requested ? db.prepare("SELECT m.tenant_id FROM aj_tenant_memberships m JOIN aj_tenants t ON t.id=m.tenant_id WHERE m.user_id=? AND m.tenant_id=? AND m.status='active' AND t.status='active' LIMIT 1").get(userId, requested) : db.prepare("SELECT m.tenant_id FROM aj_tenant_memberships m JOIN aj_tenants t ON t.id=m.tenant_id WHERE m.user_id=? AND m.status='active' AND t.status='active' ORDER BY m.created_at ASC LIMIT 1").get(userId);
+      if (!membership) throw Object.assign(new Error("An active tenant membership is required."), { code: "TENANT_MEMBERSHIP_REQUIRED", httpStatus: 403 });
+      tenantId = String(membership.tenant_id);
+      const access = db.prepare("SELECT brokers_json FROM aj_tenant_access WHERE tenant_id=? AND user_id=?").get(tenantId, userId);
+      try { brokers = JSON.parse(access?.brokers_json ?? "[]"); } catch { brokers = []; }
+      if (!Array.isArray(brokers) || !brokers.includes(broker)) throw Object.assign(new Error("This broker is not assigned to your account."), { code: "BROKER_ACCESS_DENIED", httpStatus: 403 });
     }
-    const accountKey=String(req.query?.accountKey ?? req.body?.accountKey ?? "primary").trim();
-    if(!accountKey || accountKey.length>128 || /[\r\n\0]/.test(accountKey)) throw Object.assign(new Error("Invalid broker account selector."),{code:"INVALID_ACCOUNT_KEY",httpStatus:400});
-    return {tenantId,userId,accountKey,platformAdmin,brokers};
+    const accountKey = String(req.query?.accountKey ?? req.body?.accountKey ?? "primary").trim();
+    if (!accountKey || accountKey.length > 128 || /[\r\n\0]/.test(accountKey)) throw Object.assign(new Error("Invalid broker account selector."), { code: "INVALID_ACCOUNT_KEY", httpStatus: 400 });
+    return { tenantId, userId, accountKey, platformAdmin, brokers };
   } finally { db.close(); }
 }
 function scopeCacheKey(scope) { return `${scope.tenantId}\0${scope.userId}\0${scope.accountKey}`; }
 
-// ---------------------------------------------------------------------------
 // Log de-duplication.
-//
 // The AlgoHome header polls every broker's verification endpoint on a fixed
 // interval. Without de-duplication, a single disconnected broker produces a
 // WARN line every 10 seconds forever, which is what was flooding backend.log.
-//
 // The first occurrence of an event for a scope/broker/result combination is
 // written normally. Repeats within LOG_DEDUP_TTL_MS are suppressed, and the
 // suppressed count is folded into the first line. When the result changes
 // (for example failed -> connected), the new state is written immediately,
 // so a recovery is still visible in the log.
-// ---------------------------------------------------------------------------
 const LOG_DEDUP_TTL_MS = 60_000;
 const logDedupe = new Map();
 function writeBackendLog(event) {
@@ -176,7 +167,7 @@ function assertProviderSuccess(payload, broker) {
 async function getJson(url, headers = {}, params = undefined) {
   const response = await axios.get(url, { headers, params, timeout: TIMEOUT, validateStatus: () => true });
   if (response.status < 200 || response.status >= 300) {
-    throw Object.assign(new Error(`Broker API returned HTTP ${response.status}${response.data?.error_type || response.data?.errorType ? " (" + String(response.data.error_type ?? response.data.errorType).slice(0,120) + ")" : ""}${response.data?.message ? ": " + String(response.data.message).replace(/[\r\n]+/g, " ").slice(0,300) : ""}.`), {
+    throw Object.assign(new Error(`Broker API returned HTTP ${response.status}${response.data?.error_type || response.data?.errorType ? " (" + String(response.data.error_type ?? response.data.errorType).slice(0, 120) + ")" : ""}${response.data?.message ? ": " + String(response.data.message).replace(/[\r\n]+/g, " ").slice(0, 300) : ""}.`), {
       httpStatus: response.status,
       code: response.status === 401 || response.status === 403 ? "BROKER_NOT_AUTHENTICATED" : "BROKER_API_ERROR",
       providerErrorType: String(response.data?.error_type ?? response.data?.errorType ?? ""),
@@ -208,7 +199,7 @@ function sumPositionPnl(rows, fieldNames) {
 }
 
 async function fyersAccount(scope) {
-  // AJ_SCOPED_SESSION_V2: FYERS reads must use the authenticated tenant/user
+  // FYERS reads must use the authenticated tenant/user
   // scope only. No legacy/global session fallback is permitted, because that
   // would silently serve another user's credentials to a tenant user.
   if (!scope?.userId || !scope?.tenantId) {
@@ -246,7 +237,7 @@ async function fyersAccount(scope) {
 }
 
 async function indstocksAccount(scope) {
-  // AJ_SCOPED_SESSION_V2: INDSTOCKS reads must use the authenticated tenant/user
+  // INDSTOCKS reads must use the authenticated tenant/user
   // scope only. Do not fall back to a synthetic "platform" scope or a global
   // token, because that would leak another user's credentials across tenants.
   let token = "";
@@ -403,8 +394,10 @@ function persistAccountSnapshot(broker, scope, value) {
     .run(scope.tenantId, scope.userId, String(scope.accountKey || "primary"), broker, JSON.stringify(value), fetchedAt);
 }
 function deletePersistedAccountSnapshot(broker, scope) {
-  try { accountCacheDb().prepare(`DELETE FROM broker_account_snapshots WHERE tenant_id=? AND user_id=? AND account_key=? AND broker=?`)
-    .run(scope.tenantId, scope.userId, String(scope.accountKey || "primary"), broker); } catch { /* Cache cleanup must not block logout. */ }
+  try {
+    accountCacheDb().prepare(`DELETE FROM broker_account_snapshots WHERE tenant_id=? AND user_id=? AND account_key=? AND broker=?`)
+      .run(scope.tenantId, scope.userId, String(scope.accountKey || "primary"), broker);
+  } catch { /* Cache cleanup must not block logout. */ }
 }
 async function cachedRead(key, reader, ttlMs = ACCOUNT_CACHE_TTL_MS, authErrorTtlMs = 0) {
   const cached = responseCache.get(key);
@@ -486,13 +479,13 @@ export function invalidateBrokerReadonlyCache(scope, broker) {
   deletePersistedAccountSnapshot(normalizedBroker, scope);
   for (const key of responseCache.keys()) {
     if (key === `account:${normalizedBroker}:${scopedKey}` ||
-        key === `market:${normalizedBroker}:${scopedKey}`) {
+      key === `market:${normalizedBroker}:${scopedKey}`) {
       responseCache.delete(key);
     }
   }
   for (const key of responseInFlight.keys()) {
     if (key === `account:${normalizedBroker}:${scopedKey}` ||
-        key === `market:${normalizedBroker}:${scopedKey}`) {
+      key === `market:${normalizedBroker}:${scopedKey}`) {
       responseInFlight.delete(key);
     }
   }
@@ -500,7 +493,7 @@ export function invalidateBrokerReadonlyCache(scope, broker) {
 }
 async function marketSnapshot(broker, scope) {
   if (broker === "fyers") {
-    // AJ_SCOPED_SESSION_V2: FYERS market data must use the authenticated
+    // FYERS market data must use the authenticated
     // tenant/user scope only. No legacy/global session fallback is permitted,
     // because that would serve another user's credentials to this tenant.
     if (!scope?.userId || !scope?.tenantId) {
@@ -564,8 +557,8 @@ async function marketSnapshot(broker, scope) {
   }
   if (broker === "indstocks") {
     const now = Date.now();
-    const cacheKey=scopeCacheKey(scope);
-    const cache = indstocksOptionChainCaches.get(cacheKey) ?? { quotes:null,fetchedAt:0,nextAttemptAt:0 };
+    const cacheKey = scopeCacheKey(scope);
+    const cache = indstocksOptionChainCaches.get(cacheKey) ?? { quotes: null, fetchedAt: 0, nextAttemptAt: 0 };
 
     if (cache.quotes && cache.nextAttemptAt > 0 && now < cache.nextAttemptAt) {
       return cache.quotes;
@@ -603,7 +596,7 @@ async function marketSnapshot(broker, scope) {
       return cache.quotes ?? unavailable();
     }
 
-    // AJ_SCOPED_SESSION_V2: INDSTOCKS market data must use the authenticated
+    // INDSTOCKS market data must use the authenticated
     // tenant/user scope only. No legacy/global token fallback is permitted,
     // because that would serve another user's credentials to this tenant.
     let token = "";
@@ -666,9 +659,9 @@ async function marketSnapshot(broker, scope) {
         const expiries = payloadData(expiryPayload);
         const expiry = Array.isArray(expiries)
           ? expiries.find((value) =>
-              typeof value === "string" &&
-              /^\d{4}-\d{2}-\d{2}$/.test(value)
-            )
+            typeof value === "string" &&
+            /^\d{4}-\d{2}-\d{2}$/.test(value)
+          )
           : null;
 
         if (!expiry) {
@@ -1181,8 +1174,3 @@ router.get("/:broker/market-snapshot", async (req, res) => {
 });
 
 export default router;
-
-
-
-
-

@@ -1,9 +1,5 @@
-// =================================================
-// File :server\brokerexecution\aiProviderRoutes.js
-// AJ_CUSTOM_AI_PROVIDER_BACKEND_V1
 // Tenant-scoped custom AI provider connections. Secrets use the existing encrypted
 // sqliteUserSettings store; this module never returns secret values to the client.
-//==================================================================================
 import express from "express";
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
@@ -360,7 +356,7 @@ function endpointFor(connection, suffix) {
 
 function authHeaders(connection, secret) {
   const headers = { "content-type": "application/json" };
-  
+
   if (connection.protocol === "gemini-generate-content") {
     if (!secret) {
       throw httpError("Provider credential is not configured.", 400, "CREDENTIAL_REQUIRED");
@@ -368,7 +364,7 @@ function authHeaders(connection, secret) {
     headers["x-goog-api-key"] = secret;
     return headers;
   }
-  
+
   if (connection.authType === "none") return headers;
   if (!secret) throw httpError("Provider credential is not configured.", 400, "CREDENTIAL_REQUIRED");
 
@@ -433,31 +429,31 @@ function validateConnectionInput(input, existing = {}) {
 
   const models = Array.isArray(input?.models)
     ? input.models
-        .map(item => {
-          const id = String(item?.id || item?.name || "").trim();
-          const name = String(item?.name || item?.id || "").trim();
+      .map(item => {
+        const id = String(item?.id || item?.name || "").trim();
+        const name = String(item?.name || item?.id || "").trim();
 
-          return id && id.length <= 200
-            ? {
-                id,
-                name,
-                providerId: connectionId,
-                connectionId,
-                protocol,
-                enabled: item?.enabled !== false
-              }
-            : null;
-        })
-        .filter(Boolean)
-        .slice(0, 100)
+        return id && id.length <= 200
+          ? {
+            id,
+            name,
+            providerId: connectionId,
+            connectionId,
+            protocol,
+            enabled: item?.enabled !== false
+          }
+          : null;
+      })
+      .filter(Boolean)
+      .slice(0, 100)
     : (existing.models || []).map(item => ({
-        id: String(item?.id || "").trim(),
-        name: String(item?.name || item?.id || "").trim(),
-        providerId: connectionId,
-        connectionId,
-        protocol,
-        enabled: item?.enabled !== false
-      }));
+      id: String(item?.id || "").trim(),
+      name: String(item?.name || item?.id || "").trim(),
+      providerId: connectionId,
+      connectionId,
+      protocol,
+      enabled: item?.enabled !== false
+    }));
 
   return {
     id: connectionId,
@@ -640,7 +636,6 @@ async function runConnection(connection, request, secret) {
     requestId: crypto.randomUUID()
   };
 }
-
 
 const SUPPORTED_MAPPED_PROVIDERS = ["openai", "anthropic", "gemini"];
 
@@ -1034,13 +1029,13 @@ router.post("/connections/:id/models", async (req, res) => {
 
       return name
         ? {
-            id: name,
-            name,
-            providerId: connection.id,
-            connectionId: connection.id,
-            protocol: connection.protocol,
-            enabled: true
-          }
+          id: name,
+          name,
+          providerId: connection.id,
+          connectionId: connection.id,
+          protocol: connection.protocol,
+          enabled: true
+        }
         : null;
     }).filter(Boolean).slice(0, 200);
 
@@ -1097,7 +1092,7 @@ router.put("/settings", async (req, res) => {
     const providerSources = {};
 
     if (incoming !== undefined &&
-        (!incoming || typeof incoming !== "object" || Array.isArray(incoming))) {
+      (!incoming || typeof incoming !== "object" || Array.isArray(incoming))) {
       return res.status(400).json({
         error: "Provider mappings must be an object.",
       });
@@ -1111,16 +1106,16 @@ router.put("/settings", async (req, res) => {
       const mapping = sourceSettings[provider];
 
       if (mapping === null || mapping === undefined ||
-          mapping.sourceId === "" || mapping.model === "") {
+        mapping.sourceId === "" || mapping.model === "") {
         continue;
       }
 
       if (!mapping ||
-          typeof mapping !== "object" ||
-          typeof mapping.sourceId !== "string" ||
-          typeof mapping.model !== "string" ||
-          !mapping.sourceId.trim() ||
-          !mapping.model.trim()) {
+        typeof mapping !== "object" ||
+        typeof mapping.sourceId !== "string" ||
+        typeof mapping.model !== "string" ||
+        !mapping.sourceId.trim() ||
+        !mapping.model.trim()) {
         return res.status(400).json({
           error: "Invalid " + provider + " gateway mapping.",
         });
@@ -1192,4 +1187,3 @@ router.post("/request", async (req, res) => {
 });
 
 export default router;
-

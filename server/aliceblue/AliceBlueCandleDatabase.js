@@ -1,109 +1,87 @@
-//======================================================
-// server/aliceblue/AliceBlueCandleDatabase.js
-//
 // Alice Blue Candle Cache SQLite Database
-//
 // Responsibilities:
-//
 //  1. Open the existing aliceblue-candle-cache.db
 //  2. Read candles for history requests
 //  3. Persist successful AliceBlue live candles
 //  4. Track cache freshness
 //  5. Provide tracked symbol/resolution keys
-//
 // IMPORTANT:
-//
 // This module intentionally reuses the existing migrated
 // SQLite candle database.
-//
 // It does NOT migrate, delete, or recreate legacy JSON
 // candle-cache files.
-//
 // AJ Institutional Terminal
-//======================================================
 
 import fs from "fs";
 import path from "path";
 import Database from "better-sqlite3";
 
-//======================================================
 // CONFIGURATION
-//======================================================
 
 const DATA_DIR =
-    path.resolve(
-        process.cwd(),
-        "server",
-        "aliceblue",
-        "data"
-    );
+  path.resolve(
+    process.cwd(),
+    "server",
+    "aliceblue",
+    "data"
+  );
 
 const DATABASE_FILE =
-    path.join(
-        DATA_DIR,
-        "aliceblue-candle-cache.db"
-    );
+  path.join(
+    DATA_DIR,
+    "aliceblue-candle-cache.db"
+  );
 
-//======================================================
 // DIRECTORY
-//======================================================
 
 function ensureDataDirectory() {
 
-    if (!fs.existsSync(DATA_DIR)) {
+  if (!fs.existsSync(DATA_DIR)) {
 
-        fs.mkdirSync(
-            DATA_DIR,
-            {
-                recursive: true
-            }
-        );
+    fs.mkdirSync(
+      DATA_DIR,
+      {
+        recursive: true
+      }
+    );
 
-    }
+  }
 
 }
 
-//======================================================
 // DATABASE
-//======================================================
 
 ensureDataDirectory();
 
 const database =
-    new Database(
-        DATABASE_FILE
-    );
+  new Database(
+    DATABASE_FILE
+  );
 
 database.pragma(
-    "journal_mode = WAL"
+  "journal_mode = WAL"
 );
 
 database.pragma(
-    "synchronous = NORMAL"
+  "synchronous = NORMAL"
 );
 
 database.pragma(
-    "busy_timeout = 5000"
+  "busy_timeout = 5000"
 );
 
 database.pragma(
-    "foreign_keys = ON"
+  "foreign_keys = ON"
 );
 
 database.pragma(
-    "temp_store = MEMORY"
+  "temp_store = MEMORY"
 );
 
-//======================================================
 // SCHEMA
-//======================================================
-//
 // Existing database already contains this table.
-//
 // CREATE IF NOT EXISTS is intentionally defensive.
 // It will NOT modify the existing table.
-//
-//======================================================
 
 database.exec(`
     CREATE TABLE IF NOT EXISTS candles (
@@ -172,12 +150,10 @@ database.exec(`
     )
 `);
 
-//======================================================
 // PREPARED STATEMENTS
-//======================================================
 
 const selectCandles =
-    database.prepare(`
+  database.prepare(`
         SELECT
             candle_time,
             open,
@@ -194,7 +170,7 @@ const selectCandles =
     `);
 
 const selectCandleCount =
-    database.prepare(`
+  database.prepare(`
         SELECT
             COUNT(*) AS count
         FROM candles
@@ -205,7 +181,7 @@ const selectCandleCount =
     `);
 
 const selectFreshness =
-    database.prepare(`
+  database.prepare(`
         SELECT
             COUNT(*) AS count,
             MAX(cached_at) AS cached_at
@@ -217,7 +193,7 @@ const selectFreshness =
     `);
 
 const selectTrackedKeys =
-    database.prepare(`
+  database.prepare(`
         SELECT
             exchange,
             token,
@@ -234,7 +210,7 @@ const selectTrackedKeys =
     `);
 
 const insertCandle =
-    database.prepare(`
+  database.prepare(`
         INSERT INTO candles (
             exchange,
             token,
@@ -293,427 +269,407 @@ const insertCandle =
                 excluded.updated_at
     `);
 
-//======================================================
 // SAVE TRANSACTION
-//======================================================
 
 const saveTransaction =
-    database.transaction(
-        ({
-            exchange,
-            token,
-            resolution,
-            candles,
-            cachedAt
-        }) => {
+  database.transaction(
+    ({
+      exchange,
+      token,
+      resolution,
+      candles,
+      cachedAt
+    }) => {
 
-            const now =
-                Date.now();
+      const now =
+        Date.now();
 
-            for (
-                const candle
-                of candles
-            ) {
+      for (
+        const candle
+        of candles
+      ) {
 
-                if (
-                    !candle ||
-                    !Number.isFinite(
-                        Number(candle.time)
-                    ) ||
-                    !Number.isFinite(
-                        Number(candle.open)
-                    ) ||
-                    !Number.isFinite(
-                        Number(candle.high)
-                    ) ||
-                    !Number.isFinite(
-                        Number(candle.low)
-                    ) ||
-                    !Number.isFinite(
-                        Number(candle.close)
-                    )
-                ) {
+        if (
+          !candle ||
+          !Number.isFinite(
+            Number(candle.time)
+          ) ||
+          !Number.isFinite(
+            Number(candle.open)
+          ) ||
+          !Number.isFinite(
+            Number(candle.high)
+          ) ||
+          !Number.isFinite(
+            Number(candle.low)
+          ) ||
+          !Number.isFinite(
+            Number(candle.close)
+          )
+        ) {
 
-                    continue;
-
-                }
-
-                insertCandle.run({
-
-                    exchange:
-                        String(
-                            exchange
-                        )
-                        .trim()
-                        .toUpperCase(),
-
-                    token:
-                        String(
-                            token
-                        )
-                        .trim(),
-
-                    resolution:
-                        String(
-                            resolution
-                        )
-                        .trim(),
-
-                    candle_time:
-                        Math.floor(
-                            Number(
-                                candle.time
-                            )
-                        ),
-
-                    open:
-                        Number(
-                            candle.open
-                        ),
-
-                    high:
-                        Number(
-                            candle.high
-                        ),
-
-                    low:
-                        Number(
-                            candle.low
-                        ),
-
-                    close:
-                        Number(
-                            candle.close
-                        ),
-
-                    volume:
-                        Number.isFinite(
-                            Number(
-                                candle.volume
-                            )
-                        )
-                            ? Number(
-                                candle.volume
-                            )
-                            : 0,
-
-                    cached_at:
-                        cachedAt ??
-                        new Date().toISOString(),
-
-                    created_at:
-                        now,
-
-                    updated_at:
-                        now
-
-                });
-
-            }
+          continue;
 
         }
-    );
 
-//======================================================
-// LOAD CANDLES
-//======================================================
+        insertCandle.run({
 
-export function loadCandles({
-    exchange,
-    token,
-    resolution
-}) {
+          exchange:
+            String(
+              exchange
+            )
+              .trim()
+              .toUpperCase(),
 
-    const rows =
-        selectCandles.all({
+          token:
+            String(
+              token
+            )
+              .trim(),
 
-            exchange:
-                String(
-                    exchange ?? ""
-                )
-                .trim()
-                .toUpperCase(),
+          resolution:
+            String(
+              resolution
+            )
+              .trim(),
 
-            token:
-                String(
-                    token ?? ""
-                )
-                .trim(),
+          candle_time:
+            Math.floor(
+              Number(
+                candle.time
+              )
+            ),
 
-            resolution:
-                String(
-                    resolution ?? ""
-                )
-                .trim()
+          open:
+            Number(
+              candle.open
+            ),
+
+          high:
+            Number(
+              candle.high
+            ),
+
+          low:
+            Number(
+              candle.low
+            ),
+
+          close:
+            Number(
+              candle.close
+            ),
+
+          volume:
+            Number.isFinite(
+              Number(
+                candle.volume
+              )
+            )
+              ? Number(
+                candle.volume
+              )
+              : 0,
+
+          cached_at:
+            cachedAt ??
+            new Date().toISOString(),
+
+          created_at:
+            now,
+
+          updated_at:
+            now
 
         });
 
-    return rows.map(
-        row => ({
+      }
 
-            time:
-                Number(
-                    row.candle_time
-                ),
+    }
+  );
 
-            open:
-                Number(
-                    row.open
-                ),
+// LOAD CANDLES
 
-            high:
-                Number(
-                    row.high
-                ),
+export function loadCandles({
+  exchange,
+  token,
+  resolution
+}) {
 
-            low:
-                Number(
-                    row.low
-                ),
+  const rows =
+    selectCandles.all({
 
-            close:
-                Number(
-                    row.close
-                ),
+      exchange:
+        String(
+          exchange ?? ""
+        )
+          .trim()
+          .toUpperCase(),
 
-            volume:
-                Number(
-                    row.volume ?? 0
-                )
+      token:
+        String(
+          token ?? ""
+        )
+          .trim(),
 
-        })
-    );
+      resolution:
+        String(
+          resolution ?? ""
+        )
+          .trim()
+
+    });
+
+  return rows.map(
+    row => ({
+
+      time:
+        Number(
+          row.candle_time
+        ),
+
+      open:
+        Number(
+          row.open
+        ),
+
+      high:
+        Number(
+          row.high
+        ),
+
+      low:
+        Number(
+          row.low
+        ),
+
+      close:
+        Number(
+          row.close
+        ),
+
+      volume:
+        Number(
+          row.volume ?? 0
+        )
+
+    })
+  );
 }
 
-//======================================================
 // SAVE CANDLES
-//======================================================
 
 export function saveCandles({
+  exchange,
+  token,
+  resolution,
+  candles,
+  cachedAt
+}) {
+
+  if (
+    !Array.isArray(candles) ||
+    candles.length === 0
+  ) {
+
+    return 0;
+
+  }
+
+  saveTransaction({
+
     exchange,
     token,
     resolution,
     candles,
     cachedAt
+
+  });
+
+  return candles.length;
+}
+
+// FRESHNESS
+
+export function getCandleFreshness({
+  exchange,
+  token,
+  resolution
 }) {
 
-    if (
-        !Array.isArray(candles) ||
-        candles.length === 0
-    ) {
+  const row =
+    selectFreshness.get({
 
-        return 0;
+      exchange:
+        String(
+          exchange ?? ""
+        )
+          .trim()
+          .toUpperCase(),
 
-    }
+      token:
+        String(
+          token ?? ""
+        )
+          .trim(),
 
-    saveTransaction({
-
-        exchange,
-        token,
-        resolution,
-        candles,
-        cachedAt
+      resolution:
+        String(
+          resolution ?? ""
+        )
+          .trim()
 
     });
 
-    return candles.length;
-}
+  const count =
+    Number(
+      row?.count ?? 0
+    );
 
-//======================================================
-// FRESHNESS
-//======================================================
+  const cachedAt =
+    row?.cached_at ??
+    null;
 
-export function getCandleFreshness({
-    exchange,
-    token,
-    resolution
-}) {
+  return {
 
-    const row =
-        selectFreshness.get({
+    hasCache:
+      count > 0,
 
-            exchange:
-                String(
-                    exchange ?? ""
-                )
-                .trim()
-                .toUpperCase(),
+    cachedAt,
 
-            token:
-                String(
-                    token ?? ""
-                )
-                .trim(),
+    ageMs:
+      cachedAt
+        ? Date.now() -
+        new Date(
+          cachedAt
+        ).getTime()
+        : null,
 
-            resolution:
-                String(
-                    resolution ?? ""
-                )
-                .trim()
+    count
 
-        });
-
-    const count =
-        Number(
-            row?.count ?? 0
-        );
-
-    const cachedAt =
-        row?.cached_at ??
-        null;
-
-    return {
-
-        hasCache:
-            count > 0,
-
-        cachedAt,
-
-        ageMs:
-            cachedAt
-                ? Date.now() -
-                    new Date(
-                        cachedAt
-                    ).getTime()
-                : null,
-
-        count
-
-    };
+  };
 
 }
 
-//======================================================
 // TRACKED KEYS
-//======================================================
 
 export function loadTrackedKeys() {
 
-    return selectTrackedKeys
-        .all()
-        .map(
-            row => ({
+  return selectTrackedKeys
+    .all()
+    .map(
+      row => ({
 
-                key:
-                    `${row.exchange}_${row.token}_${row.resolution}`,
+        key:
+          `${row.exchange}_${row.token}_${row.resolution}`,
 
-                exchange:
-                    row.exchange,
+        exchange:
+          row.exchange,
 
-                token:
-                    row.token,
+        token:
+          row.token,
 
-                resolution:
-                    row.resolution
+        resolution:
+          row.resolution
 
-            })
-        );
-
-}
-
-//======================================================
-// COUNT
-//======================================================
-
-export function getCandleCount({
-    exchange,
-    token,
-    resolution
-}) {
-
-    return Number(
-        selectCandleCount.get({
-
-            exchange:
-                String(
-                    exchange ?? ""
-                )
-                .trim()
-                .toUpperCase(),
-
-            token:
-                String(
-                    token ?? ""
-                )
-                .trim(),
-
-            resolution:
-                String(
-                    resolution ?? ""
-                )
-                .trim()
-
-        })?.count ??
-        0
+      })
     );
 
 }
 
-//======================================================
+// COUNT
+
+export function getCandleCount({
+  exchange,
+  token,
+  resolution
+}) {
+
+  return Number(
+    selectCandleCount.get({
+
+      exchange:
+        String(
+          exchange ?? ""
+        )
+          .trim()
+          .toUpperCase(),
+
+      token:
+        String(
+          token ?? ""
+        )
+          .trim(),
+
+      resolution:
+        String(
+          resolution ?? ""
+        )
+          .trim()
+
+    })?.count ??
+    0
+  );
+
+}
+
 // CLEAR CANDLES
-//======================================================
 
 export function clearCandles() {
 
-    const result =
-        database
-            .prepare(`
+  const result =
+    database
+      .prepare(`
                 DELETE FROM candles
             `)
-            .run();
+      .run();
 
-    return Number(
-        result?.changes ?? 0
-    );
+  return Number(
+    result?.changes ?? 0
+  );
 
 }
 
-//======================================================
 // DATABASE PATH
-//======================================================
 
 export function getDatabasePath() {
 
-    return DATABASE_FILE;
+  return DATABASE_FILE;
 
 }
 
-//======================================================
 // CLOSE
-//======================================================
 
 export function closeDatabase() {
 
-    if (
-        database.open
-    ) {
+  if (
+    database.open
+  ) {
 
-        database.close();
+    database.close();
 
-    }
+  }
 
 }
 
-//======================================================
 // DEFAULT
-//======================================================
 
 export default {
 
-    loadCandles,
+  loadCandles,
 
-    saveCandles,
+  saveCandles,
 
-    getCandleFreshness,
+  getCandleFreshness,
 
-    loadTrackedKeys,
+  loadTrackedKeys,
 
-    getCandleCount,
+  getCandleCount,
 
-    clearCandles,
+  clearCandles,
 
-    getDatabasePath,
+  getDatabasePath,
 
-    closeDatabase
+  closeDatabase
 
 };

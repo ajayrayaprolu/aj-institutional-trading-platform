@@ -1,7 +1,3 @@
-// File : server/brokerexecution/brokers/FyersExecutionAdapter.js
-//==========================================================
-// server/brokerexwecution/brokers/FyersExecutionAdapter.js
-//===========================================================
 import { getFullAccessToken, isLoggedIn } from "../../fyers/token.js";
 import { BrokerExecutionAdapter, BrokerAdapterError } from "../adapter-contract.js";
 import {
@@ -111,7 +107,7 @@ export class FyersExecutionAdapter extends BrokerExecutionAdapter {
     if (!response.ok) {
       const code = `BROKER_HTTP_${response.status}`;
       const unauthorized = response.status === 401 || response.status === 403;
-      // AJ_BROKER_REJECT_DETAIL_V1: for order submission keep the real 4xx status and the broker's own message
+      // for order submission keep the real 4xx status and the broker's own message
       let brokerMessage = "";
       if (resource === "order submission") {
         try {
@@ -153,22 +149,22 @@ export class FyersExecutionAdapter extends BrokerExecutionAdapter {
   }
 
   async getQuotes(symbols) {
-    const unique=[...new Set((Array.isArray(symbols)?symbols:[symbols]).map((v)=>String(v ?? "").trim()).filter(Boolean))];
-    if (!unique.length || unique.length>50 || unique.some((symbol)=>!symbol.includes(":"))) throw new BrokerAdapterError("FYERS quote lookup requires 1–50 broker-native symbols such as NSE:SBIN-EQ.", { broker:"fyers", resource:"quotes", code:"INVALID_QUOTE_SYMBOL", httpStatus:400 });
-    const payload=await this.request("quotes", `/data/quotes?symbols=${encodeURIComponent(unique.join(","))}`);
-    const result=new Map();
-    for(const row of (Array.isArray(payload?.d)?payload.d:[])) {
-      const symbol=String(row?.n ?? row?.v?.symbol ?? "").trim();
-      const price=Number(row?.v?.lp), rawTime=Number(row?.v?.tt);
-      const timestamp=Number.isFinite(rawTime) ? new Date(rawTime < 1e12 ? rawTime*1000 : rawTime).toISOString() : null;
-      if(String(row?.s ?? "").toLowerCase()==="ok" && Number.isFinite(price) && price>0 && timestamp) result.set(symbol.toUpperCase(),{price,timestamp,symbol,source:"FYERS_QUOTES_API"});
+    const unique = [...new Set((Array.isArray(symbols) ? symbols : [symbols]).map((v) => String(v ?? "").trim()).filter(Boolean))];
+    if (!unique.length || unique.length > 50 || unique.some((symbol) => !symbol.includes(":"))) throw new BrokerAdapterError("FYERS quote lookup requires 1–50 broker-native symbols such as NSE:SBIN-EQ.", { broker: "fyers", resource: "quotes", code: "INVALID_QUOTE_SYMBOL", httpStatus: 400 });
+    const payload = await this.request("quotes", `/data/quotes?symbols=${encodeURIComponent(unique.join(","))}`);
+    const result = new Map();
+    for (const row of (Array.isArray(payload?.d) ? payload.d : [])) {
+      const symbol = String(row?.n ?? row?.v?.symbol ?? "").trim();
+      const price = Number(row?.v?.lp), rawTime = Number(row?.v?.tt);
+      const timestamp = Number.isFinite(rawTime) ? new Date(rawTime < 1e12 ? rawTime * 1000 : rawTime).toISOString() : null;
+      if (String(row?.s ?? "").toLowerCase() === "ok" && Number.isFinite(price) && price > 0 && timestamp) result.set(symbol.toUpperCase(), { price, timestamp, symbol, source: "FYERS_QUOTES_API" });
     }
     return result;
   }
   async getQuote(symbol) {
-    const result=await this.getQuotes([symbol]);
-    const quote=result.get(String(symbol ?? "").trim().toUpperCase());
-    if(!quote) throw new BrokerAdapterError("FYERS quote did not contain a valid price and market timestamp.",{broker:"fyers",resource:"quotes",code:"INVALID_OR_STALE_QUOTE",httpStatus:502});
+    const result = await this.getQuotes([symbol]);
+    const quote = result.get(String(symbol ?? "").trim().toUpperCase());
+    if (!quote) throw new BrokerAdapterError("FYERS quote did not contain a valid price and market timestamp.", { broker: "fyers", resource: "quotes", code: "INVALID_OR_STALE_QUOTE", httpStatus: 502 });
     return quote;
   }
 
@@ -212,7 +208,7 @@ export class FyersExecutionAdapter extends BrokerExecutionAdapter {
     const typeMap = { LIMIT: 1, MARKET: 2, "SL-M": 3, SL: 4 };
     const productMap = { CNC: "CNC", MIS: "INTRADAY", NRML: "MARGIN", INTRADAY: "INTRADAY", MARGIN: "MARGIN", MTF: "MTF" };
     const payload = {
-      symbol: (() => { const native = String(order.brokerSymbol ?? order.symbol ?? "").trim(); const exchange = String(order.exchange ?? "").trim().toUpperCase(); const prefix = exchange === "BFO" ? "BSE" : exchange === "NFO" ? "NSE" : exchange; return /^(NSE|NFO|BSE|BFO|MCX):/i.test(native) || !prefix ? native : `${prefix}:${native}`; })() /* AJ_FYERS_SYMBOL_PREFIX_V1 */, qty: order.quantity,
+      symbol: (() => { const native = String(order.brokerSymbol ?? order.symbol ?? "").trim(); const exchange = String(order.exchange ?? "").trim().toUpperCase(); const prefix = exchange === "BFO" ? "BSE" : exchange === "NFO" ? "NSE" : exchange; return /^(NSE|NFO|BSE|BFO|MCX):/i.test(native) || !prefix ? native : `${prefix}:${native}`; })(), qty: order.quantity,
       type: typeMap[order.orderType], side: order.side === "BUY" ? 1 : -1,
       productType: productMap[order.product], validity: String(order.validity ?? "DAY").toUpperCase(),
       limitPrice: order.limitPrice ?? 0, stopPrice: order.triggerPrice ?? 0,
@@ -220,34 +216,34 @@ export class FyersExecutionAdapter extends BrokerExecutionAdapter {
       offlineOrder: false, isSliceOrder: false,
       orderTag: String(order.clientRequestId ?? "").slice(0, 20),
     };
-    if (!payload.symbol || !payload.type || !payload.productType) throw new BrokerAdapterError("Order fields cannot be mapped to the verified FYERS order schema.", { broker:"fyers", resource:"orders", code:"INVALID_FYERS_ORDER_MAPPING", httpStatus:400 });
-    const raw = await this.request("order submission", "/api/v3/orders/sync", { method:"POST", body:payload });
+    if (!payload.symbol || !payload.type || !payload.productType) throw new BrokerAdapterError("Order fields cannot be mapped to the verified FYERS order schema.", { broker: "fyers", resource: "orders", code: "INVALID_FYERS_ORDER_MAPPING", httpStatus: 400 });
+    const raw = await this.request("order submission", "/api/v3/orders/sync", { method: "POST", body: payload });
     const id = raw?.id ?? raw?.orderId ?? raw?.data?.id ?? raw?.data?.orderId;
-    const rejected = String(raw?.s ?? raw?.status ?? "ok").toLowerCase() === "error"; /* AJ_BROKER_REJECT_DETAIL_V1 */
-    if (!id || rejected) throw new BrokerAdapterError(rejected && raw?.message ? String(raw.message).replace(/\s+/g, " ").slice(0, 240) : "FYERS response did not confirm an order ID. Reconcile the order book before retrying.", { broker:"fyers", resource:"orders", code:String(raw?.code ?? "BROKER_ACK_MISSING_ORDER_ID"), httpStatus: rejected ? 422 : 502 });
-    return { brokerOrderId:String(id), orderId:String(id), status:"OPEN", rawStatus:raw?.s ?? raw?.status ?? null, raw };
+    const rejected = String(raw?.s ?? raw?.status ?? "ok").toLowerCase() === "error";
+    if (!id || rejected) throw new BrokerAdapterError(rejected && raw?.message ? String(raw.message).replace(/\s+/g, " ").slice(0, 240) : "FYERS response did not confirm an order ID. Reconcile the order book before retrying.", { broker: "fyers", resource: "orders", code: String(raw?.code ?? "BROKER_ACK_MISSING_ORDER_ID"), httpStatus: rejected ? 422 : 502 });
+    return { brokerOrderId: String(id), orderId: String(id), status: "OPEN", rawStatus: raw?.s ?? raw?.status ?? null, raw };
   }
 
   async cancelOrder(orderId) {
-    const raw = await this.request("order cancellation", "/api/v3/orders/sync", { method:"DELETE", body:{ id:String(orderId) } });
-    if (String(raw?.s ?? raw?.status ?? "ok").toLowerCase() === "error" || raw?.success === false) throw new BrokerAdapterError("FYERS rejected order cancellation.", { broker:"fyers", resource:"orders", code:String(raw?.code ?? "BROKER_CANCEL_REJECTED"), httpStatus:502 });
-    return { brokerOrderId:String(orderId), status:"CANCEL_PENDING", raw };
+    const raw = await this.request("order cancellation", "/api/v3/orders/sync", { method: "DELETE", body: { id: String(orderId) } });
+    if (String(raw?.s ?? raw?.status ?? "ok").toLowerCase() === "error" || raw?.success === false) throw new BrokerAdapterError("FYERS rejected order cancellation.", { broker: "fyers", resource: "orders", code: String(raw?.code ?? "BROKER_CANCEL_REJECTED"), httpStatus: 502 });
+    return { brokerOrderId: String(orderId), status: "CANCEL_PENDING", raw };
   }
 
   async modifyOrder(orderId, changes = {}) {
     const order = changes.order ?? changes;
     const typeMap = { LIMIT: 1, MARKET: 2, "SL-M": 3, SL: 4 };
-    const body = { id:String(orderId) };
+    const body = { id: String(orderId) };
     if (order.quantity !== undefined) body.qty = Number(order.quantity);
     if (order.orderType) body.type = typeMap[order.orderType];
     if (order.limitPrice !== undefined) body.limitPrice = Number(order.limitPrice);
     if (order.triggerPrice !== undefined) body.stopPrice = Number(order.triggerPrice);
     if (order.disclosedQuantity !== undefined) body.disclosedQty = Number(order.disclosedQuantity);
     if (order.validity !== undefined) body.validity = String(order.validity).toUpperCase();
-    if (order.product) body.productType = ({ CNC:"CNC", MIS:"INTRADAY", NRML:"MARGIN", INTRADAY:"INTRADAY", MARGIN:"MARGIN", MTF:"MTF" })[order.product];
-    const raw = await this.request("order modification", "/api/v3/orders/sync", { method:"PATCH", body });
-    if (String(raw?.s ?? raw?.status ?? "ok").toLowerCase() === "error" || raw?.success === false) throw new BrokerAdapterError("FYERS rejected order modification.", { broker:"fyers", resource:"orders", code:String(raw?.code ?? "BROKER_MODIFY_REJECTED"), httpStatus:502 });
-    return { brokerOrderId:String(orderId), status:"MODIFY_PENDING", raw };
+    if (order.product) body.productType = ({ CNC: "CNC", MIS: "INTRADAY", NRML: "MARGIN", INTRADAY: "INTRADAY", MARGIN: "MARGIN", MTF: "MTF" })[order.product];
+    const raw = await this.request("order modification", "/api/v3/orders/sync", { method: "PATCH", body });
+    if (String(raw?.s ?? raw?.status ?? "ok").toLowerCase() === "error" || raw?.success === false) throw new BrokerAdapterError("FYERS rejected order modification.", { broker: "fyers", resource: "orders", code: String(raw?.code ?? "BROKER_MODIFY_REJECTED"), httpStatus: 502 });
+    return { brokerOrderId: String(orderId), status: "MODIFY_PENDING", raw };
   }
 
 }

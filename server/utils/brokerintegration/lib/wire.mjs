@@ -70,7 +70,6 @@ export function buildPlan({ vfs, root, spec, tplDir, base, log }) {
   edit("src/components/ChartWindow.tsx", (t) => R.cloneFunction(t, "loadIndstocksHistory", sub), "history loader clone");
   for (const f of uFiles) edit(f, (t) => R.cloneIfBlocks(t, ref, id, sub), "if-block clone");
 
-  // server/index.js
   const idx = "server/index.js";
   let idxSub = sub;
   edit(idx, (t) => { const r = R.cloneImports(t, ref, id, sub, spec); if (r.aliases?.length) idxSub = (x) => r.aliases.reduce((a, n) => a.replace(new RegExp(`\\b${n}\\b(?!${spec.pascal})`, "g"), `${n}${spec.pascal}`), sub(x)); return r; }, "import clone");

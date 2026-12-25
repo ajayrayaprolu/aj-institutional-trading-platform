@@ -1,4 +1,3 @@
-// File : server/utils/po_cli_snapshot.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -34,8 +33,8 @@ try {
   const db = Object.values(st || {}).find((v) => v && typeof v.prepare === "function");
   if (db) {
     console.log("store db file:", db.name);
-    try { console.log("store size MB:", (fs.statSync(db.name).size / 1048576).toFixed(1)); } catch {}
-    try { console.log("journal_mode:", db.pragma("journal_mode", { simple: true })); } catch {}
+    try { console.log("store size MB:", (fs.statSync(db.name).size / 1048576).toFixed(1)); } catch { }
+    try { console.log("journal_mode:", db.pragma("journal_mode", { simple: true })); } catch { }
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
     for (const { name } of tables) {
       t0 = performance.now();

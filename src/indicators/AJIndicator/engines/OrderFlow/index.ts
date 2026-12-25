@@ -1,18 +1,14 @@
 /****************************************************************************************
- * File:
- * index.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/OrderFlow/index.ts
  *
  * Purpose:
- * Public exports for the AJ v2 OrderFlow engine.
+ * Public exports for the AJ Institutional OrderFlow engine.
  *
  * Responsibility:
  * Provides a single entry point for importing the OrderFlow engine,
  * input contracts, and result contracts throughout the AJ platform.
  *
- * AJ v2 Architecture
+ * AJ Institutional Architecture
  *
  * MarketStateEngine
  *          │
@@ -24,24 +20,18 @@
  *
  ****************************************************************************************/
 
-//======================================================
 // ENGINE
-//======================================================
 
 export { OrderFlowEngine } from "./OrderFlowEngine";
 
-//======================================================
 // TYPES
-//======================================================
 
 export type {
-    OrderFlowInput
+  OrderFlowInput
 } from "./OrderFlowTypes";
 
-//======================================================
 // RESULT
-//======================================================
 
 export type {
-    OrderFlowResult
+  OrderFlowResult
 } from "./OrderFlowResult";

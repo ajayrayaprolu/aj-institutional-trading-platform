@@ -1,20 +1,15 @@
 #!/usr/bin/env node
-// File : server/utils/brokerintegration/newbrokerintegration.mjs
-//
 // End-to-end broker integration orchestrator for AJ Institutional AlgoHomes.
-//
 //   node server\utils\brokerintegration\newbrokerintegration.mjs plan <broker>       dry run: shows every file it would create/edit, writes nothing
 //   node server\utils\brokerintegration\newbrokerintegration.mjs apply <broker>      asks for inputs -> backup -> create /server/<broker>/* -> wire /server + /src
 //                                                                                    -> verify (syntax, imports, tsc, npm run build). Any new problem = automatic rollback
 //   node server\utils\brokerintegration\newbrokerintegration.mjs rollback <broker> [tag]   restore the latest (or the given) backup
 //   node server\utils\brokerintegration\newbrokerintegration.mjs test <broker>          live READ-ONLY end-to-end test against your running server (status, login, symbols, candles, options, live ticks, funds)
 //   node server\utils\brokerintegration\newbrokerintegration.mjs list               installed brokers, brokers available in brokersconfig, backups
-//
 // Fixed locations (no options):
 //   project root  = the folder that contains /server and /src (found from this script's location)
 //   configs       = server\utils\brokerintegration\brokersconfig\<broker>\   (extracted broker.zip)
 //   backups       = <root>\.broker-integration-backups\<broker>\<tag>\
-//
 // New files use the SAME names as server/indstocks/ and server/fyers/ (<Name>Feed.js, <Name>ContractDatabase.js,
 // <Name>CandleDatabase.js, token.js, websocket.js, history.js, symbolMaster.js, optionsRoute.js, equitySearchRoute.js,
 // data/), plus server/brokerexecution/brokers/<Name>ExecutionAdapter.js, <id>OrderMapping.js and oiProfile/<id>Oi.js.
@@ -237,7 +232,7 @@ async function main() {
     hr(`Plan for ${spec.label} (${log.filter((l) => l.kind === "create").length} created, ${log.filter((l) => l.kind === "edit").length} edits)`);
     for (const l of log.filter((x) => x.kind !== "noop")) console.log(`  ${l.kind.padEnd(7)} ${l.file}  - ${l.detail}`);
     const noops = log.filter((l) => l.kind === "noop").length;
-    
+
     console.log(`\n  ${changed.length} file(s) total. Installed after this run: ${[...installed, id].join(", ")} (${installed.length + 1}/${MAX_BROKERS}).`);
     if (command === "plan") { console.log("\nDry run - nothing was written."); return; }
     if (!(await confirm(rl, "\nBack up the files above and apply?", true))) { console.log("Cancelled."); return; }

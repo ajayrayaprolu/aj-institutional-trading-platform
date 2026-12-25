@@ -1,11 +1,4 @@
-//======================================
-// src/components/ChartStyleSelector.tsx
-//=======================================
-
-//======================================
-// src/components/ChartStyleSelector.tsx
-// AJ v2 - Chart Style Selector
-//======================================
+// AJ Institutional - Chart Style Selector
 
 import {
   useEffect,
@@ -13,9 +6,7 @@ import {
   useState
 } from "react";
 
-//======================================
 // CHART STYLE TYPE
-//======================================
 
 export type ChartStyle =
 
@@ -34,9 +25,7 @@ export type ChartStyle =
 
   | "step-line";
 
-//======================================
 // CATALOG
-//======================================
 
 interface ChartStyleItem {
   value: ChartStyle;
@@ -48,67 +37,65 @@ interface ChartStyleItem {
 const CHART_STYLES:
   ChartStyleItem[] = [
 
-  {
-    value: "bars",
-    label: "Bars",
-    description: "OHLC bars",
-    icon: "│"
-  },
+    {
+      value: "bars",
+      label: "Bars",
+      description: "OHLC bars",
+      icon: "│"
+    },
 
-  {
-    value: "candles",
-    label: "Candles",
-    description: "Standard candlesticks",
-    icon: "▮"
-  },
+    {
+      value: "candles",
+      label: "Candles",
+      description: "Standard candlesticks",
+      icon: "▮"
+    },
 
-  {
-    value: "hollow-candles",
-    label: "Hollow Candles",
-    description: "Hollow candlesticks",
-    icon: "▯"
-  },
+    {
+      value: "hollow-candles",
+      label: "Hollow Candles",
+      description: "Hollow candlesticks",
+      icon: "▯"
+    },
 
-  {
-    value: "line",
-    label: "Line",
-    description: "Closing price line",
-    icon: "╱"
-  },
+    {
+      value: "line",
+      label: "Line",
+      description: "Closing price line",
+      icon: "╱"
+    },
 
-  {
-    value: "line-with-markers",
-    label: "Line with Markers",
-    description: "Closing price line with point markers",
-    icon: "⦿"
-  },
+    {
+      value: "line-with-markers",
+      label: "Line with Markers",
+      description: "Closing price line with point markers",
+      icon: "⦿"
+    },
 
-  {
-    value: "step-line",
-    label: "Step Line",
-    description: "Closing price shown as steps",
-    icon: "⌜"
-  },
+    {
+      value: "step-line",
+      label: "Step Line",
+      description: "Closing price shown as steps",
+      icon: "⌜"
+    },
 
-  {
-    value: "area",
-    label: "Area",
-    description: "Filled price area",
-    icon: "◢"
-  },
+    {
+      value: "area",
+      label: "Area",
+      description: "Filled price area",
+      icon: "◢"
+    },
 
-  {
-    value: "baseline",
-    label: "Baseline",
-    description: "Price relative to baseline",
-    icon: "═"
-  },
+    {
+      value: "baseline",
+      label: "Baseline",
+      description: "Price relative to baseline",
+      icon: "═"
+    },
 
-];
+  ];
 
-//======================================
 // PROPS
-//======================================
 
 interface Props {
   value: ChartStyle;
@@ -122,9 +109,7 @@ interface Props {
 
 }
 
-//======================================
 // COMPONENT
-//======================================
 
 export default function ChartStyleSelector({
   value,
@@ -155,9 +140,7 @@ export default function ChartStyleSelector({
         style.value === "candles"
     )!;
 
-  //====================================
   // CLOSE OUTSIDE
-  //====================================
 
   useEffect(() => {
 
@@ -194,9 +177,7 @@ export default function ChartStyleSelector({
 
   }, []);
 
-  //====================================
   // SELECT
-  //====================================
 
   function selectStyle(
     style: ChartStyle
@@ -207,9 +188,7 @@ export default function ChartStyleSelector({
 
   }
 
-  //====================================
   // RENDER
-  //====================================
 
   return (
 
@@ -274,7 +253,7 @@ export default function ChartStyleSelector({
               width: compact ? 20 : 18,
               textAlign: "center",
               color: iconColor ?? "var(--text-secondary)",
-            fontSize: compact ? 19 : 15
+              fontSize: compact ? 19 : 15
             }}
           >
             {compact ? (

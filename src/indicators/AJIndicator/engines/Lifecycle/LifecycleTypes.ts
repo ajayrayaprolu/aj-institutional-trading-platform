@@ -1,18 +1,13 @@
 /****************************************************************************************
- * File:
- * LifecycleTypes.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Lifecycle/LifecycleTypes.ts
  *
  * Purpose:
- * Canonical lifecycle contracts for the AJ v2 institutional trading engine.
+ * Canonical lifecycle contracts for the AJ Institutional trading engine.
  *
  * This file defines the shared lifecycle contracts consumed by the
  * Lifecycle Engine and downstream execution components.
  *
  * Responsibilities:
- * -----------------
  * • Define lifecycle transition contracts
  * • Define lifecycle diagnostics contracts
  * • Define lifecycle state contracts
@@ -43,53 +38,39 @@
 import type { EngineState } from "../../core/EngineState";
 import type { LifecycleTransitionReason } from "./LifecycleState";
 
-//======================================================
 // LIFECYCLE TRANSITION
-//======================================================
 
 export interface LifecycleTransition {
 
-    //--------------------------------------------------
-    // STATE TRANSITION
-    //--------------------------------------------------
+  // STATE TRANSITION
 
-    from: EngineState;
+  from: EngineState;
 
-    to: EngineState;
+  to: EngineState;
 
-    //--------------------------------------------------
-    // REASON
-    //--------------------------------------------------
+  // REASON
 
-    reason: LifecycleTransitionReason;
+  reason: LifecycleTransitionReason;
 
 }
 
-//======================================================
 // LIFECYCLE DIAGNOSTICS
-//======================================================
 
 export interface LifecycleDiagnostics {
 
-    //--------------------------------------------------
-    // TRANSITION
-    //--------------------------------------------------
+  // TRANSITION
 
-    transitionReason: LifecycleTransitionReason;
-    transitionExecuted: boolean;
+  transitionReason: LifecycleTransitionReason;
+  transitionExecuted: boolean;
 
-    //--------------------------------------------------
-    // STATES
-    //--------------------------------------------------
+  // STATES
 
-    previousState: EngineState;
-    nextState: EngineState;
+  previousState: EngineState;
+  nextState: EngineState;
 
 }
 
-//======================================================
 // EXECUTION LIFECYCLE
-//======================================================
 
 /**
  * Canonical lifecycle state shared between the
@@ -97,41 +78,31 @@ export interface LifecycleDiagnostics {
  */
 export interface ExecutionLifecycle {
 
-    //--------------------------------------------------
-    // STATE
-    //--------------------------------------------------
+  // STATE
 
-    currentState: EngineState;
-    nextState: EngineState;
+  currentState: EngineState;
+  nextState: EngineState;
 
-    //--------------------------------------------------
-    // TIME
-    //--------------------------------------------------
+  // TIME
 
-    barsInTrade: number;
-    maxHoldingBars: number;
-    tradeAge: number;
+  barsInTrade: number;
+  maxHoldingBars: number;
+  tradeAge: number;
 
-    //--------------------------------------------------
-    // STATUS
-    //--------------------------------------------------
+  // STATUS
 
-    canEnter: boolean;
-    inPosition: boolean;
-    positionClosed: boolean;
-    breakEvenActive: boolean;
-    trailingActive: boolean;
+  canEnter: boolean;
+  inPosition: boolean;
+  positionClosed: boolean;
+  breakEvenActive: boolean;
+  trailingActive: boolean;
 
-	//--------------------------------------------------
-	// RE-ENTRY
-	//--------------------------------------------------
-	
-	reEntryEligible: boolean;
-	reEntryCount: number;
-	remainingAttempts: number;
-	barsSinceExit: number;
+  // RE-ENTRY
+
+  reEntryEligible: boolean;
+  reEntryCount: number;
+  remainingAttempts: number;
+  barsSinceExit: number;
 }
 
-//======================================================
 // END OF FILE
-//======================================================

@@ -1,8 +1,7 @@
-// File : src/components/settings/VWAPSettings.tsx
 import { useSyncExternalStore } from "react";
 import { IndicatorSettingsStore } from "../../store/IndicatorSettingsStore";
 
-interface Props { onClose: () => void }
+interface Props { onClose: () => void; }
 
 const field: React.CSSProperties = {
   width: 88,

@@ -1,6 +1,5 @@
-// File : src/scanner/rules/BOSRule.ts
 import type { Candle }
-from "../../types/Candle";
+  from "../../types/Candle";
 
 export function BOSRule(
   candles: Candle[]
@@ -14,7 +13,7 @@ export function BOSRule(
 
   const last =
     candles[
-      candles.length - 1
+    candles.length - 1
     ];
 
   const previousHigh =

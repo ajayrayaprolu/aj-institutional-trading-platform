@@ -1,350 +1,287 @@
 ﻿/****************************************************************************************
- * File:
- * ExecutionAuthorityTypes.ts
- *
- * Path:
- * src/indicators/AJIndicator/engines/Authority/ExecutionAuthorityTypes.ts
- *
- * Purpose:
- * Canonical input contract for the AJ v2 Institutional Execution Authority.
- *
- * Responsibilities:
- * -----------------
- * • Defines every input consumed by the Execution Authority.
- * • Aggregates outputs from Confidence, Risk Qualification,
- * • Trend, Momentum, Market Structure, Volatility,
- * • Multi-Timeframe and Runtime.
- *
- * This file contains contracts only.
- * No calculations belong here.
- *
- * AJ Architecture
- *
- * Confidence
- * Risk Qualification
- * Trend
- * Momentum
- * Market Structure
- * Volatility
- * Multi-Timeframe
- *      │
- *      ▼
- *  Execution Authority
- ****************************************************************************************/
+*
+*
+* Purpose:
+* Canonical input contract for the AJ Institutional Institutional Execution Authority.
+*
+* Responsibilities:
+* • Defines every input consumed by the Execution Authority.
+* • Aggregates outputs from Confidence, Risk Qualification,
+* • Trend, Momentum, Market Structure, Volatility,
+* • Multi-Timeframe and Runtime.
+*
+* This file contains contracts only.
+* No calculations belong here.
+*
+* AJ Architecture
+*
+* Confidence
+* Risk Qualification
+* Trend
+* Momentum
+* Market Structure
+* Volatility
+* Multi-Timeframe
+*      │
+*      ▼
+*  Execution Authority
+****************************************************************************************/
 
 import type {
 
-    ConfidenceResult
+  ConfidenceResult
 
 } from "../Confidence/ConfidenceResult";
 
-//======================================================
 // TREND
-//======================================================
 
 export interface AuthorityTrend {
 
-    direction:number;
+  direction: number;
 
-    strength:number;
+  strength: number;
 
-    quality?:number;
+  quality?: number;
 
 }
 
-//======================================================
 // MOMENTUM
-//======================================================
 
 export interface AuthorityMomentum {
 
-    direction:number;
+  direction: number;
 
-    strength:number;
+  strength: number;
 
-    impulseStrength?:number;
+  impulseStrength?: number;
 
-    breakoutStrength?:number;
+  breakoutStrength?: number;
 
 }
 
-//======================================================
 // MARKET STRUCTURE
-//======================================================
 
 export interface AuthorityMarketStructure {
 
-    bosDirection:number;
+  bosDirection: number;
 
-    chochDirection:number;
+  chochDirection: number;
 
-    orderBlockAligned:boolean;
+  orderBlockAligned: boolean;
 
-    fvgAligned:boolean;
+  fvgAligned: boolean;
 
-    liquiditySweepConfirmed:boolean;
+  liquiditySweepConfirmed: boolean;
 
-    structureQuality?:number;
+  structureQuality?: number;
 
 }
 
-//======================================================
 // VOLATILITY
-//======================================================
 
 export interface AuthorityVolatility {
 
-    acceptable:boolean;
+  acceptable: boolean;
 
-    atrQuality?:number;
+  atrQuality?: number;
 
-    regime?:
+  regime?:
 
-        | "TRENDING"
+  | "TRENDING"
 
-        | "RANGING"
+  | "RANGING"
 
-        | "CHOPPY"
+  | "CHOPPY"
 
-        | "VOLATILE";
+  | "VOLATILE";
 
 }
 
-//======================================================
 // MULTI-TIMEFRAME
-//======================================================
 
 export interface AuthorityMultiTimeframe {
 
-    aligned:boolean;
+  aligned: boolean;
 
-    alignment:number;
+  alignment: number;
 
-    dominantAligned:boolean;
+  dominantAligned: boolean;
 
-    higherTrendConfirmed:boolean;
+  higherTrendConfirmed: boolean;
 
-    institutionalAlignment:number;
+  institutionalAlignment: number;
 
 }
 
-//======================================================
 // RISK QUALIFICATION
-//======================================================
 
 export interface AuthorityRiskQualification {
 
-    //--------------------------------------------------
-    // Compatibility Producer
-    //--------------------------------------------------
+  // Compatibility Producer
 
-    tradeAllowed: boolean;
+  tradeAllowed: boolean;
 
-    riskScore: number;
+  riskScore: number;
 
-    //--------------------------------------------------
-    // Canonical Consumer
-    //--------------------------------------------------
+  // Canonical Consumer
 
-    approved?: boolean;
+  approved?: boolean;
 
-    decision?: string;
+  decision?: string;
 
-    qualificationScore?: number;
+  qualificationScore?: number;
 
-    rejectionReasons?: string[];
+  rejectionReasons?: string[];
 
 }
 
-//======================================================
 // ORDER FLOW
-//======================================================
 
 export interface AuthorityOrderFlow {
 
-    direction: number;
+  direction: number;
 
-    strength: number;
+  strength: number;
 
-    cvdConfirmed: boolean;
+  cvdConfirmed: boolean;
 
-    volumeStrength: number;
+  volumeStrength: number;
 
-    quality?: number;
+  quality?: number;
 
-    //--------------------------------------------------
-    // Compatibility
-    //--------------------------------------------------
+  // Compatibility
 
-    confirmed?: boolean;
+  confirmed?: boolean;
 
-    bullish?: boolean;
+  bullish?: boolean;
 
-    bearish?: boolean;
+  bearish?: boolean;
 
-    confidence?: number;
+  confidence?: number;
 
 }
 
-//======================================================
 // LIQUIDITY
-//======================================================
 
 export interface AuthorityLiquidity {
 
-    sweepConfirmed: boolean;
+  sweepConfirmed: boolean;
 
-    stopHunt: boolean;
+  stopHunt: boolean;
 
-    strength: number;
+  strength: number;
 
-    retailTrap: boolean;
+  retailTrap: boolean;
 
-    //--------------------------------------------------
-    // Compatibility
-    //--------------------------------------------------
+  // Compatibility
 
-    confirmed?: boolean;
+  confirmed?: boolean;
 
-    confidence?: number;
+  confidence?: number;
 
 }
 
-//======================================================
 // EXECUTION AUTHORITY INPUT
-//======================================================
 
 export interface ExecutionAuthorityInputs {
 
-    //--------------------------------------------------
-    // TRADE
-    //--------------------------------------------------
+  // TRADE
 
-    tradeDirection:number;
-	
-    //--------------------------------------------------
-    // CALCULATION MODE
-    //--------------------------------------------------
+  tradeDirection: number;
 
-    tradeEngineMode?:
-        "SCORE" |
-        "AI" |
-        "AI_SMC";
+  // CALCULATION MODE
 
-    requestedTradeEngineMode?: string;
+  tradeEngineMode?:
+  "SCORE" |
+  "AI" |
+  "AI_SMC";
 
-    effectiveCalculationMode?: string;
+  requestedTradeEngineMode?: string;
 
-    intelligentModeEnabled?: boolean;
+  effectiveCalculationMode?: string;
 
-    //--------------------------------------------------
-    // MODE CORE READINESS
-    //--------------------------------------------------
+  intelligentModeEnabled?: boolean;
 
-    aiCorePass?: boolean;
+  // MODE CORE READINESS
 
-    smcCorePass?: boolean;
+  aiCorePass?: boolean;
 
-    //--------------------------------------------------
-    // ADVANCED CRYPTO
-    //--------------------------------------------------
+  smcCorePass?: boolean;
 
-    advancedCryptoEnabled?: boolean;
+  // ADVANCED CRYPTO
 
-    advancedCryptoApplicable?: boolean;
+  advancedCryptoEnabled?: boolean;
 
-    advancedCryptoReady?: boolean;
+  advancedCryptoApplicable?: boolean;
 
-    //--------------------------------------------------
-    // CONFIDENCE
-    //--------------------------------------------------
+  advancedCryptoReady?: boolean;
 
-    confidence?: ConfidenceResult;
+  // CONFIDENCE
 
-    //--------------------------------------------------
-    // TREND
-    //--------------------------------------------------
+  confidence?: ConfidenceResult;
 
-    trend:AuthorityTrend;
+  // TREND
 
-    //--------------------------------------------------
-    // MOMENTUM
-    //--------------------------------------------------
+  trend: AuthorityTrend;
 
-    momentum:AuthorityMomentum;
+  // MOMENTUM
 
-	//--------------------------------------------------
-	// MARKET STRUCTURE
-	//--------------------------------------------------
-	
-	marketStructure:AuthorityMarketStructure;
-	
-	//--------------------------------------------------
-	// ORDER FLOW
-	//--------------------------------------------------
-	
-	orderFlow:AuthorityOrderFlow;
-	
-	//--------------------------------------------------
-	// LIQUIDITY
-	//--------------------------------------------------
-	
-	liquidity:AuthorityLiquidity;
+  momentum: AuthorityMomentum;
 
-    //--------------------------------------------------
-    // VOLATILITY
-    //--------------------------------------------------
+  // MARKET STRUCTURE
 
-    volatility:AuthorityVolatility;
+  marketStructure: AuthorityMarketStructure;
 
-    //--------------------------------------------------
-    // MULTI-TIMEFRAME
-    //--------------------------------------------------
+  // ORDER FLOW
 
-    multiTimeframe:AuthorityMultiTimeframe;
+  orderFlow: AuthorityOrderFlow;
 
-    //--------------------------------------------------
-    // RISK QUALIFICATION
-    //--------------------------------------------------
+  // LIQUIDITY
 
-    riskQualification:AuthorityRiskQualification;
+  liquidity: AuthorityLiquidity;
 
-    //--------------------------------------------------
-    // EXECUTION
-    //--------------------------------------------------
+  // VOLATILITY
 
-	executionReady?: boolean;
-	
-	tradeAlreadyRunning?: boolean;
+  volatility: AuthorityVolatility;
 
-    //--------------------------------------------------
-    // SESSION
-    //--------------------------------------------------
+  // MULTI-TIMEFRAME
 
-    sessionAllowed?: boolean;
+  multiTimeframe: AuthorityMultiTimeframe;
 
-    marketState?:
+  // RISK QUALIFICATION
 
-        | "PRE_MARKET"
+  riskQualification: AuthorityRiskQualification;
 
-        | "OPEN"
+  // EXECUTION
 
-        | "HALTED"
+  executionReady?: boolean;
 
-        | "CLOSED"
+  tradeAlreadyRunning?: boolean;
 
-        | "AFTER_HOURS";
+  // SESSION
 
-    //--------------------------------------------------
-    // OPTIONAL RUNTIME
-    //--------------------------------------------------
+  sessionAllowed?: boolean;
 
-    symbol?:string;
+  marketState?:
 
-    timeframe?:string;
+  | "PRE_MARKET"
 
-    chartId?:string;
+  | "OPEN"
 
-    timestamp?:number;
+  | "HALTED"
+
+  | "CLOSED"
+
+  | "AFTER_HOURS";
+
+  // OPTIONAL RUNTIME
+
+  symbol?: string;
+
+  timeframe?: string;
+
+  chartId?: string;
+
+  timestamp?: number;
 
 }

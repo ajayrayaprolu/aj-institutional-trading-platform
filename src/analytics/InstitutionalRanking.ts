@@ -1,17 +1,13 @@
-//=============================================
-// File : src\analytics\InstitutionalRanking.ts
-//=============================================
-
 export interface InstitutionalRank {
 
   score: number;
 
   grade:
-    | "A+"
-    | "A"
-    | "B"
-    | "C"
-    | "D";
+  | "A+"
+  | "A"
+  | "B"
+  | "C"
+  | "D";
 }
 
 export class InstitutionalRanking {

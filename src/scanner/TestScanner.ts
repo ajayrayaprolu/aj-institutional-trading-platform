@@ -1,9 +1,5 @@
-//==============================
-// src/scanner/TestScanner.ts
-//=================================
-import {ScannerEngine} from "./ScannerEngine";
+import { ScannerEngine } from "./ScannerEngine";
 import { AJLoggingGate } from "@/indicators/AJIndicator/debug/AJLoggingGate";
-//======================================================
 
 async function test() {
 

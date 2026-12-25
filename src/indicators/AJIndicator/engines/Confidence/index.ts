@@ -1,15 +1,10 @@
 /****************************************************************************************
- * File:
- * index.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Confidence/index.ts
  *
  * Purpose:
- * Public barrel exports for the AJ v2 Institutional Confidence subsystem.
+ * Public barrel exports for the AJ Institutional Institutional Confidence subsystem.
  *
  * Responsibilities:
- * -----------------
  * • Exposes the Confidence Engine.
  * • Exposes Confidence contracts.
  * • Exposes Evidence contracts.
@@ -45,28 +40,20 @@
  * Execution
  ****************************************************************************************/
 
-//======================================================
 // CONFIDENCE ENGINE
-//======================================================
 
 export * from "./ConfidenceEngine";
 
-//======================================================
 // CONFIDENCE CONTRACTS
-//======================================================
 
 export * from "./ConfidenceTypes";
 
 export * from "./ConfidenceResult";
 
-//======================================================
 // EVIDENCE
-//======================================================
 
 export * from "./ConfidenceEvidence";
 
-//======================================================
 // FACTORS
-//======================================================
 
 export * from "./ConfidenceFactors";

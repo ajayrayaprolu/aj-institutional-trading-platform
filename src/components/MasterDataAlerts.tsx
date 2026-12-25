@@ -1,8 +1,4 @@
-//==================================================
-// src/components/MasterDataAlerts.tsx        AJ_MASTER_DATA_ALERT_V2
-//==================================================
 // Broker master-contract update alerts for the shared master header.
-//
 //  - One shared store polls GET /api/master-data-alerts (every 60 s and on
 //    window focus) no matter how many components use it.
 //  - MasterDataAlertToasts : ONE-TIME popup per update, green like the
@@ -12,15 +8,12 @@
 //    is UNREAD until the user presses "Mark as read" (or the dropdown's
 //    "Mark all read").
 //  - Nothing is shown on the broker connection cards.
-//==================================================
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, X } from "lucide-react";
 
-//--------------------------------------------------
 // Types
-//--------------------------------------------------
 
 export type MasterDataAlert = {
   id: string;
@@ -40,9 +33,7 @@ type StoreState = {
   loaded: boolean;
 };
 
-//--------------------------------------------------
 // IST formatting helper (pure)
-//--------------------------------------------------
 
 const IST = "Asia/Kolkata";
 
@@ -67,9 +58,7 @@ function describeCount(alert: MasterDataAlert): string | null {
   return null;
 }
 
-//--------------------------------------------------
 // Shared store
-//--------------------------------------------------
 
 const ENDPOINT = "/api/master-data-alerts";
 const POLL_MS = 60_000;
@@ -141,7 +130,7 @@ async function poll() {
     if (!response.ok) return; // signed out / temporary error: keep what we have
 
     const data: unknown = await response.json();
-    const payload = data as { success?: unknown; alerts?: unknown };
+    const payload = data as { success?: unknown; alerts?: unknown; };
     if (payload?.success !== true || !Array.isArray(payload.alerts)) return;
 
     const alerts = payload.alerts.filter(isAlert);
@@ -235,9 +224,7 @@ function dismissToast(id: string) {
   emit();
 }
 
-//--------------------------------------------------
 // Hook
-//--------------------------------------------------
 
 function brokerKey(brokerIds?: readonly string[]): string {
   return brokerIds ? brokerIds.join(",") : "*";
@@ -266,11 +253,9 @@ export function useMasterDataAlerts(brokerIds?: readonly string[]) {
   }, [snapshot, key]);
 }
 
-//--------------------------------------------------
 // Bell dropdown section
-//--------------------------------------------------
 
-export function MasterDataAlertSection({ alerts }: { alerts: MasterDataAlert[] }) {
+export function MasterDataAlertSection({ alerts }: { alerts: MasterDataAlert[]; }) {
   const { read } = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   if (alerts.length === 0) return null;
 
@@ -344,11 +329,9 @@ export function MasterDataAlertSection({ alerts }: { alerts: MasterDataAlert[] }
   );
 }
 
-//--------------------------------------------------
 // One-time popup (green, like "Login successful")
-//--------------------------------------------------
 
-function MasterDataToast({ item, onOpen }: { item: MasterDataAlert; onOpen?: () => void }) {
+function MasterDataToast({ item, onOpen }: { item: MasterDataAlert; onOpen?: () => void; }) {
   const id = item.id;
 
   useEffect(() => {
@@ -362,9 +345,9 @@ function MasterDataToast({ item, onOpen }: { item: MasterDataAlert; onOpen?: () 
       onClick={
         onOpen
           ? () => {
-              dismissToast(id);
-              onOpen();
-            }
+            dismissToast(id);
+            onOpen();
+          }
           : undefined
       }
       title={onOpen ? "Click to view in notifications" : undefined}
@@ -388,7 +371,7 @@ function MasterDataToast({ item, onOpen }: { item: MasterDataAlert; onOpen?: () 
       <button
         type="button"
         aria-label="Dismiss"
-        onClick={(event: { stopPropagation: () => void }) => {
+        onClick={(event: { stopPropagation: () => void; }) => {
           event.stopPropagation();
           dismissToast(id);
         }}
@@ -452,4 +435,3 @@ export function MasterDataAlertToasts({
     document.body
   );
 }
-

@@ -1,10 +1,7 @@
-//===================================
-// File : src/strategyBacktest/EquityCurve.ts
-//===================================
 import type {
   Trade
 }
-from "./Trade";
+  from "./Trade";
 
 export class EquityCurve {
 

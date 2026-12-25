@@ -1,6 +1,3 @@
-//==========================================================
-// File :src\services\AIProviders\adapters\CustomAIAdapter.ts
-//===========================================================
 import { BaseAIAdapter } from "./BaseAIAdapter";
 import type { AIProtocol } from "../types/aiProtocoltypes";
 

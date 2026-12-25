@@ -1,16 +1,11 @@
 /****************************************************************************************
- * File:
- * OptionScoreEngine.ts
  *
- * Path:
- * src/indicators/AJIndicator/options/OptionScoreEngine.ts
  *
- * AJ v2 - Institutional Option Qualification Engine
+ * AJ Institutional - Institutional Option Qualification Engine
  *
  * Purpose
- * -------
  * OptionScoreEngine is the canonical institutional option qualification
- * engine within the AJ v2 trading framework.
+ * engine within the AJ Institutional trading framework.
  *
  * The engine evaluates whether an option contract satisfies institutional
  * quality requirements by combining market trend, Smart Money structure,
@@ -23,7 +18,6 @@
  * contract is suitable for institutional trading.
  *
  * Responsibilities
- * ----------------
  * • Evaluate institutional trend quality.
  * • Evaluate Smart Money structure quality.
  * • Evaluate order flow participation.
@@ -36,7 +30,6 @@
  * • Return immutable OptionScoreResult.
  *
  * Functional Areas
- * ----------------
  *
  * Trend Qualification
  * • EMA alignment.
@@ -76,7 +69,6 @@
  * • Institutional readiness.
  *
  * Inputs
- * ------
  * OptionScoreEngine consumes:
  *
  * • Trend state
@@ -95,7 +87,6 @@
  * • AI confidence
  *
  * Outputs
- * -------
  * OptionScoreResult provides:
  *
  * Qualification Score
@@ -115,7 +106,6 @@
  * • ready
  *
  * Upstream Dependencies
- * ---------------------
  * OptionScoreEngine consumes outputs from:
  *
  * • Trend Engine
@@ -126,7 +116,6 @@
  * • Option Market Data
  *
  * Downstream Consumers
- * --------------------
  * OptionScoreResult is consumed by:
  *
  * • OptionValidationEngine
@@ -136,7 +125,6 @@
  * • Option Analytics
  *
  * Design Principles
- * -----------------
  * • Single Responsibility Principle.
  * • Deterministic scoring model.
  * • Immutable output.
@@ -151,7 +139,7 @@
  * • No re-entry management.
  * • Backward-compatible calculate() entry point.
  *
- * AJ v2 Pipeline
+ * AJ Institutional Pipeline
  *
  * Market Structure
  *        │
@@ -177,7 +165,6 @@
  * AJDecisionEngine
  *
  * Notes
- * -----
  * • OptionScoreEngine evaluates option contract quality only.
  * • It does not determine trade direction.
  * • It does not generate BUY or SELL signals.
@@ -186,459 +173,413 @@
  * • It does not perform order placement.
  * • It does not manage active positions.
  * • OptionScoreResult represents the canonical institutional option
- *   qualification output within the AJ v2 architecture.
+ *   qualification output within the AJ Institutional architecture.
  ****************************************************************************************/
 
 export interface OptionScoreInputs {
 
-    //--------------------------------------------------
-    // ENABLE
-    //--------------------------------------------------
+  // ENABLE
 
-    optionsAllowed: boolean;
+  optionsAllowed: boolean;
 
-    //--------------------------------------------------
-    // TREND
-    //--------------------------------------------------
+  // TREND
 
-    emaBull: boolean;
+  emaBull: boolean;
 
-    emaBear: boolean;
+  emaBear: boolean;
 
-    vwapBull?: boolean;
+  vwapBull?: boolean;
 
-    vwapBear?: boolean;
+  vwapBear?: boolean;
 
-    //--------------------------------------------------
-    // ORDER FLOW
-    //--------------------------------------------------
+  // ORDER FLOW
 
-    cvdBull: boolean;
+  cvdBull: boolean;
 
-    cvdBear: boolean;
+  cvdBear: boolean;
 
-    //--------------------------------------------------
-    // STRUCTURE
-    //--------------------------------------------------
+  // STRUCTURE
 
-    ibValid: boolean;
+  ibValid: boolean;
 
-    bosBull?: boolean;
+  bosBull?: boolean;
 
-    bosBear?: boolean;
+  bosBear?: boolean;
 
-    chochBull?: boolean;
+  chochBull?: boolean;
 
-    chochBear?: boolean;
+  chochBear?: boolean;
 
-    fvgBull?: boolean;
+  fvgBull?: boolean;
 
-    fvgBear?: boolean;
+  fvgBear?: boolean;
 
-    liquiditySweepBull?: boolean;
+  liquiditySweepBull?: boolean;
 
-    liquiditySweepBear?: boolean;
+  liquiditySweepBear?: boolean;
 
-    //--------------------------------------------------
-    // VOLUME
-    //--------------------------------------------------
+  // VOLUME
 
-    volume: number;
+  volume: number;
 
-    volumeSma20: number;
+  volumeSma20: number;
 
-    //--------------------------------------------------
-    // PREMIUM
-    //--------------------------------------------------
+  // PREMIUM
 
-    optionPremium?: number;
+  optionPremium?: number;
 
-    minPremium?: number;
+  minPremium?: number;
 
-    maxPremium?: number;
+  maxPremium?: number;
 
-    //--------------------------------------------------
-    // IMPLIED VOLATILITY
-    //--------------------------------------------------
+  // IMPLIED VOLATILITY
 
-    ivRank?: number;
+  ivRank?: number;
 
-    //--------------------------------------------------
-    // AI
-    //--------------------------------------------------
+  // AI
 
-    aiConfidence?: number;
+  aiConfidence?: number;
 
 }
 
 export interface OptionScoreResult {
 
-    //--------------------------------------------------
-    // SCORE
-    //--------------------------------------------------
+  // SCORE
 
-    optionScore: number;
+  optionScore: number;
 
-    //--------------------------------------------------
-    // QUALITY
-    //--------------------------------------------------
+  // QUALITY
 
-    trendQuality: number;
+  trendQuality: number;
 
-    structureQuality: number;
+  structureQuality: number;
 
-    orderFlowQuality: number;
+  orderFlowQuality: number;
 
-    volumeQuality: number;
+  volumeQuality: number;
 
-    premiumQuality: number;
+  premiumQuality: number;
 
-    aiQuality: number;
+  aiQuality: number;
 
-    //--------------------------------------------------
-    // VALIDATION
-    //--------------------------------------------------
+  // VALIDATION
 
-    premiumValid: boolean;
+  premiumValid: boolean;
 
-    ivValid: boolean;
+  ivValid: boolean;
 
-    ready: boolean;
+  ready: boolean;
 
 }
 
 export class OptionScoreEngine {
 
-    //--------------------------------------------------
-    // ENGINE
-    //--------------------------------------------------
+  // ENGINE
 
-    calculate(
+  calculate(
 
-        input: OptionScoreInputs
+    input: OptionScoreInputs
 
-    ): OptionScoreResult | null {
+  ): OptionScoreResult | null {
 
-        //--------------------------------------------------
-        // OPTIONS DISABLED
-        //--------------------------------------------------
+    // OPTIONS DISABLED
 
-        if (
+    if (
 
-            !input.optionsAllowed
+      !input.optionsAllowed
 
-        ) {
+    ) {
 
-            return null;
-
-        }
-
-        //--------------------------------------------------
-        // TREND
-        //--------------------------------------------------
-
-        let trendQuality = 0;
-
-        if (
-
-            input.emaBull ||
-
-            input.emaBear
-
-        ) {
-
-            trendQuality += 15;
-
-        }
-
-        if (
-
-            input.vwapBull ||
-
-            input.vwapBear
-
-        ) {
-
-            trendQuality += 10;
-
-        }
-
-        //--------------------------------------------------
-        // STRUCTURE
-        //--------------------------------------------------
-
-        let structureQuality = 0;
-
-        if (
-
-            input.ibValid
-
-        ) {
-
-            structureQuality += 10;
-
-        }
-
-        if (
-
-            input.bosBull ||
-
-            input.bosBear
-
-        ) {
-
-            structureQuality += 15;
-
-        }
-
-        if (
-
-            input.chochBull ||
-
-            input.chochBear
-
-        ) {
-
-            structureQuality += 10;
-
-        }
-
-        if (
-
-            input.fvgBull ||
-
-            input.fvgBear
-
-        ) {
-
-            structureQuality += 10;
-
-        }
-
-        if (
-
-            input.liquiditySweepBull ||
-
-            input.liquiditySweepBear
-
-        ) {
-
-            structureQuality += 10;
-
-        }
-
-        //--------------------------------------------------
-        // ORDER FLOW
-        //--------------------------------------------------
-
-        let orderFlowQuality = 0;
-
-        if (
-
-            input.cvdBull ||
-
-            input.cvdBear
-
-        ) {
-
-            orderFlowQuality += 15;
-
-        }
-
-        //--------------------------------------------------
-        // VOLUME
-        //--------------------------------------------------
-
-        let volumeQuality = 0;
-
-        if (
-
-            input.volume >
-
-            input.volumeSma20
-
-        ) {
-
-            const ratio =
-
-                input.volume /
-
-                Math.max(
-
-                    input.volumeSma20,
-
-                    1
-
-                );
-
-            volumeQuality =
-
-                Math.min(
-
-                    ratio * 10,
-
-                    15
-
-                );
-
-        }
-
-        //--------------------------------------------------
-        // PREMIUM
-        //--------------------------------------------------
-
-        const premium =
-
-            input.optionPremium ??
-
-            0;
-
-        const minPremium =
-
-            input.minPremium ??
-
-            0;
-
-        const maxPremium =
-
-            input.maxPremium ??
-
-            Number.MAX_VALUE;
-
-        const premiumValid =
-
-            premium >= minPremium &&
-
-            premium <= maxPremium;
-
-        let premiumQuality = 0;
-
-        if (
-
-            premiumValid
-
-        ) {
-
-            premiumQuality = 10;
-
-        }
-
-        //--------------------------------------------------
-        // IV
-        //--------------------------------------------------
-
-        const ivRank =
-
-            input.ivRank ??
-
-            50;
-
-        const ivValid =
-
-            ivRank >= 20 &&
-
-            ivRank <= 80;
-
-        //--------------------------------------------------
-        // AI
-        //--------------------------------------------------
-
-        const aiQuality =
-
-            Math.min(
-
-                input.aiConfidence ??
-
-                0,
-
-                10
-
-            );
-
-        //--------------------------------------------------
-        // TOTAL
-        //--------------------------------------------------
-
-        let optionScore =
-
-            trendQuality +
-
-            structureQuality +
-
-            orderFlowQuality +
-
-            volumeQuality +
-
-            premiumQuality +
-
-            aiQuality;
-
-        if (
-
-            !ivValid
-
-        ) {
-
-            optionScore -= 10;
-
-        }
-
-        optionScore =
-
-            Math.max(
-
-                0,
-
-                Math.min(
-
-                    optionScore,
-
-                    100
-
-                )
-
-            );
-
-        //--------------------------------------------------
-        // READY
-        //--------------------------------------------------
-
-        const ready =
-
-            optionScore >= 60 &&
-
-            premiumValid &&
-
-            ivValid;
-
-        //--------------------------------------------------
-        // RESULT
-        //--------------------------------------------------
-
-        return {
-
-            optionScore,
-
-            trendQuality,
-
-            structureQuality,
-
-            orderFlowQuality,
-
-            volumeQuality,
-
-            premiumQuality,
-
-            aiQuality,
-
-            premiumValid,
-
-            ivValid,
-
-            ready
-
-        };
+      return null;
 
     }
+
+    // TREND
+
+    let trendQuality = 0;
+
+    if (
+
+      input.emaBull ||
+
+      input.emaBear
+
+    ) {
+
+      trendQuality += 15;
+
+    }
+
+    if (
+
+      input.vwapBull ||
+
+      input.vwapBear
+
+    ) {
+
+      trendQuality += 10;
+
+    }
+
+    // STRUCTURE
+
+    let structureQuality = 0;
+
+    if (
+
+      input.ibValid
+
+    ) {
+
+      structureQuality += 10;
+
+    }
+
+    if (
+
+      input.bosBull ||
+
+      input.bosBear
+
+    ) {
+
+      structureQuality += 15;
+
+    }
+
+    if (
+
+      input.chochBull ||
+
+      input.chochBear
+
+    ) {
+
+      structureQuality += 10;
+
+    }
+
+    if (
+
+      input.fvgBull ||
+
+      input.fvgBear
+
+    ) {
+
+      structureQuality += 10;
+
+    }
+
+    if (
+
+      input.liquiditySweepBull ||
+
+      input.liquiditySweepBear
+
+    ) {
+
+      structureQuality += 10;
+
+    }
+
+    // ORDER FLOW
+
+    let orderFlowQuality = 0;
+
+    if (
+
+      input.cvdBull ||
+
+      input.cvdBear
+
+    ) {
+
+      orderFlowQuality += 15;
+
+    }
+
+    // VOLUME
+
+    let volumeQuality = 0;
+
+    if (
+
+      input.volume >
+
+      input.volumeSma20
+
+    ) {
+
+      const ratio =
+
+        input.volume /
+
+        Math.max(
+
+          input.volumeSma20,
+
+          1
+
+        );
+
+      volumeQuality =
+
+        Math.min(
+
+          ratio * 10,
+
+          15
+
+        );
+
+    }
+
+    // PREMIUM
+
+    const premium =
+
+      input.optionPremium ??
+
+      0;
+
+    const minPremium =
+
+      input.minPremium ??
+
+      0;
+
+    const maxPremium =
+
+      input.maxPremium ??
+
+      Number.MAX_VALUE;
+
+    const premiumValid =
+
+      premium >= minPremium &&
+
+      premium <= maxPremium;
+
+    let premiumQuality = 0;
+
+    if (
+
+      premiumValid
+
+    ) {
+
+      premiumQuality = 10;
+
+    }
+
+    // IV
+
+    const ivRank =
+
+      input.ivRank ??
+
+      50;
+
+    const ivValid =
+
+      ivRank >= 20 &&
+
+      ivRank <= 80;
+
+    // AI
+
+    const aiQuality =
+
+      Math.min(
+
+        input.aiConfidence ??
+
+        0,
+
+        10
+
+      );
+
+    // TOTAL
+
+    let optionScore =
+
+      trendQuality +
+
+      structureQuality +
+
+      orderFlowQuality +
+
+      volumeQuality +
+
+      premiumQuality +
+
+      aiQuality;
+
+    if (
+
+      !ivValid
+
+    ) {
+
+      optionScore -= 10;
+
+    }
+
+    optionScore =
+
+      Math.max(
+
+        0,
+
+        Math.min(
+
+          optionScore,
+
+          100
+
+        )
+
+      );
+
+    // READY
+
+    const ready =
+
+      optionScore >= 60 &&
+
+      premiumValid &&
+
+      ivValid;
+
+    // RESULT
+
+    return {
+
+      optionScore,
+
+      trendQuality,
+
+      structureQuality,
+
+      orderFlowQuality,
+
+      volumeQuality,
+
+      premiumQuality,
+
+      aiQuality,
+
+      premiumValid,
+
+      ivValid,
+
+      ready
+
+    };
+
+  }
 
 }

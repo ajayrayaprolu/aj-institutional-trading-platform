@@ -1,6 +1,3 @@
-//===============================================
-// server\brokerexecution\service.js
-//==============================================
 import { FyersExecutionAdapter } from "./brokers/FyersExecutionAdapter.js";
 import { IndstocksExecutionAdapter } from "./brokers/IndstocksExecutionAdapter.js";
 import { DhanExecutionAdapter } from "./brokers/DhanExecutionAdapter.js";
@@ -14,7 +11,6 @@ import feedManager from "../feeds/FeedManager.js";
 
 const scopedTickQuotes = new Map();
 const paperOrderTickSubscriptions = new Map();
-// AJ_PAPER_TP_ALLOCATION_TRAILING_FIX_V1
 const PAPER_POSITION_RISK_FIELDS = Object.freeze([
   "stopLoss", "tp1", "tp2", "tp3", "trailingDistance", "highWatermark", "lotSize", "tp1Lots", "tp2Lots", "tp3Lots", "tpAllocationWeights",
   "initialQuantity", "targetAllocationMode", "hitTargets", "targetEvents", "stopEvents", "exitEvents",
@@ -27,7 +23,6 @@ function paperRiskFromPosition(position = {}) {
   }
   return risk;
 }
-// AJ_TP_ALLOCATION_WEIGHTED_BACKEND_V1
 function allocatePaperTargetLots(totalLots, completedTargets, weights) {
   const active = [1, 2, 3].filter((target) => !completedTargets.has(target));
   const eligible = active.slice(0, Math.max(0, Math.min(active.length, totalLots)));
@@ -104,7 +99,7 @@ function scopedOrderSubscriptionKey(broker, scope, accountKey, order) {
 async function ensurePaperOrderTickSubscription(broker, order, scope, accountKey) {
   const provider = String(broker).toLowerCase();
   const exchange = String(order?.exchange ?? "").trim().toUpperCase();
-  if (provider === "indstocks" && exchange !== "BFO" && exchange !== "NFO") return; // AJ_INDSTOCKS_NFO_TICKS_V1
+  if (provider === "indstocks" && exchange !== "BFO" && exchange !== "NFO") return;
   const key = scopedOrderSubscriptionKey(broker, scope, accountKey, order);
   if (paperOrderTickSubscriptions.has(key)) return;
   const scoped = { ...scope, accountKey: String(accountKey || "primary") };
@@ -151,7 +146,7 @@ function paperQuoteSymbol(broker, order = {}) {
   const native = String(order.brokerSymbol || order.symbol || "").trim();
   const instrumentId = String(order.instrumentId ?? "").trim();
   if (provider === "aliceblue") return `${exchange}:${native}`;
-  if (provider === "indstocks" && /^\d+$/.test(instrumentId)) return instrumentId; // AJ_INDSTOCKS_QUOTE_ID_V1: IndStocks quote codes need the numeric security ID
+  if (provider === "indstocks" && /^\d+$/.test(instrumentId)) return instrumentId; // IndStocks quote codes need the numeric security ID
   if (provider === "zerodha") return native.replace(/^(NSE|NFO|BSE|BFO|MCX):/i, "");
   if (provider === "fyers") {
     const fyersExchange = exchange === "BFO" ? "BSE" : exchange === "NFO" ? "NSE" : exchange;
@@ -161,7 +156,7 @@ function paperQuoteSymbol(broker, order = {}) {
 }
 
 function positiveLimit(envName, fallback) {
-  const parsed=Number(process.env[envName]);
+  const parsed = Number(process.env[envName]);
   return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : fallback;
 }
 
@@ -431,15 +426,15 @@ export class ExecutionService {
     const name = this._checkBroker(broker);
     resolveScopedAccountKey(scope, accountKey);
     let adapter;
-    try { adapter = this._createAdapter(name, { ...scope, accountKey:String(accountKey ?? "primary") }); }
-    catch (error) { return { broker:name, apiReachable:false, status:"SESSION_UNAVAILABLE", code:error?.code ?? "BROKER_ADAPTER_INIT_FAILED", message:"Broker adapter could not be initialized for this user and tenant." }; }
+    try { adapter = this._createAdapter(name, { ...scope, accountKey: String(accountKey ?? "primary") }); }
+    catch (error) { return { broker: name, apiReachable: false, status: "SESSION_UNAVAILABLE", code: error?.code ?? "BROKER_ADAPTER_INIT_FAILED", message: "Broker adapter could not be initialized for this user and tenant." }; }
     try {
       const orders = await adapter.getOrders();
-      return { broker:name, apiReachable:true, status:"AUTHENTICATED_API_REACHABLE", ordersCount:Array.isArray(orders)?orders.length:0, checkedAt:new Date(this.clock()).toISOString() };
+      return { broker: name, apiReachable: true, status: "AUTHENTICATED_API_REACHABLE", ordersCount: Array.isArray(orders) ? orders.length : 0, checkedAt: new Date(this.clock()).toISOString() };
     } catch (error) {
-      const code=String(error?.code ?? "BROKER_API_FAILED");
-      const status=["BROKER_NOT_AUTHENTICATED","EXECUTION_SCOPE_REQUIRED"].includes(code) ? "LOGIN_REQUIRED" : ["BROKER_NETWORK_ERROR","BROKER_TIMEOUT"].includes(code) ? "API_UNREACHABLE" : "AUTHENTICATED_OR_CONFIGURED_API_OPERATION_FAILED";
-      return { broker:name, apiReachable:false, status, code, message:String(error?.message ?? "Broker health check failed."), checkedAt:new Date(this.clock()).toISOString() };
+      const code = String(error?.code ?? "BROKER_API_FAILED");
+      const status = ["BROKER_NOT_AUTHENTICATED", "EXECUTION_SCOPE_REQUIRED"].includes(code) ? "LOGIN_REQUIRED" : ["BROKER_NETWORK_ERROR", "BROKER_TIMEOUT"].includes(code) ? "API_UNREACHABLE" : "AUTHENTICATED_OR_CONFIGURED_API_OPERATION_FAILED";
+      return { broker: name, apiReachable: false, status, code, message: String(error?.message ?? "Broker health check failed."), checkedAt: new Date(this.clock()).toISOString() };
     }
   }
 
@@ -457,9 +452,9 @@ export class ExecutionService {
     // A paper fill is only possible with a server-side, validated quote provider.
     // No client-supplied price is trusted and missing/stale prices leave the order open.
     const resolvePrice = typeof priceProvider === "function" ? priceProvider : async ({ broker, symbol, exchange, scope, accountKey }) => {
-      const adapter=this._createAdapter(broker,{...scope,accountKey:String(accountKey ?? "primary")});
+      const adapter = this._createAdapter(broker, { ...scope, accountKey: String(accountKey ?? "primary") });
       if (typeof adapter?.getQuote !== "function") return null;
-      return adapter.getQuote(symbol,exchange);
+      return adapter.getQuote(symbol, exchange);
     };
     {
       try {
@@ -471,7 +466,7 @@ export class ExecutionService {
         let quoteAt = Date.parse(quote?.timestamp ?? "");
         const quoteFresh = Number.isFinite(quoteAt) && this.clock() - quoteAt >= 0 && this.clock() - quoteAt <= Number(quote?.maxAgeMs ?? 60_000);
         if (!quoteFresh || !(Number(quote?.price) > 0)) {
-          quote = recentScopedTickQuote(name, scope, accountKey, paperQuoteSymbol(name,{ ...validated, instrumentId: validated.instrumentId }), validated.exchange,
+          quote = recentScopedTickQuote(name, scope, accountKey, paperQuoteSymbol(name, { ...validated, instrumentId: validated.instrumentId }), validated.exchange,
             validated.instrumentId || paperOrderTickInstrumentId(name, { ...created.order, instrumentId: validated.instrumentId }, scope, accountKey));
           quoteAt = Date.parse(quote?.timestamp ?? "");
         }
@@ -483,7 +478,7 @@ export class ExecutionService {
             (validated.side === "BUY" && validated.orderType === "LIMIT" && validated.limitPrice >= price) ||
             (validated.side === "SELL" && validated.orderType === "LIMIT" && validated.limitPrice <= price);
           if (marketable) {
-            const perTick=positiveLimit("AJ_PAPER_MAX_FILL_QUANTITY_PER_TICK",1000);
+            const perTick = positiveLimit("AJ_PAPER_MAX_FILL_QUANTITY_PER_TICK", 1000);
             const fillQuantity = Math.min(validated.quantity, perTick, Math.max(0, Math.trunc(Number(quote.fillableQuantity ?? validated.quantity))));
             if (fillQuantity > 0) {
               const updatedOrder = store.applyPaperFill(name, scopedAccountKey, created.order.recordKey, fillQuantity, price, quote.timestamp);
@@ -637,11 +632,11 @@ export class ExecutionService {
   }
 
   setPaperStartingCapital({ broker = "fyers", startingCapital, scope, accountKey = "primary" } = {}) {
-    const name=this._checkBroker(broker);
-    const scopedAccountKey=`paper:${resolveScopedAccountKey(scope,accountKey)}`;
-    const value=Number(startingCapital);
-    if(!Number.isFinite(value)||value<1||value>100_000_000) throw new ExecutionServiceError("Paper starting capital must be between ₹1 and ₹10 crore.",{code:"INVALID_PAPER_CAPITAL",httpStatus:400});
-    return this._store().setPaperStartingCapital(name,scopedAccountKey,value);
+    const name = this._checkBroker(broker);
+    const scopedAccountKey = `paper:${resolveScopedAccountKey(scope, accountKey)}`;
+    const value = Number(startingCapital);
+    if (!Number.isFinite(value) || value < 1 || value > 100_000_000) throw new ExecutionServiceError("Paper starting capital must be between ₹1 and ₹10 crore.", { code: "INVALID_PAPER_CAPITAL", httpStatus: 400 });
+    return this._store().setPaperStartingCapital(name, scopedAccountKey, value);
   }
 
   queuePaperSnapshotRefresh(broker = "fyers", { scope, accountKey = "primary" } = {}) {
@@ -682,9 +677,9 @@ export class ExecutionService {
   async refreshPaperSnapshot(broker = "fyers", { scope, accountKey = "primary" } = {}) {
     const name = this._checkBroker(broker);
     const scopedAccountKey = `paper:${resolveScopedAccountKey(scope, accountKey)}`;
-    const store=this._store();
-    const before=store.getPaperSnapshot(name,scopedAccountKey);
-    const openOrders=before.orders.filter((item)=>["OPEN","PARTIALLY_FILLED"].includes(String(item.status).toUpperCase()));
+    const store = this._store();
+    const before = store.getPaperSnapshot(name, scopedAccountKey);
+    const openOrders = before.orders.filter((item) => ["OPEN", "PARTIALLY_FILLED"].includes(String(item.status).toUpperCase()));
     const positionSubscriptions = before.positions.map((position) => ({
       recordKey: position.positionKey,
       symbol: position.symbol,
@@ -693,8 +688,8 @@ export class ExecutionService {
       exchange: position.exchange,
     }));
     await Promise.allSettled([...openOrders, ...positionSubscriptions].map((item) => ensurePaperOrderTickSubscription(name, item, scope, accountKey)));
-    const quoteTargets=[...openOrders,...before.positions.map((position)=>({ ...position, recordKey: position.positionKey }))];
-    const quoteSymbols=[...new Set(quoteTargets.map((item)=>paperQuoteSymbol(name,item)).filter(Boolean))];
+    const quoteTargets = [...openOrders, ...before.positions.map((position) => ({ ...position, recordKey: position.positionKey }))];
+    const quoteSymbols = [...new Set(quoteTargets.map((item) => paperQuoteSymbol(name, item)).filter(Boolean))];
     let quotes = new Map();
     if (quoteSymbols.length) {
       try {
@@ -713,9 +708,9 @@ export class ExecutionService {
           for (let offset = 0; offset < targets.length; offset += concurrency) {
             const batch = targets.slice(offset, offset + concurrency);
             const results = await Promise.allSettled(batch.map(async (target) => {
-              const symbol = paperQuoteSymbol(name,target);
+              const symbol = paperQuoteSymbol(name, target);
               const quote = await readWithDeadline(
-                () => name === "indstocks" ? adapter.getQuote(symbol) : adapter.getQuote(symbol,target.exchange),
+                () => name === "indstocks" ? adapter.getQuote(symbol) : adapter.getQuote(symbol, target.exchange),
                 "paper quote",
                 positiveLimit("AJ_PAPER_SINGLE_QUOTE_TIMEOUT_MS", 2_500),
               );
@@ -728,91 +723,91 @@ export class ExecutionService {
         }
       } catch { /* quote/session failures keep orders open and marks unchanged */ }
     }
-    for(const order of openOrders){
-      const quoteSymbol=paperQuoteSymbol(name,order);
-      let quote=quotes.get(String(quoteSymbol).toUpperCase());
-      const restQuoteAt=Date.parse(quote?.timestamp ?? "");
-      const quoteFresh=Number.isFinite(restQuoteAt)&&this.clock()-restQuoteAt>=0&&this.clock()-restQuoteAt<=Number(quote?.maxAgeMs ?? 60_000);
-      if(!quoteFresh || !(Number(quote?.price)>0)) quote=recentScopedTickQuote(name,scope,accountKey,quoteSymbol,order.exchange,order.instrumentId || paperOrderTickInstrumentId(name,order,scope,accountKey));
-      const price=Number(quote?.price), quoteAt=Date.parse(quote?.timestamp ?? "");
-      const fresh=Number.isFinite(quoteAt) && this.clock()-quoteAt>=0 && this.clock()-quoteAt<=Number(quote?.maxAgeMs ?? 60_000);
-      if(!fresh || !Number.isFinite(price) || price<=0) continue;
-      const marketable=order.orderType==="MARKET" || (order.side==="BUY" && order.orderType==="LIMIT" && Number(order.limitPrice)>=price) || (order.side==="SELL" && order.orderType==="LIMIT" && Number(order.limitPrice)<=price);
-      if(marketable){
-        const perTick=positiveLimit("AJ_PAPER_MAX_FILL_QUANTITY_PER_TICK",1000);
-        const updatedOrder=store.applyPaperFill(name,scopedAccountKey,order.recordKey,Math.min(order.remainingQuantity,perTick),price,quote.timestamp);
-        if(["FILLED","CANCELLED","REJECTED","EXPIRED"].includes(String(updatedOrder?.status).toUpperCase())) releasePaperOrderTickSubscription(name,order,scope,accountKey);
+    for (const order of openOrders) {
+      const quoteSymbol = paperQuoteSymbol(name, order);
+      let quote = quotes.get(String(quoteSymbol).toUpperCase());
+      const restQuoteAt = Date.parse(quote?.timestamp ?? "");
+      const quoteFresh = Number.isFinite(restQuoteAt) && this.clock() - restQuoteAt >= 0 && this.clock() - restQuoteAt <= Number(quote?.maxAgeMs ?? 60_000);
+      if (!quoteFresh || !(Number(quote?.price) > 0)) quote = recentScopedTickQuote(name, scope, accountKey, quoteSymbol, order.exchange, order.instrumentId || paperOrderTickInstrumentId(name, order, scope, accountKey));
+      const price = Number(quote?.price), quoteAt = Date.parse(quote?.timestamp ?? "");
+      const fresh = Number.isFinite(quoteAt) && this.clock() - quoteAt >= 0 && this.clock() - quoteAt <= Number(quote?.maxAgeMs ?? 60_000);
+      if (!fresh || !Number.isFinite(price) || price <= 0) continue;
+      const marketable = order.orderType === "MARKET" || (order.side === "BUY" && order.orderType === "LIMIT" && Number(order.limitPrice) >= price) || (order.side === "SELL" && order.orderType === "LIMIT" && Number(order.limitPrice) <= price);
+      if (marketable) {
+        const perTick = positiveLimit("AJ_PAPER_MAX_FILL_QUANTITY_PER_TICK", 1000);
+        const updatedOrder = store.applyPaperFill(name, scopedAccountKey, order.recordKey, Math.min(order.remainingQuantity, perTick), price, quote.timestamp);
+        if (["FILLED", "CANCELLED", "REJECTED", "EXPIRED"].includes(String(updatedOrder?.status).toUpperCase())) releasePaperOrderTickSubscription(name, order, scope, accountKey);
       }
-      store.markPaperPosition(name,scopedAccountKey,[order.symbol,order.exchange,order.product].join("|"),price);
+      store.markPaperPosition(name, scopedAccountKey, [order.symbol, order.exchange, order.product].join("|"), price);
     }
-    for(const position of before.positions){
-      const quoteSymbol=paperQuoteSymbol(name,position);
-      let quote=quotes.get(String(quoteSymbol).toUpperCase());
-      const restQuoteAt=Date.parse(quote?.timestamp ?? "");
-      const quoteFresh=Number.isFinite(restQuoteAt)&&this.clock()-restQuoteAt>=0&&this.clock()-restQuoteAt<=Number(quote?.maxAgeMs ?? 60_000);
-      if(!quoteFresh || !(Number(quote?.price)>0)) quote=recentScopedTickQuote(name,scope,accountKey,quoteSymbol,position.exchange,position.instrumentId || paperOrderTickInstrumentId(name,{recordKey:position.positionKey,instrumentId:position.instrumentId},scope,accountKey));
-      const price=Number(quote?.price), quoteAt=Date.parse(quote?.timestamp ?? "");
-      const fresh=Number.isFinite(price) && price>0 && Number.isFinite(quoteAt) && this.clock()-quoteAt>=0 && this.clock()-quoteAt<=Number(quote?.maxAgeMs ?? 60_000);
-      if(!fresh) continue;
-      store.markPaperPosition(name,scopedAccountKey,position.positionKey,price);
-      const current=store.getPaperSnapshot(name,scopedAccountKey).positions.find((item)=>item.positionKey===position.positionKey);
-      if(!current) continue;
+    for (const position of before.positions) {
+      const quoteSymbol = paperQuoteSymbol(name, position);
+      let quote = quotes.get(String(quoteSymbol).toUpperCase());
+      const restQuoteAt = Date.parse(quote?.timestamp ?? "");
+      const quoteFresh = Number.isFinite(restQuoteAt) && this.clock() - restQuoteAt >= 0 && this.clock() - restQuoteAt <= Number(quote?.maxAgeMs ?? 60_000);
+      if (!quoteFresh || !(Number(quote?.price) > 0)) quote = recentScopedTickQuote(name, scope, accountKey, quoteSymbol, position.exchange, position.instrumentId || paperOrderTickInstrumentId(name, { recordKey: position.positionKey, instrumentId: position.instrumentId }, scope, accountKey));
+      const price = Number(quote?.price), quoteAt = Date.parse(quote?.timestamp ?? "");
+      const fresh = Number.isFinite(price) && price > 0 && Number.isFinite(quoteAt) && this.clock() - quoteAt >= 0 && this.clock() - quoteAt <= Number(quote?.maxAgeMs ?? 60_000);
+      if (!fresh) continue;
+      store.markPaperPosition(name, scopedAccountKey, position.positionKey, price);
+      const current = store.getPaperSnapshot(name, scopedAccountKey).positions.find((item) => item.positionKey === position.positionKey);
+      if (!current) continue;
       // Paper ledger snapshots flatten risk_json onto each position. Read both
       // supported shapes so monitoring sees the persisted stop/target fields.
-      const risk=paperRiskFromPosition(current);
-      const qty=Number(current.netQuantity), isLong=qty>0;
-      const distance=Number(risk.trailingDistance);
-      if(distance>0 && risk.stopLossArmed === true){
-        const watermark=Number(risk.highWatermark);
-        const nextWatermark=isLong?Math.max(Number.isFinite(watermark)?watermark:Number(current.averagePrice),price):Math.min(Number.isFinite(watermark)?watermark:Number(current.averagePrice),price);
-        const oldStop=Number(risk.stopLoss);
-        const nextStop=isLong?Math.max(Number.isFinite(oldStop)?oldStop:0,nextWatermark-distance):Math.min(Number.isFinite(oldStop)?oldStop:Number.POSITIVE_INFINITY,nextWatermark+distance);
-        if(nextWatermark!==watermark || nextStop!==oldStop){risk.highWatermark=nextWatermark;risk.stopLoss=nextStop;store.setPaperPositionRisk(name,scopedAccountKey,position.positionKey,risk);}
+      const risk = paperRiskFromPosition(current);
+      const qty = Number(current.netQuantity), isLong = qty > 0;
+      const distance = Number(risk.trailingDistance);
+      if (distance > 0 && risk.stopLossArmed === true) {
+        const watermark = Number(risk.highWatermark);
+        const nextWatermark = isLong ? Math.max(Number.isFinite(watermark) ? watermark : Number(current.averagePrice), price) : Math.min(Number.isFinite(watermark) ? watermark : Number(current.averagePrice), price);
+        const oldStop = Number(risk.stopLoss);
+        const nextStop = isLong ? Math.max(Number.isFinite(oldStop) ? oldStop : 0, nextWatermark - distance) : Math.min(Number.isFinite(oldStop) ? oldStop : Number.POSITIVE_INFINITY, nextWatermark + distance);
+        if (nextWatermark !== watermark || nextStop !== oldStop) { risk.highWatermark = nextWatermark; risk.stopLoss = nextStop; store.setPaperPositionRisk(name, scopedAccountKey, position.positionKey, risk); }
       }
-      const stop=Number(risk.stopLoss);
-      const stopHit=risk.stopLossArmed === true && Number.isFinite(stop)&&stop>0&&(isLong?price<=stop:price>=stop);
-      const hitTargets=(Array.isArray(risk.hitTargets)?risk.hitTargets:[]).map(Number);
-      const targetLevels=[1,2,3].map((n)=>({n,price:Number(risk[`tp${n}`]),lots:Number(risk[`tp${n}Lots`]),armed:risk[`tp${n}Armed`]===true})).filter((level)=>level.armed&&Number.isFinite(level.price)&&level.price>0&&Number.isInteger(level.lots)&&level.lots>0&&!hitTargets.includes(level.n));
-      const reached=targetLevels.filter((level)=>isLong?price>=level.price:price<=level.price).sort((a,b)=>isLong?a.price-b.price:b.price-a.price)[0];
-      if(!stopHit&&!reached) continue;
-      const exiting=Math.abs(Number(current.netQuantity));
-      const initial=Math.max(1,Math.trunc(Number(risk.initialQuantity)||exiting));
-      const lotSize=Math.max(1,Math.trunc(Number(risk.lotSize)||1));
-      const initialLots=Math.max(1,Math.ceil(initial/lotSize));
-      const remainingLots=Math.max(1,Math.ceil(exiting/lotSize));
-      const configuredTargetLots=Number(risk[`tp${reached?.n}Lots`]);
-      const targetLots=stopHit
+      const stop = Number(risk.stopLoss);
+      const stopHit = risk.stopLossArmed === true && Number.isFinite(stop) && stop > 0 && (isLong ? price <= stop : price >= stop);
+      const hitTargets = (Array.isArray(risk.hitTargets) ? risk.hitTargets : []).map(Number);
+      const targetLevels = [1, 2, 3].map((n) => ({ n, price: Number(risk[`tp${n}`]), lots: Number(risk[`tp${n}Lots`]), armed: risk[`tp${n}Armed`] === true })).filter((level) => level.armed && Number.isFinite(level.price) && level.price > 0 && Number.isInteger(level.lots) && level.lots > 0 && !hitTargets.includes(level.n));
+      const reached = targetLevels.filter((level) => isLong ? price >= level.price : price <= level.price).sort((a, b) => isLong ? a.price - b.price : b.price - a.price)[0];
+      if (!stopHit && !reached) continue;
+      const exiting = Math.abs(Number(current.netQuantity));
+      const initial = Math.max(1, Math.trunc(Number(risk.initialQuantity) || exiting));
+      const lotSize = Math.max(1, Math.trunc(Number(risk.lotSize) || 1));
+      const initialLots = Math.max(1, Math.ceil(initial / lotSize));
+      const remainingLots = Math.max(1, Math.ceil(exiting / lotSize));
+      const configuredTargetLots = Number(risk[`tp${reached?.n}Lots`]);
+      const targetLots = stopHit
         ? remainingLots
-        : Number.isInteger(configuredTargetLots) && configuredTargetLots>=0
+        : Number.isInteger(configuredTargetLots) && configuredTargetLots >= 0
           ? configuredTargetLots
-          : (initialLots<=1||reached.n===3 ? remainingLots : Math.max(1,Math.ceil(remainingLots/(4-reached.n))));
-      if(!stopHit && targetLots===0){
-        risk.hitTargets=[...hitTargets,reached.n];risk[`tp${reached.n}Lots`]=0;
-        store.setPaperPositionRisk(name,scopedAccountKey,position.positionKey,risk);
+          : (initialLots <= 1 || reached.n === 3 ? remainingLots : Math.max(1, Math.ceil(remainingLots / (4 - reached.n))));
+      if (!stopHit && targetLots === 0) {
+        risk.hitTargets = [...hitTargets, reached.n]; risk[`tp${reached.n}Lots`] = 0;
+        store.setPaperPositionRisk(name, scopedAccountKey, position.positionKey, risk);
         continue;
       }
-      const exitQuantity=stopHit?exiting:Math.min(exiting,targetLots*lotSize);
-      const exitOrder=validateOrderIntent({
-        symbol:current.symbol,brokerSymbol:current.brokerSymbol,instrumentId:current.instrumentId,
-        exchange:current.exchange,product:current.product,side:isLong?"SELL":"BUY",orderType:"MARKET",quantity:exitQuantity,
+      const exitQuantity = stopHit ? exiting : Math.min(exiting, targetLots * lotSize);
+      const exitOrder = validateOrderIntent({
+        symbol: current.symbol, brokerSymbol: current.brokerSymbol, instrumentId: current.instrumentId,
+        exchange: current.exchange, product: current.product, side: isLong ? "SELL" : "BUY", orderType: "MARKET", quantity: exitQuantity,
         lotSize,
-        clientRequestId:`AJPR-${name.toUpperCase()}-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
+        clientRequestId: `AJPR-${name.toUpperCase()}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       });
-      const created=store.createPaperOrder(name,scopedAccountKey,exitOrder);
-      store.applyPaperFill(name,scopedAccountKey,created.order.recordKey,exitQuantity,price,quote.timestamp);
-      if(stopHit){
-        risk.stopEvents=[...(Array.isArray(risk.stopEvents)?risk.stopEvents:[]),{price,quantity:exitQuantity,time:quote.timestamp||new Date(this.clock()).toISOString()}];
-      }else{
-        risk.hitTargets=[...hitTargets,reached.n];risk[`tp${reached.n}Lots`]=0;
-        risk.targetEvents=[...(Array.isArray(risk.targetEvents)?risk.targetEvents:[]),{target:reached.n,targetPrice:reached.price,price,quantity:exitQuantity,time:quote.timestamp||new Date(this.clock()).toISOString()}];
+      const created = store.createPaperOrder(name, scopedAccountKey, exitOrder);
+      store.applyPaperFill(name, scopedAccountKey, created.order.recordKey, exitQuantity, price, quote.timestamp);
+      if (stopHit) {
+        risk.stopEvents = [...(Array.isArray(risk.stopEvents) ? risk.stopEvents : []), { price, quantity: exitQuantity, time: quote.timestamp || new Date(this.clock()).toISOString() }];
+      } else {
+        risk.hitTargets = [...hitTargets, reached.n]; risk[`tp${reached.n}Lots`] = 0;
+        risk.targetEvents = [...(Array.isArray(risk.targetEvents) ? risk.targetEvents : []), { target: reached.n, targetPrice: reached.price, price, quantity: exitQuantity, time: quote.timestamp || new Date(this.clock()).toISOString() }];
       }
-      store.setPaperPositionRisk(name,scopedAccountKey,position.positionKey,risk);
-      store.recordPaperEvent(name,scopedAccountKey,created.order.recordKey,stopHit?"PAPER_STOP_EXIT":"PAPER_TARGET_EXIT",{positionKey:position.positionKey,price,level:stopHit?"SL":`TP${reached.n}`},"OPEN","FILLED",new Date(this.clock()).toISOString());
-      if (!store.getPaperSnapshot(name,scopedAccountKey).positions.some((item) => item.positionKey === position.positionKey)) {
-        releasePaperOrderTickSubscription(name,{recordKey:position.positionKey},scope,accountKey);
+      store.setPaperPositionRisk(name, scopedAccountKey, position.positionKey, risk);
+      store.recordPaperEvent(name, scopedAccountKey, created.order.recordKey, stopHit ? "PAPER_STOP_EXIT" : "PAPER_TARGET_EXIT", { positionKey: position.positionKey, price, level: stopHit ? "SL" : `TP${reached.n}` }, "OPEN", "FILLED", new Date(this.clock()).toISOString());
+      if (!store.getPaperSnapshot(name, scopedAccountKey).positions.some((item) => item.positionKey === position.positionKey)) {
+        releasePaperOrderTickSubscription(name, { recordKey: position.positionKey }, scope, accountKey);
       }
     }
-    return { success:true, broker:name, mode:"PAPER_SIMULATION", readOnly:true, accountKey:String(accountKey ?? "primary"), data:store.getPaperSnapshot(name,scopedAccountKey), source:"PAPER_SIMULATION_LEDGER", returnedAt:new Date(this.clock()).toISOString() };
+    return { success: true, broker: name, mode: "PAPER_SIMULATION", readOnly: true, accountKey: String(accountKey ?? "primary"), data: store.getPaperSnapshot(name, scopedAccountKey), source: "PAPER_SIMULATION_LEDGER", returnedAt: new Date(this.clock()).toISOString() };
   }
 
   cancelPaperOrder({ broker = "fyers", orderId, scope, accountKey = "primary" } = {}) {
@@ -830,48 +825,48 @@ export class ExecutionService {
     const scopedAccountKey = `paper:${resolveScopedAccountKey(scope, accountKey)}`;
     const store = this._store();
     const current = store.getPaperOrder(name, scopedAccountKey, String(orderId ?? ""));
-    if (!current) throw new ExecutionServiceError("The paper order does not belong to this user and account.", {code:"PAPER_ORDER_NOT_FOUND",httpStatus:404});
-    if (!["OPEN","PARTIALLY_FILLED"].includes(String(current.status).toUpperCase())) throw new ExecutionServiceError("Only open paper orders can be modified.", {code:"PAPER_ORDER_TERMINAL",httpStatus:409});
+    if (!current) throw new ExecutionServiceError("The paper order does not belong to this user and account.", { code: "PAPER_ORDER_NOT_FOUND", httpStatus: 404 });
+    if (!["OPEN", "PARTIALLY_FILLED"].includes(String(current.status).toUpperCase())) throw new ExecutionServiceError("Only open paper orders can be modified.", { code: "PAPER_ORDER_TERMINAL", httpStatus: 409 });
     const nextQuantity = changes.quantity === undefined ? current.quantity : Number(changes.quantity);
     const nextType = String(changes.orderType ?? current.orderType).toUpperCase();
     const nextLimit = changes.limitPrice === undefined ? current.limitPrice : Number(changes.limitPrice);
     const nextTrigger = changes.triggerPrice === undefined ? current.triggerPrice : Number(changes.triggerPrice);
-    if (!Number.isInteger(nextQuantity) || nextQuantity < Number(current.filledQuantity || 0) || nextQuantity < 1 || nextQuantity > 1000000) throw new ExecutionServiceError("Paper order quantity must be at least the filled quantity and within the supported range.", {code:"INVALID_QUANTITY",httpStatus:400});
-    if (!["MARKET","LIMIT","SL","SL-M"].includes(nextType)) throw new ExecutionServiceError("Unsupported paper order type.", {code:"INVALID_ORDER_TYPE",httpStatus:400});
-    if (nextType === "LIMIT" && !(Number.isFinite(nextLimit) && nextLimit > 0)) throw new ExecutionServiceError("A positive limit price is required.", {code:"INVALID_LIMIT_PRICE",httpStatus:400});
-    if (["SL","SL-M"].includes(nextType) && !(Number.isFinite(nextTrigger) && nextTrigger > 0)) throw new ExecutionServiceError("A positive trigger price is required.", {code:"INVALID_TRIGGER_PRICE",httpStatus:400});
-    return store.modifyPaperOrder(name, scopedAccountKey, String(orderId ?? ""), {quantity:nextQuantity,orderType:nextType,limitPrice:nextLimit,triggerPrice:nextTrigger});
+    if (!Number.isInteger(nextQuantity) || nextQuantity < Number(current.filledQuantity || 0) || nextQuantity < 1 || nextQuantity > 1000000) throw new ExecutionServiceError("Paper order quantity must be at least the filled quantity and within the supported range.", { code: "INVALID_QUANTITY", httpStatus: 400 });
+    if (!["MARKET", "LIMIT", "SL", "SL-M"].includes(nextType)) throw new ExecutionServiceError("Unsupported paper order type.", { code: "INVALID_ORDER_TYPE", httpStatus: 400 });
+    if (nextType === "LIMIT" && !(Number.isFinite(nextLimit) && nextLimit > 0)) throw new ExecutionServiceError("A positive limit price is required.", { code: "INVALID_LIMIT_PRICE", httpStatus: 400 });
+    if (["SL", "SL-M"].includes(nextType) && !(Number.isFinite(nextTrigger) && nextTrigger > 0)) throw new ExecutionServiceError("A positive trigger price is required.", { code: "INVALID_TRIGGER_PRICE", httpStatus: 400 });
+    return store.modifyPaperOrder(name, scopedAccountKey, String(orderId ?? ""), { quantity: nextQuantity, orderType: nextType, limitPrice: nextLimit, triggerPrice: nextTrigger });
   }
 
   setPaperPositionRisk({ broker = "fyers", positionKey, risk = {}, scope, accountKey = "primary" } = {}) {
-    const name=this._checkBroker(broker);
-    const scopedAccountKey=`paper:${resolveScopedAccountKey(scope,accountKey)}`;
-    const position=this._store().getPaperSnapshot(name,scopedAccountKey).positions.find((item)=>item.positionKey===String(positionKey ?? ""));
-    if(!position) throw new ExecutionServiceError("The paper position is no longer open.",{code:"PAPER_POSITION_NOT_OPEN",httpStatus:409});
-    const signedQty=Number(position.netQuantity),entry=Number(position.averagePrice),isLong=signedQty>0;
-    const clean=paperRiskFromPosition(position);
-    for(const field of ["stopLoss","tp1","tp2","tp3","trailingDistance","lotSize"]){
-      if(risk[field]===undefined) continue;
-      if(risk[field]===null||risk[field]===""){delete clean[field];continue;}
-      const value=Number(risk[field]);
-      if(!Number.isFinite(value)||value<=0) throw new ExecutionServiceError(`${field} must be a positive number.`,{code:"INVALID_PAPER_RISK_LEVEL",httpStatus:400});
-      if(field==="lotSize"&&!Number.isInteger(value)) throw new ExecutionServiceError("lotSize must be a whole number.",{code:"INVALID_PAPER_LOT_SIZE",httpStatus:400});
-      clean[field]=value;
+    const name = this._checkBroker(broker);
+    const scopedAccountKey = `paper:${resolveScopedAccountKey(scope, accountKey)}`;
+    const position = this._store().getPaperSnapshot(name, scopedAccountKey).positions.find((item) => item.positionKey === String(positionKey ?? ""));
+    if (!position) throw new ExecutionServiceError("The paper position is no longer open.", { code: "PAPER_POSITION_NOT_OPEN", httpStatus: 409 });
+    const signedQty = Number(position.netQuantity), entry = Number(position.averagePrice), isLong = signedQty > 0;
+    const clean = paperRiskFromPosition(position);
+    for (const field of ["stopLoss", "tp1", "tp2", "tp3", "trailingDistance", "lotSize"]) {
+      if (risk[field] === undefined) continue;
+      if (risk[field] === null || risk[field] === "") { delete clean[field]; continue; }
+      const value = Number(risk[field]);
+      if (!Number.isFinite(value) || value <= 0) throw new ExecutionServiceError(`${field} must be a positive number.`, { code: "INVALID_PAPER_RISK_LEVEL", httpStatus: 400 });
+      if (field === "lotSize" && !Number.isInteger(value)) throw new ExecutionServiceError("lotSize must be a whole number.", { code: "INVALID_PAPER_LOT_SIZE", httpStatus: 400 });
+      clean[field] = value;
     }
-    for (const field of ["stopLossArmed","tp1Armed","tp2Armed","tp3Armed"]) {
+    for (const field of ["stopLossArmed", "tp1Armed", "tp2Armed", "tp3Armed"]) {
       if (risk[field] !== undefined) {
-        if (typeof risk[field] !== "boolean") throw new ExecutionServiceError(`${field} must be a boolean.`,{code:"INVALID_PAPER_RISK_ARMED",httpStatus:400});
+        if (typeof risk[field] !== "boolean") throw new ExecutionServiceError(`${field} must be a boolean.`, { code: "INVALID_PAPER_RISK_ARMED", httpStatus: 400 });
         clean[field] = risk[field];
       }
     }
-    const currentMarketPrice=Number(position.lastPrice)||entry;
-    if(clean.stopLossArmed === true && clean.stopLoss!==undefined && (isLong?clean.stopLoss>=currentMarketPrice:clean.stopLoss<=currentMarketPrice)) throw new ExecutionServiceError("The armed stop loss must remain on the protective side of the current market price. A profit-locking stop may be beyond average entry.",{code:"INVALID_PAPER_STOP",httpStatus:422});
-    const targets=[1,2,3].filter(n=>clean[`tp${n}Armed`]===true).map(n=>Number(clean[`tp${n}`])).filter(Number.isFinite);
-    if(targets.some((value)=>isLong?value<=entry:value>=entry)) throw new ExecutionServiceError("Armed profit targets must be beyond average entry in the position direction.",{code:"INVALID_PAPER_TARGET",httpStatus:422});
-    // AJ_INDEPENDENT_TP_PRICE_ORDER_V1: TP1/TP2/TP3 are independent partial exits.
+    const currentMarketPrice = Number(position.lastPrice) || entry;
+    if (clean.stopLossArmed === true && clean.stopLoss !== undefined && (isLong ? clean.stopLoss >= currentMarketPrice : clean.stopLoss <= currentMarketPrice)) throw new ExecutionServiceError("The armed stop loss must remain on the protective side of the current market price. A profit-locking stop may be beyond average entry.", { code: "INVALID_PAPER_STOP", httpStatus: 422 });
+    const targets = [1, 2, 3].filter(n => clean[`tp${n}Armed`] === true).map(n => Number(clean[`tp${n}`])).filter(Number.isFinite);
+    if (targets.some((value) => isLong ? value <= entry : value >= entry)) throw new ExecutionServiceError("Armed profit targets must be beyond average entry in the position direction.", { code: "INVALID_PAPER_TARGET", httpStatus: 422 });
+    // TP1/TP2/TP3 are independent partial exits.
     // Each must remain on the profitable side of entry, but their prices need not
     // be numerically ordered by target number. Quantity protection remains below.
-    const allocationFields=["tp1Lots","tp2Lots","tp3Lots"];
+    const allocationFields = ["tp1Lots", "tp2Lots", "tp3Lots"];
     if (risk.tpAllocationWeights !== undefined) {
       const weights = risk.tpAllocationWeights;
       if (!weights || !["tp1", "tp2", "tp3"].every((key) => Number.isInteger(Number(weights[key])) && Number(weights[key]) >= 1 && Number(weights[key]) <= 100)) {
@@ -879,32 +874,32 @@ export class ExecutionService {
       }
       clean.tpAllocationWeights = { tp1: Number(weights.tp1), tp2: Number(weights.tp2), tp3: Number(weights.tp3) };
     }
-    if(allocationFields.some((field)=>risk[field]!==undefined) || risk.tpAllocationWeights !== undefined){
-      const lotSize=Math.max(1,Math.trunc(Number(clean.lotSize)||1));
-      const remainingLots=Math.max(1,Math.ceil(Math.abs(signedQty)/lotSize));
-      const completedTargets=new Set((Array.isArray(clean.hitTargets)?clean.hitTargets:[]).map(Number));
+    if (allocationFields.some((field) => risk[field] !== undefined) || risk.tpAllocationWeights !== undefined) {
+      const lotSize = Math.max(1, Math.trunc(Number(clean.lotSize) || 1));
+      const remainingLots = Math.max(1, Math.ceil(Math.abs(signedQty) / lotSize));
+      const completedTargets = new Set((Array.isArray(clean.hitTargets) ? clean.hitTargets : []).map(Number));
       if (risk.tpAllocationWeights !== undefined && !allocationFields.some((field) => risk[field] !== undefined)) {
         const allocated = allocatePaperTargetLots(remainingLots, completedTargets, clean.tpAllocationWeights);
         clean.tp1Lots = allocated[0]; clean.tp2Lots = allocated[1]; clean.tp3Lots = allocated[2];
         clean.targetAllocationMode = "WEIGHTED";
       }
-      for(const field of allocationFields){
-        const value=Number(risk[field] !== undefined ? risk[field] : clean[field]);
-        if(!Number.isInteger(value)||value<0) throw new ExecutionServiceError(`${field} must be a non-negative whole number.`,{code:"INVALID_PAPER_TARGET_ALLOCATION",httpStatus:400});
-        clean[field]=value;
+      for (const field of allocationFields) {
+        const value = Number(risk[field] !== undefined ? risk[field] : clean[field]);
+        if (!Number.isInteger(value) || value < 0) throw new ExecutionServiceError(`${field} must be a non-negative whole number.`, { code: "INVALID_PAPER_TARGET_ALLOCATION", httpStatus: 400 });
+        clean[field] = value;
       }
-      const allocation=[clean.tp1Lots,clean.tp2Lots,clean.tp3Lots];
-      const activeTargets=[1,2,3].filter((target)=>!completedTargets.has(target));
-      const requiredTargets=activeTargets.slice(0,Math.min(activeTargets.length,remainingLots));
+      const allocation = [clean.tp1Lots, clean.tp2Lots, clean.tp3Lots];
+      const activeTargets = [1, 2, 3].filter((target) => !completedTargets.has(target));
+      const requiredTargets = activeTargets.slice(0, Math.min(activeTargets.length, remainingLots));
       if (allocationFields.some((field) => risk[field] !== undefined)) clean.targetAllocationMode = "CUSTOM";
-      if(allocation.reduce((sum,value)=>sum+value,0)!==remainingLots ||
-         allocation.some((value,index)=>completedTargets.has(index+1) ? value!==0 :
-           (requiredTargets.includes(index+1) ? value<1 : value!==0))){
-        throw new ExecutionServiceError(`Allocate exactly ${remainingLots} remaining lot(s) across uncompleted targets only.`,{code:"INVALID_PAPER_TARGET_ALLOCATION",httpStatus:422});
+      if (allocation.reduce((sum, value) => sum + value, 0) !== remainingLots ||
+        allocation.some((value, index) => completedTargets.has(index + 1) ? value !== 0 :
+          (requiredTargets.includes(index + 1) ? value < 1 : value !== 0))) {
+        throw new ExecutionServiceError(`Allocate exactly ${remainingLots} remaining lot(s) across uncompleted targets only.`, { code: "INVALID_PAPER_TARGET_ALLOCATION", httpStatus: 422 });
       }
     }
-    clean.initialQuantity=Math.max(1,Math.trunc(Number(clean.initialQuantity)||Math.abs(signedQty)));
-    clean.hitTargets=Array.isArray(clean.hitTargets)?clean.hitTargets:[];
+    clean.initialQuantity = Math.max(1, Math.trunc(Number(clean.initialQuantity) || Math.abs(signedQty)));
+    clean.hitTargets = Array.isArray(clean.hitTargets) ? clean.hitTargets : [];
     // Preserve the best favorable price watermark while trailing remains enabled.
     // Re-saving an unrelated TP/SL field must never reset the trailing reference.
     if (clean.trailingDistance > 0) {
@@ -916,7 +911,7 @@ export class ExecutionService {
     } else {
       delete clean.highWatermark;
     }
-    return this._store().setPaperPositionRisk(name,scopedAccountKey,String(positionKey),clean);
+    return this._store().setPaperPositionRisk(name, scopedAccountKey, String(positionKey), clean);
   }
 
   async submitLiveOrder({ broker = "fyers", order = {}, scope, accountKey = "primary", idempotencyKey, liveGateEnabled = false, positionExitReferencePrice = null } = {}) {
@@ -933,116 +928,116 @@ export class ExecutionService {
     // recording a submission intent. A stale/missing quote blocks market orders.
     const adapter = this._createAdapter(name, { ...scope, accountKey: String(accountKey ?? "primary") });
     try { assertExecutionAdapterContract(adapter, name); }
-    catch (error) { throw new ExecutionServiceError(error.message, {code:error.code ?? "INVALID_ADAPTER_CONTRACT",httpStatus:error.httpStatus ?? 503}); }
+    catch (error) { throw new ExecutionServiceError(error.message, { code: error.code ?? "INVALID_ADAPTER_CONTRACT", httpStatus: error.httpStatus ?? 503 }); }
     let referencePrice = validated.limitPrice ?? validated.triggerPrice;
     if (validated.orderType === "MARKET") {
       if (Number.isFinite(Number(positionExitReferencePrice)) && Number(positionExitReferencePrice) > 0) {
         referencePrice = Number(positionExitReferencePrice);
       } else {
-        if (typeof adapter?.getQuote !== "function") throw new ExecutionServiceError("This broker adapter cannot verify a live reference price; market orders are unavailable.", { code:"LIVE_PRICE_CHECK_UNAVAILABLE", httpStatus:501 });
+        if (typeof adapter?.getQuote !== "function") throw new ExecutionServiceError("This broker adapter cannot verify a live reference price; market orders are unavailable.", { code: "LIVE_PRICE_CHECK_UNAVAILABLE", httpStatus: 501 });
         let quote;
-        try { quote=await adapter.getQuote(paperQuoteSymbol(name,validated),validated.exchange); }
-        catch (error) { console.warn(`${new Date().toISOString()} [LIVE QUOTE] broker quote lookup failed broker=${name} exchange=${validated.exchange} code=${error?.code ?? "UNKNOWN"} symbol=${paperQuoteSymbol(name,validated)} instrumentId=${validated.instrumentId ?? ""}; trying the scoped market stream.`); /* AJ_QUOTE_LOG_DETAIL_V1 */ } // AJ_LIVE_QUOTE_FALLBACK_V1
-        const brokerQuoteAt=Date.parse(quote?.timestamp ?? "");
-        const brokerQuoteFresh=Number.isFinite(Number(quote?.price)) && Number(quote.price)>0 && Number.isFinite(brokerQuoteAt) && this.clock()-brokerQuoteAt>=0 && this.clock()-brokerQuoteAt<=Number(quote?.maxAgeMs ?? 15_000);
+        try { quote = await adapter.getQuote(paperQuoteSymbol(name, validated), validated.exchange); }
+        catch (error) { console.warn(`${new Date().toISOString()} [LIVE QUOTE] broker quote lookup failed broker=${name} exchange=${validated.exchange} code=${error?.code ?? "UNKNOWN"} symbol=${paperQuoteSymbol(name, validated)} instrumentId=${validated.instrumentId ?? ""}; trying the scoped market stream.`); }
+        const brokerQuoteAt = Date.parse(quote?.timestamp ?? "");
+        const brokerQuoteFresh = Number.isFinite(Number(quote?.price)) && Number(quote.price) > 0 && Number.isFinite(brokerQuoteAt) && this.clock() - brokerQuoteAt >= 0 && this.clock() - brokerQuoteAt <= Number(quote?.maxAgeMs ?? 15_000);
         if (!brokerQuoteFresh) {
-          const quoteSymbol=paperQuoteSymbol(name,validated); // AJ_LIVE_QUOTE_SYMBOL_V1: same symbol conversion the paper path uses (for example FYERS needs NSE:SYMBOL)
-          const readTick=()=>recentScopedTickQuote(name,scope,accountKey,quoteSymbol,validated.exchange,validated.instrumentId || paperOrderTickInstrumentId(name,validated,scope,accountKey));
-          quote=readTick();
+          const quoteSymbol = paperQuoteSymbol(name, validated); // same symbol conversion the paper path uses (for example FYERS needs NSE:SYMBOL)
+          const readTick = () => recentScopedTickQuote(name, scope, accountKey, quoteSymbol, validated.exchange, validated.instrumentId || paperOrderTickInstrumentId(name, validated, scope, accountKey));
+          quote = readTick();
           if (!quote) {
-            // AJ_LIVE_QUOTE_FALLBACK_V1: the broker has no usable REST quote for this contract (for example IndStocks BFO options)
+            // the broker has no usable REST quote for this contract (for example IndStocks BFO options)
             // and nothing is subscribed on this user's scoped feed. Subscribe the exact contract the same way paper orders do,
             // wait briefly for a tick, then release the temporary subscription.
             try {
-              await ensurePaperOrderTickSubscription(name,validated,scope,accountKey);
-              const tickDeadline=Date.now()+4000;
-              while (!quote && Date.now()<tickDeadline) {
-                await new Promise((resolve)=>setTimeout(resolve,200));
-                quote=readTick();
+              await ensurePaperOrderTickSubscription(name, validated, scope, accountKey);
+              const tickDeadline = Date.now() + 4000;
+              while (!quote && Date.now() < tickDeadline) {
+                await new Promise((resolve) => setTimeout(resolve, 200));
+                quote = readTick();
               }
             } catch (error) {
               console.warn(`${new Date().toISOString()} [LIVE QUOTE] scoped feed subscription failed broker=${name} exchange=${validated.exchange} code=${error?.code ?? "FEED_SUBSCRIBE_FAILED"}`);
             } finally {
-              releasePaperOrderTickSubscription(name,validated,scope,accountKey);
+              releasePaperOrderTickSubscription(name, validated, scope, accountKey);
             }
           }
         }
-        if (!quote) throw new ExecutionServiceError("A fresh broker quote is required before a market order can pass risk checks.", { code:"LIVE_PRICE_UNAVAILABLE", httpStatus:422 });
-        const quoteAt=Date.parse(quote?.timestamp ?? "");
-        if (!Number.isFinite(Number(quote?.price)) || Number(quote.price)<=0 || !Number.isFinite(quoteAt) || this.clock()-quoteAt<0 || this.clock()-quoteAt>Number(quote?.maxAgeMs ?? 15_000)) throw new ExecutionServiceError("The broker quote is missing, invalid or stale; market order was not submitted.", { code:"LIVE_PRICE_STALE", httpStatus:422 });
-        referencePrice=Number(quote.price);
+        if (!quote) throw new ExecutionServiceError("A fresh broker quote is required before a market order can pass risk checks.", { code: "LIVE_PRICE_UNAVAILABLE", httpStatus: 422 });
+        const quoteAt = Date.parse(quote?.timestamp ?? "");
+        if (!Number.isFinite(Number(quote?.price)) || Number(quote.price) <= 0 || !Number.isFinite(quoteAt) || this.clock() - quoteAt < 0 || this.clock() - quoteAt > Number(quote?.maxAgeMs ?? 15_000)) throw new ExecutionServiceError("The broker quote is missing, invalid or stale; market order was not submitted.", { code: "LIVE_PRICE_STALE", httpStatus: 422 });
+        referencePrice = Number(quote.price);
       }
     }
-    if (referencePrice === null || referencePrice === undefined || !Number.isFinite(Number(referencePrice)) || Number(referencePrice)<=0) throw new ExecutionServiceError("A verified reference price is required for the configured notional risk check.", { code:"LIVE_REFERENCE_PRICE_REQUIRED", httpStatus:422 });
+    if (referencePrice === null || referencePrice === undefined || !Number.isFinite(Number(referencePrice)) || Number(referencePrice) <= 0) throw new ExecutionServiceError("A verified reference price is required for the configured notional risk check.", { code: "LIVE_REFERENCE_PRICE_REQUIRED", httpStatus: 422 });
     // Persist intent before network I/O. A timeout remains SUBMISSION_UNKNOWN and is never blindly retried.
     const intent = store.createLiveOrderIntent(name, scopedAccountKey, validated);
-    if (intent.idempotentReplay) return { success:true, broker:name, idempotentReplay:true, order:intent.order, message:"Existing order intent returned; no duplicate submission was made." };
+    if (intent.idempotentReplay) return { success: true, broker: name, idempotentReplay: true, order: intent.order, message: "Existing order intent returned; no duplicate submission was made." };
     try {
       const ack = await adapter.placeOrder(validated);
-      console.log(`${new Date().toISOString()} [LIVE ORDER] broker=${name} accepted status=${String(ack?.status ?? "UNKNOWN")} brokerOrderId=${String(ack?.brokerOrderId ?? ack?.orderId ?? ack?.id ?? "(none)")}`); /* AJ_LIVE_ORDER_ACCEPTED_LOG_V1 */
+      console.log(`${new Date().toISOString()} [LIVE ORDER] broker=${name} accepted status=${String(ack?.status ?? "UNKNOWN")} brokerOrderId=${String(ack?.brokerOrderId ?? ack?.orderId ?? ack?.id ?? "(none)")}`);
       const updated = store.recordLiveOrderAcknowledgement(name, scopedAccountKey, intent.order.recordKey, ack);
       return { success: true, broker: name, idempotentReplay: false, order: updated, acknowledgement: ack };
     } catch (error) {
-      // AJ_BROKER_REJECT_MESSAGE_V1: readable reason + log of the broker actual rejection
-      const brokerStatus=Number(error?.httpStatus ?? 502);
-      const definiteReject=brokerStatus>=400 && brokerStatus<500
-      || /aliceblue.*response.*did not include a broker order ID/i.test(brokerDetail);
-      const brokerLabel=String(name).toUpperCase();
-      const brokerDetail=String(error?.message ?? "").replace(/\s+/g," ").trim().slice(0,240);
-      const readableMessage=!definiteReject
-          ? /* AJ_BROKER_REJECT_DETAIL_V1: translate non-4xx broker responses to meaningful user messages */
-            brokerDetail
-              ? /no\s+funds|insufficient\s+margin|not\s+enough/.test(brokerDetail)
-                ? `${brokerLabel} rejected the order: ${brokerDetail}. Insufficient funds or margin balance.`
-                : /ip.*whitelist|static ip|not\s+whitelisted/.test(brokerDetail)
-                  ? `${brokerLabel} rejected the order: ${brokerDetail}. Save the IP shown in your ${brokerLabel} API settings.`
-                  : /rate limit|too many requests/.test(brokerDetail)
-                    ? `${brokerLabel} is rate limiting orders. Wait a few seconds and try again.`
-                  : /aliceblue.*response.*did not include a broker order ID/i.test(brokerDetail)
-                    ? `${brokerLabel} rejected the order: order submission failed. Check AliceBlue API response format.`
+      // readable reason + log of the broker actual rejection
+      const brokerStatus = Number(error?.httpStatus ?? 502);
+      const definiteReject = brokerStatus >= 400 && brokerStatus < 500
+        || /aliceblue.*response.*did not include a broker order ID/i.test(brokerDetail);
+      const brokerLabel = String(name).toUpperCase();
+      const brokerDetail = String(error?.message ?? "").replace(/\s+/g, " ").trim().slice(0, 240);
+      const readableMessage = !definiteReject
+        ? /* translate non-4xx broker responses to meaningful user messages */
+        brokerDetail
+          ? /no\s+funds|insufficient\s+margin|not\s+enough/.test(brokerDetail)
+            ? `${brokerLabel} rejected the order: ${brokerDetail}. Insufficient funds or margin balance.`
+            : /ip.*whitelist|static ip|not\s+whitelisted/.test(brokerDetail)
+              ? `${brokerLabel} rejected the order: ${brokerDetail}. Save the IP shown in your ${brokerLabel} API settings.`
+              : /rate limit|too many requests/.test(brokerDetail)
+                ? `${brokerLabel} is rate limiting orders. Wait a few seconds and try again.`
+                : /aliceblue.*response.*did not include a broker order ID/i.test(brokerDetail)
+                  ? `${brokerLabel} rejected the order: order submission failed. Check AliceBlue API response format.`
                   : /aliceblue/.test(brokerDetail)
                     ? `${brokerLabel} rejected the order: ${brokerDetail}`
                     : `${brokerLabel} rejected the order: ${brokerDetail}`
-              : `${brokerLabel} rejected the order. Reconcile the broker order book before attempting another order.`
-          : (brokerStatus===401 || brokerStatus===403)
-            ? `${brokerLabel} refused to place this order (HTTP ${brokerStatus}). Most common causes: the public IP of this server is not whitelisted for order placement at ${brokerLabel}, the access token expired, or the token has no trading permission. Check the static IP and token in your ${brokerLabel} API settings, then reconnect.`
-            : brokerStatus===429
-              ? `${brokerLabel} is rate limiting orders (HTTP 429). Wait a few seconds and try again.`
-              : /aliceblue/.test(brokerLabel.toLowerCase()) && brokerStatus===502
-                ? `${brokerLabel} rejected the order (HTTP ${brokerStatus}): ${brokerDetail}. Check AliceBlue API response format and order submission format.`
-                : /whitelist|static ip|ip address/i.test(brokerDetail)
-                ? `${brokerLabel} refused the order (HTTP ${brokerStatus}): ${brokerDetail} Save the IP shown in your ${brokerLabel} API settings. Brokers usually allow IP changes only about once a week, so a fixed IP is the reliable fix.` // AJ_IP_MESSAGE_V1
+          : `${brokerLabel} rejected the order. Reconcile the broker order book before attempting another order.`
+        : (brokerStatus === 401 || brokerStatus === 403)
+          ? `${brokerLabel} refused to place this order (HTTP ${brokerStatus}). Most common causes: the public IP of this server is not whitelisted for order placement at ${brokerLabel}, the access token expired, or the token has no trading permission. Check the static IP and token in your ${brokerLabel} API settings, then reconnect.`
+          : brokerStatus === 429
+            ? `${brokerLabel} is rate limiting orders (HTTP 429). Wait a few seconds and try again.`
+            : /aliceblue/.test(brokerLabel.toLowerCase()) && brokerStatus === 502
+              ? `${brokerLabel} rejected the order (HTTP ${brokerStatus}): ${brokerDetail}. Check AliceBlue API response format and order submission format.`
+              : /whitelist|static ip|ip address/i.test(brokerDetail)
+                ? `${brokerLabel} refused the order (HTTP ${brokerStatus}): ${brokerDetail} Save the IP shown in your ${brokerLabel} API settings. Brokers usually allow IP changes only about once a week, so a fixed IP is the reliable fix.`
                 : `${brokerLabel} rejected the order (HTTP ${brokerStatus}${brokerDetail ? `: ${brokerDetail}` : ""}). Common reasons: not enough funds or margin, order type not allowed for this contract, invalid quantity, or market closed.`;
       console.warn(`${new Date().toISOString()} [LIVE ORDER] broker=${name} http=${brokerStatus} code=${error?.code ?? "UNKNOWN"} reject=${definiteReject} detail=${brokerDetail || "(none)"}`);
-      store.recordLiveSubmissionError(name, scopedAccountKey, intent.order.recordKey, { code: String(error?.code ?? "BROKER_SUBMISSION_UNCERTAIN"), httpStatus:brokerStatus, message:readableMessage });
+      store.recordLiveSubmissionError(name, scopedAccountKey, intent.order.recordKey, { code: String(error?.code ?? "BROKER_SUBMISSION_UNCERTAIN"), httpStatus: brokerStatus, message: readableMessage });
       throw new ExecutionServiceError(readableMessage, { code: error?.code ?? "BROKER_SUBMISSION_UNCERTAIN", httpStatus: brokerStatus });
     }
   }
 
   async mutateLiveOrder({ broker = "fyers", orderId, operation, changes = {}, scope, accountKey = "primary", liveGateEnabled = false } = {}) {
     const name = this._checkBroker(broker);
-    if (!liveGateEnabled) throw new ExecutionServiceError("Quick Trade is disabled for this user, tenant and broker.", {code:"EXECUTION_GATE_DISABLED",httpStatus:423});
+    if (!liveGateEnabled) throw new ExecutionServiceError("Quick Trade is disabled for this user, tenant and broker.", { code: "EXECUTION_GATE_DISABLED", httpStatus: 423 });
     const scopedAccountKey = resolveScopedAccountKey(scope, accountKey);
     const store = this._store();
     const owned = store.getOwnedBrokerOrder(name, scopedAccountKey, String(orderId ?? ""));
     if (!owned || !owned.brokerOrderId) throw new ExecutionServiceError("The order does not belong to this authenticated account scope.", { code: "ORDER_NOT_FOUND_IN_SCOPE", httpStatus: 404 });
-    if (!["NSE","BSE","NFO","BFO","MCX","CDS","BCD"].includes(String(owned.exchange).toUpperCase())) throw new ExecutionServiceError("The broker order has no verified exchange segment; mutation is held until reconciliation provides complete contract identity.", { code:"ORDER_EXCHANGE_UNVERIFIED", httpStatus:422 });
+    if (!["NSE", "BSE", "NFO", "BFO", "MCX", "CDS", "BCD"].includes(String(owned.exchange).toUpperCase())) throw new ExecutionServiceError("The broker order has no verified exchange segment; mutation is held until reconciliation provides complete contract identity.", { code: "ORDER_EXCHANGE_UNVERIFIED", httpStatus: 422 });
     if (["FILLED", "CANCELLED", "REJECTED", "EXPIRED"].includes(String(owned.status).toUpperCase())) throw new ExecutionServiceError("A terminal order cannot be modified or cancelled.", { code: "ORDER_TERMINAL", httpStatus: 409 });
-    if (operation !== "cancel" && operation !== "modify") throw new ExecutionServiceError("Unsupported order operation.", { code:"INVALID_ORDER_OPERATION", httpStatus:400 });
+    if (operation !== "cancel" && operation !== "modify") throw new ExecutionServiceError("Unsupported order operation.", { code: "INVALID_ORDER_OPERATION", httpStatus: 400 });
     if (operation === "modify") {
-      if (name === "indstocks" && String(owned.orderType).toUpperCase() !== "LIMIT") throw new ExecutionServiceError("INDstocks supports modification of existing LIMIT orders through this integration.",{code:"BROKER_OPERATION_UNAVAILABLE",httpStatus:501});
-      if (changes.orderType && !["MARKET","LIMIT","SL","SL-M"].includes(String(changes.orderType).toUpperCase())) throw new ExecutionServiceError("Unsupported order type for modification.",{code:"INVALID_ORDER_MODIFICATION",httpStatus:400});
-      if (name === "indstocks" && changes.orderType && String(changes.orderType).toUpperCase() !== String(owned.orderType).toUpperCase()) throw new ExecutionServiceError("INDstocks does not support changing order type during modification.",{code:"INVALID_ORDER_MODIFICATION",httpStatus:400});
-      if (changes.quantity !== undefined && (!Number.isInteger(Number(changes.quantity)) || Number(changes.quantity)<1 || Number(changes.quantity)>1000000)) throw new ExecutionServiceError("Modified quantity must be a positive integer.",{code:"INVALID_QUANTITY",httpStatus:400});
-      if (changes.limitPrice !== undefined && (!Number.isFinite(Number(changes.limitPrice)) || Number(changes.limitPrice)<=0)) throw new ExecutionServiceError("Modified limit price must be positive.",{code:"INVALID_LIMIT_PRICE",httpStatus:400});
-      if (changes.triggerPrice !== undefined && (!Number.isFinite(Number(changes.triggerPrice)) || Number(changes.triggerPrice)<=0)) throw new ExecutionServiceError("Modified trigger price must be positive.",{code:"INVALID_TRIGGER_PRICE",httpStatus:400});
+      if (name === "indstocks" && String(owned.orderType).toUpperCase() !== "LIMIT") throw new ExecutionServiceError("INDstocks supports modification of existing LIMIT orders through this integration.", { code: "BROKER_OPERATION_UNAVAILABLE", httpStatus: 501 });
+      if (changes.orderType && !["MARKET", "LIMIT", "SL", "SL-M"].includes(String(changes.orderType).toUpperCase())) throw new ExecutionServiceError("Unsupported order type for modification.", { code: "INVALID_ORDER_MODIFICATION", httpStatus: 400 });
+      if (name === "indstocks" && changes.orderType && String(changes.orderType).toUpperCase() !== String(owned.orderType).toUpperCase()) throw new ExecutionServiceError("INDstocks does not support changing order type during modification.", { code: "INVALID_ORDER_MODIFICATION", httpStatus: 400 });
+      if (changes.quantity !== undefined && (!Number.isInteger(Number(changes.quantity)) || Number(changes.quantity) < 1 || Number(changes.quantity) > 1000000)) throw new ExecutionServiceError("Modified quantity must be a positive integer.", { code: "INVALID_QUANTITY", httpStatus: 400 });
+      if (changes.limitPrice !== undefined && (!Number.isFinite(Number(changes.limitPrice)) || Number(changes.limitPrice) <= 0)) throw new ExecutionServiceError("Modified limit price must be positive.", { code: "INVALID_LIMIT_PRICE", httpStatus: 400 });
+      if (changes.triggerPrice !== undefined && (!Number.isFinite(Number(changes.triggerPrice)) || Number(changes.triggerPrice) <= 0)) throw new ExecutionServiceError("Modified trigger price must be positive.", { code: "INVALID_TRIGGER_PRICE", httpStatus: 400 });
     }
     const adapter = this._createAdapter(name, { ...scope, accountKey: String(accountKey ?? "primary") });
     try { assertExecutionAdapterContract(adapter, name); }
-    catch (error) { throw new ExecutionServiceError(error.message, {code:error.code ?? "INVALID_ADAPTER_CONTRACT",httpStatus:error.httpStatus ?? 503}); }
-    const segment = ["NFO","BFO"].includes(String(owned.exchange).toUpperCase()) ? "DERIVATIVE" : String(owned.exchange).toUpperCase()==="MCX" ? "COMMODITY" : "EQUITY";
-    if (operation === "modify" && name === "indstocks" && String(owned.orderType).toUpperCase() !== "LIMIT") throw new ExecutionServiceError("INDstocks modification is only enabled for existing LIMIT orders in this integration.", {code:"BROKER_OPERATION_UNAVAILABLE",httpStatus:501});
-    const result = operation === "cancel" ? await adapter.cancelOrder(owned.brokerOrderId, segment) : await adapter.modifyOrder(owned.brokerOrderId, { ...changes, exchange: owned.exchange, symbol:owned.symbol, product:owned.product, quantity:changes.quantity ?? owned.quantity, limitPrice:changes.limitPrice ?? owned.limitPrice, orderType:changes.orderType ?? owned.orderType });
+    catch (error) { throw new ExecutionServiceError(error.message, { code: error.code ?? "INVALID_ADAPTER_CONTRACT", httpStatus: error.httpStatus ?? 503 }); }
+    const segment = ["NFO", "BFO"].includes(String(owned.exchange).toUpperCase()) ? "DERIVATIVE" : String(owned.exchange).toUpperCase() === "MCX" ? "COMMODITY" : "EQUITY";
+    if (operation === "modify" && name === "indstocks" && String(owned.orderType).toUpperCase() !== "LIMIT") throw new ExecutionServiceError("INDstocks modification is only enabled for existing LIMIT orders in this integration.", { code: "BROKER_OPERATION_UNAVAILABLE", httpStatus: 501 });
+    const result = operation === "cancel" ? await adapter.cancelOrder(owned.brokerOrderId, segment) : await adapter.modifyOrder(owned.brokerOrderId, { ...changes, exchange: owned.exchange, symbol: owned.symbol, product: owned.product, quantity: changes.quantity ?? owned.quantity, limitPrice: changes.limitPrice ?? owned.limitPrice, orderType: changes.orderType ?? owned.orderType });
     store.recordOrderMutation(name, scopedAccountKey, owned.recordKey, operation, result);
     return { success: true, broker: name, operation, acknowledgement: result, order: store.getOrderByRecordKey(name, scopedAccountKey, owned.recordKey) };
   }
@@ -1061,6 +1056,3 @@ export async function getExecutionService() {
   }
   return singleton;
 }
-
-
-

@@ -4,138 +4,107 @@
 //Platform execution → RuntimeExecutionResult //Institutional execution → ExecutionResult //RuntimeEngine will populate both.
 //AJRuntimeAdapter will consume the platform execution. //The UI/strategy can still consume the institutional execution when needed
 
-//======================================================
-// src/runtime/RuntimeResult.ts  : Canonical Runtime Engine Output Contract
 //✅ src/types/EngineState.ts → Platform (single source of truth for runtime)
 //✅ src/runtime/RuntimeContext.ts → Platform
 //✅ src/runtime/RuntimeResult.ts → Platform
 //✅ src/runtime/execution/* → Platform
 //✅ src/indicators/AJIndicator/core/EngineState.ts → AJIndicator-specific state type
 //✅ src/indicators/AJIndicator/execution/* → Institutional execution contrac
-//======================================================
-//======================================================
 // RuntimeResult.ts
 // Canonical Runtime Engine Output Contract
-//======================================================
 
 import type { AJIndicatorResult, AJContextResult, AJDecisionResult } from "../indicators/AJIndicator/AJTypes";
 import type { AJRuntimeContext } from "../indicators/AJIndicator/AJRuntimeContext";
 import { EngineState } from "../core/EngineState";
 
-//======================================================
 // RUNTIME RESULT
-//======================================================
 
 export interface RuntimeResult {
 
-    //--------------------------------------------------
-    // COMPLETE AJ PIPELINE
-    //--------------------------------------------------
+  // COMPLETE AJ PIPELINE
 
-    decision: AJIndicatorResult;
+  decision: AJIndicatorResult;
 
-    //--------------------------------------------------
-    // ENRICHED RUNTIME
-    //--------------------------------------------------
+  // ENRICHED RUNTIME
 
-    runtime: AJRuntimeContext;
+  runtime: AJRuntimeContext;
 
-    //--------------------------------------------------
-    // PIPELINE RESULTS
-    //--------------------------------------------------
-    
-    context: AJContextResult;
-    decisionResult: AJDecisionResult;
-    execution: AJIndicatorResult["execution"];
+  // PIPELINE RESULTS
 
-    //--------------------------------------------------
-    // SIGNALS
-    //--------------------------------------------------
-    
-    direction: number;
+  context: AJContextResult;
+  decisionResult: AJDecisionResult;
+  execution: AJIndicatorResult["execution"];
 
-    longSignal: boolean;
-    shortSignal: boolean;
+  // SIGNALS
 
-    tradeScore: number;
-    confidence: number;
+  direction: number;
 
-    contextScore: number;
-    confluenceScore: number;
+  longSignal: boolean;
+  shortSignal: boolean;
 
-    executionAllowed: boolean;
-    canExecute: boolean;
+  tradeScore: number;
+  confidence: number;
 
-    aiConfidence: number;
-    executionConfidence: number;
+  contextScore: number;
+  confluenceScore: number;
 
-    marketRegime: string;
+  executionAllowed: boolean;
+  canExecute: boolean;
 
-    //--------------------------------------------------
-    // TRADE
-    //--------------------------------------------------
-    
-    tradeDirection: number;
-    entryPrice: number;
-    stopLoss: number;
-    positionOpen: boolean;
+  aiConfidence: number;
+  executionConfidence: number;
 
-    //--------------------------------------------------
-    // TARGETS
-    //--------------------------------------------------
+  marketRegime: string;
 
-    tp1: number;
-    tp2: number;
-    tp3: number;
+  // TRADE
 
-    //--------------------------------------------------
-    // EXECUTION STATUS
-    //--------------------------------------------------
+  tradeDirection: number;
+  entryPrice: number;
+  stopLoss: number;
+  positionOpen: boolean;
 
-    tp1Hit: boolean;
-    tp2Hit: boolean;
-    tp3Hit: boolean;
-    slHit: boolean;
+  // TARGETS
 
-    breakEvenActive: boolean;
+  tp1: number;
+  tp2: number;
+  tp3: number;
 
-    trailingActive: boolean;
-    trailingStop: number;
+  // EXECUTION STATUS
 
-    reentryTriggered: boolean;
-    reentryPrice: number;
+  tp1Hit: boolean;
+  tp2Hit: boolean;
+  tp3Hit: boolean;
+  slHit: boolean;
 
-    closeTrade: boolean;
-    exitReason: string;
+  breakEvenActive: boolean;
 
-    //--------------------------------------------------
-    // PLATFORM ENGINE STATE
-    //--------------------------------------------------
-    
-    engineState: EngineState;
-    currentState: EngineState;
-    nextState: EngineState;
+  trailingActive: boolean;
+  trailingStop: number;
 
-    //--------------------------------------------------
-    // SUMMARY
-    //--------------------------------------------------
+  reentryTriggered: boolean;
+  reentryPrice: number;
 
-    recommendation: string;
+  closeTrade: boolean;
+  exitReason: string;
 
-    //--------------------------------------------------
-    // OPTIONS
-    //--------------------------------------------------
+  // PLATFORM ENGINE STATE
 
-    optionSymbol?: string;
-    recommendedOption?: string;
+  engineState: EngineState;
+  currentState: EngineState;
+  nextState: EngineState;
 
-    //--------------------------------------------------
-    // EXTENSIONS
-    //--------------------------------------------------
+  // SUMMARY
 
-    metadata?: Record<string, unknown>;
-    telemetry?: Record<string, unknown>;
-    diagnostics?: Record<string, unknown>;
+  recommendation: string;
+
+  // OPTIONS
+
+  optionSymbol?: string;
+  recommendedOption?: string;
+
+  // EXTENSIONS
+
+  metadata?: Record<string, unknown>;
+  telemetry?: Record<string, unknown>;
+  diagnostics?: Record<string, unknown>;
 }
-
-

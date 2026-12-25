@@ -1,8 +1,4 @@
-//=====================================================================
-// File : src/pages/AlgoMonitorPage.tsx
-// AJ_ALGO_MONITOR_STATIC_UI_V1
 // Static UI only: no broker orders, live metrics, or execution calls.
-//=====================================================================
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTheme } from "../theme/useTheme";
 
@@ -184,7 +180,7 @@ export default function AlgoMonitorPage() {
     <main style={root}>
       <header style={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 18, flexWrap: "wrap", marginBottom: 12 }}>
         <div><h1 style={{ margin: "10px 0 8px", fontSize: "clamp(27px, 3vw, 38px)", letterSpacing: "-.045em", lineHeight: 1.12, fontWeight: 850 }}>
-		Algo Monitor</h1>
+          Algo Monitor</h1>
           <p style={{ margin: 0, maxWidth: 800, color: palette.muted, fontSize: 13, lineHeight: 1.7 }}>Analytical tools for options trading and market analysis, with a dedicated space for monitoring, diagnostics and risk configuration.</p>
         </div>
       </header>

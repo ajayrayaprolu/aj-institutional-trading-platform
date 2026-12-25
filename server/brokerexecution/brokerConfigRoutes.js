@@ -1,5 +1,3 @@
-// File : server/brokerexecution/brokerConfigRoutes.js
-// AJ_BROKER_CONFIG_TENANT_SCOPE_V2
 // Credentials are stored per tenant. Platform admin's legacy global files remain
 // isolated from tenant files. Secret values are never returned by this API.
 import express from "express";
@@ -22,9 +20,9 @@ const brokerKeys = [
 ];
 const integrationKeys = [
   "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
-  
+
 ];
-// AJ_TELEGRAM_USER_SCOPE_V1: Telegram is configured per individual user (never per tenant / app).
+// Telegram is configured per individual user (never per tenant / app).
 const telegramKeys = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"];
 const allowedKeys = [...brokerKeys, ...integrationKeys, ...telegramKeys];
 
@@ -79,7 +77,7 @@ function isPlatformAdmin(user) {
     try {
       const platform = database.prepare("SELECT role FROM aj_platform_roles WHERE user_id = ?").get(userId);
       if (platform && ["primary_admin", "secondary_admin"].includes(String(platform.role).toLowerCase())) return true;
-    } catch {}
+    } catch { }
   }
 
   const membership = membershipFor(user) || {};
@@ -316,11 +314,11 @@ router.put("/", (req, res) => {
     const failure = String(error?.message || error);
     const reason = /AJ_CONFIG_ENCRYPTION_KEY/.test(failure) ? "the server process has no valid AJ_CONFIG_ENCRYPTION_KEY"
       : /unable to authenticate data|unsupported state|unknown encrypted settings format/i.test(failure) ? "stored values cannot be decrypted with the server's AJ_CONFIG_ENCRYPTION_KEY"
-      : /SQLITE_BUSY|database is locked/i.test(failure) ? "the database is locked by another process"
-      : /readonly|read-only/i.test(failure) ? "the database is read-only for the server process"
-      : /constraint/i.test(failure) ? "a database constraint rejected the value"
-      : /cannot verify broker assignments/i.test(failure) ? "the server could not read your broker assignments"
-      : "see the server console line starting [CONFIG] Save failed";
+        : /SQLITE_BUSY|database is locked/i.test(failure) ? "the database is locked by another process"
+          : /readonly|read-only/i.test(failure) ? "the database is read-only for the server process"
+            : /constraint/i.test(failure) ? "a database constraint rejected the value"
+              : /cannot verify broker assignments/i.test(failure) ? "the server could not read your broker assignments"
+                : "see the server console line starting [CONFIG] Save failed";
     return res.status(500).json({ success: false, reason, error: `Configuration save failed: ${reason}. Previous values were retained.` });
   }
 });
@@ -346,4 +344,3 @@ router.delete("/", (req, res) => {
 });
 
 export default router;
-

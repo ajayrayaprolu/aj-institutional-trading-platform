@@ -1,165 +1,132 @@
-// File : src/runtime/optimization/GridSearchEngine.ts
-//======================================================
 // GridSearchEngine.ts
 // Part 1  GridSearchEngine → performs exhaustive/local parameter search.
 // Phase 14
 // Exhaustive Parameter Search Engine
-//======================================================
 
 import type { ResearchParameterCandidate } from "./ResearchParameterOptimizer";
 
-//======================================================
 // GRID SEARCH RESULT
-//======================================================
 
 export interface GridSearchResult {
 
-    bestCandidate: ResearchParameterCandidate;
+  bestCandidate: ResearchParameterCandidate;
 
-    bestScore: number;
+  bestScore: number;
 
-    totalEvaluated: number;
+  totalEvaluated: number;
 
-    rankedCandidates: ResearchParameterCandidate[];
+  rankedCandidates: ResearchParameterCandidate[];
 
 }
 
-//======================================================
 // GRID SEARCH ENGINE
-//======================================================
 
 export class GridSearchEngine {
 
-    //--------------------------------------------------
-    // CLAMP
-    //--------------------------------------------------
+  // CLAMP
 
-    private static clamp(
-        value: number,
-        min: number,
-        max: number
-    ): number {
+  private static clamp(
+    value: number,
+    min: number,
+    max: number
+  ): number {
 
-        return Math.max(
-            min,
-            Math.min(max, value)
-        );
+    return Math.max(
+      min,
+      Math.min(max, value)
+    );
 
-    }
+  }
 
-    //--------------------------------------------------
-    // EVALUATION FUNCTION
-    //--------------------------------------------------
+  // EVALUATION FUNCTION
 
-    private static evaluateCandidate(
-        candidate: ResearchParameterCandidate
-    ): number {
+  private static evaluateCandidate(
+    candidate: ResearchParameterCandidate
+  ): number {
 
-        let score = 50;
+    let score = 50;
 
-        //--------------------------------------------------
-        // EXECUTION THRESHOLD
-        //--------------------------------------------------
+    // EXECUTION THRESHOLD
 
-        score +=
-            (70 - Math.abs(candidate.executionThreshold - 60));
+    score +=
+      (70 - Math.abs(candidate.executionThreshold - 60));
 
-        //--------------------------------------------------
-        // CONFIDENCE
-        //--------------------------------------------------
+    // CONFIDENCE
 
-        score +=
-            (70 - Math.abs(candidate.minimumConfidence - 60));
+    score +=
+      (70 - Math.abs(candidate.minimumConfidence - 60));
 
-        //--------------------------------------------------
-        // POSITION SIZE
-        //--------------------------------------------------
+    // POSITION SIZE
 
-        score +=
-            20 -
-            Math.abs(candidate.positionMultiplier - 1) * 20;
+    score +=
+      20 -
+      Math.abs(candidate.positionMultiplier - 1) * 20;
 
-        //--------------------------------------------------
-        // ATR
-        //--------------------------------------------------
+    // ATR
 
-        score +=
-            20 -
-            Math.abs(candidate.atrMultiplier - 1) * 20;
+    score +=
+      20 -
+      Math.abs(candidate.atrMultiplier - 1) * 20;
 
-        //--------------------------------------------------
-        // RISK REWARD
-        //--------------------------------------------------
+    // RISK REWARD
 
-        score +=
-            candidate.riskReward * 10;
+    score +=
+      candidate.riskReward * 10;
 
-        return this.clamp(
-            Math.round(score / 2),
-            0,
-            100
-        );
+    return this.clamp(
+      Math.round(score / 2),
+      0,
+      100
+    );
 
-    }
+  }
 
-    //--------------------------------------------------
-    // PART 2 CONTINUES
-    //--------------------------------------------------
-	    //--------------------------------------------------
-    // SEARCH
-    //--------------------------------------------------
+  // PART 2 CONTINUES
+  // SEARCH
 
-    static optimize(
-        candidates: ResearchParameterCandidate[]
-    ): GridSearchResult {
+  static optimize(
+    candidates: ResearchParameterCandidate[]
+  ): GridSearchResult {
 
-        //--------------------------------------------------
-        // SCORE ALL CANDIDATES
-        //--------------------------------------------------
+    // SCORE ALL CANDIDATES
 
-        const rankedCandidates =
-            candidates.map(candidate => ({
+    const rankedCandidates =
+      candidates.map(candidate => ({
 
-                ...candidate,
+        ...candidate,
 
-                score:
-                    this.evaluateCandidate(candidate)
+        score:
+          this.evaluateCandidate(candidate)
 
-            }));
+      }));
 
-        //--------------------------------------------------
-        // SORT
-        //--------------------------------------------------
+    // SORT
 
-        rankedCandidates.sort(
-            (a, b) => b.score - a.score
-        );
+    rankedCandidates.sort(
+      (a, b) => b.score - a.score
+    );
 
-        //--------------------------------------------------
-        // BEST
-        //--------------------------------------------------
+    // BEST
 
-        const bestCandidate =
-            rankedCandidates[0];
+    const bestCandidate =
+      rankedCandidates[0];
 
-        //--------------------------------------------------
-        // RESULT
-        //--------------------------------------------------
+    // RESULT
 
-        return {
+    return {
 
-            bestCandidate,
+      bestCandidate,
 
-            bestScore:
-                bestCandidate.score,
+      bestScore:
+        bestCandidate.score,
 
-            totalEvaluated:
-                rankedCandidates.length,
+      totalEvaluated:
+        rankedCandidates.length,
 
-            rankedCandidates
+      rankedCandidates
 
-        };
+    };
 
-    }
+  }
 
 }

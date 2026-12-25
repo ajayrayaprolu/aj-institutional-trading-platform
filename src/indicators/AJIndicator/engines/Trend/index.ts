@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * index.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Trend/index.ts
  *
  * Purpose:
- * Public exports for the AJ v2 Trend Engine.
+ * Public exports for the AJ Institutional Trend Engine.
  *
  * This barrel file provides a single entry point for the
  * Trend module and keeps the engine architecture consistent
@@ -29,58 +25,50 @@
  * Authority
  ****************************************************************************************/
 
-//======================================================
 // ENGINE
-//======================================================
 
 export { TrendEngine } from "./TrendEngine";
 
-//======================================================
 // RESULT
-//======================================================
 
 export type {
-    TrendResult
+  TrendResult
 } from "./TrendResult";
 
-//======================================================
 // TYPES
-//======================================================
 
 export type {
 
-    TrendInput,
+  TrendInput,
 
-    TrendDirection,
+  TrendDirection,
 
-    TrendStrength,
+  TrendStrength,
 
-    TrendStage,
+  TrendStage,
 
-    TrendPhase,
+  TrendPhase,
 
-    AlphaTrendState,
+  AlphaTrendState,
 
-    HigherTimeframeAlignment,
+  HigherTimeframeAlignment,
 
-    EMAStructure,
+  EMAStructure,
 
-    ADXInformation,
+  ADXInformation,
 
-    AlphaTrendInformation,
+  AlphaTrendInformation,
 
-    TrendMetrics,
+  TrendMetrics,
 
-    TrendConfiguration
+  TrendConfiguration
 
 } from "./TrendTypes";
 
-//======================================================
 // DEFAULT CONFIGURATION
-//======================================================
 
 export {
 
-    DefaultTrendConfiguration
+  DefaultTrendConfiguration
 
 } from "./TrendTypes";

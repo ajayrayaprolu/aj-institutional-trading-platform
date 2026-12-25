@@ -1,66 +1,62 @@
-//===================================================
-// server/utils/dailyIstScheduler.js
-//=================================================
 // Each symbol or instrument master loads its local cache without an unnecessary startup download.
 // Each scheduler registers its daily 08:30 IST refresh.
 // The scheduled refresh downloads and updates the corresponding master successfully.
 // A failed refresh preserves the usable local cache where the existing error-handling logic supports it.
-//=========================================================================================================
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function msUntilNext0830IST() {
-    const now = Date.now();
-    const istNow = new Date(now + IST_OFFSET_MS);
+  const now = Date.now();
+  const istNow = new Date(now + IST_OFFSET_MS);
 
-    let target = Date.UTC(
-        istNow.getUTCFullYear(),
-        istNow.getUTCMonth(),
-        istNow.getUTCDate(),
-        8, 30, 0, 0
-    );
+  let target = Date.UTC(
+    istNow.getUTCFullYear(),
+    istNow.getUTCMonth(),
+    istNow.getUTCDate(),
+    8, 30, 0, 0
+  );
 
-    if (target <= istNow.getTime()) {
-        target += DAY_MS;
-    }
+  if (target <= istNow.getTime()) {
+    target += DAY_MS;
+  }
 
-    return target - istNow.getTime();
+  return target - istNow.getTime();
 }
 
 export function scheduleDailyAt0830IST(task) {
-    let timer = null;
-    let stopped = false;
+  let timer = null;
+  let stopped = false;
 
-    function scheduleNext() {
-        if (stopped) return;
+  function scheduleNext() {
+    if (stopped) return;
 
-        timer = setTimeout(async () => {
-            timer = null;
+    timer = setTimeout(async () => {
+      timer = null;
 
-            try {
-                await task();
-            } catch (error) {
-                console.error(
-                    "[DAILY IST SCHEDULER] Refresh failed:",
-                    error?.message ?? error
-                );
-            } finally {
-                scheduleNext();
-            }
-        }, msUntilNext0830IST());
+      try {
+        await task();
+      } catch (error) {
+        console.error(
+          "[DAILY IST SCHEDULER] Refresh failed:",
+          error?.message ?? error
+        );
+      } finally {
+        scheduleNext();
+      }
+    }, msUntilNext0830IST());
 
-        if (timer.unref) timer.unref();
+    if (timer.unref) timer.unref();
+  }
+
+  scheduleNext();
+
+  return function stopDailySchedule() {
+    stopped = true;
+
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
     }
-
-    scheduleNext();
-
-    return function stopDailySchedule() {
-        stopped = true;
-
-        if (timer !== null) {
-            clearTimeout(timer);
-            timer = null;
-        }
-    };
+  };
 }

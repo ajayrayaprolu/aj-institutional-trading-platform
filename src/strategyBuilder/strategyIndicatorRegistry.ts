@@ -1,6 +1,3 @@
-//===================================================
-// File: src\strategyBuilder\strategyIndicatorRegistry.ts
-//===================================================
 import {
   SMA,
   EMA,
@@ -16,16 +13,13 @@ import {
   OBV,
 } from "../indicators/Openalgo";
 
-// ============================================================
 // Strategy Indicator Registry
-//
 // Responsibilities:
 // 1. Register supported indicators.
 // 2. Calculate from actual chronological OHLCV candles.
 // 3. Return named numeric output series.
 // 4. Reject unknown or unsupported indicators.
 // 5. Keep the backtest evaluator independent of formulas.
-// ============================================================
 
 export type StrategyCandle = {
   time: number;
@@ -132,9 +126,7 @@ function multiOutput(
   return normalized;
 }
 
-// ============================================================
 // Indicator definitions
-// ============================================================
 
 const definitions: IndicatorDefinition[] = [
   {
@@ -342,9 +334,7 @@ const definitions: IndicatorDefinition[] = [
   },
 ];
 
-// ============================================================
 // Public registry API
-// ============================================================
 
 export const strategyIndicatorRegistry: Record<string, IndicatorDefinition> =
   Object.fromEntries(definitions.map(definition => [definition.id, definition]));
@@ -387,4 +377,3 @@ export function calculateStrategyIndicator(
 export function getSupportedStrategyIndicators(): string[] {
   return Object.keys(strategyIndicatorRegistry);
 }
-

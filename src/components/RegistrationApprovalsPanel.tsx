@@ -8,7 +8,7 @@ type RegistrationRequest = {
   requestedBrokers: string[];
   createdAt: number;
 };
-type Tenant = { id: string; name: string };
+type Tenant = { id: string; name: string; };
 type ApiResult = {
   success?: boolean;
   message?: string;
@@ -169,28 +169,28 @@ export default function RegistrationApprovalsPanel() {
     {notice && <p role="status" style={{ color: "#34d399", fontSize: 12 }}>{notice}</p>}
     {loading ? <p style={{ opacity: .7, fontSize: 13 }}>Loading pending requests…</p> :
       requests.length === 0 ? <p style={{ opacity: .7, fontSize: 13 }}>There are no pending registration requests in your approval scope.</p> :
-      <div style={{ display: "grid", gap: 14, marginTop: 16 }}>
-        {requests.map(request => <article key={request.id} style={{ border: "1px solid rgba(123,151,190,.2)", borderRadius: 12, padding: 14, display: "grid", gap: 12 }}>
-          <div><strong>{request.fullName}</strong><div style={{ fontSize: 12, opacity: .8 }}>{request.email} · {request.companyName || "No company supplied"}</div><div style={{ fontSize: 11, opacity: .65 }}>Requested brokers: {request.requestedBrokers.join(", ") || "None"}</div></div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
-            <label style={{ display: "grid", gap: 5, fontSize: 11 }}>Assign tenant
-              <select value={tenantIds[request.id] || ""} disabled={!platformAdmin || busyId === request.id} onChange={e => setTenantIds(old => ({ ...old, [request.id]: e.target.value }))} style={{ minHeight: 36, padding: 7, borderRadius: 8 }}>
-                <option value="">Select tenant</option>{tenants.map(tenant => <option key={tenant.id} value={tenant.id}>{tenant.name}</option>)}
-              </select>
-            </label>
-            <label style={{ display: "grid", gap: 5, fontSize: 11 }}>Tenant role
-              <select value={roles[request.id] || "tenant_user"} disabled={busyId === request.id} onChange={e => setRoles(old => ({ ...old, [request.id]: e.target.value }))} style={{ minHeight: 36, padding: 7, borderRadius: 8 }}>
-                <option value="tenant_user">Tenant User</option><option value="tenant_admin">Tenant Admin</option>
-              </select>
-            </label>
-          </div>
-          <div><strong style={{ fontSize: 11 }}>Broker permissions</strong><div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 7 }}>{BROKERS.map(value => <label key={value} style={labelStyle}><input style={inputStyle} type="checkbox" checked={(brokers[request.id] || []).includes(value)} onChange={() => toggle(brokers, setBrokers, request.id, value)} disabled={busyId === request.id} />{BROKER_LABELS[value] || value}</label>)}</div></div>
-          <div><strong style={{ fontSize: 11 }}>Feature permissions</strong><div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 7 }}>{FEATURES.map(value => <label key={value} style={labelStyle}><input style={inputStyle} type="checkbox" checked={(features[request.id] || []).includes(value)} onChange={() => toggle(features, setFeatures, request.id, value)} disabled={busyId === request.id} />{FEATURE_LABELS[value] || value}</label>)}</div></div>
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" disabled={busyId === request.id} onClick={() => void review(request, "reject")} style={{ padding: "9px 13px", borderRadius: 9, cursor: "pointer" }}>Reject</button>
-            <button type="button" disabled={busyId === request.id} onClick={() => void review(request, "approve")} style={{ padding: "9px 13px", borderRadius: 9, cursor: "pointer", background: "#166534", color: "white", border: 0 }}>{busyId === request.id ? "Processing…" : "Approve & activate"}</button>
-          </div>
-        </article>)}
-      </div>}
+        <div style={{ display: "grid", gap: 14, marginTop: 16 }}>
+          {requests.map(request => <article key={request.id} style={{ border: "1px solid rgba(123,151,190,.2)", borderRadius: 12, padding: 14, display: "grid", gap: 12 }}>
+            <div><strong>{request.fullName}</strong><div style={{ fontSize: 12, opacity: .8 }}>{request.email} · {request.companyName || "No company supplied"}</div><div style={{ fontSize: 11, opacity: .65 }}>Requested brokers: {request.requestedBrokers.join(", ") || "None"}</div></div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
+              <label style={{ display: "grid", gap: 5, fontSize: 11 }}>Assign tenant
+                <select value={tenantIds[request.id] || ""} disabled={!platformAdmin || busyId === request.id} onChange={e => setTenantIds(old => ({ ...old, [request.id]: e.target.value }))} style={{ minHeight: 36, padding: 7, borderRadius: 8 }}>
+                  <option value="">Select tenant</option>{tenants.map(tenant => <option key={tenant.id} value={tenant.id}>{tenant.name}</option>)}
+                </select>
+              </label>
+              <label style={{ display: "grid", gap: 5, fontSize: 11 }}>Tenant role
+                <select value={roles[request.id] || "tenant_user"} disabled={busyId === request.id} onChange={e => setRoles(old => ({ ...old, [request.id]: e.target.value }))} style={{ minHeight: 36, padding: 7, borderRadius: 8 }}>
+                  <option value="tenant_user">Tenant User</option><option value="tenant_admin">Tenant Admin</option>
+                </select>
+              </label>
+            </div>
+            <div><strong style={{ fontSize: 11 }}>Broker permissions</strong><div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 7 }}>{BROKERS.map(value => <label key={value} style={labelStyle}><input style={inputStyle} type="checkbox" checked={(brokers[request.id] || []).includes(value)} onChange={() => toggle(brokers, setBrokers, request.id, value)} disabled={busyId === request.id} />{BROKER_LABELS[value] || value}</label>)}</div></div>
+            <div><strong style={{ fontSize: 11 }}>Feature permissions</strong><div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 7 }}>{FEATURES.map(value => <label key={value} style={labelStyle}><input style={inputStyle} type="checkbox" checked={(features[request.id] || []).includes(value)} onChange={() => toggle(features, setFeatures, request.id, value)} disabled={busyId === request.id} />{FEATURE_LABELS[value] || value}</label>)}</div></div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" disabled={busyId === request.id} onClick={() => void review(request, "reject")} style={{ padding: "9px 13px", borderRadius: 9, cursor: "pointer" }}>Reject</button>
+              <button type="button" disabled={busyId === request.id} onClick={() => void review(request, "approve")} style={{ padding: "9px 13px", borderRadius: 9, cursor: "pointer", background: "#166534", color: "white", border: 0 }}>{busyId === request.id ? "Processing…" : "Approve & activate"}</button>
+            </div>
+          </article>)}
+        </div>}
   </section>;
 }

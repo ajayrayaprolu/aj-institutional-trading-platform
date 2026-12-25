@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * ConfidenceEvidence.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Confidence/ConfidenceEvidence.ts
  *
  * Purpose:
- * Canonical evidence contracts for the AJ v2 Confidence Engine.
+ * Canonical evidence contracts for the AJ Institutional Confidence Engine.
  *
  * The Confidence Engine replaces the legacy Score Engine by
  * evaluating weighted institutional evidence instead of simple
@@ -18,179 +14,159 @@
  * No calculations or execution logic belong here.
  ****************************************************************************************/
 
-//======================================================
 // EVIDENCE POLARITY
-//======================================================
 
 export type EvidencePolarity =
-    | "POSITIVE"
-    | "NEGATIVE"
-    | "NEUTRAL";
+  | "POSITIVE"
+  | "NEGATIVE"
+  | "NEUTRAL";
 
-//======================================================
 // EVIDENCE CATEGORY
-//======================================================
 
 export type EvidenceCategory =
-    | "TREND"
-    | "MOMENTUM"
-    | "MARKET_STATE"
-    | "ORDER_FLOW"
-    | "MARKET_STRUCTURE"
-    | "LIQUIDITY"
-    | "ORDER_BLOCK"
-    | "PRICE_ACTION"
-    | "VOLATILITY"
-    | "MULTI_TIMEFRAME"
-    | "RISK"
-    | "SESSION"
-    | "NEWS"
-    | "AI"
-    | "OTHER";
+  | "TREND"
+  | "MOMENTUM"
+  | "MARKET_STATE"
+  | "ORDER_FLOW"
+  | "MARKET_STRUCTURE"
+  | "LIQUIDITY"
+  | "ORDER_BLOCK"
+  | "PRICE_ACTION"
+  | "VOLATILITY"
+  | "MULTI_TIMEFRAME"
+  | "RISK"
+  | "SESSION"
+  | "NEWS"
+  | "AI"
+  | "OTHER";
 
-//======================================================
 // EVIDENCE
-//======================================================
 
 export interface ConfidenceEvidence {
 
-    //--------------------------------------------------
-    // IDENTIFICATION
-    //--------------------------------------------------
+  // IDENTIFICATION
 
-    id: string;
+  id: string;
 
-    title: string;
+  title: string;
 
-    description?: string;
+  description?: string;
 
-    //--------------------------------------------------
-    // CATEGORY
-    //--------------------------------------------------
+  // CATEGORY
 
-    category: EvidenceCategory;
+  category: EvidenceCategory;
 
-    //--------------------------------------------------
-    // RESULT
-    //--------------------------------------------------
+  // RESULT
 
-    polarity: EvidencePolarity;
+  polarity: EvidencePolarity;
 
-    passed: boolean;
+  passed: boolean;
 
-    //--------------------------------------------------
-    // WEIGHT
-    //--------------------------------------------------
+  // WEIGHT
 
-    weight: number;
+  weight: number;
 
-    contribution: number;
+  contribution: number;
 
-    //--------------------------------------------------
-    // OPTIONAL
-    //--------------------------------------------------
+  // OPTIONAL
 
-    confidence?: number;
+  confidence?: number;
 
-    metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
 
 }
 
-//======================================================
 // EVIDENCE SUMMARY
-//======================================================
 
 export interface ConfidenceEvidenceSummary {
 
-    positive: ConfidenceEvidence[];
+  positive: ConfidenceEvidence[];
 
-    negative: ConfidenceEvidence[];
+  negative: ConfidenceEvidence[];
 
-    neutral: ConfidenceEvidence[];
+  neutral: ConfidenceEvidence[];
 
-    totalWeight: number;
+  totalWeight: number;
 
-    positiveWeight: number;
+  positiveWeight: number;
 
-    negativeWeight: number;
+  negativeWeight: number;
 
-    netWeight: number;
+  netWeight: number;
 
 }
 
-//======================================================
 // COMMON EVIDENCE NAMES
-//======================================================
 
 export const ConfidenceEvidenceNames = {
 
-    EMA_ALIGNMENT:
-        "EMA Alignment",
+  EMA_ALIGNMENT:
+    "EMA Alignment",
 
-    VWAP_ALIGNMENT:
-        "VWAP Alignment",
+  VWAP_ALIGNMENT:
+    "VWAP Alignment",
 
-    ADX_STRENGTH:
-        "ADX Strength",
+  ADX_STRENGTH:
+    "ADX Strength",
 
-    CVD_CONFIRMATION:
-        "CVD Confirmation",
+  CVD_CONFIRMATION:
+    "CVD Confirmation",
 
-    STRONG_BOS:
-        "Strong BOS",
+  STRONG_BOS:
+    "Strong BOS",
 
-    STRONG_CHOCH:
-        "Strong CHOCH",
+  STRONG_CHOCH:
+    "Strong CHOCH",
 
-    BULLISH_FVG:
-        "Bullish FVG",
+  BULLISH_FVG:
+    "Bullish FVG",
 
-    BEARISH_FVG:
-        "Bearish FVG",
+  BEARISH_FVG:
+    "Bearish FVG",
 
-    LIQUIDITY_SWEEP:
-        "Liquidity Sweep",
+  LIQUIDITY_SWEEP:
+    "Liquidity Sweep",
 
-    ORDER_BLOCK:
-        "Order Block",
+  ORDER_BLOCK:
+    "Order Block",
 
-    PRICE_ACTION:
-        "Price Action",
+  PRICE_ACTION:
+    "Price Action",
 
-    MOMENTUM:
-        "Momentum",
+  MOMENTUM:
+    "Momentum",
 
-    HTF_ALIGNMENT:
-        "HTF Alignment",
+  HTF_ALIGNMENT:
+    "HTF Alignment",
 
-    TREND_ALIGNMENT:
-        "Trend Alignment",
+  TREND_ALIGNMENT:
+    "Trend Alignment",
 
-    LOW_VOLATILITY:
-        "Low Volatility",
+  LOW_VOLATILITY:
+    "Low Volatility",
 
-    HIGH_VOLATILITY:
-        "High Volatility",
+  HIGH_VOLATILITY:
+    "High Volatility",
 
-    LOW_VOLUME:
-        "Low Volume",
+  LOW_VOLUME:
+    "Low Volume",
 
-    WEAK_RSI:
-        "Weak RSI",
+  WEAK_RSI:
+    "Weak RSI",
 
-    CHOPPY_MARKET:
-        "Choppy Market",
+  CHOPPY_MARKET:
+    "Choppy Market",
 
-    NEARBY_SUPPLY:
-        "Nearby Supply",
+  NEARBY_SUPPLY:
+    "Nearby Supply",
 
-    NEARBY_DEMAND:
-        "Nearby Demand",
+  NEARBY_DEMAND:
+    "Nearby Demand",
 
-    HIGH_IMPACT_NEWS:
-        "High Impact News",
+  HIGH_IMPACT_NEWS:
+    "High Impact News",
 
-    SESSION_FILTER:
-        "Session Filter"
+  SESSION_FILTER:
+    "Session Filter"
 
 } as const;

@@ -1,53 +1,39 @@
-//======================================================
-// src/indicators/AJIndicator/options/OptionValidationTypes.ts
 // Option Validation Input Contract
-//======================================================
 
 export interface OptionValidationInput {
 
-    //--------------------------------------------------
-    // OPTION MODE
-    //--------------------------------------------------
+  // OPTION MODE
 
-    isOptionsMode: boolean;
-    isOptionChart: boolean;
+  isOptionsMode: boolean;
+  isOptionChart: boolean;
 
+  // GREEKS
 
-    //--------------------------------------------------
-    // GREEKS
-    //--------------------------------------------------
+  greekOptionMode: boolean;
+  greekExecOk: boolean;
 
-    greekOptionMode: boolean;
-    greekExecOk: boolean;
+  // UNDERLYING
 
+  underlying: string;
 
-    //--------------------------------------------------
-    // UNDERLYING
-    //--------------------------------------------------
+  spotPrice: number;
 
-    underlying: string;
+  masterBias: number;
 
-    spotPrice: number;
+  strike: number;
 
-    masterBias: number;
+  smartStrike: number;
 
-    strike: number;
+  strikeFromSymbol: number;
 
-    smartStrike: number;
+  strikeStep: number;
 
-    strikeFromSymbol: number;
+  currentOptionType: string;
 
-    strikeStep: number;
+  direction: number;
 
-    currentOptionType: string;
+  // ENGINE
 
-    direction: number;
-
-
-    //--------------------------------------------------
-    // ENGINE
-    //--------------------------------------------------
-
-    engineState: string;
+  engineState: string;
 
 }

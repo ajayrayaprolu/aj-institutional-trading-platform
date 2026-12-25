@@ -1,22 +1,18 @@
-//====================================================================
-//File : src/strategyBuilder/strategyproviders/ajSpotSniperProvider.ts
-//====================================================================
-
 import {
-    calculateAJSpotSniper
+  calculateAJSpotSniper
 } from "../strategyadapters/ajSpotSniperAdapter";
 
 import type {
-    AJSniperStrategyInput
+  AJSniperStrategyInput
 } from "../customstrategies/AJSniperStrategyEngine";
 
 export const ajSpotSniperProvider = {
-    id: "AJ_SPOT_SNIPER",
-    name: "AJ Spot Sniper",
-    category: "Custom Strategy",
-    historicalSupported: true,
+  id: "AJ_SPOT_SNIPER",
+  name: "AJ Spot Sniper",
+  category: "Custom Strategy",
+  historicalSupported: true,
 
-    calculate(input: AJSniperStrategyInput) {
-        return calculateAJSpotSniper(input);
-    }
+  calculate(input: AJSniperStrategyInput) {
+    return calculateAJSpotSniper(input);
+  }
 };

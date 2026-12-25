@@ -1,4 +1,3 @@
-// File : server/strategyBots/routes.js
 'use strict';
 import express from 'express';
 import crypto from 'node:crypto';
@@ -65,8 +64,10 @@ function createStrategyBotRouter({ store, runner, getScope, gateStore }) {
     if (errs.length) return res.status(400).json({ error: errs.join('; ') });
     const prev = b.id ? await store.getBot(b.id) : null;
     if (prev && !belongsToScope(prev, req.scope)) return res.status(404).json({ error: 'not found' });
-    const bot = { ...b, mode: prev?.mode || 'paper', id: prev ? prev.id : crypto.randomUUID(), scope: req.scope,
-      enabled: prev ? prev.enabled : false, updatedAt: Date.now() };
+    const bot = {
+      ...b, mode: prev?.mode || 'paper', id: prev ? prev.id : crypto.randomUUID(), scope: req.scope,
+      enabled: prev ? prev.enabled : false, updatedAt: Date.now()
+    };
     if (prev && prev.mode !== bot.mode) bot.enabled = false;
     res.json(await store.saveBot(bot));
   });

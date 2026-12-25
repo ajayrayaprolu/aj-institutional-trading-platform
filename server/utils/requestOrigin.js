@@ -1,4 +1,3 @@
-// AJ_CALLBACK_RELAY_V1
 // Origin of the page that opened a broker login popup. Used as the postMessage target
 // on broker callback pages, so it follows whatever domain the app is served from.
 export function resolveOpenerOrigin(req) {

@@ -1,7 +1,3 @@
-//==========================================
-// src/dashboard/InstitutionalDashboard.ts
-//===========================================
-
 import { DashboardStore } from "./DashboardStore";
 
 export function institutionalDashboard() {

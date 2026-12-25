@@ -1,6 +1,4 @@
-// File : src/indicators/AJIndicator/options/ScalpingExecutionEngine.ts
 //Institutional scalping engine with:
-//
 //Fast-entry validation
 //Momentum confirmation
 //Time-window filtering
@@ -13,452 +11,400 @@
 
 export interface ScalpingExecutionInput {
 
-    //--------------------------------------------------
-    // MARKET
-    //--------------------------------------------------
+  // MARKET
 
-    symbol: string;
+  symbol: string;
 
-    direction: number;
+  direction: number;
 
-    entryPrice: number;
+  entryPrice: number;
 
-    lastPrice: number;
+  lastPrice: number;
 
-    atr: number;
+  atr: number;
 
-    //--------------------------------------------------
-    // ORDER FLOW
-    //--------------------------------------------------
+  // ORDER FLOW
 
-    cvdBull: boolean;
+  cvdBull: boolean;
 
-    cvdBear: boolean;
+  cvdBear: boolean;
 
-    //--------------------------------------------------
-    // TREND
-    //--------------------------------------------------
+  // TREND
 
-    emaBull: boolean;
+  emaBull: boolean;
 
-    emaBear: boolean;
+  emaBear: boolean;
 
-    vwapBull: boolean;
+  vwapBull: boolean;
 
-    vwapBear: boolean;
+  vwapBear: boolean;
 
-    //--------------------------------------------------
-    // STRUCTURE
-    //--------------------------------------------------
+  // STRUCTURE
 
-    bosBull: boolean;
+  bosBull: boolean;
 
-    bosBear: boolean;
+  bosBear: boolean;
 
-    chochBull: boolean;
+  chochBull: boolean;
 
-    chochBear: boolean;
+  chochBear: boolean;
 
-    //--------------------------------------------------
-    // VOLUME
-    //--------------------------------------------------
+  // VOLUME
 
-    volume: number;
+  volume: number;
 
-    volumeAverage: number;
+  volumeAverage: number;
 
-    //--------------------------------------------------
-    // SESSION
-    //--------------------------------------------------
+  // SESSION
 
-    tradingAllowed: boolean;
+  tradingAllowed: boolean;
 
 }
 
 export interface ScalpingExecutionResult {
 
-    //--------------------------------------------------
-    // ENTRY
-    //--------------------------------------------------
+  // ENTRY
 
-    entryAllowed: boolean;
+  entryAllowed: boolean;
 
-    executionScore: number;
+  executionScore: number;
 
-    //--------------------------------------------------
-    // LEVELS
-    //--------------------------------------------------
+  // LEVELS
 
-    stopLoss: number;
+  stopLoss: number;
 
-    breakEven: number;
+  breakEven: number;
 
-    target1: number;
+  target1: number;
 
-    target2: number;
+  target2: number;
 
-    //--------------------------------------------------
-    // MANAGEMENT
-    //--------------------------------------------------
+  // MANAGEMENT
 
-    trailDistance: number;
+  trailDistance: number;
 
-    reEntryAllowed: boolean;
+  reEntryAllowed: boolean;
 
-    //--------------------------------------------------
-    // STATE
-    //--------------------------------------------------
+  // STATE
 
-    state:
+  state:
 
-        | "WAIT"
+  | "WAIT"
 
-        | "READY"
+  | "READY"
 
-        | "ACTIVE"
+  | "ACTIVE"
 
-        | "EXIT";
+  | "EXIT";
 
 }
 
 export class ScalpingExecutionEngine {
 
-    //--------------------------------------------------
+  // SCORE
+
+  private static calculateScore(
+
+    p: ScalpingExecutionInput
+
+  ): number {
+
+    let score = 0;
+
+    // TREND
+
+    if (
+
+      p.direction > 0 &&
+
+      p.emaBull &&
+
+      p.vwapBull
+
+    ) {
+
+      score += 20;
+
+    }
+
+    if (
+
+      p.direction < 0 &&
+
+      p.emaBear &&
+
+      p.vwapBear
+
+    ) {
+
+      score += 20;
+
+    }
+
+    // ORDER FLOW
+
+    if (
+
+      p.direction > 0 &&
+
+      p.cvdBull
+
+    ) {
+
+      score += 15;
+
+    }
+
+    if (
+
+      p.direction < 0 &&
+
+      p.cvdBear
+
+    ) {
+
+      score += 15;
+
+    }
+
+    // STRUCTURE
+
+    if (
+
+      p.direction > 0 &&
+
+      p.bosBull
+
+    ) {
+
+      score += 10;
+
+    }
+
+    if (
+
+      p.direction < 0 &&
+
+      p.bosBear
+
+    ) {
+
+      score += 10;
+
+    }
+
+    if (
+
+      p.direction > 0 &&
+
+      p.chochBull
+
+    ) {
+
+      score += 10;
+
+    }
+
+    if (
+
+      p.direction < 0 &&
+
+      p.chochBear
+
+    ) {
+
+      score += 10;
+
+    }
+
+    // VOLUME
+
+    if (
+
+      p.volume >
+
+      p.volumeAverage
+
+    ) {
+
+      score += 20;
+
+    }
+
+    // SESSION
+
+    if (
+
+      p.tradingAllowed
+
+    ) {
+
+      score += 15;
+
+    }
+
+    return Math.min(
+
+      score,
+
+      100
+
+    );
+
+  }
+
+  // ENGINE
+
+  static evaluate(
+
+    p: ScalpingExecutionInput
+
+  ): ScalpingExecutionResult {
+
     // SCORE
-    //--------------------------------------------------
 
-    private static calculateScore(
+    const executionScore =
 
-        p: ScalpingExecutionInput
+      this.calculateScore(
 
-    ): number {
+        p
 
-        let score = 0;
+      );
 
-        //--------------------------------------------------
-        // TREND
-        //--------------------------------------------------
+    // ENTRY
 
-        if (
+    const entryAllowed =
 
-            p.direction > 0 &&
+      executionScore >= 70;
 
-            p.emaBull &&
+    // ATR
 
-            p.vwapBull
+    const atr =
 
-        ) {
+      Math.max(
 
-            score += 20;
+        p.atr,
 
-        }
+        0.01
 
-        if (
+      );
 
-            p.direction < 0 &&
+    // LONG
 
-            p.emaBear &&
+    let stopLoss: number;
 
-            p.vwapBear
+    const breakEven = p.entryPrice;
 
-        ) {
+    let target1: number;
 
-            score += 20;
+    let target2: number;
 
-        }
+    if (
 
-        //--------------------------------------------------
-        // ORDER FLOW
-        //--------------------------------------------------
+      p.direction > 0
 
-        if (
+    ) {
 
-            p.direction > 0 &&
+      stopLoss =
 
-            p.cvdBull
+        p.entryPrice -
 
-        ) {
+        atr;
 
-            score += 15;
+      target1 =
 
-        }
+        p.entryPrice +
 
-        if (
+        atr;
 
-            p.direction < 0 &&
+      target2 =
 
-            p.cvdBear
+        p.entryPrice +
 
-        ) {
-
-            score += 15;
-
-        }
-
-        //--------------------------------------------------
-        // STRUCTURE
-        //--------------------------------------------------
-
-        if (
-
-            p.direction > 0 &&
-
-            p.bosBull
-
-        ) {
-
-            score += 10;
-
-        }
-
-        if (
-
-            p.direction < 0 &&
-
-            p.bosBear
-
-        ) {
-
-            score += 10;
-
-        }
-
-        if (
-
-            p.direction > 0 &&
-
-            p.chochBull
-
-        ) {
-
-            score += 10;
-
-        }
-
-        if (
-
-            p.direction < 0 &&
-
-            p.chochBear
-
-        ) {
-
-            score += 10;
-
-        }
-
-        //--------------------------------------------------
-        // VOLUME
-        //--------------------------------------------------
-
-        if (
-
-            p.volume >
-
-            p.volumeAverage
-
-        ) {
-
-            score += 20;
-
-        }
-
-        //--------------------------------------------------
-        // SESSION
-        //--------------------------------------------------
-
-        if (
-
-            p.tradingAllowed
-
-        ) {
-
-            score += 15;
-
-        }
-
-        return Math.min(
-
-            score,
-
-            100
-
-        );
+        atr * 2;
 
     }
 
-    //--------------------------------------------------
-    // ENGINE
-    //--------------------------------------------------
+    // SHORT
 
-    static evaluate(
+    else {
 
-        p: ScalpingExecutionInput
+      stopLoss =
 
-    ): ScalpingExecutionResult {
+        p.entryPrice +
 
-        //--------------------------------------------------
-        // SCORE
-        //--------------------------------------------------
+        atr;
 
-        const executionScore =
+      target1 =
 
-            this.calculateScore(
+        p.entryPrice -
 
-                p
+        atr;
 
-            );
+      target2 =
 
-        //--------------------------------------------------
-        // ENTRY
-        //--------------------------------------------------
+        p.entryPrice -
 
-        const entryAllowed =
-
-            executionScore >= 70;
-
-        //--------------------------------------------------
-        // ATR
-        //--------------------------------------------------
-
-        const atr =
-
-            Math.max(
-
-                p.atr,
-
-                0.01
-
-            );
-
-        //--------------------------------------------------
-        // LONG
-        //--------------------------------------------------
-
-        let stopLoss: number;
-
-        const breakEven = p.entryPrice;
-
-        let target1: number;
-
-        let target2: number;
-
-        if (
-
-            p.direction > 0
-
-        ) {
-
-            stopLoss =
-
-                p.entryPrice -
-
-                atr;
-
-            target1 =
-
-                p.entryPrice +
-
-                atr;
-
-            target2 =
-
-                p.entryPrice +
-
-                atr * 2;
-
-        }
-
-        //--------------------------------------------------
-        // SHORT
-        //--------------------------------------------------
-
-        else {
-
-            stopLoss =
-
-                p.entryPrice +
-
-                atr;
-
-            target1 =
-
-                p.entryPrice -
-
-                atr;
-
-            target2 =
-
-                p.entryPrice -
-
-                atr * 2;
-
-        }
-
-        //--------------------------------------------------
-        // TRAILING
-        //--------------------------------------------------
-
-        const trailDistance =
-
-            atr * 0.75;
-
-        //--------------------------------------------------
-        // REENTRY
-        //--------------------------------------------------
-
-        const reEntryAllowed =
-
-            executionScore >= 85;
-
-        //--------------------------------------------------
-        // STATE
-        //--------------------------------------------------
-
-        let state:
-
-            ScalpingExecutionResult["state"] =
-
-            "WAIT";
-
-        if (
-
-            entryAllowed
-
-        ) {
-
-            state =
-
-                "READY";
-
-        }
-
-        //--------------------------------------------------
-        // RESULT
-        //--------------------------------------------------
-
-        return {
-
-            entryAllowed,
-
-            executionScore,
-
-            stopLoss,
-
-            breakEven,
-
-            target1,
-
-            target2,
-
-            trailDistance,
-
-            reEntryAllowed,
-
-            state
-
-        };
+        atr * 2;
 
     }
+
+    // TRAILING
+
+    const trailDistance =
+
+      atr * 0.75;
+
+    // REENTRY
+
+    const reEntryAllowed =
+
+      executionScore >= 85;
+
+    // STATE
+
+    let state:
+
+      ScalpingExecutionResult["state"] =
+
+      "WAIT";
+
+    if (
+
+      entryAllowed
+
+    ) {
+
+      state =
+
+        "READY";
+
+    }
+
+    // RESULT
+
+    return {
+
+      entryAllowed,
+
+      executionScore,
+
+      stopLoss,
+
+      breakEven,
+
+      target1,
+
+      target2,
+
+      trailDistance,
+
+      reEntryAllowed,
+
+      state
+
+    };
+
+  }
 
 }

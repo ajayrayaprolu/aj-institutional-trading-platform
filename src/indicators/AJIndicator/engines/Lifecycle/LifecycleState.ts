@@ -1,12 +1,8 @@
 /****************************************************************************************
- * File:
- * LifecycleState.ts
  *
- * Path:
- * src/indicators/AJIndicator/engines/Lifecycle/LifecycleState.ts
  *
  * Purpose:
- * Canonical lifecycle state definitions for the AJ v2 institutional
+ * Canonical lifecycle state definitions for the AJ Institutional
  * trading engine.
  *
  * This file defines the reusable lifecycle transition reasons used by
@@ -14,7 +10,6 @@
  * state to another.
  *
  * Responsibilities:
- * -----------------
  * • Define lifecycle transition reasons
  * • Provide standardized transition diagnostics
  * • Eliminate magic strings from lifecycle logic
@@ -42,9 +37,7 @@
  *
  ****************************************************************************************/
 
-//======================================================
 // LIFECYCLE TRANSITION REASON
-//======================================================
 
 /**
  * Canonical reasons describing why the Lifecycle Engine
@@ -52,51 +45,39 @@
  */
 export const LifecycleTransitionReason = {
 
-    //--------------------------------------------------
-    // NO TRANSITION
-    //--------------------------------------------------
+  // NO TRANSITION
 
-    NONE: "NONE",
+  NONE: "NONE",
 
-    //--------------------------------------------------
-    // EXECUTION
-    //--------------------------------------------------
+  // EXECUTION
 
-    EXECUTION_ACKNOWLEDGED: "EXECUTION_ACKNOWLEDGED",
+  EXECUTION_ACKNOWLEDGED: "EXECUTION_ACKNOWLEDGED",
 
-    POSITION_OPEN: "POSITION_OPEN",
+  POSITION_OPEN: "POSITION_OPEN",
 
-	//--------------------------------------------------
-	// TRADE MANAGEMENT
-	//--------------------------------------------------
-	
-	TARGET_REACHED: "TARGET_REACHED",
-	
-	BREAK_EVEN: "BREAK_EVEN",
-	
-	TRAILING: "TRAILING",
-	
-	REENTRY: "REENTRY",
+  // TRADE MANAGEMENT
 
-    //--------------------------------------------------
-    // EXITS
-    //--------------------------------------------------
+  TARGET_REACHED: "TARGET_REACHED",
 
-	EXIT: "EXIT",
-	
-	EMERGENCY_EXIT: "EMERGENCY_EXIT",
-	
-	TIMEOUT: "TIMEOUT"
-	
-	} as const;
-	
-	export type LifecycleTransitionReason =
-		typeof LifecycleTransitionReason[keyof typeof LifecycleTransitionReason];
+  BREAK_EVEN: "BREAK_EVEN",
 
-//======================================================
+  TRAILING: "TRAILING",
+
+  REENTRY: "REENTRY",
+
+  // EXITS
+
+  EXIT: "EXIT",
+
+  EMERGENCY_EXIT: "EMERGENCY_EXIT",
+
+  TIMEOUT: "TIMEOUT"
+
+} as const;
+
+export type LifecycleTransitionReason =
+  typeof LifecycleTransitionReason[keyof typeof LifecycleTransitionReason];
+
 // END OF FILE
-//======================================================
 
-//======================================================
 // END OF FILE
-//======================================================

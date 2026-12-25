@@ -1,21 +1,13 @@
-//================================
-// server/aliceblue/history.js
-//=================================
 // Alice Blue historical market data.
-//
 // API:
-//
 // POST
 // https://a3.aliceblueonline.com/open-api/od/ChartAPIService/api/chart/history
-//
-// STRATEGY (v2 — store-first):
-//
+// History retrieval is cache-first; background synchronization refreshes stale data.
 //   The read path (getAliceBlueHistory) NEVER makes a
 //   synchronous broker call on a symbol it has already
 //   seen. It reads the local candle-cache and returns
 //   instantly. Freshness is the background sync worker's
 //   job (see syncWorker.js), not the request path's.
-//
 //   1. Known key (cache file exists, even if stale/empty
 //      after market-hours) -> serve straight from disk.
 //      Instant, never blocked on AliceBlue being up.
@@ -28,442 +20,411 @@
 //      directory — see listTrackedKeys()).
 //   3. Cold start fails too (broker down, or genuinely no
 //      data yet) -> return empty. Nothing to show yet.
-//
 //   Session expiry (401/403) and the two hard platform
 //   limits (BSE/BCD/BFO not supported at all; index
 //   symbols, which AliceBlue's chart API cannot resolve)
 //   are real, permanent errors, so they still throw
 //   immediately instead of attempting anything.
-//
 //   fetchAndCacheLive() is the shared low-level "hit
 //   AliceBlue, normalize, write to disk" primitive used by
 //   both the cold-start path here AND the background sync
 //   worker — one code path, one place that talks to the
 //   broker.
-//
-//======================================================
 
 import axios from "axios";
 
 import {
-    getSessionId
+  getSessionId
 } from "./token.js";
 
 import {
-    loadCandles,
-    saveCandles,
-    getCandleFreshness,
-    loadTrackedKeys
+  loadCandles,
+  saveCandles,
+  getCandleFreshness,
+  loadTrackedKeys
 } from "./AliceBlueCandleDatabase.js";
 
 const ALICEBLUE_BASE =
-    "https://a3.aliceblueonline.com";
+  "https://a3.aliceblueonline.com";
 
 // Suppress repeated identical non-session history errors from routine chart polling.
 const loggedAliceBlueHistoryFailures = new Set();
 
-//======================================================
 // CACHE
-//======================================================
-//
 // Runtime candle storage is SQLite.
-//
 // The legacy JSON candle-cache directory is intentionally
 // NOT read or written by the runtime anymore.
-//
 // Existing AliceBlue candle behavior is preserved:
 //   - known key -> instant SQLite read
 //   - unknown key -> one cold-start live fetch
 //   - successful live fetch -> SQLite persistence
 //   - forceRefresh -> live fetch, then stale SQLite fallback
-//
-//======================================================
-//======================================================
 // CACHE KEY
-//======================================================
 
 function cacheKey(exchange, token, resolution) {
 
-    return `${exchange}_${token}_${resolution}`;
+  return `${exchange}_${token}_${resolution}`;
 
 }
 
-//======================================================
 // READ CACHE
-//======================================================
 
 function readCache(
-    exchange,
-    token,
-    resolution
+  exchange,
+  token,
+  resolution
 ) {
 
-    try {
+  try {
 
-        const candles =
-            loadCandles({
+    const candles =
+      loadCandles({
 
-                exchange,
-                token,
-                resolution
+        exchange,
+        token,
+        resolution
 
-            });
+      });
 
-        if (
-            !Array.isArray(candles) ||
-            candles.length === 0
-        ) {
+    if (
+      !Array.isArray(candles) ||
+      candles.length === 0
+    ) {
 
-            return null;
-
-        }
-
-        return candles;
+      return null;
 
     }
-    catch (error) {
 
-        console.warn(
-            "[ALICEBLUE HISTORY CACHE] SQLite read failed:",
-            cacheKey(
-                exchange,
-                token,
-                resolution
-            ),
-            error?.message ?? error
-        );
+    return candles;
 
-        return null;
+  }
+  catch (error) {
 
-    }
+    console.warn(
+      "[ALICEBLUE HISTORY CACHE] SQLite read failed:",
+      cacheKey(
+        exchange,
+        token,
+        resolution
+      ),
+      error?.message ?? error
+    );
+
+    return null;
+
+  }
 
 }
 
-//======================================================
 // WRITE CACHE
-//======================================================
 
 function writeCache(
-    exchange,
-    token,
-    resolution,
-    candles
+  exchange,
+  token,
+  resolution,
+  candles
 ) {
 
-    try {
+  try {
 
-        if (
-            !Array.isArray(candles) ||
-            candles.length === 0
-        ) {
+    if (
+      !Array.isArray(candles) ||
+      candles.length === 0
+    ) {
 
-            return 0;
-
-        }
-
-        return saveCandles({
-
-            exchange,
-            token,
-            resolution,
-            candles,
-            cachedAt:
-                new Date().toISOString()
-
-        });
-
-    }
-    catch (error) {
-
-        console.warn(
-            "[ALICEBLUE HISTORY CACHE] SQLite write failed:",
-            cacheKey(
-                exchange,
-                token,
-                resolution
-            ),
-            error?.message ?? error
-        );
-
-        return 0;
+      return 0;
 
     }
 
-}
+    return saveCandles({
 
-//======================================================
-// FRESHNESS
-//======================================================
-
-export function getCacheFreshness({
-    exchange,
-    token,
-    timeframe
-}) {
-
-    const resolution =
-        normalizeResolution(
-            timeframe
-        );
-
-    return getCandleFreshness({
-
-        exchange:
-            String(
-                exchange ?? ""
-            )
-            .trim()
-            .toUpperCase(),
-
-        token:
-            String(
-                token ?? ""
-            )
-            .trim(),
-
-        resolution
+      exchange,
+      token,
+      resolution,
+      candles,
+      cachedAt:
+        new Date().toISOString()
 
     });
 
+  }
+  catch (error) {
+
+    console.warn(
+      "[ALICEBLUE HISTORY CACHE] SQLite write failed:",
+      cacheKey(
+        exchange,
+        token,
+        resolution
+      ),
+      error?.message ?? error
+    );
+
+    return 0;
+
+  }
+
 }
 
-//======================================================
+// FRESHNESS
+
+export function getCacheFreshness({
+  exchange,
+  token,
+  timeframe
+}) {
+
+  const resolution =
+    normalizeResolution(
+      timeframe
+    );
+
+  return getCandleFreshness({
+
+    exchange:
+      String(
+        exchange ?? ""
+      )
+        .trim()
+        .toUpperCase(),
+
+    token:
+      String(
+        token ?? ""
+      )
+        .trim(),
+
+    resolution
+
+  });
+
+}
+
 // TRACKED KEYS
-//======================================================
-//
 // SQLite itself is now the worklist.
-//
 // Every successfully persisted
 // exchange + token + resolution combination
 // appears in this result.
-//
-//======================================================
 
 export function listTrackedKeys() {
 
-    return loadTrackedKeys();
+  return loadTrackedKeys();
 
 }
 
-//======================================================
 // RESOLUTION
-//======================================================
 
 function normalizeResolution(timeframe) {
 
-    const value =
-        String(
-            timeframe ?? "1m"
-        )
-        .trim()
-        .toLowerCase();
+  const value =
+    String(
+      timeframe ?? "1m"
+    )
+      .trim()
+      .toLowerCase();
 
-    if (
-        value === "d" ||
-        value === "1d" ||
-        value === "day" ||
-        value === "daily"
-    ) {
-        return "D";
-    }
+  if (
+    value === "d" ||
+    value === "1d" ||
+    value === "day" ||
+    value === "daily"
+  ) {
+    return "D";
+  }
 
-    if (
-        value === "1m" ||
-        value === "1"
-    ) {
-        return "1";
-    }
-
-    if (
-        value === "3m" ||
-        value === "3"
-    ) {
-        return "3";
-    }
-
-    if (
-        value === "5m" ||
-        value === "5"
-    ) {
-        return "5";
-    }
-
-    if (
-        value === "10m" ||
-        value === "10"
-    ) {
-        return "10";
-    }
-
-    if (
-        value === "15m" ||
-        value === "15"
-    ) {
-        return "15";
-    }
-
-    if (
-        value === "30m" ||
-        value === "30"
-    ) {
-        return "30";
-    }
-
-    if (
-        value === "60m" ||
-        value === "60" ||
-        value === "1h"
-    ) {
-        return "60";
-    }
-
+  if (
+    value === "1m" ||
+    value === "1"
+  ) {
     return "1";
+  }
+
+  if (
+    value === "3m" ||
+    value === "3"
+  ) {
+    return "3";
+  }
+
+  if (
+    value === "5m" ||
+    value === "5"
+  ) {
+    return "5";
+  }
+
+  if (
+    value === "10m" ||
+    value === "10"
+  ) {
+    return "10";
+  }
+
+  if (
+    value === "15m" ||
+    value === "15"
+  ) {
+    return "15";
+  }
+
+  if (
+    value === "30m" ||
+    value === "30"
+  ) {
+    return "30";
+  }
+
+  if (
+    value === "60m" ||
+    value === "60" ||
+    value === "1h"
+  ) {
+    return "60";
+  }
+
+  return "1";
 }
 
-//======================================================
 // LIVE FETCH — raw AliceBlue call + response validation.
 // Throws on real errors (session expiry, broker rejection).
 // Returns [] (not an error) when AliceBlue answers "ok"
 // with zero rows — that case is handled by the caller as
 // a cache-fallback trigger, not an exception.
-//======================================================
 
 async function fetchLiveCandles({ exch, instrumentToken, resolution, fromMs, toMs, scope }) {
 
-    const sessionId =
-        getSessionId(scope);
+  const sessionId =
+    getSessionId(scope);
 
-    if (!sessionId) {
-        throw new Error(
-            "[ALICEBLUE HISTORY] Alice Blue session unavailable. Login required."
-        );
-    }
-
-    let response;
-
-    try {
-
-        response =
-            await axios.post(
-
-                `${ALICEBLUE_BASE}/open-api/od/ChartAPIService/api/chart/history`,
-
-                {
-                    token: instrumentToken,
-                    resolution,
-                    from: String(fromMs),
-                    to: String(toMs),
-                    exchange: exch
-                },
-
-                {
-                    headers: {
-                        Authorization: `Bearer ${sessionId}`,
-                        "Content-Type": "application/json"
-                    },
-
-                    timeout: 20000
-                }
-            );
-
-    } catch (error) {
-
-        const httpStatus = error?.response?.status;
-
-        if (httpStatus === 401 || httpStatus === 403) {
-
-            // Genuinely worth a loud log - this is the one AliceBlue
-            // outcome that's actually actionable (log in again), and
-            // it doesn't fire on every poll like the routine "no
-            // data" case does, so it won't flood the console.
-            console.warn(
-                "[ALICEBLUE HISTORY] Session expired or invalid - log in again via /api/aliceblue/login."
-            );
-
-            const sessionError =
-                new Error(
-                    "[ALICEBLUE HISTORY] Alice Blue session has expired or is invalid. Log in again via /api/aliceblue/login, then retry."
-                );
-
-            sessionError.aliceBlueReason = "SESSION_EXPIRED";
-
-            throw sessionError;
-        }
-
-        // Any other transport-level failure is treated as
-        // "live unavailable right now" by the caller, not a
-        // hard error — so just signal it distinctly here.
-        // Deliberately no console noise: this fires on every
-        // routine poll whenever the broker has nothing to give,
-        // which is the normal/expected case for a huge fraction
-        // of requests (market closed, no API entitlement, etc.)
-        // - not worth a log line every single time.
-        console.error(
-            "[ALICEBLUE HISTORY] LIVE UNAVAILABLE - real reason:",
-            {
-                httpStatus: error?.response?.status,
-                responseData: error?.response?.data,
-                requestUrl: error?.config?.url,
-                responseMessage: error?.message,
-                code: error?.code,
-                message: error?.message
-            }
-        );
-
-        const liveUnavailable =
-            new Error(
-                error?.message ?? "Alice Blue live request failed."
-            );
-
-        liveUnavailable.aliceBlueReason = "LIVE_UNAVAILABLE";
-
-        throw liveUnavailable;
-    }
-
-    const data = response?.data;
-    if (process.env.ALICEBLUE_DEBUG === "1") {
-        console.log(
-            "[ALICEBLUE HISTORY] RAW RESPONSE DATA:",
-            JSON.stringify(data)?.slice(0, 2000)
-        );
-    }
-
-    if (!data) {
-
-        const empty = new Error("[ALICEBLUE HISTORY] Empty response.");
-        empty.aliceBlueReason = "LIVE_UNAVAILABLE";
-        throw empty;
-    }
-
-    const status =
-        String(data.stat ?? data.status ?? "")
-            .trim()
-            .toLowerCase();
-
-    if (status && status !== "ok") {
-
-        // e.g. {"emsg":"No data available"} — broker-level
-        // "nothing to give you right now", not a real error.
-        // No console noise here either, same reasoning as above.
-        const noData = new Error(data.emsg ?? data.message ?? "No data available.");
-        noData.aliceBlueReason = "LIVE_UNAVAILABLE";
-        throw noData;
-    }
-
-    const rows =
-        Array.isArray(data.result) ? data.result : [];
-
-    return dedupeCandlesByTime(
-        rows
-            .map(normalizeCandle)
-            .filter(Boolean)
-            .sort((a, b) => a.time - b.time)
+  if (!sessionId) {
+    throw new Error(
+      "[ALICEBLUE HISTORY] Alice Blue session unavailable. Login required."
     );
+  }
+
+  let response;
+
+  try {
+
+    response =
+      await axios.post(
+
+        `${ALICEBLUE_BASE}/open-api/od/ChartAPIService/api/chart/history`,
+
+        {
+          token: instrumentToken,
+          resolution,
+          from: String(fromMs),
+          to: String(toMs),
+          exchange: exch
+        },
+
+        {
+          headers: {
+            Authorization: `Bearer ${sessionId}`,
+            "Content-Type": "application/json"
+          },
+
+          timeout: 20000
+        }
+      );
+
+  } catch (error) {
+
+    const httpStatus = error?.response?.status;
+
+    if (httpStatus === 401 || httpStatus === 403) {
+
+      // Genuinely worth a loud log - this is the one AliceBlue
+      // outcome that's actually actionable (log in again), and
+      // it doesn't fire on every poll like the routine "no
+      // data" case does, so it won't flood the console.
+      console.warn(
+        "[ALICEBLUE HISTORY] Session expired or invalid - log in again via /api/aliceblue/login."
+      );
+
+      const sessionError =
+        new Error(
+          "[ALICEBLUE HISTORY] Alice Blue session has expired or is invalid. Log in again via /api/aliceblue/login, then retry."
+        );
+
+      sessionError.aliceBlueReason = "SESSION_EXPIRED";
+
+      throw sessionError;
+    }
+
+    // Any other transport-level failure is treated as
+    // "live unavailable right now" by the caller, not a
+    // hard error — so just signal it distinctly here.
+    // Deliberately no console noise: this fires on every
+    // routine poll whenever the broker has nothing to give,
+    // which is the normal/expected case for a huge fraction
+    // of requests (market closed, no API entitlement, etc.)
+    // - not worth a log line every single time.
+    console.error(
+      "[ALICEBLUE HISTORY] LIVE UNAVAILABLE - real reason:",
+      {
+        httpStatus: error?.response?.status,
+        responseData: error?.response?.data,
+        requestUrl: error?.config?.url,
+        responseMessage: error?.message,
+        code: error?.code,
+        message: error?.message
+      }
+    );
+
+    const liveUnavailable =
+      new Error(
+        error?.message ?? "Alice Blue live request failed."
+      );
+
+    liveUnavailable.aliceBlueReason = "LIVE_UNAVAILABLE";
+
+    throw liveUnavailable;
+  }
+
+  const data = response?.data;
+  if (process.env.ALICEBLUE_DEBUG === "1") {
+    console.log(
+      "[ALICEBLUE HISTORY] RAW RESPONSE DATA:",
+      JSON.stringify(data)?.slice(0, 2000)
+    );
+  }
+
+  if (!data) {
+
+    const empty = new Error("[ALICEBLUE HISTORY] Empty response.");
+    empty.aliceBlueReason = "LIVE_UNAVAILABLE";
+    throw empty;
+  }
+
+  const status =
+    String(data.stat ?? data.status ?? "")
+      .trim()
+      .toLowerCase();
+
+  if (status && status !== "ok") {
+
+    // e.g. {"emsg":"No data available"} — broker-level
+    // "nothing to give you right now", not a real error.
+    // No console noise here either, same reasoning as above.
+    const noData = new Error(data.emsg ?? data.message ?? "No data available.");
+    noData.aliceBlueReason = "LIVE_UNAVAILABLE";
+    throw noData;
+  }
+
+  const rows =
+    Array.isArray(data.result) ? data.result : [];
+
+  return dedupeCandlesByTime(
+    rows
+      .map(normalizeCandle)
+      .filter(Boolean)
+      .sort((a, b) => a.time - b.time)
+  );
 }
 
-//======================================================
 // DEDUPE
-//
 // AliceBlue's raw response occasionally contains the
 // exact same candle twice, back to back (confirmed from
 // real responses in this project - identical time/open/
@@ -474,20 +435,18 @@ async function fetchLiveCandles({ exch, instrumentToken, resolution, fromMs, toM
 // candles and therefore the highest chance of hitting a
 // duplicate). Input must already be sorted ascending by
 // time; this keeps the LAST occurrence of each timestamp.
-//======================================================
 
 function dedupeCandlesByTime(sortedCandles) {
 
-    const byTime = new Map();
+  const byTime = new Map();
 
-    for (const candle of sortedCandles) {
-        byTime.set(candle.time, candle);
-    }
+  for (const candle of sortedCandles) {
+    byTime.set(candle.time, candle);
+  }
 
-    return Array.from(byTime.values());
+  return Array.from(byTime.values());
 }
 
-//======================================================
 // FETCH + CACHE — shared primitive. Hits AliceBlue once,
 // normalizes, writes to disk on success. Used by both the
 // cold-start path below and the background sync worker.
@@ -495,459 +454,432 @@ function dedupeCandlesByTime(sortedCandles) {
 // "nothing to give you right now" (0 rows / transient
 // rejection) instead of throwing, since that's a normal,
 // expected outcome for both callers, not an exception.
-//======================================================
 
 export async function fetchAndCacheLive({
-    exch,
-    instrumentToken,
-    resolution,
-    fromMs,
-    toMs,
-    scope
+  exch,
+  instrumentToken,
+  resolution,
+  fromMs,
+  toMs,
+  scope
 }) {
 
-    let candles;
+  let candles;
 
-    try {
+  try {
 
-        candles =
-            await fetchLiveCandles({
+    candles =
+      await fetchLiveCandles({
 
-                exch,
-                instrumentToken,
-                resolution,
-                fromMs,
-                toMs,
-                scope
-
-            });
-
-    }
-    catch (error) {
-
-        if (error?.aliceBlueReason === "SESSION_EXPIRED") {
-            throw error;
-        }
-
-        const diagnosticError = new Error(
-            error?.message ?? "AliceBlue live fetch failed."
-        );
-
-        diagnosticError.aliceBlueReason =
-            error?.aliceBlueReason ?? "LIVE_UNAVAILABLE";
-
-        diagnosticError.cause = error;
-
-        throw diagnosticError;
-    }
-
-    if (
-        !candles ||
-        candles.length === 0
-    ) {
-
-        return null;
-
-    }
-
-    writeCache(
         exch,
         instrumentToken,
         resolution,
-        candles
+        fromMs,
+        toMs,
+        scope
+
+      });
+
+  }
+  catch (error) {
+
+    if (error?.aliceBlueReason === "SESSION_EXPIRED") {
+      throw error;
+    }
+
+    const diagnosticError = new Error(
+      error?.message ?? "AliceBlue live fetch failed."
     );
 
-    return candles;
+    diagnosticError.aliceBlueReason =
+      error?.aliceBlueReason ?? "LIVE_UNAVAILABLE";
+
+    diagnosticError.cause = error;
+
+    throw diagnosticError;
+  }
+
+  if (
+    !candles ||
+    candles.length === 0
+  ) {
+
+    return null;
+
+  }
+
+  writeCache(
+    exch,
+    instrumentToken,
+    resolution,
+    candles
+  );
+
+  return candles;
 
 }
 
-//======================================================
 // HISTORY (public entry point) — STORE-FIRST.
-//
 // Known key -> instant read from disk, no network call,
 // never blocked on AliceBlue being reachable.
 // Unknown key -> one cold-start live fetch to seed the
 // store, then it behaves like every other key forever.
-//======================================================
 
-// AJ_INDEX_HISTORY_FIX_V1 BEGIN
 // A stale index cache during market hours must never be served as if it were live.
 // Verdicts: "fresh" (serve cache), "stale-retry" (try one live fetch), "stale-hold" (return empty so the route uses its IndStocks fallback).
 const ajAliceBlueStaleRetryAt = new Map();
 function ajAliceBlueIndexVerdict(candles, resolution, key) {
-    if (!Array.isArray(candles) || candles.length === 0) return "fresh";
-    if (String(resolution).toUpperCase() === "D") return "fresh";
-    const now = Date.now();
-    const ist = new Date(now + 330 * 60 * 1000);
-    const day = ist.getUTCDay();
-    const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
-    if (day < 1 || day > 5 || minutes < 590 || minutes > 935) return "fresh";
-    let newest = 0;
-    for (let i = Math.max(0, candles.length - 5); i < candles.length; i += 1) newest = Math.max(newest, Number(candles[i]?.time) || 0);
-    if (!(newest > 0) || now - newest * 1000 <= 25 * 60 * 1000) return "fresh";
-    if (now - (ajAliceBlueStaleRetryAt.get(key) ?? 0) < 60000) return "stale-hold";
-    ajAliceBlueStaleRetryAt.set(key, now);
-    console.warn("[AJ-IDX-HISTORY] AliceBlue index cache is stale during market hours; trying a live fetch. key=" + key + " newestSec=" + newest);
-    return "stale-retry";
+  if (!Array.isArray(candles) || candles.length === 0) return "fresh";
+  if (String(resolution).toUpperCase() === "D") return "fresh";
+  const now = Date.now();
+  const ist = new Date(now + 330 * 60 * 1000);
+  const day = ist.getUTCDay();
+  const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  if (day < 1 || day > 5 || minutes < 590 || minutes > 935) return "fresh";
+  let newest = 0;
+  for (let i = Math.max(0, candles.length - 5); i < candles.length; i += 1) newest = Math.max(newest, Number(candles[i]?.time) || 0);
+  if (!(newest > 0) || now - newest * 1000 <= 25 * 60 * 1000) return "fresh";
+  if (now - (ajAliceBlueStaleRetryAt.get(key) ?? 0) < 60000) return "stale-hold";
+  ajAliceBlueStaleRetryAt.set(key, now);
+  console.warn("[AJ-IDX-HISTORY] AliceBlue index cache is stale during market hours; trying a live fetch. key=" + key + " newestSec=" + newest);
+  return "stale-retry";
 }
-// AJ_INDEX_HISTORY_FIX_V1 END
 
 export async function getAliceBlueHistory({
-    exchange,
-    token,
-    timeframe,
-    from,
-    to,
-    isIndex = false,
-    exchangeSegment = "",
-    instrumentType = "",
-    forceRefresh = false,
-    scope
+  exchange,
+  token,
+  timeframe,
+  from,
+  to,
+  isIndex = false,
+  exchangeSegment = "",
+  instrumentType = "",
+  forceRefresh = false,
+  scope
 }) {
 
-    const rawExchange =
-        String(exchange ?? "").trim().toUpperCase();
+  const rawExchange =
+    String(exchange ?? "").trim().toUpperCase();
 
-    const instrumentToken =
-        String(token ?? "").trim();
+  const instrumentToken =
+    String(token ?? "").trim();
 
-    const normalizedSegment =
-        String(exchangeSegment ?? "").trim().toUpperCase();
+  const normalizedSegment =
+    String(exchangeSegment ?? "").trim().toUpperCase();
 
-    const normalizedInstrumentType =
-        String(instrumentType ?? "").trim().toUpperCase();
+  const normalizedInstrumentType =
+    String(instrumentType ?? "").trim().toUpperCase();
 
-    const indexTokens = new Set(["26000", "26009", "26037", "26074"]);
+  const indexTokens = new Set(["26000", "26009", "26037", "26074"]);
 
-    const finalIsIndex =
-        isIndex === true ||
-        indexTokens.has(instrumentToken) ||
-        normalizedSegment.includes("IDX") ||
-        normalizedSegment.includes("INDEX") ||
-        normalizedInstrumentType.includes("INDEX");
+  const finalIsIndex =
+    isIndex === true ||
+    indexTokens.has(instrumentToken) ||
+    normalizedSegment.includes("IDX") ||
+    normalizedSegment.includes("INDEX") ||
+    normalizedInstrumentType.includes("INDEX");
 
-    const exch = rawExchange;
+  const exch = rawExchange;
 
-//    console.log(
-//        "[ALICEBLUE HISTORY] EXCHANGE CLASSIFICATION:",
-//        {
-//            rawExchange: exchange,
-//            token: instrumentToken,
-//            exchangeSegment: normalizedSegment,
-//            instrumentType: normalizedInstrumentType,
-//            finalIsIndex,
-//            finalExchange: exch
-//        }
-//    );
+  //    console.log(
+  //        "[ALICEBLUE HISTORY] EXCHANGE CLASSIFICATION:",
+  //        {
+  //            rawExchange: exchange,
+  //            token: instrumentToken,
+  //            exchangeSegment: normalizedSegment,
+  //            instrumentType: normalizedInstrumentType,
+  //            finalIsIndex,
+  //            finalExchange: exch
+  //        }
+  //    );
 
-    if (!exch) {
-        throw new Error("[ALICEBLUE HISTORY] Exchange is required.");
-    }
+  if (!exch) {
+    throw new Error("[ALICEBLUE HISTORY] Exchange is required.");
+  }
 
-    if (!instrumentToken) {
-        throw new Error("[ALICEBLUE HISTORY] Token is required.");
-    }
+  if (!instrumentToken) {
+    throw new Error("[ALICEBLUE HISTORY] Token is required.");
+  }
 
-    //--------------------------------------------------
-    // HARD PLATFORM LIMIT — not a timing issue, still
-    // fails immediately, no cache fallback attempted.
-    //--------------------------------------------------
+  // HARD PLATFORM LIMIT — not a timing issue, still
+  // fails immediately, no cache fallback attempted.
 
-    const resolution = normalizeResolution(timeframe);
+  const resolution = normalizeResolution(timeframe);
 
-    // For index symbols, always attempt live fetch — never "stale-hold"
-    const forceLiveForIndex = finalIsIndex && resolution !== "D";
+  // For index symbols, always attempt live fetch — never "stale-hold"
+  const forceLiveForIndex = finalIsIndex && resolution !== "D";
 
-    const key = cacheKey(exch, instrumentToken, resolution);
-const ajIndexVerdict = forceLiveForIndex
+  const key = cacheKey(exch, instrumentToken, resolution);
+  const ajIndexVerdict = forceLiveForIndex
     ? "stale-retry"  // Always try live for index during market hours
     : (finalIsIndex ? ajAliceBlueIndexVerdict(readCache(exch, instrumentToken, resolution), resolution, key) : "fresh");
 
-    const UNSUPPORTED_CHART_EXCHANGES = new Set(["BSE", "BCD", "BFO"]);
+  const UNSUPPORTED_CHART_EXCHANGES = new Set(["BSE", "BCD", "BFO"]);
 
-    if (UNSUPPORTED_CHART_EXCHANGES.has(exch)) {
+  if (UNSUPPORTED_CHART_EXCHANGES.has(exch)) {
 
-        const unsupportedError =
-            new Error(
-                `[ALICEBLUE HISTORY] AliceBlue does not provide chart/history data for ${exch} yet (their docs: "BSE, BCD and BFO Chart data will be added later"). Use another provider for SENSEX/BANKEX candles.`
-            );
+    const unsupportedError =
+      new Error(
+        `[ALICEBLUE HISTORY] AliceBlue does not provide chart/history data for ${exch} yet (their docs: "BSE, BCD and BFO Chart data will be added later"). Use another provider for SENSEX/BANKEX candles.`
+      );
 
-        unsupportedError.aliceBlueReason = "EXCHANGE_NOT_SUPPORTED";
+    unsupportedError.aliceBlueReason = "EXCHANGE_NOT_SUPPORTED";
 
-        throw unsupportedError;
-    }
+    throw unsupportedError;
+  }
 
-    //--------------------------------------------------
-    // RESOLUTION — no pre-block here anymore. A previous
-    // version hardcoded a "1 and D only" gate that fired
-    // before AliceBlue was ever called, so it was never
-    // actually verified against the real API. Every
-    // resolution normalizeResolution() knows about (1, 5,
-    // 15, 30, 60, D) is now attempted live; if AliceBlue's
-    // real endpoint rejects a given resolution, that shows
-    // up as a normal LIVE_UNAVAILABLE / cache-fallback case
-    // below, same as any other "no data right now" response
-    // — not a hardcoded assumption.
-    //--------------------------------------------------
+  // RESOLUTION — no pre-block here anymore. A previous
+  // version hardcoded a "1 and D only" gate that fired
+  // before AliceBlue was ever called, so it was never
+  // actually verified against the real API. Every
+  // resolution normalizeResolution() knows about (1, 5,
+  // 15, 30, 60, D) is now attempted live; if AliceBlue's
+  // real endpoint rejects a given resolution, that shows
+  // up as a normal LIVE_UNAVAILABLE / cache-fallback case
+  // below, same as any other "no data right now" response
+  // — not a hardcoded assumption.
 
-    const now = Date.now();
+  const now = Date.now();
 
-    const fromMs = from ?? (now - 24 * 60 * 60 * 1000);
-    const toMs = to ?? now;
+  const fromMs = from ?? (now - 24 * 60 * 60 * 1000);
+  const toMs = to ?? now;
 
-    //--------------------------------------------------
-    // KNOWN KEY -> READ FROM STORE, NO NETWORK CALL.
-    //
-    // forceRefresh is an explicit opt-in escape hatch
-    // (e.g. a manual "refresh" button in the UI) — normal
-    // chart loads never set it, so they never wait on
-    // AliceBlue for a symbol that's already tracked.
-    //--------------------------------------------------
+  // KNOWN KEY -> READ FROM STORE, NO NETWORK CALL.
+  // forceRefresh is an explicit opt-in escape hatch
+  // (e.g. a manual "refresh" button in the UI) — normal
+  // chart loads never set it, so they never wait on
+  // AliceBlue for a symbol that's already tracked.
 
-	if (ajIndexVerdict === "stale-hold" && !forceRefresh && !forceLiveForIndex) { return []; }
-if (!forceRefresh && (ajIndexVerdict === "fresh" || ajIndexVerdict === "stale-retry")) {
+  if (ajIndexVerdict === "stale-hold" && !forceRefresh && !forceLiveForIndex) { return []; }
+  if (!forceRefresh && (ajIndexVerdict === "fresh" || ajIndexVerdict === "stale-retry")) {
     // For stale-retry (index symbols), still try live below — don't return early
     const cached =
-        readCache(
-            exch,
-            instrumentToken,
-            resolution
-        );
+      readCache(
+        exch,
+        instrumentToken,
+        resolution
+      );
 
     if (
-        cached &&
-        cached.length > 0 &&
-        ajIndexVerdict !== "stale-retry"
+      cached &&
+      cached.length > 0 &&
+      ajIndexVerdict !== "stale-retry"
     ) {
-        // Only serve from cache for non-index "fresh" verdict
-        return dedupeCandlesByTime(cached);
+      // Only serve from cache for non-index "fresh" verdict
+      return dedupeCandlesByTime(cached);
     }
     // For index: fall through to live fetch below
-    }
+  }
 
-    //--------------------------------------------------
-    // UNKNOWN KEY (or explicit forceRefresh) -> ONE LIVE
-    // FETCH. On success this both answers the current
-    // request AND seeds the store, so the sync worker
-    // picks this key up on its very next scan.
-    //--------------------------------------------------
+  // UNKNOWN KEY (or explicit forceRefresh) -> ONE LIVE
+  // FETCH. On success this both answers the current
+  // request AND seeds the store, so the sync worker
+  // picks this key up on its very next scan.
 
-    let live;
+  let live;
 
-    try {
+  try {
 
-        live =
-            await fetchAndCacheLive({
-                exch,
-                instrumentToken,
-                resolution,
-                fromMs,
-                toMs,
-                scope
-            });
+    live =
+      await fetchAndCacheLive({
+        exch,
+        instrumentToken,
+        resolution,
+        fromMs,
+        toMs,
+        scope
+      });
 
-    } catch (error) {
+  } catch (error) {
 
-        if (error?.aliceBlueReason === "SESSION_EXPIRED" && finalIsIndex) {
-            // Session expired during live fetch for index symbol.
-            // Serve stale cache rather than throwing — the chart shouldn't go blank.
-            // The background sync worker will retry on the next interval.
-            const stale =
-                readCache(
-                    exch,
-                    instrumentToken,
-                    resolution
-                );
-            if (stale && stale.length > 0) {
-                console.log(
-                    "[ALICEBLUE HISTORY] Session expired during live fetch, serving stale cache:",
-                    key
-                );
-                return dedupeCandlesByTime(stale);
-            }
-            // Fall through: if no stale cache either, return [] below
-        } else if (error?.aliceBlueReason === "SESSION_EXPIRED") {
-            // Real problem the user must fix — don't mask it,
-            // surface it as-is.
-            throw error;
-        }
-        const failureReason = error?.aliceBlueReason ?? "(no reason)";
-        const failureMessage = String(error?.message ?? error);
-        const failureSignature = `${failureReason}:${failureMessage}`;
-        if (!loggedAliceBlueHistoryFailures.has(failureSignature)) {
-            console.error(
-                "[ALICEBLUE HISTORY] fetchAndCacheLive failed (non-session-expired):",
-                failureReason,
-                failureMessage
-            );
-            loggedAliceBlueHistoryFailures.add(failureSignature);
-        }
-
-        live = null;
-    }
-
-    if (live && live.length > 0) {
-        loggedAliceBlueHistoryFailures.clear();
-
-        console.log(
-            "[ALICEBLUE HISTORY] Cold-start LIVE candles:",
-            live.length
+    if (error?.aliceBlueReason === "SESSION_EXPIRED" && finalIsIndex) {
+      // Session expired during live fetch for index symbol.
+      // Serve stale cache rather than throwing — the chart shouldn't go blank.
+      // The background sync worker will retry on the next interval.
+      const stale =
+        readCache(
+          exch,
+          instrumentToken,
+          resolution
         );
-
-        return finalIsIndex ? dedupeCandlesByTime(readCache(exch, instrumentToken, resolution) ?? live) : live;
+      if (stale && stale.length > 0) {
+        console.log(
+          "[ALICEBLUE HISTORY] Session expired during live fetch, serving stale cache:",
+          key
+        );
+        return dedupeCandlesByTime(stale);
+      }
+      // Fall through: if no stale cache either, return [] below
+    } else if (error?.aliceBlueReason === "SESSION_EXPIRED") {
+      // Real problem the user must fix — don't mask it,
+      // surface it as-is.
+      throw error;
+    }
+    const failureReason = error?.aliceBlueReason ?? "(no reason)";
+    const failureMessage = String(error?.message ?? error);
+    const failureSignature = `${failureReason}:${failureMessage}`;
+    if (!loggedAliceBlueHistoryFailures.has(failureSignature)) {
+      console.error(
+        "[ALICEBLUE HISTORY] fetchAndCacheLive failed (non-session-expired):",
+        failureReason,
+        failureMessage
+      );
+      loggedAliceBlueHistoryFailures.add(failureSignature);
     }
 
-    //--------------------------------------------------
-    // forceRefresh on an already-tracked key that just
-    // failed live -> fall back to whatever's still on
-    // disk rather than blanking the chart.
-    //--------------------------------------------------
-	if (forceRefresh || (finalIsIndex && ajAliceBlueIndexVerdict(readCache(exch, instrumentToken, resolution), resolution, key) === "fresh")) {
-	
-		const stale =
-			readCache(
-				exch,
-				instrumentToken,
-				resolution
-			);
-	
-		if (
-			stale &&
-			stale.length > 0
-		) {
-	
-			console.log(
-				"[ALICEBLUE HISTORY] Refresh failed, served stale SQLite copy:",
-				key
-			);
-	
-			return dedupeCandlesByTime(
-				stale
-			);
-	
-		}
-	
-	}
+    live = null;
+  }
 
-    //--------------------------------------------------
-    // NOTHING LIVE, NOTHING STORED — genuinely first-ever
-    // request for this symbol and the broker has nothing
-    // right now.
-    //--------------------------------------------------
+  if (live && live.length > 0) {
+    loggedAliceBlueHistoryFailures.clear();
 
-//    console.log(
-//        "[ALICEBLUE HISTORY] No live data and nothing in store yet:",
-//        key
-//    );
+    console.log(
+      "[ALICEBLUE HISTORY] Cold-start LIVE candles:",
+      live.length
+    );
 
-    return [];
+    return finalIsIndex ? dedupeCandlesByTime(readCache(exch, instrumentToken, resolution) ?? live) : live;
+  }
+
+  // forceRefresh on an already-tracked key that just
+  // failed live -> fall back to whatever's still on
+  // disk rather than blanking the chart.
+  if (forceRefresh || (finalIsIndex && ajAliceBlueIndexVerdict(readCache(exch, instrumentToken, resolution), resolution, key) === "fresh")) {
+
+    const stale =
+      readCache(
+        exch,
+        instrumentToken,
+        resolution
+      );
+
+    if (
+      stale &&
+      stale.length > 0
+    ) {
+
+      console.log(
+        "[ALICEBLUE HISTORY] Refresh failed, served stale SQLite copy:",
+        key
+      );
+
+      return dedupeCandlesByTime(
+        stale
+      );
+
+    }
+
+  }
+
+  // NOTHING LIVE, NOTHING STORED — genuinely first-ever
+  // request for this symbol and the broker has nothing
+  // right now.
+
+  //    console.log(
+  //        "[ALICEBLUE HISTORY] No live data and nothing in store yet:",
+  //        key
+  //    );
+
+  return [];
 }
 
-//======================================================
 // CANDLE
-//======================================================
 
 function normalizeCandle(row) {
 
-    if (!row) {
-        return null;
-    }
+  if (!row) {
+    return null;
+  }
 
-    const timestamp =
-        normalizeTimestamp(
-            row.Time ?? row.time ?? row.timestamp ?? row.Timestamp
-        );
+  const timestamp =
+    normalizeTimestamp(
+      row.Time ?? row.time ?? row.timestamp ?? row.Timestamp
+    );
 
-    const open = toNumber(row.Open ?? row.open);
-    const high = toNumber(row.High ?? row.high);
-    const low = toNumber(row.Low ?? row.low);
-    const close = toNumber(row.Close ?? row.close);
-    const volume = toNumber(row.Volume ?? row.volume) ?? 0;
+  const open = toNumber(row.Open ?? row.open);
+  const high = toNumber(row.High ?? row.high);
+  const low = toNumber(row.Low ?? row.low);
+  const close = toNumber(row.Close ?? row.close);
+  const volume = toNumber(row.Volume ?? row.volume) ?? 0;
 
-    if (
-        timestamp === null ||
-        open === null ||
-        high === null ||
-        low === null ||
-        close === null
-    ) {
-        return null;
-    }
+  if (
+    timestamp === null ||
+    open === null ||
+    high === null ||
+    low === null ||
+    close === null
+  ) {
+    return null;
+  }
 
-    return { time: timestamp, open, high, low, close, volume };
+  return { time: timestamp, open, high, low, close, volume };
 }
 
-//======================================================
 // NUMBER
-//======================================================
 
 function toNumber(value) {
 
-    if (value === undefined || value === null || value === "") {
-        return undefined;
-    }
+  if (value === undefined || value === null || value === "") {
+    return undefined;
+  }
 
-    const n = Number(value);
+  const n = Number(value);
 
-    return Number.isFinite(n) ? n : undefined;
+  return Number.isFinite(n) ? n : undefined;
 }
 
-//======================================================
 // TIMESTAMP
-//======================================================
 
 function normalizeTimestamp(value) {
 
-    if (value === undefined || value === null || value === "") {
-        return null;
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+
+  if (typeof value === "number") {
+
+    if (!Number.isFinite(value)) {
+      return null;
     }
 
-    if (typeof value === "number") {
-
-        if (!Number.isFinite(value)) {
-            return null;
-        }
-
-        if (value > 100000000000) {
-            return Math.floor(value / 1000);
-        }
-
-        return Math.floor(value);
+    if (value > 100000000000) {
+      return Math.floor(value / 1000);
     }
 
-    const text = String(value).trim();
+    return Math.floor(value);
+  }
 
-    if (/^\d+$/.test(text)) {
+  const text = String(value).trim();
 
-        const n = Number(text);
+  if (/^\d+$/.test(text)) {
 
-        if (!Number.isFinite(n)) {
-            return null;
-        }
+    const n = Number(text);
 
-        if (n > 100000000000) {
-            return Math.floor(n / 1000);
-        }
-
-        return Math.floor(n);
+    if (!Number.isFinite(n)) {
+      return null;
     }
 
-    const parsed = Date.parse(text);
-
-    if (!Number.isFinite(parsed)) {
-        return null;
+    if (n > 100000000000) {
+      return Math.floor(n / 1000);
     }
 
-    return Math.floor(parsed / 1000);
+    return Math.floor(n);
+  }
+
+  const parsed = Date.parse(text);
+
+  if (!Number.isFinite(parsed)) {
+    return null;
+  }
+
+  return Math.floor(parsed / 1000);
 }
 
-//======================================================
 // DEFAULT
-//======================================================
 
 export default {
-    getAliceBlueHistory,
-    fetchAndCacheLive,
-    getCacheFreshness,
-    listTrackedKeys
+  getAliceBlueHistory,
+  fetchAndCacheLive,
+  getCacheFreshness,
+  listTrackedKeys
 };

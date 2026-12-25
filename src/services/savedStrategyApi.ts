@@ -1,7 +1,4 @@
-//==============================================================================================================
-// File : src/services/savedStrategyApi.ts
 /** AJTrade strategy persistence API. All operations are scoped by authenticated account and selected broker. */
-//===============================================================================================================
 export type StrategyApiRecord = {
   id: string;
   broker?: string;
@@ -41,7 +38,7 @@ async function request<T>(endpoint: string, config?: RequestConfig): Promise<T> 
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  const bodyData = await response.json().catch(() => ({})) as { error?: string; message?: string } & T;
+  const bodyData = await response.json().catch(() => ({})) as { error?: string; message?: string; } & T;
   if (!response.ok) throw new Error(`${response.status}: ${bodyData.error || bodyData.message || "Strategy API request failed"}`);
   return bodyData;
 }
@@ -53,15 +50,15 @@ const validBroker = (broker: string) => {
 };
 
 export const savedStrategyApi = {
-  list: (broker: string) => request<{ success: true; broker: string; strategies: StrategyApiRecord[] }>(`/api/strategies?broker=${encodeURIComponent(validBroker(broker))}`),
-  save: (strategy: StrategyApiRecord, broker: string) => request<{ success: true; broker: string; strategy: StrategyApiRecord }>("/api/strategies", {
+  list: (broker: string) => request<{ success: true; broker: string; strategies: StrategyApiRecord[]; }>(`/api/strategies?broker=${encodeURIComponent(validBroker(broker))}`),
+  save: (strategy: StrategyApiRecord, broker: string) => request<{ success: true; broker: string; strategy: StrategyApiRecord; }>("/api/strategies", {
     method: "POST",
     body: { ...strategy, broker: validBroker(broker) },
   }),
-  remove: (id: string, broker: string) => request<{ success: true; id: string; broker: string }>(`/api/strategies/${encodeURIComponent(id)}?broker=${encodeURIComponent(validBroker(broker))}`, {
+  remove: (id: string, broker: string) => request<{ success: true; id: string; broker: string; }>(`/api/strategies/${encodeURIComponent(id)}?broker=${encodeURIComponent(validBroker(broker))}`, {
     method: "DELETE",
   }),
-    request: <T>(config: RequestConfig & { endpoint?: string }): Promise<T> => {
+  request: <T>(config: RequestConfig & { endpoint?: string; }): Promise<T> => {
     const { endpoint = "", ...requestConfig } = config;
     return request<T>(endpoint, requestConfig);
   },
