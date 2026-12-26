@@ -5,6 +5,8 @@ export type StrategyBotStrikeGuidance = {
   spot: number;
   quoteRetrievedAt: string | null;
   expiry: string;
+  expiries: string[];
+  lastClose?: boolean;
   strikes: number[];
   calls: { itm: number | null; atm: number; otm: number | null; };
   puts: { itm: number | null; atm: number; otm: number | null; };
@@ -45,8 +47,9 @@ function nearestStrike(strikes: number[], spot: number) {
 export async function loadStrategyBotStrikeGuidance(
   broker: StrategyBotBroker,
   underlyingInput: string,
-  expiryPreference: "weekly" | "monthly" | "nearest",
+  expiryPreference: "weekly" | "monthly" | "nearest" | (string & {}),
   signal: AbortSignal,
+  manualSpot = 0,
 ): Promise<StrategyBotStrikeGuidance> {
   const underlying = canonicalUnderlying(underlyingInput);
   if (!underlying) throw new Error("Enter an underlying to see its option strikes.");
@@ -60,8 +63,19 @@ export async function loadStrategyBotStrikeGuidance(
     : underlying === "BANKNIFTY" ? ["BANKNIFTY", "BANK NIFTY", "NIFTY BANK"]
       : underlying === "SENSEX" ? ["SENSEX", "BSE SENSEX"] : [underlying];
   const quote = quoteRows.find((row: Record<string, unknown>) => aliases.includes(canonicalUnderlying(row?.name)) || aliases.includes(String(row?.name ?? "").trim().toUpperCase()));
-  const spot = Number(quote?.ltp);
-  if (quote?.available !== true || !Number.isFinite(spot) || spot <= 0) {
+  let spot = quote?.available === true ? Number(quote.ltp) : manualSpot;
+  let lastClose = false;
+  if (!(spot > 0)) {
+    // Fallback when there is no live quote: close of the newest stored candle.
+    const symbol = encodeURIComponent(underlying);
+    const url = String(broker) === "zerodha" ? `/api/zerodha/history/${symbol}?timeframe=5m` : `/api/${broker}/history?symbol=${symbol}&timeframe=5m`;
+    const history = await getJson(url, signal).catch(() => null);
+    const rows = [history, history?.candles, history?.data?.candles, history?.data].find(Array.isArray) ?? [];
+    const last = rows[rows.length - 1];
+    spot = Number(last?.close ?? last?.c ?? last?.[4]);
+    lastClose = spot > 0;
+  }
+  if (!Number.isFinite(spot) || spot <= 0) {
     throw new Error(`A verified ${underlying} spot quote is unavailable from ${broker.toUpperCase()}.`);
   }
 
@@ -77,6 +91,7 @@ export async function loadStrategyBotStrikeGuidance(
     selectedExpiry = expiries.find((value) => value === expiries[0]) || expiries[0];
   }
 
+  if (expiries.includes(expiryPreference)) selectedExpiry = expiryPreference;
   const providerExpiry = broker === "indstocks"
     ? `${Number(selectedExpiry.slice(8, 10))}${["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][Number(selectedExpiry.slice(5, 7)) - 1]}`
     : selectedExpiry;
@@ -100,6 +115,8 @@ export async function loadStrategyBotStrikeGuidance(
     spot,
     quoteRetrievedAt: String(quote?.retrievedAt || quote?.quoteTimestamp || "") || null,
     expiry: selectedExpiry,
+    expiries,
+    lastClose,
     strikes,
     calls: { itm: below.at(-1) ?? null, atm, otm: above[0] ?? null },
     puts: { itm: above[0] ?? null, atm, otm: below.at(-1) ?? null },

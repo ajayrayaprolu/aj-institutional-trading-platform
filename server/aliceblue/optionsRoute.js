@@ -88,6 +88,8 @@ function deriveUnderlying(contract) {
   if (symbol.startsWith("BANKEX")) return "BANKEX";
   if (symbol.startsWith("SENSEX")) return "SENSEX";
 
+  const stockDerivative = symbol.match(/^(.+?)\d{2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\d{2}(?:[CP]\d+(?:\.\d+)?|F)$/);
+  if (stockDerivative) return stockDerivative[1];
   return symbol
     .replace(/-EQ$/, "")
     .replace(/-BE$/, "")

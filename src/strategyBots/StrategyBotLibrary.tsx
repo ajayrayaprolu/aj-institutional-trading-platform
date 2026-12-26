@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import StrategyBotBuilder from './StrategyBotBuilder';
+import SavedStrategyPanel from './SavedStrategyPanel';
 import { loadStrategyBotStrikeGuidance, type StrategyBotStrikeGuidance } from './strategyBotStrikeGuidance';
 import { listBots, startBot, stopBot, exitAll, deleteBot, botState } from '../strategyBots/strategyBotApi';
 import type { StrategyBotConfig, BotState } from '../strategyBots/strategyBotTypes';
@@ -104,6 +105,7 @@ export default function StrategyLibrary({ masterBrokers }: { masterBrokers: stri
         </div>
       </div>}
 
+      {tab === 'mine' && broker && <SavedStrategyPanel key={broker} broker={broker} />}
       {tab === 'mine' && !current && <div style={{ color: C.mut, marginTop: 16 }}>No saved strategies yet. Open Templates to configure one.</div>}
       {tab === 'mine' && current && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 16, alignItems: 'stretch' }}>
         <div style={{ flex: '1 1 600px', minWidth: 0, border: `1px solid ${C.line}`, borderRadius: 14, padding: 16 }}>

@@ -1,3 +1,4 @@
+import canonicalNames from "./utils/canonicalNames.js";
 /**
  * Main application server.
  *
@@ -515,6 +516,7 @@ app.get(
 );
 
 app.use("/api/fyers/options", fyersOptionsRouter);
+app.use(["/api/aliceblue/symbols", "/api/indstocks/symbols", "/api/zerodha/symbols", "/api/dhan/symbols"], canonicalNames);
 app.use("/api/fyers/symbols", fyersEquitySearchRouter);
 
 app.use("/api/aliceblue/options", aliceBlueOptionsRouter);

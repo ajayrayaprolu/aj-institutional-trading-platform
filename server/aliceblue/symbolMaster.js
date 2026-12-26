@@ -782,6 +782,11 @@ function extractUnderlying(
   ) {
     return "BANKEX";
   }
+    // Stock F&O, e.g. RELIANCE29DEC26C1580 -> RELIANCE
+    const stockDerivative = symbol.match(/^(.+?)\d{2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\d{2}(?:[CP]\d+(?:\.\d+)?|F)$/);
+    if (stockDerivative) {
+        return stockDerivative[1];
+    }
   return symbol.replace(/-EQ$/, "").replace(/-BE$/, "").replace(/-SM$/, "");
 }
 
