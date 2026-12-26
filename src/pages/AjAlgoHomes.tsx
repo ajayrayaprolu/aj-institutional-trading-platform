@@ -1,6 +1,7 @@
 /**
  * Main trading workspace for broker selection, chart orchestration, market
  * analysis, strategy tools, and account-level trading controls.
+ * File : src\pages\AjAlgoHomes.tsx
  */
 
 import { openBrokerLoginWithRelay } from "../utils/brokerCallbackRelay";
@@ -1816,7 +1817,8 @@ function TradeModePanel({
   };
 
   return (
-    <div className="aj-trade-gates-panel" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "repeat(2, 34px)", alignContent: "center", gap: 4, width: 300, minWidth: 300, maxWidth: "100%", boxSizing: "border-box", padding: "9px 12px", border: "1px solid rgba(148,163,184,.22)", borderRadius: 11, background: theme === "light" ? "#EFF6FF" : "rgba(2,6,23,.38)" }}>
+    <div className="aj-trade-gates-wrap" style={{ display: "flex", flexDirection: "column", gap: 6, width: 300, minWidth: 300, maxWidth: "100%" }}>
+      <div className="aj-trade-gates-panel" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "repeat(2, 32px)", alignContent: "center", gap: 2, height: 76, boxSizing: "border-box", padding: "4px 12px", border: "1px solid rgba(148,163,184,.22)", borderRadius: 11, background: theme === "light" ? "#EFF6FF" : "rgba(2,6,23,.38)" }}>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 82px", alignItems: "center", columnGap: 8, minWidth: 0, minHeight: 30 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 900, color: quickEnabled ? "#22c55e" : (theme === "light" ? "#102A56" : "#cbd5e1"), whiteSpace: "nowrap" }}><Plus size={14} /> Quick Trade</span>
         {renderToggle("quick", quickEnabled)}
@@ -1824,6 +1826,7 @@ function TradeModePanel({
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 82px", alignItems: "center", columnGap: 8, minWidth: 0, minHeight: 30 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 900, color: paperEnabled ? (theme === "light" ? "#102A56" : "#67e8f9") : (theme === "light" ? "#102A56" : "#cbd5e1"), whiteSpace: "nowrap" }}><Activity size={14} /> Paper Trade</span>
         {renderToggle("paper", paperEnabled)}
+      </div>
       </div>
       <span role="status" aria-live="polite" style={{ gridColumn: "1 / -1", fontSize: 10, color: marketSession.isOpen ? (theme === "light" ? "#475569" : "#94a3b8") : "#f59e0b" }}>
         {gateError || marketSession.message}
@@ -6327,6 +6330,11 @@ export default function AjAlgoHomes() {
           gap: 10px !important;
           width: min(100%, 680px) !important;
           max-width: min(52%, 680px) !important;
+        }
+
+        .aj-home .aj-hero-account-actions > .aj-trade-gates-wrap {
+          height: auto !important;
+          min-height: 0 !important;
         }
 
         .aj-home .aj-hero-account-actions > .aj-hero-wallet,
