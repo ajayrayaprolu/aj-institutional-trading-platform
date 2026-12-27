@@ -871,13 +871,13 @@ export default function AlgoUtilityPages({ page }: { page: string; }) {
           )}
 
           <p style={{ margin: "18px 0 0", fontSize: 11, color: muted, lineHeight: 1.7 }}>
-            Catalogue entries are based on existing AJIndicator, IndicatorManager and ChartEngine references. Registry and per-indicator availability verification can be added as a follow-up.
+            Catalogue entries are based on existing AJIndicator, IndicatorManager and ChartEngine references. Registry and per-indicator availability verification can be added as New AJ Institutional Indicators.
           </p>
         </section>
       )}
 
       <footer style={{ color: muted, fontSize: 11, marginTop: 22, lineHeight: 1.7 }}>
-        AJ Institutional · Shared theme · No new market-data or candle engine is introduced.
+      Bring your own Indicators.
       </footer>
     </main>
   );
