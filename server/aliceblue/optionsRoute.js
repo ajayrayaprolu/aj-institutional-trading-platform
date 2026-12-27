@@ -41,7 +41,7 @@ function resolveExchangeForUnderlying(underlying) {
     return "NFO";
   }
 
-  return null;
+  return value ? "NFO" : null;
 }
 
 // NORMALIZE UNDERLYING - strip a chart equity "-EQ" suffix

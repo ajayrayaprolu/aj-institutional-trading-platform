@@ -26,7 +26,76 @@ function normalizePuterModel(value) {
   return typeof value === "string" && PUTER_MODEL_IDS.has(value) ? value : DEFAULT_PUTER_MODEL;
 }
 
-const providerIds = ["gemini", "openai", "anthropic"];
+// Prefer Anthropic first based on the most recent verified Market Analysis success.
+// A successful provider is then remembered per authenticated settings scope.
+const providerIds = ["anthropic", "gemini", "openai"];
+const PROVIDER_ROUTING_SETTINGS_GROUP = "ai-strategy-routing";
+const PROVIDER_COOLDOWN_MS = 90 * 1000;
+const PROVIDER_SUCCESS_TTL_MS = 24 * 60 * 60 * 1000;
+
+function readProviderRoutingState(req) {
+  try {
+    const stored = getSettings(scopeForRequest(req), PROVIDER_ROUTING_SETTINGS_GROUP);
+    const parse = (key, fallback) => {
+      try { return stored[key] === undefined ? fallback : JSON.parse(stored[key]); }
+      catch { return fallback; }
+    };
+    const cooldownUntil = parse("cooldownUntil", {});
+    return {
+      lastSuccessfulProvider: parse("lastSuccessfulProvider", ""),
+      lastSuccessfulAt: Number(parse("lastSuccessfulAt", 0)) || 0,
+      cooldownUntil: cooldownUntil && typeof cooldownUntil === "object" && !Array.isArray(cooldownUntil)
+        ? cooldownUntil
+        : {},
+    };
+  } catch {
+    return { lastSuccessfulProvider: "", lastSuccessfulAt: 0, cooldownUntil: {} };
+  }
+}
+
+function writeProviderRoutingState(req, state) {
+  try {
+    setSettings(scopeForRequest(req), PROVIDER_ROUTING_SETTINGS_GROUP, {
+      lastSuccessfulProvider: JSON.stringify(state.lastSuccessfulProvider || ""),
+      lastSuccessfulAt: JSON.stringify(Number(state.lastSuccessfulAt) || 0),
+      cooldownUntil: JSON.stringify(state.cooldownUntil || {}),
+    }, { preserveBlank: false });
+  } catch {
+    // Routing optimization is best-effort; it must never fail a market analysis.
+  }
+}
+
+function orderedProviderCandidates(req, candidates) {
+  const state = readProviderRoutingState(req);
+  const now = Date.now();
+  const available = candidates.filter((provider) => Number(state.cooldownUntil[provider] || 0) <= now);
+  // If every provider is cooling down, retry the configured set rather than blocking analysis.
+  const eligible = available.length ? available : candidates;
+  const recentSuccess = now - state.lastSuccessfulAt <= PROVIDER_SUCCESS_TTL_MS
+    ? state.lastSuccessfulProvider
+    : "";
+  return recentSuccess && eligible.includes(recentSuccess)
+    ? [recentSuccess, ...eligible.filter((provider) => provider !== recentSuccess)]
+    : eligible;
+}
+
+function recordProviderRoutingResult(req, provider, succeeded) {
+  const state = readProviderRoutingState(req);
+  const cooldownUntil = { ...state.cooldownUntil };
+  if (succeeded) {
+    delete cooldownUntil[provider];
+    state.lastSuccessfulProvider = provider;
+    state.lastSuccessfulAt = Date.now();
+  } else {
+    cooldownUntil[provider] = Date.now() + PROVIDER_COOLDOWN_MS;
+  }
+  // Discard expired entries so this per-scope record remains small.
+  for (const [id, until] of Object.entries(cooldownUntil)) {
+    if (!Number.isFinite(Number(until)) || Number(until) <= Date.now()) delete cooldownUntil[id];
+  }
+  state.cooldownUntil = cooldownUntil;
+  writeProviderRoutingState(req, state);
+}
 const providerLabels = {
   gemini: "Gemini",
   openai: "OpenAI",
@@ -1320,11 +1389,14 @@ router.post("/run", async (req, res) => {
     const candidates = preferred === "auto"
       ? providerIds.filter(isProviderConfigured)
       : preferred === "puter" ? [] : [preferred].filter(isProviderConfigured);
+    const routingCandidates = preferred === "auto"
+      ? orderedProviderCandidates(req, candidates)
+      : candidates;
 
     record("info", "provider.configuration_checked", "AI provider configuration checked.", {
       preferredProvider: preferred,
       configuredProviders: providerIds.filter(isProviderConfigured),
-      candidateProviders: candidates,
+      candidateProviders: routingCandidates,
     });
 
     if (!candidates.length && preferred !== "puter" && preferred !== "auto") {
@@ -1409,76 +1481,186 @@ router.post("/run", async (req, res) => {
     let lastError;
     let lastInvalidOutput;
 
-    for (const provider of candidates) {
-      record("info", "provider.request_started", "Sending prompt to configured provider.", {
-        provider,
+    // Automatic routing uses staggered concurrent attempts. A later provider starts
+    // after 2.5 seconds if no earlier provider has produced valid sentiment JSON.
+    // Explicit provider selection retains the original single-provider behavior.
+    if (preferred === "auto") {
+      const PROVIDER_START_STAGGER_MS = 2500;
+      const providerTasks = routingCandidates.map(async (provider, index) => {
+        const queuedAt = Date.now();
+        if (index > 0) {
+          await new Promise((resolve) => setTimeout(resolve, index * PROVIDER_START_STAGGER_MS));
+        }
+        if (chosen) throw new Error("Provider attempt superseded by a valid response.");
+
+        const startedAt = Date.now();
+        record("info", "provider.request_started", "Sending prompt to configured provider.", {
+          provider,
+          staggerDelayMs: startedAt - queuedAt,
+        });
+        let cooldownRecorded = false;
+        let responseReceived = false;
+
+        try {
+          const mappedResponse = await runMappedProvider(req, provider, prompt, 800);
+          const response = mappedResponse || await requestProvider(provider, keys[provider], prompt);
+          responseReceived = true;
+          const validation = validateSentimentOutput(response.text);
+          const durationMs = Date.now() - startedAt;
+
+          record("info", "provider.response_received", "Provider returned a text response.", {
+            provider,
+            model: response.model,
+            durationMs,
+            responseLength: String(response.text || "").length,
+            startsWithJsonObject: /^\s*\{/.test(String(response.text || "")),
+            containsSentimentField: /"sentiment"\s*:/.test(String(response.text || "")),
+            containsReasonField: /"reason"\s*:/.test(String(response.text || "")),
+            hasMarkdownFence: /\x60\x60\x60/.test(String(response.text || "")),
+          });
+
+          record(validation.valid ? "info" : "error", "ai.output_schema_checked",
+            validation.valid
+              ? "Provider output passed sentiment JSON validation."
+              : "Provider replied, but output failed sentiment JSON validation.", {
+            provider,
+            model: response.model,
+            durationMs,
+            responseLength: String(response.text || "").length,
+            jsonParsed: Boolean(validation.parsed),
+            returnedKeys: validation.parsed && typeof validation.parsed === "object"
+              ? Object.keys(validation.parsed).slice(0, 15)
+              : [],
+            sentimentAllowed: ["POSITIVE", "NEGATIVE", "NEUTRAL"].includes(validation.sentiment),
+            reasonPresent: Boolean(validation.reason),
+            issue: validation.issue,
+            startsWithJsonObject: /^\s*\{/.test(String(response.text || "")),
+          });
+
+          if (!validation.valid) {
+            if (!chosen) {
+              lastInvalidOutput = { provider, model: response.model, issue: validation.issue };
+              lastError = new Error("Provider output failed sentiment JSON validation.");
+              recordProviderRoutingResult(req, provider, false);
+              cooldownRecorded = true;
+              record("info", "provider.failover_invalid_output", "Invalid sentiment output; another configured provider may satisfy the request.", {
+                provider,
+                model: response.model,
+                issue: validation.issue,
+                durationMs,
+              });
+            }
+            throw new Error("Provider output failed sentiment JSON validation.");
+          }
+
+          // Set the winner synchronously before resolving this task so only one
+          // provider can become the selected result.
+          if (!chosen) {
+            chosen = {
+              provider,
+              ...response,
+              parsed: validation.parsed,
+              sentiment: validation.sentiment,
+              reason: validation.reason,
+            };
+            recordProviderRoutingResult(req, provider, true);
+            record("info", "provider.winner_selected", "First provider with valid sentiment JSON selected.", {
+              provider,
+              model: response.model,
+              durationMs,
+            });
+            return chosen;
+          }
+          throw new Error("Provider attempt superseded by a valid response.");
+        } catch (error) {
+          // Requests already in flight are not cancelled by this first-stage patch.
+          // Ignore their late completion/failure after another provider has won.
+          if (chosen) throw error;
+
+          lastError = error;
+          if (!cooldownRecorded) recordProviderRoutingResult(req, provider, false);
+          if (!responseReceived) {
+            record("error", "provider.request_failed", "Provider request failed.", {
+              provider,
+              durationMs: Date.now() - startedAt,
+              message: String(error?.message || "Provider request failed.").slice(0, 400),
+            });
+          }
+          throw error;
+        }
       });
 
       try {
-        const mappedResponse = await runMappedProvider(req, provider, prompt, 800);
-        const response = mappedResponse || await requestProvider(provider, keys[provider], prompt);
-        const validation = validateSentimentOutput(response.text);
-
-        record("info", "provider.response_received", "Provider returned a text response.", {
-          provider,
-          model: response.model,
-          responseLength: String(response.text || "").length,
-          startsWithJsonObject: /^\s*\{/.test(String(response.text || "")),
-          containsSentimentField: /"sentiment"\s*:/.test(String(response.text || "")),
-          containsReasonField: /"reason"\s*:/.test(String(response.text || "")),
-          hasMarkdownFence: /\x60\x60\x60/.test(String(response.text || "")),
-        });
-
-        record(validation.valid ? "info" : "error", "ai.output_schema_checked",
-          validation.valid
-            ? "Provider output passed sentiment JSON validation."
-            : "Provider replied, but output failed sentiment JSON validation.", {
-          provider,
-          model: response.model,
-          responseLength: String(response.text || "").length,
-          jsonParsed: Boolean(validation.parsed),
-          returnedKeys: validation.parsed && typeof validation.parsed === "object"
-            ? Object.keys(validation.parsed).slice(0, 15)
-            : [],
-          sentimentAllowed: ["POSITIVE", "NEGATIVE", "NEUTRAL"].includes(validation.sentiment),
-          reasonPresent: Boolean(validation.reason),
-          issue: validation.issue,
-          startsWithJsonObject: /^\s*\{/.test(String(response.text || "")),
-        });
-
-        if (validation.valid) {
-          chosen = {
-            provider,
-            ...response,
-            parsed: validation.parsed,
-            sentiment: validation.sentiment,
-            reason: validation.reason,
-          };
-          break;
-        }
-
-        lastInvalidOutput = { provider, model: response.model, issue: validation.issue };
-        lastError = new Error("Provider output failed sentiment JSON validation.");
-        if (preferred !== "auto") break;
-
-        record("info", "provider.failover_invalid_output", "Invalid sentiment output; trying the next configured provider.", {
-          provider,
-          model: response.model,
-          issue: validation.issue,
-        });
-      } catch (error) {
-        lastError = error;
-
-        record("error", "provider.request_failed", "Provider request failed.", {
-          provider,
-          message: String(error?.message || "Provider request failed.").slice(0, 400),
-        });
-
-        if (preferred !== "auto") break;
+        chosen = await Promise.any(providerTasks);
+      } catch {
+        // Every configured server-side provider failed or returned invalid JSON.
+        // Preserve the existing Puter.js browser fallback below.
       }
-    }
+    } else {
+      for (const provider of routingCandidates) {
+        record("info", "provider.request_started", "Sending prompt to configured provider.", {
+          provider,
+        });
 
-    if (!chosen && preferred === "auto") {
+        try {
+          const mappedResponse = await runMappedProvider(req, provider, prompt, 800);
+          const response = mappedResponse || await requestProvider(provider, keys[provider], prompt);
+          const validation = validateSentimentOutput(response.text);
+
+          record("info", "provider.response_received", "Provider returned a text response.", {
+            provider,
+            model: response.model,
+            responseLength: String(response.text || "").length,
+            startsWithJsonObject: /^\s*\{/.test(String(response.text || "")),
+            containsSentimentField: /"sentiment"\s*:/.test(String(response.text || "")),
+            containsReasonField: /"reason"\s*:/.test(String(response.text || "")),
+            hasMarkdownFence: /\x60\x60\x60/.test(String(response.text || "")),
+          });
+
+          record(validation.valid ? "info" : "error", "ai.output_schema_checked",
+            validation.valid
+              ? "Provider output passed sentiment JSON validation."
+              : "Provider replied, but output failed sentiment JSON validation.", {
+            provider,
+            model: response.model,
+            responseLength: String(response.text || "").length,
+            jsonParsed: Boolean(validation.parsed),
+            returnedKeys: validation.parsed && typeof validation.parsed === "object"
+              ? Object.keys(validation.parsed).slice(0, 15)
+              : [],
+            sentimentAllowed: ["POSITIVE", "NEGATIVE", "NEUTRAL"].includes(validation.sentiment),
+            reasonPresent: Boolean(validation.reason),
+            issue: validation.issue,
+            startsWithJsonObject: /^\s*\{/.test(String(response.text || "")),
+          });
+
+          if (validation.valid) {
+            chosen = {
+              provider,
+              ...response,
+              parsed: validation.parsed,
+              sentiment: validation.sentiment,
+              reason: validation.reason,
+            };
+            break;
+          }
+
+          lastInvalidOutput = { provider, model: response.model, issue: validation.issue };
+          lastError = new Error("Provider output failed sentiment JSON validation.");
+          record("info", "provider.failover_invalid_output", "Invalid sentiment output; trying the next configured provider.", {
+            provider,
+            model: response.model,
+            issue: validation.issue,
+          });
+        } catch (error) {
+          lastError = error;
+          record("error", "provider.request_failed", "Provider request failed.", {
+            provider,
+            message: String(error?.message || "Provider request failed.").slice(0, 400),
+          });
+        }
+      }
+    }    if (!chosen && preferred === "auto") {
       const now = Date.now();
       for (const [pendingToken, pending] of pendingPuterAnalyses) {
         if (pending.expiresAt <= now) pendingPuterAnalyses.delete(pendingToken);
@@ -1491,7 +1673,7 @@ router.post("/run", async (req, res) => {
       const analysisToken = crypto.randomUUID();
       const model = normalizePuterModel(settings.puterModel);
       record("info", "provider.failover_to_puter", "No configured server-side provider produced valid sentiment JSON; preparing browser-authenticated Puter fallback.", {
-        attemptedProviders: candidates, provider: "puter", model,
+        attemptedProviders: routingCandidates, provider: "puter", model,
         lastInvalidOutput,
       });
       pendingPuterAnalyses.set(analysisToken, {

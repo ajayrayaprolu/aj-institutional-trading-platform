@@ -133,6 +133,7 @@ export default function BrokersIntegrationsPage() {
       id: string;
       name: string;
       enabled: boolean;
+      protocol: string;
       models: Array<{ id: string; name?: string; enabled?: boolean; }>;
     }>
   >([]);
@@ -142,6 +143,9 @@ export default function BrokersIntegrationsPage() {
   const [providerRoutingBusy, setProviderRoutingBusy] = useState(false);
   const [providerRoutingStatus, setProviderRoutingStatus] = useState("");
   const [defaultSource, setDefaultSource] = useState("");
+
+  const supportsGatewayAutoRouting = (protocol?: string) =>
+    protocol === "openai-chat" || protocol === "openai-responses";
 
   useEffect(() => {
     let active = true;
@@ -698,16 +702,19 @@ export default function BrokersIntegrationsPage() {
                           if (mapping) updateProviderMapping(providerId, { ...mapping, model: event.target.value });
                         }}
                         style={{ width: "100%", padding: 8 }}
-                        disabled={!connection || enabledModels.length === 0}
+                        disabled={!connection || (enabledModels.length === 0 && !supportsGatewayAutoRouting(connection?.protocol))}
                       >
+                        {supportsGatewayAutoRouting(connection?.protocol) && (
+                          <option value="auto">Auto (gateway routes to an available model)</option>
+                        )}
                         {enabledModels.map((item) => (
                           <option key={item.id} value={item.id}>{item.name || item.id}</option>
                         ))}
                       </select>
 
-                      {(!connection || enabledModels.length === 0) && (
+                      {(!connection || (enabledModels.length === 0 && !supportsGatewayAutoRouting(connection?.protocol))) && (
                         <p style={{ fontSize: 11, color: "#d97706" }}>
-                          Select an enabled connection with at least one enabled discovered model.
+                          Select an enabled gateway with a discovered model or OpenAI-compatible Auto routing.
                         </p>
                       )}
                     </>

@@ -503,9 +503,30 @@ function extractText(connection, result) {
   return result.choices?.[0]?.message?.content || "";
 }
 
+// OpenAI-compatible gateways (including model routers) may expose an automatic
+// routing sentinel that is not part of their /v1/models catalogue. Keep this
+// explicit and do not send it to native Anthropic/Gemini or Ollama endpoints.
+function supportsGatewayAutoRouting(connection) {
+  return connection?.protocol === "openai-chat" ||
+    connection?.protocol === "openai-responses";
+}
+
+function normalizeGatewayModel(model) {
+  const value = String(model || "").trim();
+  if (/^Auto \(router picks the best available model\)$/i.test(value) ||
+      /^Sonnet slot \(routed to [^)]+\)$/i.test(value)) {
+    return "auto";
+  }
+  return value;
+}
+
 function providerPayload(connection, request) {
   const messages = request.messages;
-  const model = request.model || connection.defaultModel;
+  const model = normalizeGatewayModel(request.model || connection.defaultModel);
+
+  if (model === "auto" && !supportsGatewayAutoRouting(connection)) {
+    throw httpError("Automatic model routing is supported only by OpenAI-compatible custom gateways. Select a discovered model for this connection.");
+  }
 
   if (!model) throw httpError("Select a model before sending a request.");
 
@@ -658,7 +679,9 @@ export async function getMappedProviderSources(req) {
       })
       .map((provider) => [provider, {
         sourceId: mappings[provider].sourceId,
-        model: mappings[provider].model,
+        // Older UI versions persisted these display labels as model IDs.
+        // Convert only the two known router-slot labels to the gateway sentinel.
+        model: normalizeGatewayModel(mappings[provider].model),
       }])
   );
 }
@@ -682,14 +705,21 @@ export async function runMappedProvider(req, provider, prompt, maxTokens = 800) 
     throw new Error("The configured custom AI gateway is missing or disabled. Review Brokers & Integrations.");
   }
 
-  const selectedModel = (Array.isArray(connection.models) ? connection.models : [])
+  const mappedModel = normalizeGatewayModel(mapping.model);
+  const isAutoRoute = mappedModel === "auto";
+
+  if (isAutoRoute && !supportsGatewayAutoRouting(connection)) {
+    throw new Error("Automatic model routing requires an OpenAI-compatible custom gateway. Select a discovered model in Brokers & Integrations.");
+  }
+
+  const selectedModel = isAutoRoute ? null : (Array.isArray(connection.models) ? connection.models : [])
     .find((item) =>
       item &&
-      item.id === mapping.model &&
+      item.id === mappedModel &&
       item.enabled !== false
     );
 
-  if (!selectedModel) {
+  if (!isAutoRoute && !selectedModel) {
     throw new Error("The configured gateway model is no longer available or enabled. Review Brokers & Integrations.");
   }
 
@@ -702,7 +732,7 @@ export async function runMappedProvider(req, provider, prompt, maxTokens = 800) 
   return await runConnection(
     connection,
     {
-      model: mapping.model,
+      model: mappedModel,
       messages: [{ role: "user", content: String(prompt || "") }],
       maxTokens,
     },
@@ -1131,14 +1161,22 @@ router.put("/settings", async (req, res) => {
         });
       }
 
-      const model = (Array.isArray(connection.models) ? connection.models : [])
+      const mappedModel = normalizeGatewayModel(mapping.model);
+      const isAutoRoute = mappedModel === "auto";
+      const model = isAutoRoute ? null : (Array.isArray(connection.models) ? connection.models : [])
         .find((item) =>
           item &&
-          item.id === mapping.model &&
+          item.id === mappedModel &&
           item.enabled !== false
         );
 
-      if (!model) {
+      if (isAutoRoute && !supportsGatewayAutoRouting(connection)) {
+        return res.status(400).json({
+          error: "Automatic model routing is supported only by OpenAI-compatible custom gateways. Select a discovered model for this connection.",
+        });
+      }
+
+      if (!isAutoRoute && !model) {
         return res.status(400).json({
           error: "The selected " + provider + " model does not belong to the selected enabled gateway connection.",
         });
@@ -1146,7 +1184,7 @@ router.put("/settings", async (req, res) => {
 
       providerSources[provider] = {
         sourceId: connection.id,
-        model: model.id,
+        model: isAutoRoute ? "auto" : model.id,
       };
     }
 

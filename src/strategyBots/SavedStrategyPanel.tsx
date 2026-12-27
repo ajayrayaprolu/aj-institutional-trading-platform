@@ -13,6 +13,8 @@ const intrinsic = (l: Leg, s: number) => Math.max(0, l.optionType === 'CE' ? s -
 const model = (l: Leg, s: number, v: number, t: number) => { const a = (Math.log(s / l.strike) + v * v * t / 2) / (v * Math.sqrt(t)), b = a - v * Math.sqrt(t); return l.optionType === 'CE' ? s * cdf(a) - l.strike * cdf(b) : l.strike * cdf(-b) - s * cdf(-a); };
 const implied = (l: Leg, s: number, t: number) => { let lo = 0.01, hi = 3; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (model(l, s, m, t) > Number(l.price)) hi = m; else lo = m; } return lo; };
 
+const blankLegs = (): Leg[] => (['BUY', 'SELL'] as const).map((side, i) => ({ id: i + 1, segment: 'Options', side, optionType: i ? 'PE' : 'CE', strikeType: 'ATM', strike: 0, lots: 1, expiry: 'Weekly' }));
+
 export default function SavedStrategyPanel({ broker }: { broker: string }) {
   const [list, setList] = useState<StrategyApiRecord[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -32,7 +34,7 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
     const extra = s as StrategyApiRecord & { expiryDate?: string; qty?: number };
     return { from: s.id, symbol: s.underlying, expiry: extra.expiryDate ?? '', qty: extra.qty ?? 1, legs: s.legs as Leg[] };
   };
-  const view: Draft = draft ?? (list[0] ? load(list[0]) : { from: '', symbol: 'NIFTY', expiry: '', qty: 1, legs: [] });
+  const view: Draft = draft ?? (list[0] ? load(list[0]) : { from: '', symbol: 'NIFTY', expiry: '', qty: 1, legs: blankLegs() });
   const key = `${broker}|${view.symbol}|${view.expiry}|${manual[view.symbol] ?? 0}`;
   useEffect(() => {
     const c = new AbortController();
@@ -138,9 +140,9 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
     </svg>;
   }
   const symbols = [...new Set(['NIFTY', 'SENSEX', 'BANKNIFTY', 'RELIANCE', view.symbol])];
-  const pickSymbol = (symbol: string) => { setSearch(null); setDraft({ from: '', symbol, expiry: '', qty: 1, legs: [] }); };
+  const pickSymbol = (symbol: string) => { setSearch(null); setDraft({ from: '', symbol, expiry: '', qty: view.qty, legs: view.legs.length ? view.legs.map((l) => ({ ...l, strike: 0, strikeType: 'ATM', price: undefined })) : blankLegs() }); };
   const expiries = data?.expiries ?? [];
-  const expirySelect = <select aria-label="Expiry" style={box} value={data?.expiry ?? ''} onChange={(e) => update({ expiry: e.target.value, legs: legs.map((l) => ({ ...l, price: undefined })) })}>{expiries.map((v) => <option key={v} value={v}>{day(v)}</option>)}</select>;
+  const expirySelect = <select aria-label="Expiry" style={box} value={data?.expiry ?? ''} onChange={(e) => update({ expiry: e.target.value, legs: legs.map((l) => ({ ...l, price: undefined })) })}>{expiries.length ? expiries.map((v) => <option key={v} value={v}>{day(v)}</option>) : <option value="">No data</option>}</select>;
 
   return <div style={{ background: BG, color: TXT, border: `1px solid ${LINE}`, borderRadius: 12, padding: 18, margin: '16px 0' }}>
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -172,7 +174,7 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
               <td style={{ padding: 8 }}><input aria-label="Include leg" type="checkbox" checked={l.on !== false} onChange={(e) => change(i, { on: e.target.checked })} /></td>
               <td><button title="Toggle buy or sell" style={{ ...box, background: l.side === 'BUY' ? '#58a618' : '#e05a5a', color: '#fff', fontWeight: 700 }} onClick={() => change(i, { side: l.side === 'BUY' ? 'SELL' : 'BUY' })}>{l.side[0]}</button></td>
               <td>{day(data?.expiry ?? '')}</td>
-              <td style={{ whiteSpace: 'nowrap' }}><button aria-label="Lower strike" style={box} onClick={() => step(-1)}>−</button> <b>{l.strike.toLocaleString('en-IN')}</b> <button aria-label="Higher strike" style={box} onClick={() => step(1)}>+</button></td>
+              <td style={{ whiteSpace: 'nowrap' }}><button aria-label="Lower strike" style={box} onClick={() => step(-1)}>−</button> <b>{l.strike ? l.strike.toLocaleString('en-IN') : '—'}</b> <button aria-label="Higher strike" style={box} onClick={() => step(1)}>+</button></td>
               <td><button style={{ ...box, borderColor: '#f59e0b', color: '#d97706' }} onClick={() => change(i, { optionType: l.optionType === 'CE' ? 'PE' : 'CE', price: undefined })}>{l.optionType}</button></td>
               <td><input aria-label="Lots" type="number" min={1} style={{ ...box, width: 60 }} value={l.lots} onChange={(e) => change(i, { lots: Math.max(1, Math.floor(Number(e.target.value)) || 1) })} /></td>
               <td><input aria-label="Price" type="number" min={0} style={{ ...box, width: 90 }} value={l.price ?? ''} onChange={(e) => change(i, { price: Number(e.target.value) || undefined })} /></td>
