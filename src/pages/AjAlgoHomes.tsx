@@ -8053,6 +8053,297 @@ export default function AjAlgoHomes() {
           }
         }
 
+        
+        /* AJ SPOT MENTOR TABLE + ENTRY STATUS SURGICAL FIX v1 */
+
+        /* Keep the mentor card in its original execution overview position. */
+        .aj-home .aj-mentor-preview.aj-spot-mentor-grid {
+          display: flex !important;
+          flex-direction: column !important;
+          width: 100% !important;
+          min-width: 0 !important;
+          padding: 0 !important;
+          gap: 0 !important;
+          overflow: hidden !important;
+          border-radius: 10px !important;
+        }
+
+        /* Header: AJ Spot Mentor | NIFTY */
+        .aj-home .aj-spot-mentor-grid .aj-mentor-preview-head {
+          display: flex !important;
+          flex-direction: row !important;
+          justify-content: space-between !important;
+          align-items: center !important;
+          width: 100% !important;
+          min-width: 0 !important;
+          box-sizing: border-box !important;
+          padding: 8px 10px !important;
+          margin: 0 !important;
+          gap: 6px !important;
+          background: linear-gradient(90deg, #172554, #080d36) !important;
+          border-bottom: 1px solid rgba(96, 165, 250, .35) !important;
+        }
+
+        .aj-home .aj-spot-mentor-grid .aj-mentor-title {
+          font-size: 14px !important;
+          line-height: 1.25 !important;
+          white-space: nowrap !important;
+        }
+
+        .aj-home .aj-spot-mentor-grid .aj-mentor-symbol {
+          color: #ffffff !important;
+          font-size: 13px !important;
+          font-weight: 900 !important;
+          text-align: right !important;
+          white-space: nowrap !important;
+        }
+
+        /* Two-column table: Label | Value */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-grid-body {
+          display: grid !important;
+          grid-template-columns: minmax(0, 42%) minmax(0, 58%) !important;
+          grid-template-rows: none !important;
+          grid-auto-flow: row !important;
+          grid-auto-rows: auto !important;
+          column-gap: 0 !important;
+          row-gap: 0 !important;
+          align-items: stretch !important;
+          width: 100% !important;
+          min-width: 0 !important;
+          padding: 0 !important;
+          margin: 0 !important;
+        }
+
+        /* Existing data wrappers become transparent to the table grid.
+           Their existing React data bindings remain untouched. */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell {
+          display: contents !important;
+        }
+
+        /* Left column: labels */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell > span {
+          display: flex !important;
+          align-items: center !important;
+          justify-content: flex-start !important;
+          box-sizing: border-box !important;
+          min-width: 0 !important;
+          margin: 0 !important;
+          padding: 6px 7px !important;
+          color: #e2e8f0 !important;
+          background: #26334b !important;
+          border: 1px solid rgba(148, 163, 184, .22) !important;
+          font-size: 10px !important;
+          font-weight: 700 !important;
+          line-height: 1.2 !important;
+          letter-spacing: 0 !important;
+          text-align: left !important;
+          text-transform: none !important;
+          white-space: nowrap !important;
+          overflow: hidden !important;
+        }
+
+        /* Right column: values */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell > strong {
+          display: flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          box-sizing: border-box !important;
+          min-width: 0 !important;
+          max-width: none !important;
+          width: 100% !important;
+          margin: 0 !important;
+          padding: 6px 5px !important;
+          color: #ffffff !important;
+          background: #0b1b3c !important;
+          border: 1px solid rgba(148, 163, 184, .22) !important;
+          font-size: 11px !important;
+          font-weight: 800 !important;
+          line-height: 1.25 !important;
+          text-align: center !important;
+          white-space: normal !important;
+          overflow-wrap: break-word !important;
+          word-break: normal !important;
+        }
+
+        /* Market mood */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.mood > strong {
+          color: #ffffff !important;
+          background: #16a34a !important;
+        }
+
+        /* Mentor advice */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.advice > strong {
+          color: #14532d !important;
+          background: #86efac !important;
+        }
+
+        /* Best CE strike: light green */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.strike-ce > strong {
+          color: #166534 !important;
+          background: #bbf7d0 !important;
+          font-size: 12px !important;
+        }
+
+        /* Best PE strike: light red */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.strike-pe > strong {
+          color: #9f1239 !important;
+          background: #fecdd3 !important;
+          font-size: 12px !important;
+        }
+
+        /* Spot price */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.metric:not(.right) > strong {
+          color: #ffffff !important;
+          background: #2563eb !important;
+        }
+
+        /* Step */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.metric.right > strong {
+          color: #ffffff !important;
+          background: #7045e8 !important;
+        }
+
+        /* Expiry */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.expiry > strong {
+          color: #ffffff !important;
+          background: #0891b2 !important;
+        }
+
+        /* Zone timeframe: compact and readable */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.timeframe > span {
+          font-size: 10px !important;
+          white-space: normal !important;
+        }
+
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.timeframe > strong {
+          color: #ffffff !important;
+          background: #10244a !important;
+          font-size: 10px !important;
+          line-height: 1.25 !important;
+          white-space: normal !important;
+          overflow-wrap: anywhere !important;
+        }
+
+        /* Entry Status: EXECUTED must stay on one line */
+        .aj-home .aj-option-summary > .aj-option-field:last-child > strong {
+          display: block !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          min-width: 0 !important;
+          padding-left: 0 !important;
+          padding-right: 0 !important;
+          font-size: 10px !important;
+          line-height: 1.2 !important;
+          letter-spacing: -0.4px !important;
+          white-space: nowrap !important;
+          overflow-wrap: normal !important;
+          word-break: keep-all !important;
+          flex-shrink: 0 !important;
+        }
+
+        
+        /* AJ SPOT MENTOR VALUE ALIGNMENT LEFT v2 */
+
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell > strong {
+          justify-content: flex-start !important;
+          text-align: left !important;
+          padding-left: 9px !important;
+          padding-right: 5px !important;
+        }
+
+        /* Keep CE and PE highlight backgrounds while left-aligning text. */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.strike-ce > strong {
+          justify-content: flex-start !important;
+          text-align: left !important;
+          padding-left: 9px !important;
+        }
+
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.strike-pe > strong {
+          justify-content: flex-start !important;
+          text-align: left !important;
+          padding-left: 9px !important;
+        }
+
+        
+        /* AJ SPOT MENTOR COMPACT HEIGHT FIX v3 */
+
+        .aj-home .aj-spot-mentor-grid {
+          align-self: start !important;
+          height: auto !important;
+          min-height: 0 !important;
+        }
+
+        .aj-home .aj-spot-mentor-grid .aj-mentor-preview-head {
+          padding: 6px 9px !important;
+          min-height: 0 !important;
+          margin: 0 !important;
+        }
+
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-grid-body {
+          grid-template-columns: minmax(0, 42%) minmax(0, 58%) !important;
+          grid-auto-rows: auto !important;
+          row-gap: 0 !important;
+          column-gap: 0 !important;
+          align-items: stretch !important;
+        }
+
+        /* Reduce vertical padding in every table row. */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell > span {
+          padding: 4px 6px !important;
+          min-height: 0 !important;
+          line-height: 1.15 !important;
+          font-size: 10px !important;
+        }
+
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell > strong {
+          padding: 4px 7px !important;
+          min-height: 0 !important;
+          line-height: 1.2 !important;
+          font-size: 10px !important;
+          justify-content: flex-start !important;
+          text-align: left !important;
+        }
+
+        /* Preserve CE and PE highlights and their left alignment. */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.strike-ce > strong {
+          background: #bbf7d0 !important;
+          color: #166534 !important;
+          font-size: 11px !important;
+          padding-left: 7px !important;
+        }
+
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.strike-pe > strong {
+          background: #fecdd3 !important;
+          color: #9f1239 !important;
+          font-size: 11px !important;
+          padding-left: 7px !important;
+        }
+
+        /* Keep timeframe readable without making its row unnecessarily tall. */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.timeframe > span {
+          font-size: 9px !important;
+          white-space: normal !important;
+        }
+
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell.timeframe > strong {
+          font-size: 9px !important;
+          line-height: 1.2 !important;
+          white-space: normal !important;
+          overflow-wrap: anywhere !important;
+          padding: 4px 7px !important;
+        }
+
+        /* Do not force the execution overview's left tiles to retain excess height. */
+        .aj-home .aj-execution-overview {
+          align-items: start !important;
+        }
+
+        .aj-home .aj-option-summary {
+          align-self: start !important;
+          grid-template-rows: repeat(2, minmax(108px, auto)) !important;
+          grid-auto-rows: minmax(108px, auto) !important;
+        }
+
         /* Keep long option dates readable inside their existing tile. */
         .aj-home .aj-option-field:nth-child(5) > strong {
           white-space: normal !important;
@@ -8965,8 +9256,9 @@ export default function AjAlgoHomes() {
 
                       <section className="aj-mentor-preview aj-spot-mentor-grid" aria-label="AJ Spot Mentor preview">
                         <div className="aj-mentor-preview-head">
-                          <div className="aj-mentor-title">🧠 AJ Spot Mentor</div>
-                        </div>
+  <div className="aj-mentor-title">🧠 AJ Spot Mentor</div>
+  <div className="aj-mentor-symbol">NIFTY</div>
+</div>
 
                         <div className="aj-spot-mentor-grid-body">
                           <div className="aj-spot-mentor-cell mood">
@@ -8991,18 +9283,15 @@ export default function AjAlgoHomes() {
                             <span>Spot</span>
                             <strong>{mentor?.spotPrice ? previewPrice(mentor.spotPrice) : "—"}</strong>
                           </div>
-                          <div className="aj-spot-mentor-cell metric right">
-                            <span>Step</span>
-                            <strong>{mentor?.strikeStep || "—"}</strong>
+
+                          <div className="aj-spot-mentor-cell expiry right">
+                            <span>Expiry</span>
+                            <strong>{previewExpiry}</strong>
                           </div>
 
                           <div className="aj-spot-mentor-cell timeframe">
                             <span>Zone Timeframe</span>
                             <strong>{mentor?.timeframeRule || "Mentor timeframe pending"}</strong>
-                          </div>
-                          <div className="aj-spot-mentor-cell expiry right">
-                            <span>Expiry</span>
-                            <strong>{previewExpiry}</strong>
                           </div>
                         </div>
                       </section>
