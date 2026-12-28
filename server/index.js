@@ -54,6 +54,7 @@ import marketDiagnosticRoutes from "./utils/marketDiagnosticRoutes.js";
 import { startCandleHistorySyncScheduler } from "./utils/candleHistorySyncScheduler.js";
 import { startGiftNiftyQuotePolling } from "./brokerexecution/giftNiftyQuote.js";
 import aiProviderRoutes from "./brokerexecution/aiProviderRoutes.js"; // AJ_CustomAIProviders
+import customIndicatorRoutes from "./customIndicators/routes.js";
 import strategyRoutes from "./strategystore/strategyRoutes.js";
 import https from "https";
 import http from "node:http";
@@ -418,6 +419,9 @@ app.use(
   authRoutes.requireAuth,
   aiProviderRoutes
 );
+
+// per-user custom indicators
+app.use("/api/custom-indicators", authRoutes.requireAuth, customIndicatorRoutes);
 
 // application-authenticated AI analysis.
 app.use("/api/market-analysis", authRoutes.requireAuth, authRoutes.requireFeature("algohome"), marketAnalysisRouter);

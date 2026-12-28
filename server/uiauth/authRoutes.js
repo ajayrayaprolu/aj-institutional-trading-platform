@@ -1938,4 +1938,6 @@ router.requirePlatformAdmin = function requirePlatformAdmin(req, res, next) {
   next();
 };
 
+router.isPrimaryAdmin = userId => platformRole(String(userId))?.role === "primary_admin";
+
 export default router;

@@ -37,6 +37,7 @@ const ALLOWED_AUTH = new Set([
 const ID_RE = /^[a-zA-Z0-9_-]{8,80}$/;
 const MAX_RESPONSE = 1024 * 1024;
 const REQUEST_TIMEOUT = 20000;
+const LONG_REQUEST_TIMEOUT = 120000;
 
 function httpError(message, status = 400, code = "AI_PROVIDER_ERROR") {
   const error = new Error(message);
@@ -307,7 +308,7 @@ async function resolveEndpoint(url, allowPrivateNetwork) {
   return records;
 }
 
-function requestPinned(url, records, headers, body, method = "POST") {
+function requestPinned(url, records, headers, body, method = "POST", timeoutMs = REQUEST_TIMEOUT) {
   return new Promise((resolve, reject) => {
     const transport = url.protocol === "https:" ? https : http;
     const selected = records[0];
@@ -315,7 +316,7 @@ function requestPinned(url, records, headers, body, method = "POST") {
     const request = transport.request(url, {
       method,
       headers,
-      timeout: REQUEST_TIMEOUT,
+      timeout: timeoutMs,
       lookup: (_hostname, _options, callback) => {
         callback(null, selected.address, selected.family);
       }
@@ -380,7 +381,7 @@ function authHeaders(connection, secret) {
   return headers;
 }
 
-async function callProvider(connection, secret, path, payload) {
+async function callProvider(connection, secret, path, payload, timeoutMs) {
   const url = new URL(path);
   const records = await resolveEndpoint(url, connection.allowPrivateNetwork);
   const headers = authHeaders(connection, secret);
@@ -388,7 +389,9 @@ async function callProvider(connection, secret, path, payload) {
     url,
     records,
     headers,
-    JSON.stringify(payload)
+    JSON.stringify(payload),
+    "POST",
+    timeoutMs
   );
 
   let parsed;
@@ -636,11 +639,11 @@ function validateMessages(messages) {
   return normalized;
 }
 
-async function runConnection(connection, request, secret) {
+async function runConnection(connection, request, secret, timeoutMs) {
   const messages = validateMessages(request.messages);
   const normalized = { ...request, messages };
   const { path, payload } = providerPayload(connection, normalized);
-  const result = await callProvider(connection, secret, path, payload);
+  const result = await callProvider(connection, secret, path, payload, timeoutMs);
   const text = extractText(connection, result);
 
   if (!text) throw httpError("Provider returned no text content.", 502, "EMPTY_PROVIDER_RESPONSE");
@@ -1217,7 +1220,7 @@ router.post("/request", async (req, res) => {
     }
 
     const secret = readSecret(access.scope, sourceId);
-    const result = await runConnection(connection, req.body, secret);
+    const result = await runConnection(connection, req.body, secret, req.body?.longRunning === true ? LONG_REQUEST_TIMEOUT : REQUEST_TIMEOUT);
     return res.json(result);
   } catch (error) {
     return handleError(res, error);

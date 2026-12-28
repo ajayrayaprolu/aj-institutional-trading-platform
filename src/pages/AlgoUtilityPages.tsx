@@ -1,10 +1,12 @@
 // Shared-theme prototypes for Brokers, Watch List and Indicators.
 // Uses existing WatchlistPanel / AlertsPanel. No new broker or candle engine.
-import { useMemo, useState, type CSSProperties, useEffect } from "react";
+import { useState, type CSSProperties, useEffect } from "react";
 import { getPuterAuthStatus, PUTER_AI_MODELS } from "../services/puterAI";
 import { useTheme } from "../theme/useTheme";
 import WatchlistPanel from "../components/WatchlistPanel";
 import AlertsPanel from "../components/AlertsPanel";
+import CustomIndicatorCards from "../components/indicators/CustomIndicatorCards";
+import { useIndicatorList } from "../components/indicators/useIndicatorList";
 import { openPageInNewTab } from "../core/navigation/navigationController";
 
 type UtilityPage = "brokers" | "watchlist" | "indicators";
@@ -746,12 +748,7 @@ export default function AlgoUtilityPages({ page }: { page: string; }) {
   const utilityPage: UtilityPage =
     page === "watchlist" || page === "indicators" ? page : "brokers";
 
-  const filteredIndicators = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return indicatorItems.filter((item) =>
-      `${item.name} ${item.category} ${item.source} ${item.description}`.toLowerCase().includes(query)
-    );
-  }, [search]);
+  const { items: filteredIndicators } = useIndicatorList(indicatorItems, search);
 
   function openCharts() {
     openPageInNewTab("livecharts");
@@ -847,6 +844,7 @@ export default function AlgoUtilityPages({ page }: { page: string; }) {
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 270px), 1fr))", gap: 14 }}>
+            <CustomIndicatorCards light={light} search={search} card={panel} border={border} muted={muted} />
             {filteredIndicators.map((item) => (
               <article key={item.name} style={{ ...panel, padding: 16 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>

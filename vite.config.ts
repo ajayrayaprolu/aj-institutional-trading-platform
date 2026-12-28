@@ -82,6 +82,7 @@ export default defineConfig({
     },
 
     server: {
+        watch: { ignored: ["**/src/indicators/CustomIndicators/**"] },
         host: process.env.VITE_HOST || "0.0.0.0",
         port: 5174,
         strictPort: true,
