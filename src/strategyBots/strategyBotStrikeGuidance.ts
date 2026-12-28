@@ -7,6 +7,7 @@ export type StrategyBotStrikeGuidance = {
   expiry: string;
   expiries: string[];
   lastClose?: boolean;
+  contracts?: { strike: number; type: string; symbol: string; exchange: string }[];
   strikes: number[];
   calls: { itm: number | null; atm: number; otm: number | null; };
   puts: { itm: number | null; atm: number; otm: number | null; };
@@ -117,6 +118,10 @@ export async function loadStrategyBotStrikeGuidance(
     expiry: selectedExpiry,
     expiries,
     lastClose,
+    contracts: ([[callPayload, "CE"], [putPayload, "PE"]] as const).flatMap(([payload, type]) =>
+      (Array.isArray(payload?.results) ? payload.results : [])
+        .filter((row: Record<string, unknown>) => canonicalUnderlying(row?.underlying) === underlying)
+        .map((row: Record<string, unknown>) => ({ strike: Number(row.strike), type, symbol: String(row.symbol ?? ""), exchange: String(row.exchange ?? "NFO") }))),
     strikes,
     calls: { itm: below.at(-1) ?? null, atm, otm: above[0] ?? null },
     puts: { itm: above[0] ?? null, atm, otm: below.at(-1) ?? null },

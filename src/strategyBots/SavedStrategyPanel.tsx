@@ -1,5 +1,6 @@
 // File : src/strategyBots/SavedStrategyPanel.tsx — option strategy builder: legs on the left, payoff on the right.
 import { useEffect, useState, type CSSProperties } from 'react';
+import { marketSocket } from '../websocket/MarketSocket';
 import { savedStrategyApi, type StrategyApiRecord } from '../services/savedStrategyApi';
 import { loadStrategyBotStrikeGuidance, type StrategyBotStrikeGuidance } from './strategyBotStrikeGuidance';
 
@@ -18,7 +19,7 @@ const blankLegs = (): Leg[] => (['BUY', 'SELL'] as const).map((side, i) => ({ id
 export default function SavedStrategyPanel({ broker }: { broker: string }) {
   const [list, setList] = useState<StrategyApiRecord[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [chain, setChain] = useState<{ key: string; data?: StrategyBotStrikeGuidance & { expiries?: string[]; lastClose?: boolean }; error?: string } | null>(null);
+  const [chain, setChain] = useState<{ key: string; data?: StrategyBotStrikeGuidance & { expiries?: string[]; lastClose?: boolean; contracts?: { strike: number; type: string; symbol: string; exchange: string }[] }; error?: string } | null>(null);
   const [note, setNote] = useState('');
   const [search, setSearch] = useState<string | null>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -66,8 +67,45 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
     return () => c.abort();
   }, [view.symbol]);
   const data = chain?.key === key ? chain.data : undefined;
-  const spot = data?.spot ?? 0;
+  // Live ticks: the underlying, plus every contract used by a leg.
+  const [ticks, setTicks] = useState<Record<string, number>>({});
+  const tickKey = (symbol: string) => `${broker}|${symbol}`;
+  const contractFor = (l: Leg) => data?.contracts?.find((c) => c.strike === l.strike && c.type === l.optionType);
+  const spot = ticks[tickKey(view.symbol)] ?? data?.spot ?? 0;
   const legs = view.legs.map((l) => ({ ...l, strike: data && (!data.strikes.includes(l.strike) || (l.strikeType === 'ATM' && !l.price)) ? data.calls.atm : l.strike }));
+  // IndStocks streams stocks by its own code (NSE_nnnn), not by the NSE symbol.
+  const [nseCode, setNseCode] = useState<{ symbol: string; code: string } | null>(null);
+  useEffect(() => {
+    if (broker !== 'indstocks' || company?.symbol !== view.symbol || !company.name) return;
+    const tidy = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    fetch(`/api/indstocks/symbols/search?q=${encodeURIComponent(view.symbol)}&limit=30`, { credentials: 'include' })
+      .then((r) => r.json())
+      .then((j: { results?: { symbol?: string; companyName?: string; name?: string }[] }) => {
+        const hit = j.results?.find((x) => x.symbol?.startsWith('NSE_') && tidy(x.companyName ?? x.name) === tidy(company.name));
+        if (hit?.symbol) setNseCode({ symbol: view.symbol, code: hit.symbol });
+      })
+      .catch(() => {});
+  }, [broker, view.symbol, company]);
+  const feed = nseCode?.symbol === view.symbol ? nseCode.code : view.symbol;
+  const wanted = JSON.stringify([
+    { symbol: view.symbol, feed, exchange: ['SENSEX', 'BANKEX'].includes(view.symbol) ? 'BSE' : 'NSE' },
+    ...legs.flatMap((l) => { const c = contractFor(l); return c ? [{ symbol: c.symbol, exchange: c.exchange }] : []; }),
+  ]);
+  useEffect(() => {
+    const subs = JSON.parse(wanted) as { feed?: string; symbol: string; exchange: string }[];
+    const ids = subs.map((sub, i) => {
+      const requestId = `builder-${broker}-${i}-${sub.symbol}`;
+      marketSocket.subscribe({ requestId, provider: broker, symbol: sub.feed ?? sub.symbol, exchange: sub.exchange, accountKey: 'primary' }, (q) => {
+        if (Number(q.ltp) > 0) setTicks((old) => ({ ...old, [`${broker}|${sub.symbol}`]: Number(q.ltp) }));
+      });
+      return requestId;
+    });
+    marketSocket.connect();
+    return () => ids.forEach((id) => marketSocket.unsubscribe(id));
+  }, [broker, wanted]);
+  // A typed price wins; otherwise the live premium is used.
+  const priced = legs.map((l) => ({ ...l, price: l.price ?? ticks[tickKey(contractFor(l)?.symbol ?? '')] }));
+  const moneyness = (l: Leg) => !spot || !l.strike ? '' : data && l.strike === data.calls.atm ? 'ATM' : (l.optionType === 'CE' ? l.strike < spot : l.strike > spot) ? 'ITM' : 'OTM';
   const update = (patch: Partial<Draft>) => { setNote(''); setDraft({ ...view, legs, ...patch }); };
   const change = (i: number, patch: Partial<Leg>) => update({ legs: legs.map((l, n) => n === i ? { ...l, ...patch } : l) });
   const make = (side: Leg['side'], optionType: Leg['optionType'], offset = 0, i = 0): Leg => {
@@ -89,7 +127,7 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
     } catch (e) { setNote((e as Error).message); }
   };
 
-  const active = legs.filter((l) => l.on !== false && l.segment !== 'Futures');
+  const active = priced.filter((l) => l.on !== false && l.segment !== 'Futures');
   const ready = !!data && active.length > 0 && active.every((l) => Number(l.price) > 0);
   const demo = (strike: number, side: Leg['side'], price: number): Leg => ({ id: strike, segment: 'Options', side, optionType: 'CE', strikeType: 'Custom', strike, lots: 1, expiry: '', price });
   const used = ready ? active : [demo(25000, 'BUY', 180), demo(25300, 'SELL', 60)];
@@ -159,7 +197,7 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
     </div>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, marginTop: 14 }}>
       <div style={{ flex: '1 1 560px', minWidth: 0 }}>
-        <div style={{ fontSize: 16 }}>{view.symbol}{company?.symbol === view.symbol && company.name ? ` · ${company.name}` : ''}{data?.lastClose && <span style={{ fontSize: 12, color: '#d97706' }}> · last close, not live</span>}</div>
+        <div style={{ fontSize: 16 }}>{view.symbol}{company?.symbol === view.symbol && company.name ? ` · ${company.name}` : ''}{data?.lastClose && !ticks[tickKey(view.symbol)] && <span style={{ fontSize: 12, color: '#d97706' }}> · last close, not live</span>}</div>
         <div style={{ fontSize: 26, fontWeight: 600 }}>{spot ? spot.toLocaleString('en-IN') : chain?.key === key && chain.error ? '—' : 'Loading…'}</div>
         {chain?.key === key && chain.error && <div role="alert" style={{ color: '#dc2626', fontSize: 12 }}>{chain.error}</div>}
         {((chain?.key === key && chain.error?.includes('spot quote')) || manual[view.symbol] > 0) && <label style={{ fontSize: 12 }}>Manual spot (type, then Tab) <input key={view.symbol} type="number" min={0} style={{ ...box, width: 120 }} defaultValue={manual[view.symbol] || ''} onBlur={(e) => setManual({ ...manual, [view.symbol]: Number(e.target.value) })} /></label>}
@@ -174,10 +212,10 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
               <td style={{ padding: 8 }}><input aria-label="Include leg" type="checkbox" checked={l.on !== false} onChange={(e) => change(i, { on: e.target.checked })} /></td>
               <td><button title="Toggle buy or sell" style={{ ...box, background: l.side === 'BUY' ? '#58a618' : '#e05a5a', color: '#fff', fontWeight: 700 }} onClick={() => change(i, { side: l.side === 'BUY' ? 'SELL' : 'BUY' })}>{l.side[0]}</button></td>
               <td>{day(data?.expiry ?? '')}</td>
-              <td style={{ whiteSpace: 'nowrap' }}><button aria-label="Lower strike" style={box} onClick={() => step(-1)}>−</button> <b>{l.strike ? l.strike.toLocaleString('en-IN') : '—'}</b> <button aria-label="Higher strike" style={box} onClick={() => step(1)}>+</button></td>
+              <td style={{ whiteSpace: 'nowrap' }}><button aria-label="Lower strike" style={box} onClick={() => step(-1)}>−</button> <b>{l.strike ? l.strike.toLocaleString('en-IN') : '—'}</b><small style={{ color: moneyness(l) === 'ITM' ? '#22c55e' : MUT }}> {moneyness(l)}</small> <button aria-label="Higher strike" style={box} onClick={() => step(1)}>+</button></td>
               <td><button style={{ ...box, borderColor: '#f59e0b', color: '#d97706' }} onClick={() => change(i, { optionType: l.optionType === 'CE' ? 'PE' : 'CE', price: undefined })}>{l.optionType}</button></td>
               <td><input aria-label="Lots" type="number" min={1} style={{ ...box, width: 60 }} value={l.lots} onChange={(e) => change(i, { lots: Math.max(1, Math.floor(Number(e.target.value)) || 1) })} /></td>
-              <td><input aria-label="Price" type="number" min={0} style={{ ...box, width: 90 }} value={l.price ?? ''} onChange={(e) => change(i, { price: Number(e.target.value) || undefined })} /></td>
+              <td><input aria-label="Price" type="number" min={0} style={{ ...box, width: 90 }} value={l.price ?? ''} placeholder={priced[i].price ? `${priced[i].price} live` : 'No quote'} onChange={(e) => change(i, { price: Number(e.target.value) || undefined })} /></td>
               <td><button aria-label="Remove leg" style={{ ...box, border: 'none' }} onClick={() => update({ legs: legs.filter((_, n) => n !== i) })}>✕</button></td>
             </tr>; })}</tbody>
           </table>

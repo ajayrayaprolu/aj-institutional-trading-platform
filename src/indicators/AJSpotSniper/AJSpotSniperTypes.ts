@@ -17,6 +17,11 @@ export interface AJSpotSniperSettings {
   ntzMaxWidth: number;       // max height of the no-trade box in points (Pine: No-TradeZone Width Max)
   ntzDisplayBars: number;    // how many bars back the current no-trade box starts (Pine: Current No-Trade Range)
   zoneMaxAgeBars: number;    // SMC zones older than this many bars after confirmation are dropped (Pine: SMC Zone Age Max)
+  maxZones: number;          // Pine: Max Zones Kept (oldest dropped first)
+  zoneFloorAtr: number;      // Pine zonefix4: Zone Minimum Thickness (ATR multiple)
+  zonesPerSide: number;      // Pine zonefix4: Zones Shown Per Side (display only)
+  sensexZoneRule: boolean;   // Pine zonefix4: SENSEX price inside a live zone = SIDEWAYS
+  niftyResShift: number;     // Pine zonefix5: draw NIFTY resistance boxes this many points higher (look only)
   showSMCZones: boolean;
   showMentorDashboard: boolean;
 
@@ -34,6 +39,8 @@ export interface AJSpotSniperSettings {
   sensexMaxSLCap: number;
   otherMaxSLCap: number;
   showFVGOB: boolean;
+  maxSniperZones: number;      // Pine sniper v8: Maximum visible zones per side
+  showExtraBoxes: boolean;     // sweep / trap / trade-result boxes (TS only, not in Pine)
   tradesDrawn: number;
 
   // merged-indicator extras
@@ -54,13 +61,18 @@ export interface AJSpotSniperSettings {
 }
 
 export const DEFAULT_AJ_SPOT_SNIPER_SETTINGS: AJSpotSniperSettings = {
-  swingLeft: 15,
-  swingRight: 15,
+  swingLeft: 10,
+  swingRight: 10,
   ntzGap: 25,
   ntzOffset: 15,
   ntzMaxWidth: 75,
   ntzDisplayBars: 12,
-  zoneMaxAgeBars: 150,
+  zoneMaxAgeBars: 300,
+  maxZones: 20,
+  zoneFloorAtr: 0.05,
+  zonesPerSide: 2,
+  sensexZoneRule: true,
+  niftyResShift: 8,
   showSMCZones: true,
   showMentorDashboard: true,
 
@@ -76,7 +88,9 @@ export const DEFAULT_AJ_SPOT_SNIPER_SETTINGS: AJSpotSniperSettings = {
   niftyMaxSLCap: 20,
   sensexMaxSLCap: 60,
   otherMaxSLCap: 40,
-  showFVGOB: true,
+  showFVGOB: false,
+  maxSniperZones: 4,
+  showExtraBoxes: false,
   tradesDrawn: 10,
 
   enableSpotMentor: true,
@@ -114,6 +128,36 @@ export interface SpotZone {
   flipIdx?: number;
   trapIdx?: number;
   label: string;
+  show?: boolean;    // true = drawn (Pine zonefix4 display filter: nearest zones per side)
+}
+
+export interface SpotReversal {
+  idx: number;       // candle that triggered it
+  top: number;       // range of the zone that was touched
+  bottom: number;
+  bull: boolean;
+}
+
+/** Same values as the Pine DEBUG row, so both can be compared on screen. */
+export interface SpotDebugRow {
+  vwap: number;
+  structure: "BULL-STR" | "BEAR-STR" | "MIXED";
+  near: boolean;
+  live: number;
+  aged: number;
+  made: number;
+  above: number | null;
+  aboveTop: number | null;
+  belowBottom: number | null;
+  below: number | null;
+  inZone: boolean;
+  ph: number | null;
+  pl: number | null;
+  s15High: number | null;
+  s15Low: number | null;
+  brk: "UP" | "DN" | "-";
+  brkBarsAgo: number | null;
+  range: "ABOVE" | "BELOW" | "INSIDE";
 }
 
 export interface NoTradeZone {
@@ -138,6 +182,9 @@ export interface SpotResult {
   vwap: number[];
   moodSeries: SpotMood[];
   dashboard: SpotDashboard;
+  reversal: SpotReversal | null;                        // the one HIGH PROBABILITY REVERSAL box
+  liveCue: { bull: boolean; price: number } | null;     // text cue on the unclosed candle
+  debug: SpotDebugRow;
 }
 
 // SNIPER

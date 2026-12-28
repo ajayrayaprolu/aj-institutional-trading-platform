@@ -11,7 +11,7 @@
 
 import { AJLoggingGate } from "../AJIndicator/debug/AJLoggingGate";
 import { analyzeSniper, entryConfirm, sarmaSweepBar } from "./AJSniperEngine";
-import { atrSeries, istMinutes, istDay, normalizeCandles } from "./AJSpotSniperMath";
+import { pineAtr, istMinutes, istDay, normalizeCandles } from "./AJSpotSniperMath";
 import { SNIPER_END_MIN, SNIPER_MAX_TRADES_PER_DAY, SNIPER_START_MIN } from "./AJSpotSniperTypes";
 import type { AJCandle, AJSpotSniperSettings } from "./AJSpotSniperTypes";
 
@@ -102,7 +102,7 @@ function explainBar(
     const k = c[i];
     const pk = c[i - 1];
     const last = r.trades.length ? r.trades[r.trades.length - 1] : null;
-    if (last && last.exit === null && s.waitForTargetSL) return `TRADE #${last.id} ALREADY OPEN (waitForTargetSL)`;
+    if (last && last.exit === null) return `TRADE #${last.id} ALREADY OPEN`;
     const m = istMinutes(k.time);
     if (m < SNIPER_START_MIN || m > SNIPER_END_MIN) return "OUTSIDE SESSION WINDOW";
     const day = istDay(k.time);
@@ -111,7 +111,7 @@ function explainBar(
     const lastSig = roots.length ? roots[roots.length - 1].idx : -1e9;
     if (i - lastSig < s.cooldownBars) return "COOLDOWN after last signal";
     if (s.entryMode === "sarma") {
-        if (sarmaSweepBar(c, i, atrSeries(sub)) < 0) return "no sweep 2-4 bars ago (a bar that pierced one of the previous 5 lows and closed back above it by 0.1 ATR)";
+        if (sarmaSweepBar(c, i, pineAtr(sub)) < 0) return "no sweep 2-4 bars ago (a bar that pierced one of the previous 5 lows and closed back above it by 0.1 ATR)";
         if (!(k.close > k.open)) return "not a green candle";
         return "entry conditions met by another path";
     }

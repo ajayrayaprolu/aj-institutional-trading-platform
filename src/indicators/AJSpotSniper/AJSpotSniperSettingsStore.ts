@@ -35,6 +35,14 @@ export class AJSpotSniperSettingsStore {
           delete persisted.startMinute;
           delete persisted.endHour;
           delete persisted.endMinute;
+          // saved before the zonefix4 parity change: take the new mentor defaults once
+          if (persisted.zoneFloorAtr === undefined) {
+            delete persisted.swingLeft;
+            delete persisted.swingRight;
+            delete persisted.zoneMaxAgeBars;
+          }
+          // saved before the SMCv8 change: Pine hides order blocks / FVG by default
+          if (persisted.showExtraBoxes === undefined) delete persisted.showFVGOB;
           merged = { ...merged, ...(persisted as Partial<AJSpotSniperSettings>) };
         }
       }

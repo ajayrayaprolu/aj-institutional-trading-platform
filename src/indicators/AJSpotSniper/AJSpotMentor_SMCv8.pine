@@ -1,5 +1,5 @@
 //@version=5
-indicator("AJSpotMentor—SMCv7", shorttitle="AJSpotMentor—SMCv7", overlay=true, max_boxes_count=200, max_lines_count=100, max_labels_count=200)
+indicator("AJSpotMentor—SMCv8", shorttitle="AJSpotMentor—SMCv8", overlay=true, scale=scale.right, max_boxes_count=200, max_lines_count=100, max_labels_count=200)
 
 // ── Inputs: Spot & SMC Mentor ────────────────────────────────────────────────
 groupSpot = "Spot & SMC Mentor"
@@ -17,10 +17,15 @@ zoneMaxAgeBars   = input.int(300, "SMC Zone Age (Max Bars)", minval=1, maxval=50
 maxZones         = input.int(20, "Max Zones Kept", minval=4, maxval=50, group=groupSpot)
 showInvalidZones = input.bool(true, "Show Broken (Invalidated) Zones", group=groupSpot)
 labelMaxBack     = input.int(40, "Zone Label Distance (Max Bars Back)", minval=1, maxval=300, group=groupSpot)
+zoneFloorATR    = input.float(0.05, "Zone Minimum Thickness (ATR multiple)", minval=0.0, maxval=1.0, step=0.05, group=groupSpot, tooltip="0.05 = zone edges follow the pivot candle almost exactly (like Sarma). The old minimum was 0.25 ATR, which made zones 4-10 points thicker than the candle.") // [EDGE]
+sensexZoneRule  = input.bool(true, "SENSEX only: price inside a live zone = SIDEWAYS", group=groupSpot, tooltip="Only affects SENSEX/BSX charts. Untick to go back to the plain VWAP + structure mood.") // [EDGE]
+zonesPerSide     = input.int(2, "Zones Shown Per Side (nearest to price)", minval=1, maxval=10, group=groupSpot, tooltip="Look only: draws the nearest zones above and below price and hides overlapping duplicates, like Sarma. Zone logic is not changed.") // [LOOK]
+niftyResShift    = input.float(8.0, "NIFTY only: move resistance boxes up (points, 0 = off)", step=0.5, group=groupSpot, tooltip="Look only. Flips, traps, mood and the DEBUG row still use the real candle prices.") // [SHIFT]
 
 // ── Display ──────────────────────────────────────────────────────────────────
 groupDisplay = "Display"
 showVWAP     = input.bool(true, "Show VWAP", group=groupDisplay)
+showDebugRow = input.bool(true, "Show DEBUG row in dashboard", group=groupDisplay, tooltip="Pine tables cannot be clicked, so the on/off switch is this setting. Untick for a clean dashboard like Sarma.") // [LOOK]
 dashPosInput = input.string("Top Right", "Dashboard Position", options=["Top Right", "Top Center", "Top Left", "Middle Right", "Middle Left", "Bottom Right", "Bottom Center", "Bottom Left"], group=groupDisplay)
 dashPos      = dashPosInput == "Top Right" ? position.top_right : dashPosInput == "Top Center" ? position.top_center : dashPosInput == "Top Left" ? position.top_left : dashPosInput == "Middle Right" ? position.middle_right : dashPosInput == "Middle Left" ? position.middle_left : dashPosInput == "Bottom Right" ? position.bottom_right : dashPosInput == "Bottom Center" ? position.bottom_center : position.bottom_left
 
@@ -36,6 +41,7 @@ isBankNifty = str.contains(symbolKey, "BANKNIFTY") or str.contains(symbolKey, "N
 isFinNifty  = str.contains(symbolKey, "FINNIFTY") or str.contains(symbolKey, "NIFTY FIN SERVICE")
 isMidcpNifty = str.contains(symbolKey, "MIDCPNIFTY") or str.contains(symbolKey, "NIFTY MID SELECT")
 isNifty    = str.contains(symbolKey, "NIFTY") and not isBankNifty and not isFinNifty and not isMidcpNifty
+resShift   = isNifty ? niftyResShift : 0.0 // [SHIFT]
 
 istHour = hour(time, "Asia/Kolkata")
 istMinute = minute(time, "Asia/Kolkata")
@@ -59,6 +65,7 @@ var array<bool>  spotTrap      = array.new_bool()
 var array<int>   spotBornBars  = array.new_int()
 var array<int>   spotLeftBars  = array.new_int()
 var int          removedAge    = 0
+var int          zonesMade     = 0 // [ZONEFIX] C: how many zones were ever created (compare with the zones you can see)
 var array<label> spotLabels    = array.new_label()
 
 var box   ntzBox        = na
@@ -69,9 +76,10 @@ var label reversalLabel = na
 if enableSpotMentor and not na(spotPH)
     prevPH := lastPH
     lastPH := spotPH
+    zonesMade += 1
     pivotVol = volume[swingRight]
     pivotVolSma = volSma[swingRight]
-    thick = math.max(spotPH - math.max(open[swingRight], close[swingRight]), nz(atr[swingRight], atr) * 0.25)
+    thick = math.max(spotPH - math.max(open[swingRight], close[swingRight]), nz(atr[swingRight], atr) * zoneFloorATR)
     top = spotPH
     bottom = spotPH - thick
     big = not na(pivotVolSma) and pivotVol > 1.5 * pivotVolSma
@@ -86,7 +94,7 @@ if enableSpotMentor and not na(spotPH)
     array.push(spotBornBars, bar_index)
     array.push(spotLeftBars, bar_index - swingRight)
     
-    sellerText = big ? "BIG PLAYERS RESISTANCE" : "SELLERS ZONE"
+    sellerText = big ? "🐻 BIG PLAYERS RESISTANCE" : "🔴 SELLERS ZONE"
     sellerTip = big ? "Potential supply area with above-average volume at the swing high. Watch for rejection." : "Potential supply/resistance area from a confirmed swing high."
     zoneLabel = label.new(bar_index + 2, (top + bottom) / 2, sellerText, xloc=xloc.bar_index, style=label.style_none, color=color.new(color.black, 100), textcolor=big ? color.fuchsia : color.red, size=size.normal, textalign=text.align_left, tooltip=sellerTip)
 
@@ -106,9 +114,10 @@ if enableSpotMentor and not na(spotPH)
 if enableSpotMentor and not na(spotPL)
     prevPL := lastPL
     lastPL := spotPL
+    zonesMade += 1
     pivotVol = volume[swingRight]
     pivotVolSma = volSma[swingRight]
-    thick = math.max(math.min(open[swingRight], close[swingRight]) - spotPL, nz(atr[swingRight], atr) * 0.25)
+    thick = math.max(math.min(open[swingRight], close[swingRight]) - spotPL, nz(atr[swingRight], atr) * zoneFloorATR)
     top = spotPL + thick
     bottom = spotPL
     big = not na(pivotVolSma) and pivotVol > 1.5 * pivotVolSma
@@ -123,7 +132,7 @@ if enableSpotMentor and not na(spotPL)
     array.push(spotBornBars, bar_index)
     array.push(spotLeftBars, bar_index - swingRight)
     
-    buyerText = big ? "BIG PLAYERS SUPPORT" : "BUYERS ZONE / SUPPORT"
+    buyerText = big ? "🐂 BIG PLAYERS SUPPORT" : "🟢 BUYERS ZONE / SUPPORT"
     buyerTip = big ? "Potential demand area with above-average volume at the swing low." : "Potential demand/support area from a confirmed swing low."
     zoneLabel = label.new(bar_index + 2, (top + bottom) / 2, buyerText, xloc=xloc.bar_index, style=label.style_none, color=color.new(color.black, 100), textcolor=big ? color.fuchsia : color.green, size=size.normal, textalign=text.align_left, tooltip=buyerTip)
 
@@ -156,45 +165,50 @@ if enableSpotMentor and array.size(spotKinds) > 0
             if kind == 1 // Resistance
                 if close > top // Breakout Up -> Flips to FLIPPED SUPPORT
                     array.set(spotKinds, zi, 3)
+                    array.set(spotTrap, zi, false) // [ZONEFIX] A: a flipped zone must show FLIPPED, not the old trap flag
                     box.set_bgcolor(bx, color.new(color.blue, 85))
                     box.set_border_color(bx, color.new(color.blue, 30))
-                    label.set_text(zoneLabel, "FLIPPED SUPPORT")
-                    label.set_color(zoneLabel, color.new(color.blue, 20))
-                    label.set_textcolor(zoneLabel, color.white)
-                    label.set_style(zoneLabel, label.style_label_right)
+					label.set_text(zoneLabel, "🔄 FLIPPED SUPPORT")
+					label.set_textcolor(zoneLabel, color.blue)
+					label.set_color(zoneLabel, color.new(color.black, 100))
+					label.set_style(zoneLabel, label.style_none)
                     label.set_tooltip(zoneLabel, "Former resistance broken upward. Now acting as Flipped Support.")
+					
                 else if high > top and close < top and not trap // Retailer Trap
                     array.set(spotTrap, zi, true)
                     box.set_bgcolor(bx, color.new(color.orange, 82))
                     box.set_border_color(bx, color.orange)
-                    label.set_text(zoneLabel, "RETAILERS TRAP")
+                    label.set_text(zoneLabel, "🪤 RETAILERS TRAP")
                     label.set_tooltip(zoneLabel, "Price wicked above resistance but closed back below it. Retailer trap!")
 
             else if kind == 2 // Support
                 if close < bottom // Breakout Down -> Flips to FLIPPED RESISTANCE
                     array.set(spotKinds, zi, 4)
+                    array.set(spotTrap, zi, false) // [ZONEFIX] A
                     box.set_bgcolor(bx, color.new(color.red, 85))
                     box.set_border_color(bx, color.new(color.red, 30))
-                    label.set_text(zoneLabel, "FLIPPED RESISTANCE")
-                    label.set_color(zoneLabel, color.new(color.red, 20))
-                    label.set_textcolor(zoneLabel, color.white)
-                    label.set_style(zoneLabel, label.style_label_right)
+					label.set_text(zoneLabel, "🔄 FLIPPED RESISTANCE")
+					label.set_color(zoneLabel, color.new(color.black, 100))
+					label.set_textcolor(zoneLabel, color.red)
+					label.set_style(zoneLabel, label.style_none)
                     label.set_tooltip(zoneLabel, "Former support broken downward. Now acting as Flipped Resistance.")
+					
                 else if low < bottom and close > bottom and not trap // Retailer Trap
                     array.set(spotTrap, zi, true)
                     box.set_bgcolor(bx, color.new(color.orange, 82))
                     box.set_border_color(bx, color.orange)
-                    label.set_text(zoneLabel, "RETAILERS TRAP")
+                    label.set_text(zoneLabel, "🪤 RETAILERS TRAP")
                     label.set_tooltip(zoneLabel, "Price wicked below support but closed back above it. Retailer trap!")
 
-            else if kind == 3 and close < bottom // Flipped Support Broken Down
-                array.set(spotKinds, zi, 5)
-                box.set_right(bx, bar_index)
-                box.set_extend(bx, extend.none)
-            else if kind == 4 and close > top // Flipped Resistance Broken Up
-                array.set(spotKinds, zi, 6)
-                box.set_right(bx, bar_index)
-                box.set_extend(bx, extend.none)
+            else if kind == 3 and close < bottom // [ZONEFIX] A: Flipped Support lost -> flips back to FLIPPED RESISTANCE (was: dead BROKEN zone)
+                array.set(spotKinds, zi, 4)
+                array.set(spotTrap, zi, false)
+                label.set_tooltip(zoneLabel, "Flipped Support lost. Now acting as Flipped Resistance.")
+			
+            else if kind == 4 and close > top // [ZONEFIX] A: Flipped Resistance reclaimed -> flips back to FLIPPED SUPPORT (was: dead BROKEN zone)
+                array.set(spotKinds, zi, 3)
+                array.set(spotTrap, zi, false)
+                label.set_tooltip(zoneLabel, "Flipped Resistance reclaimed. Now acting as Flipped Support.")
 
         if removeZone
             box.delete(bx)
@@ -210,8 +224,36 @@ if enableSpotMentor and array.size(spotKinds) > 0
             array.remove(spotLabels, zi)
             removedAge += 1
 
-// Render Zone Labels
-if array.size(spotLabels) > 0
+// [LOOK] Display filter (zone logic untouched): show the nearest zones above and below price, hide overlapping duplicates
+var array<bool> spotShow = array.new_bool()
+if barstate.islast
+    array.clear(spotShow)
+    int nShow = array.size(spotKinds)
+    if nShow > 0
+        for zi = 0 to nShow - 1
+            array.push(spotShow, false)
+        for side = 0 to 1 // 0: zones at/above price, 1: zones at/below price
+            for pick = 1 to zonesPerSide
+                int bestZi = -1
+                float bestDist = na
+                for zi = 0 to nShow - 1
+                    zt = array.get(spotTops, zi)
+                    zb = array.get(spotBottoms, zi)
+                    onSide = side == 0 ? zt >= close : zb <= close
+                    if onSide and not array.get(spotShow, zi) and array.get(spotKinds, zi) <= 4
+                        dist = close > zt ? close - zt : close < zb ? zb - close : 0.0
+                        bool overlaps = false
+                        for sj = 0 to nShow - 1
+                            if array.get(spotShow, sj) and zb <= array.get(spotTops, sj) and zt >= array.get(spotBottoms, sj)
+                                overlaps := true
+                        if not overlaps and (na(bestDist) or dist <= bestDist)
+                            bestDist := dist
+                            bestZi := zi
+                if bestZi >= 0
+                    array.set(spotShow, bestZi, true)
+
+// Render Zone Labels (last bar only - the final look is all that matters, and it is faster)
+if barstate.islast and array.size(spotLabels) > 0
     for zi = 0 to array.size(spotLabels) - 1
         zoneLabel = array.get(spotLabels, zi)
         kind = array.get(spotKinds, zi)
@@ -221,53 +263,60 @@ if array.size(spotLabels) > 0
         
         labelX = kind >= 5 ? leftBar + 1 : math.max(leftBar + 1, bar_index - labelMaxBack)
         label.set_x(zoneLabel, labelX)
-        label.set_y(zoneLabel, (array.get(spotTops, zi) + array.get(spotBottoms, zi)) / 2)
+        label.set_y(zoneLabel, (array.get(spotTops, zi) + array.get(spotBottoms, zi)) / 2 + (kind == 1 or kind == 4 ? resShift : 0.0)) // [SHIFT]
 
-        if enableSpotMentor and showSMCZones and not (kind >= 5 and not showInvalidZones)
+        if enableSpotMentor and showSMCZones and not (kind >= 5 and not showInvalidZones) and array.get(spotShow, zi) // [LOOK]
             if kind >= 5
                 label.set_text(zoneLabel, kind == 5 ? "BROKEN SUPPORT" : "BROKEN RESISTANCE")
                 label.set_textcolor(zoneLabel, color.gray)
                 label.set_style(zoneLabel, label.style_none)
                 label.set_color(zoneLabel, color.new(color.black, 100))
             else if trap
-                label.set_text(zoneLabel, "RETAILERS TRAP")
+                label.set_text(zoneLabel, "🪤 RETAILERS TRAP")
                 label.set_textcolor(zoneLabel, color.rgb(210, 105, 0))
                 label.set_style(zoneLabel, label.style_none)
                 label.set_color(zoneLabel, color.new(color.black, 100))
+				
             else if kind == 1
                 label.set_text(zoneLabel, big ? "BIG PLAYERS RESISTANCE" : "SELLERS ZONE")
                 label.set_textcolor(zoneLabel, big ? color.fuchsia : color.red)
                 label.set_style(zoneLabel, label.style_none)
                 label.set_color(zoneLabel, color.new(color.black, 100))
+				
             else if kind == 2
                 label.set_text(zoneLabel, big ? "BIG PLAYERS SUPPORT" : "BUYERS ZONE / SUPPORT")
                 label.set_textcolor(zoneLabel, big ? color.fuchsia : color.rgb(0, 140, 40))
                 label.set_style(zoneLabel, label.style_none)
                 label.set_color(zoneLabel, color.new(color.black, 100))
+				
             else if kind == 3 // Flipped Support Label
-                label.set_text(zoneLabel, "FLIPPED SUPPORT")
-                label.set_textcolor(zoneLabel, color.white)
-                label.set_color(zoneLabel, color.new(color.blue, 20))
-                label.set_style(zoneLabel, label.style_label_right)
-            else if kind == 4 // Flipped Resistance Label
-                label.set_text(zoneLabel, "FLIPPED RESISTANCE")
-                label.set_textcolor(zoneLabel, color.white)
-                label.set_color(zoneLabel, color.new(color.red, 20))
-                label.set_style(zoneLabel, label.style_label_right)
+				label.set_text(zoneLabel, "🔄 FLIPPED SUPPORT")
+				label.set_textcolor(zoneLabel, color.blue)
+				label.set_color(zoneLabel, color.new(color.black, 100))
+				label.set_style(zoneLabel, label.style_none)
+				
+			else if kind == 4 // Flipped Resistance Label
+				label.set_text(zoneLabel, "🔄 FLIPPED RESISTANCE")
+				label.set_textcolor(zoneLabel, color.red)
+				label.set_color(zoneLabel, color.new(color.black, 100))
+				label.set_style(zoneLabel, label.style_none)
         else
             label.set_text(zoneLabel, "")
             label.set_textcolor(zoneLabel, color.new(color.white, 100))
             label.set_color(zoneLabel, color.new(color.black, 100))
 
-// Render Zone Boxes
-if array.size(spotBoxes) > 0
+// Render Zone Boxes (last bar only)
+if barstate.islast and array.size(spotBoxes) > 0
     for zi = 0 to array.size(spotBoxes) - 1
         bx = array.get(spotBoxes, zi)
         kind = array.get(spotKinds, zi)
         big = array.get(spotBig, zi)
         trap = array.get(spotTrap, zi)
-        hideZone = not showSMCZones or not enableSpotMentor or (kind >= 5 and not showInvalidZones)
+        hideZone = not showSMCZones or not enableSpotMentor or (kind >= 5 and not showInvalidZones) or not array.get(spotShow, zi) // [LOOK]
         zoneColor = kind >= 5 ? color.gray : trap ? color.orange : kind == 1 ? (big ? color.fuchsia : color.red) : kind == 2 ? (big ? color.aqua : color.green) : kind == 3 ? color.blue : color.red
+        lift = (kind == 1 or kind == 4) ? resShift : 0.0 // [SHIFT] resistance boxes only
+        box.set_top(bx, array.get(spotTops, zi) + lift)
+        box.set_bottom(bx, array.get(spotBottoms, zi) + lift)
         box.set_bgcolor(bx, color.new(zoneColor, hideZone ? 100 : (kind >= 5 ? 90 : (trap ? 80 : 84))))
         box.set_border_color(bx, color.new(zoneColor, hideZone ? 100 : (kind >= 5 ? 60 : (trap ? 0 : 25))))
 
@@ -275,19 +324,33 @@ if array.size(spotBoxes) > 0
 bullStructure = not na(prevPH) and not na(lastPH) and not na(prevPL) and not na(lastPL) and lastPH > prevPH and lastPL > prevPL
 bearStructure = not na(prevPH) and not na(lastPH) and not na(prevPL) and not na(lastPL) and lastPH < prevPH and lastPL < prevPL
 nearVwap = math.abs(close - vwapSession) <= atr * 1.0
-marketMood = close > vwapSession and (not bearStructure or not nearVwap) ? 1 : close < vwapSession and (not bullStructure or not nearVwap) ? -1 : 0
+marketMoodBase = close > vwapSession and (not bearStructure or not nearVwap) ? 1 : close < vwapSession and (not bullStructure or not nearVwap) ? -1 : 0
+
+// [EDGE] SENSEX in-zone rule: price inside any live zone = SIDEWAYS / TRAP ZONE (other symbols keep the plain mood)
+bool priceInZone = false
+if enableSpotMentor and array.size(spotKinds) > 0
+    for zi = 0 to array.size(spotKinds) - 1
+        if array.get(spotKinds, zi) <= 4 and close >= array.get(spotBottoms, zi) and close <= array.get(spotTops, zi)
+            priceInZone := true
+marketMood = (sensexZoneRule and isSensex and priceInZone) ? 0 : marketMoodBase
 
 // Current No-Trade Zone (NTZ)
 float nearestAbove = na
 float nearestBelow = na
+float nearestAboveTop = na // [EDGE] far edge of the nearest zone (display only, for comparing with Sarma)
+float nearestBelowBot = na
 if enableSpotMentor and array.size(spotKinds) > 0
     for zi = 0 to array.size(spotKinds) - 1
         kind = array.get(spotKinds, zi)
         top = array.get(spotTops, zi)
         bottom = array.get(spotBottoms, zi)
         if (kind == 1 or kind == 4) and bottom > close
+            if na(nearestAbove) or bottom < nearestAbove
+                nearestAboveTop := top
             nearestAbove := na(nearestAbove) ? bottom : math.min(nearestAbove, bottom)
         if (kind == 2 or kind == 3) and top < close
+            if na(nearestBelow) or top > nearestBelow
+                nearestBelowBot := bottom
             nearestBelow := na(nearestBelow) ? top : math.max(nearestBelow, top)
 
 ntzAvailableTop = not na(nearestAbove) ? nearestAbove - ntzOffset : na
@@ -300,7 +363,7 @@ ntzTop = ntzValid ? math.min(ntzAvailableTop, ntzBottom + ntzWidth) : na
 
 if barstate.islast
     if enableSpotMentor and ntzValid
-        ntzText = "NO-TRADE ZONE"
+        ntzText = "🚫 NO-TRADE ZONE"
         ntzTip = "Current price is between active support and resistance. Capped box width."
         ntzLeft = math.max(0, bar_index - ntzDisplayBars)
         ntzRight = bar_index + 2
@@ -331,6 +394,10 @@ if barstate.islast
 // Reversal Cues near Zones
 bool nearSupport = false
 bool nearResistance = false
+float supTop = na // [LOOK] range of the zone that triggered the reversal (used only to draw the single reversal box)
+float supBot = na
+float resTop = na
+float resBot = na
 if enableSpotMentor and array.size(spotKinds) > 0
     for zi = 0 to array.size(spotKinds) - 1
         kind = array.get(spotKinds, zi)
@@ -338,14 +405,37 @@ if enableSpotMentor and array.size(spotKinds) > 0
         bottom = array.get(spotBottoms, zi)
         if (kind == 2 or kind == 3) and low <= top + atr * 0.15 and close >= bottom
             nearSupport := true
+            if na(supTop)
+                supTop := top
+                supBot := bottom
         if (kind == 1 or kind == 4) and high >= bottom - atr * 0.15 and close <= top
             nearResistance := true
+            if na(resTop)
+                resTop := top
+                resBot := bottom
 
 bullishReversal = nearSupport and close > open and close > close[1]
 bearishReversal = nearResistance and close < open and close < close[1]
 
+// [LOOK] one reversal box at a time (like Sarma): the latest confirmed reversal replaces the previous one
+var box   hpBox     = na
+var label hpLabel   = na
+var int   lastHpBar = -100
+if enableSpotMentor and barstate.isconfirmed and (bullishReversal or bearishReversal) and bar_index - lastHpBar >= 6
+    lastHpBar := bar_index
+    hpTopV = bullishReversal ? supTop : resTop
+    hpBotV = bullishReversal ? supBot : resBot
+    if not na(hpTopV)
+        if not na(hpBox)
+            box.delete(hpBox)
+        if not na(hpLabel)
+            label.delete(hpLabel)
+        hpLift = bullishReversal ? 0.0 : resShift // [SHIFT]
+        hpBox := box.new(bar_index, hpTopV + hpLift, bar_index + 1, hpBotV + hpLift, xloc=xloc.bar_index, extend=extend.right, bgcolor=color.new(color.orange, 82), border_color=color.new(color.orange, 20))
+        hpLabel := label.new(bar_index + 1, (hpTopV + hpBotV) / 2.0 + hpLift, bullishReversal ? "🔥 HIGH PROBABILITY REVERSAL" : "⚠ HIGH PROBABILITY REVERSAL", xloc=xloc.bar_index, style=label.style_none, color=color.new(color.black, 100), textcolor=color.rgb(200, 0, 170), size=size.normal, textalign=text.align_left)
+
 if barstate.islast
-    if enableSpotMentor and ((bullishReversal) or (bearishReversal))
+    if enableSpotMentor and ((bullishReversal) or (bearishReversal)) and lastHpBar != bar_index // [LOOK] no duplicate: the reversal box already marks this bar
         hpText = bullishReversal ? "🔥 HIGH PROBABILITY REVERSAL" : "⚠ HIGH PROBABILITY REVERSAL"
         hpTip = bullishReversal ? "Bullish candle reaction near support zone." : "Bearish candle reaction near resistance zone."
         hpY = bullishReversal ? low : high
@@ -372,8 +462,26 @@ if array.size(spotKinds) > 0
         else
             zLive += 1
 
+// ── [PROBE] display only: swing 15/15 levels (Sarma's setting) and the last close beyond them (BOS-like) ──
+sh15 = ta.pivothigh(high, 15, 15)
+sl15 = ta.pivotlow(low, 15, 15)
+var float lastSH15 = na
+var float lastSL15 = na
+var int   brkDir15 = 0
+var int   brkBar15 = na
+if not na(sh15)
+    lastSH15 := sh15
+if not na(sl15)
+    lastSL15 := sl15
+if not na(lastSH15) and close > lastSH15 and brkDir15 != 1
+    brkDir15 := 1
+    brkBar15 := bar_index
+if not na(lastSL15) and close < lastSL15 and brkDir15 != -1
+    brkDir15 := -1
+    brkBar15 := bar_index
+
 // ── Mentor Dashboard ──────────────────────────────────────────────────────────
-var table dash = table.new(dashPos, 2, 8, border_width=1, frame_color=color.new(color.blue, 30), border_color=color.new(color.gray, 70))
+var table dash = table.new(dashPos, 2, showDebugRow ? 8 : 7, border_width=1, frame_color=color.new(color.blue, 30), border_color=color.new(color.gray, 70))
 if barstate.islast and showMentorDashboard and enableSpotMentor
     moodText = marketMood == 1 ? "🟢 BULLISH MOMENTUM" : marketMood == -1 ? "🔴 BEARISH MOMENTUM" : "⚫ SIDEWAYS / TRAP ZONE"
     advice = marketMood == 1 ? "ONLY PLAN CE ENTRIES" : marketMood == -1 ? "ONLY PLAN PE ENTRIES" : "WAIT FOR BREAKOUT"
@@ -396,8 +504,9 @@ if barstate.islast and showMentorDashboard and enableSpotMentor
     table.cell(dash, 1, 5, "🔗 " + str.tostring(close, format.mintick), bgcolor=color.new(#0a6cdc, 4), text_color=color.white)
     table.cell(dash, 0, 6, "⏱ TIMEFRAME RULE", bgcolor=color.new(color.black, 8), text_color=color.white)
     table.cell(dash, 1, 6, "⏳ " + timeframe.period + " Spot for Zones", bgcolor=color.rgb(48, 50, 58), text_color=color.white, tooltip="Use the index chart on 5m or 15m for the intended Spot Mentor zone context.")
-    table.cell(dash, 0, 7, "🛠 DEBUG", bgcolor=color.new(color.black, 8), text_color=color.white)
-    table.cell(dash, 1, 7, "VWAP " + str.tostring(vwapSession, "#.##") + "\n" + (bullStructure ? "BULL-STR" : bearStructure ? "BEAR-STR" : "MIXED") + " | " + (nearVwap ? "NEAR" : "FAR") + "\nZ live " + str.tostring(zLive) + " brk " + str.tostring(zBroken) + " aged " + str.tostring(removedAge), bgcolor=color.rgb(48, 50, 58), text_color=color.white, text_size=size.small)
+    if showDebugRow // [LOOK]
+        table.cell(dash, 0, 7, "🛠 DEBUG", bgcolor=color.new(color.black, 8), text_color=color.white)
+        table.cell(dash, 1, 7, "VWAP " + str.tostring(vwapSession, "#.##") + "\n" + (bullStructure ? "BULL-STR" : bearStructure ? "BEAR-STR" : "MIXED") + " | " + (nearVwap ? "NEAR" : "FAR") + "\nZ live " + str.tostring(zLive) + " brk " + str.tostring(zBroken) + " aged " + str.tostring(removedAge) + " made " + str.tostring(zonesMade) + "\nR^ " + str.tostring(nearestAbove, "#.##") + "-" + str.tostring(nearestAboveTop, "#.##") + "  S_ " + str.tostring(nearestBelowBot, "#.##") + "-" + str.tostring(nearestBelow, "#.##") + "  INZ " + (priceInZone ? "Y" : "N") + "\nPH " + str.tostring(lastPH, "#.##") + "  PL " + str.tostring(lastPL, "#.##") + "\nS15 H " + str.tostring(lastSH15, "#.##") + "  L " + str.tostring(lastSL15, "#.##") + "\nBRK " + (brkDir15 == 1 ? "UP" : brkDir15 == -1 ? "DN" : "-") + " " + (na(brkBar15) ? "" : str.tostring(bar_index - brkBar15) + " bars ago") + "  RNG " + (close > lastSH15 ? "ABOVE" : close < lastSL15 ? "BELOW" : "INSIDE"), bgcolor=color.rgb(48, 50, 58), text_color=color.white, text_size=size.small) // [ZONEFIX] C
 
 if barstate.islast and (not showMentorDashboard or not enableSpotMentor)
-    table.clear(dash, 0, 0, 1, 7)
+    table.clear(dash, 0, 0, 1, showDebugRow ? 7 : 6)

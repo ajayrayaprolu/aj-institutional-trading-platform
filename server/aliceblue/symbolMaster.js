@@ -979,8 +979,13 @@ export async function downloadContractMaster() {
       );
     }
 
-    contracts =
-      normalized;
+    // An exchange that failed to download (e.g. HTTP 429) keeps its previous contracts.
+        const freshExchanges = new Set(normalized.map(c => c.exchange));
+        const keptExchanges = contracts.filter(c => !freshExchanges.has(c.exchange));
+        if (keptExchanges.length > 0) {
+            console.warn("[ALICEBLUE SYMBOLS] Kept previous contracts for failed exchanges:", keptExchanges.length);
+        }
+        contracts = normalized.concat(keptExchanges);
 
     // Persist normalized Alice Blue contracts in SQLite.
     // Runtime reads come from SQLite.

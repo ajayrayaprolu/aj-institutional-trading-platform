@@ -1,0 +1,11 @@
+# One block per screenshot. Remove the # in front of the lines and type your values.
+# Prices: read them from the box edges. TIME = the candle time on the chart (IST).
+#
+# SYMBOL NIFTY
+# TIME 2026-12-18 15:05
+# PRICE 25742.50
+# SARMA MOOD SIDEWAYS
+# SARMA ZONE FLIPPED RESISTANCE 25762 25776 FROM 15:05      (FROM = left edge of the box, if you can see it)
+# SARMA ZONE BUYERS ZONE 25723 25737
+# PINE VWAP 25745.10                                        (optional: your Pine DEBUG row / boxes)
+# PINE ZONE FLIPPED RESISTANCE 25773.60 25785.20

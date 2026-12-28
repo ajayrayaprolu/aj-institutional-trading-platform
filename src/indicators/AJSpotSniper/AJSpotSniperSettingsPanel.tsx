@@ -134,6 +134,10 @@ export default function AJSpotSniperSettingsPanel({
                 {Num("swingLeft", "Swing Left")}
                 {Num("swingRight", "Swing Right")}
                 {Num("zoneMaxAgeBars", "Zone Age (Max Bars)")}
+                {Num("maxZones", "Max Zones Kept")}
+                {Num("zoneFloorAtr", "Zone Min Thickness (ATR)", 0.05)}
+                {Num("zonesPerSide", "Zones Shown Per Side")}
+                {Num("niftyResShift", "NIFTY Resistance Box Shift (pts)", 0.5)}
                 {Num("ntzGap", "NTZ Gap (Base Pts)")}
                 {Num("ntzOffset", "NTZ Offset (Pts)")}
                 {Num("ntzMaxWidth", "NTZ Width (Max Pts)")}
@@ -144,6 +148,7 @@ export default function AJSpotSniperSettingsPanel({
               <div style={grid(2)}>
                 {Chk("showSMCZones", "Show SMC Zones")}
                 {Chk("showMentorDashboard", "Show Mentor Dashboard")}
+                {Chk("sensexZoneRule", "SENSEX: inside zone = Sideways")}
               </div>
             ))}
           </div>
@@ -157,7 +162,7 @@ export default function AJSpotSniperSettingsPanel({
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 <div style={grid(2)}>
                   {Chk("optionBuyerMode", "Option Buyer Mode (no SELL)")}
-                  {Chk("waitForTargetSL", "Wait for Target/SL")}
+                  {Chk("waitForTargetSL", "Wait for Target/SL (always on, as in Pine)")}
                   {Chk("requireAboveAvgVolume", "Above Average Volume")}
                   {Chk("requireAboveVWAP", "Price Above VWAP")}
                 </div>
@@ -185,6 +190,8 @@ export default function AJSpotSniperSettingsPanel({
                 <div style={grid(2)}>
                   {Chk("enableReEntry", "Enable Re-Entry (pullback)")}
                   {Chk("showFVGOB", "Show FVG / OB Zones")}
+                  {Chk("showExtraBoxes", "Sweep / Trap / Result boxes (not in Pine)")}
+                  {Num("maxSniperZones", "Max Zones Per Side")}
                 </div>
                 <div style={grid(3)}>
                   {Num("maxReEntries", "Max Re-Entries")}

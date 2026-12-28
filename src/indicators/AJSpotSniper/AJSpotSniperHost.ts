@@ -73,6 +73,10 @@ export interface AJSpotSniperRunInput {
 // COLORS
 const GREEN = "rgba(0,200,120,0.18)";
 const GREEN_B = "rgba(0,200,120,0.85)";
+const TEAL = "rgba(0,150,136,0.16)";
+const TEAL_B = "rgba(0,150,136,0.75)";
+const MAROON = "rgba(136,14,79,0.18)";
+const MAROON_B = "rgba(136,14,79,0.8)";
 const RED = "rgba(255,70,90,0.18)";
 const RED_B = "rgba(255,70,90,0.85)";
 const AMBER = "rgba(255,170,0,0.20)";
@@ -81,6 +85,10 @@ const GREY = "rgba(150,150,150,0.28)";
 const GREY_B = "rgba(190,190,190,0.8)";
 const BLUE = "rgba(64,140,255,0.16)";
 const BLUE_B = "rgba(64,140,255,0.85)";
+const AQUA = "rgba(0,188,212,0.18)";
+const AQUA_B = "rgba(0,188,212,0.85)";
+const FUCHSIA = "rgba(224,64,251,0.18)";
+const FUCHSIA_B = "rgba(224,64,251,0.85)";
 
 function zone(
   id: string,
@@ -196,16 +204,18 @@ function spotZoneToChart(z: SpotZone, c: AJCandle[], n: number): InstitutionalZo
   const from = c[z.start].time;
   const to = z.end !== null ? c[z.end].time : c[c.length - 1].time;
   const id = `spot-${z.kind}-${z.start}-${n}`;
-  if (z.trap) return zone(id, "retailersTrap", from, to, z.bottom, z.top, AMBER, AMBER_B, "RETAILERS TRAP");
+  if (z.trap) return zone(id, "retailersTrap", from, to, z.bottom, z.top, AMBER, AMBER_B, "\uD83E\uDEA4 RETAILERS TRAP");
   switch (z.kind) {
     case "FLIPPED_SUPPORT":
-      return zone(id, "flippedSupport", from, to, z.bottom, z.top, GREEN, GREEN_B, "FLIPPED SUPPORT");
+      return zone(id, "flippedSupport", from, to, z.bottom, z.top, BLUE, BLUE_B, "\uD83D\uDD04 FLIPPED SUPPORT");
     case "FLIPPED_RESISTANCE":
-      return zone(id, "flippedResistance", from, to, z.bottom, z.top, RED, RED_B, "FLIPPED RESISTANCE");
+      return zone(id, "flippedResistance", from, to, z.bottom, z.top, RED, RED_B, "\uD83D\uDD04 FLIPPED RESISTANCE");
     case "SUPPORT":
-      return zone(id, "demand", from, to, z.bottom, z.top, GREEN, GREEN_B, z.label);
+      return zone(id, "demand", from, to, z.bottom, z.top, z.big ? AQUA : GREEN, z.big ? AQUA_B : GREEN_B,
+        z.big ? "BIG PLAYERS SUPPORT" : "BUYERS ZONE / SUPPORT");
     default:
-      return zone(id, "supply", from, to, z.bottom, z.top, RED, RED_B, z.label);
+      return zone(id, "supply", from, to, z.bottom, z.top, z.big ? FUCHSIA : RED, z.big ? FUCHSIA_B : RED_B,
+        z.big ? "BIG PLAYERS RESISTANCE" : "SELLERS ZONE");
   }
 }
 
@@ -239,27 +249,41 @@ export function runAJSpotSniper(
 
     const spot = analyzeSpot(c, input.index, s);
 
-    const closeNow = last.close;
-    const live = spot.zones
-      .filter(z => z.end === null)
-      .sort((a, b) =>
-        Math.abs((a.top + a.bottom) / 2 - closeNow) -
-        Math.abs((b.top + b.bottom) / 2 - closeNow))
-      .slice(0, 8);
-
-    const neutral = live.map((z, n) => spotZoneToChart(z, c, n));
+    // Pine zonefix5: NIFTY resistance boxes drawn higher. Look only, the engine keeps real prices.
+    const shift = String(input.index).toUpperCase() === "NIFTY" ? s.niftyResShift : 0;
+    const lifted = (z: SpotZone): SpotZone => z.kind === "RESISTANCE" || z.kind === "FLIPPED_RESISTANCE"
+      ? { ...z, top: z.top + shift, bottom: z.bottom + shift } : z;
+    const neutral = spot.zones
+      .filter(z => z.end === null && z.show)
+      .map((z, n) => spotZoneToChart(lifted(z), c, n));
+    if (spot.reversal) {
+      const r = spot.reversal;
+      neutral.push(zone(
+        "spot-reversal", "retailersTrap", c[Math.min(r.idx, c.length - 2)].time, last.time,
+        r.bottom + (r.bull ? 0 : shift), r.top + (r.bull ? 0 : shift), AMBER, AMBER_B,
+        `${r.bull ? "\uD83D\uDD25" : "\u26A0"} HIGH PROBABILITY REVERSAL`
+      ));
+    }
+    if (spot.liveCue) {
+      const q = spot.liveCue;
+      neutral.push(zone(
+        "spot-reversal-live", "retailersTrap", c[c.length - 2].time, last.time,
+        q.price, q.price, AMBER, AMBER_B,
+        `${q.bull ? "\uD83D\uDD25" : "\u26A0"} HIGH PROBABILITY REVERSAL`
+      ));
+    }
     if (spot.noTradeZone) {
       neutral.push(zone(
         "spot-ntz", "noTradeZone",
         c[Math.max(0, c.length - 1 - Math.max(1, s.ntzDisplayBars))].time, last.time,
         spot.noTradeZone.bottom, spot.noTradeZone.top,
-        GREY, GREY_B, "NO TRADE ZONE"
+        GREY, GREY_B, "\uD83D\uDEAB NO-TRADE ZONE"
       ));
     }
 
     return {
       ...empty,
-      neutralZones: s.showSMCZones ? neutral : [],
+      neutralZones: neutral,    // zones are already empty when Show SMC Zones is off (NTZ / reversal stay, as in Pine)
       spot,
       spotDashboard: s.showMentorDashboard
         ? {
@@ -333,36 +357,38 @@ export function runAJSpotSniper(
   const orderBlockZones: InstitutionalZone[] = [];
   const fvgZones: InstitutionalZone[] = [];
   if (s.showFVGOB) {
-    for (const z of sniper.demand.filter(q => q.end === null)) {
+    for (const z of sniper.demand) {        // Pine: a broken box stays, ending at the break candle
       const bull = zone(`d-${z.kind}-${z.start}`, z.kind === "BULL_OB" ? "orderBlock" : "fvg",
-        c[z.start].time, last.time, z.bottom, z.top, GREEN, GREEN_B,
+        c[z.start].time, z.end === null ? last.time : c[z.end].time, z.bottom, z.top,
+        z.kind === "BULL_OB" ? GREEN : TEAL, z.kind === "BULL_OB" ? GREEN_B : TEAL_B,
         z.kind === "BULL_OB" ? "BUYER OB" : "FVG");
       (z.kind === "BULL_OB" ? orderBlockZones : fvgZones).push(bull);
     }
-    for (const z of sniper.supply.filter(q => q.end === null)) {
+    for (const z of sniper.supply) {
       const bear = zone(`s-${z.kind}-${z.start}`, z.kind === "BEAR_OB" ? "orderBlock" : "fvg",
-        c[z.start].time, last.time, z.bottom, z.top, RED, RED_B,
+        c[z.start].time, z.end === null ? last.time : c[z.end].time, z.bottom, z.top,
+        z.kind === "BEAR_OB" ? RED : MAROON, z.kind === "BEAR_OB" ? RED_B : MAROON_B,
         z.kind === "BEAR_OB" ? "SELLER OB" : "FVG");
       (z.kind === "BEAR_OB" ? orderBlockZones : fvgZones).push(bear);
     }
   }
 
   const lastSweep = sniper.sweeps.length ? sniper.sweeps[sniper.sweeps.length - 1] : null;
-  const liquidityZones = lastSweep && lastIdx - lastSweep.idx <= 60
+  const liquidityZones = s.showExtraBoxes && lastSweep && lastIdx - lastSweep.idx <= 60
     ? [zone(`sweep-${lastSweep.idx}`, "liquidity", c[lastSweep.idx].time, last.time,
       lastSweep.low, lastSweep.level, BLUE, BLUE_B, "LIQUIDITY SWEEP")]
     : [];
 
   const neutralZones: InstitutionalZone[] = [];
   const lastTrap = sniper.traps.length ? sniper.traps[sniper.traps.length - 1] : null;
-  if (lastTrap && lastIdx - lastTrap.idx <= 60) {
+  if (s.showExtraBoxes && lastTrap && lastIdx - lastTrap.idx <= 60) {
     neutralZones.push(zone(`trap-${lastTrap.idx}`, "retailersTrap", c[lastTrap.idx].time, last.time,
       lastTrap.level, lastTrap.top, AMBER, AMBER_B, "RETAILERS TRAP"));
   }
 
   // ---- past trades as risk/reward boxes ----
   const targetZones: InstitutionalZone[] = [];
-  for (const t of drawn) {
+  for (const t of s.showExtraBoxes ? drawn : []) {
     if (t.exit === null || t.exitIdx === null) continue;
     const reached = t.tp3 ? t.t3 : t.tp2 ? t.t2 : t.tp1 ? t.t1 : t.entry;
     const win = t.exit > t.entry;

@@ -31,6 +31,30 @@ export function atrSeries(c: AJCandle[], n = 14): number[] {
   return out;
 }
 
+// Pine ta.atr(14): no value for the first 13 bars, seeded with a simple average, then RMA.
+export function pineAtr(c: AJCandle[], n = 14): number[] {
+  let sum = 0;
+  let prev = NaN;
+  return c.map((k, i) => {
+    const tr = i === 0 ? k.high - k.low
+      : Math.max(k.high - k.low, Math.abs(k.high - c[i - 1].close), Math.abs(k.low - c[i - 1].close));
+    if (i < n) sum += tr;
+    if (i === n - 1) prev = sum / n;
+    else if (i >= n) prev = (prev * (n - 1) + tr) / n;
+    return prev;
+  });
+}
+
+// Pine ta.sma(volume, 20): no value until 20 bars exist.
+export function pineVolumeSma(c: AJCandle[], n = 20): number[] {
+  let sum = 0;
+  return c.map((k, i) => {
+    sum += k.volume ?? 0;
+    if (i >= n) sum -= c[i - n].volume ?? 0;
+    return i >= n - 1 ? sum / n : NaN;
+  });
+}
+
 export function volumeSma(c: AJCandle[], n = 20): number[] {
   return c.map((_, i) => {
     const s = Math.max(0, i - n + 1);

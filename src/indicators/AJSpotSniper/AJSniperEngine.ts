@@ -15,12 +15,12 @@ import type {
   SniperZone
 } from "./AJSpotSniperTypes";
 import {
-  atrSeries,
   istDay,
   istMinutes,
+  pineAtr,
+  pineVolumeSma,
   pivotPoints,
-  sessionVwap,
-  volumeSma
+  sessionVwap
 } from "./AJSpotSniperMath";
 import type { Pivot } from "./AJSpotSniperMath";
 
@@ -61,8 +61,9 @@ export function sarmaSweepBar(c: AJCandle[], i: number, A: number[]): number {
   for (let d = 2; d <= 4; d++) {
     const j = i - d;
     if (j < 6) break;
+    const ref = Number.isNaN(A[j]) ? A[i] : A[j];        // Pine: nz(atr[d], atr)
     for (let x = j - 5; x < j; x++) {
-      if (c[j].low < c[x].low && c[j].close > c[x].low + 0.1 * A[j]) return j;
+      if (c[j].low < c[x].low && c[j].close > c[x].low + 0.1 * ref) return j;
     }
   }
   return -1;
@@ -93,8 +94,8 @@ export function analyzeSniper(
   gate: (i: number) => boolean = () => true
 ): SniperResult {
 
-  const A = atrSeries(c);
-  const V = volumeSma(c);
+  const A = pineAtr(c);
+  const V = pineVolumeSma(c);
   const VW = sessionVwap(c);
   const P = pivotPoints(c, s.swingLen, s.swingLen);
 
@@ -120,6 +121,13 @@ export function analyzeSniper(
   let lp = 0;
   let day: number | null = null;
   let today = 0;
+
+  // Pine v8: only the newest N zones per side are kept (broken ones count too)
+  const keep = Math.max(1, s.maxSniperZones);
+  const addZone = (list: SniperZone[], z: SniperZone): void => {
+    list.push(z);
+    if (list.length > keep) list.shift();
+  };
 
   for (let i = 2; i < c.length; i++) {
 
@@ -162,7 +170,7 @@ export function analyzeSniper(
         // protected winner stopped out -> watch for a managed re-entry
         const root: SniperTrade = t.parentId !== null ? trades[t.parentId - 1] : t;
         pending =
-          s.enableReEntry && root.tp1 && (reCount.get(root.id) ?? 0) < s.maxReEntries
+          s.enableReEntry && t.tp1 && (reCount.get(root.id) ?? 0) < s.maxReEntries   // Pine: TP1 flag of the stopped trade
             ? { root, exitIdx: i, touched: false, low: k.low }
             : null;
       } else {
@@ -203,28 +211,29 @@ export function analyzeSniper(
     // ---- demand / supply: displacement -> order block, 3-bar gap -> FVG ----
     const body = Math.abs(k.close - k.open);
     const rng = k.high - k.low;
-    if (i > 5 && A[i - 1] > 0) {
-      if (k.close > k.open && body >= s.obDisplacement * A[i - 1] && k.close > pk.high) {
+    if (i > 5) {
+      const dispAtr = Number.isNaN(A[i - 1]) ? A[i] : A[i - 1];      // Pine: nz(atr[1], atr)
+      if (k.close > k.open && body >= s.obDisplacement * dispAtr && k.close > pk.high) {
         for (let j = i - 1; j >= Math.max(0, i - 5); j--) {
           if (c[j].close < c[j].open) {
-            demand.push({ kind: "BULL_OB", top: c[j].high, bottom: c[j].low, start: j, end: null });
+            addZone(demand, { kind: "BULL_OB", top: c[j].high, bottom: c[j].low, start: j, end: null });
             break;
           }
         }
       }
-      if (k.close < k.open && body >= s.obDisplacement * A[i - 1] && k.close < pk.low) {
+      if (k.close < k.open && body >= s.obDisplacement * dispAtr && k.close < pk.low) {
         for (let j = i - 1; j >= Math.max(0, i - 5); j--) {
           if (c[j].close > c[j].open) {
-            supply.push({ kind: "BEAR_OB", top: c[j].high, bottom: c[j].low, start: j, end: null });
+            addZone(supply, { kind: "BEAR_OB", top: c[j].high, bottom: c[j].low, start: j, end: null });
             break;
           }
         }
       }
       if (k.low > c[i - 2].high) {
-        demand.push({ kind: "BULL_FVG", top: k.low, bottom: c[i - 2].high, start: i - 2, end: null });
+        addZone(demand, { kind: "BULL_FVG", top: k.low, bottom: c[i - 2].high, start: i - 2, end: null });
       }
       if (k.high < c[i - 2].low) {
-        supply.push({ kind: "BEAR_FVG", top: c[i - 2].low, bottom: k.high, start: i - 2, end: null });
+        addZone(supply, { kind: "BEAR_FVG", top: c[i - 2].low, bottom: k.high, start: i - 2, end: null });
       }
     }
     for (const z of demand) if (z.end === null && k.close < z.bottom) z.end = i;
@@ -250,10 +259,8 @@ export function analyzeSniper(
     }
 
     // ---- entry (option buyer: always BUY the premium) ----
-    if (open && s.waitForTargetSL) continue;
-    const mins = istMinutes(k.time);
-    if (mins < SNIPER_START_MIN || mins > SNIPER_END_MIN) continue;
-    if (today >= SNIPER_MAX_TRADES_PER_DAY || !gate(i)) continue;
+    if (open) continue;          // Pine: never a new entry while a trade is open
+    if (!gate(i)) continue;
 
     // ---- re-entry: pulled back to the original entry + bullish confirmation ----
     if (
@@ -281,8 +288,8 @@ export function analyzeSniper(
         t2: fresh ? fresh.t2 : root.t2,
         t3: fresh ? fresh.t3 : root.t3,
         tp1: fresh ? false : true,   // riding the parent's targets: it already banked TP1; fresh targets start clean
-        tp2: fresh ? false : root.tp2,
-        tp3: fresh ? false : root.tp3,
+        tp2: false,                  // Pine: T2 / T3 are counted again after a re-entry
+        tp3: false,
         trail: false,
         hh: k.high,
         status: "RUNNING",
@@ -303,6 +310,10 @@ export function analyzeSniper(
       continue;
     }
 
+    // session window and daily limit apply to normal entries only (Pine: canNormalEnter)
+    const mins = istMinutes(k.time);
+    if (mins < SNIPER_START_MIN || mins > SNIPER_END_MIN) continue;
+    if (today >= SNIPER_MAX_TRADES_PER_DAY) continue;
     if (i - lastSig < s.cooldownBars) continue;
     if (s.requireAboveAvgVolume && !((k.volume ?? 0) > V[i])) continue;
     if (s.requireAboveVWAP && !(k.close > VW[i])) continue;

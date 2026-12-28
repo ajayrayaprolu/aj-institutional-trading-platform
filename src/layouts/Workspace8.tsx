@@ -599,8 +599,22 @@ export default function Workspace8({
 
   const [underlyingQuote, setUnderlyingQuote] = useState<{ key: string; price: number; timestamp: number; } | null>(null);
 
-  const activeUnderlying = String(activeChart?.underlying || activeChart?.symbol || "")
+  const rawUnderlying = String(activeChart?.underlying || activeChart?.symbol || "")
     .trim().toUpperCase().replace(/^(?:BSE|NSE|NFO|BFO|MCX|FYERS|ALICEBLUE|INDSTOCKS|ZERODHA|DHAN)\s*:/, "").replace(/-EQ$/i, "").replace(/\s+/g, " ").trim();
+  // A chart may hold the company name as its symbol; quotes and option chains need the NSE symbol.
+  const [symbolByName, setSymbolByName] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!rawUnderlying.includes(" ")) return;
+    const tidy = (v: unknown) => String(v ?? "").toUpperCase().replace(/\s+/g, " ").trim();
+    fetch(`/api/fyers/symbols/search?q=${encodeURIComponent(rawUnderlying)}&limit=30`, { credentials: "include" })
+      .then((r) => r.json())
+      .then((p) => {
+        const hit = (p?.results ?? []).find((x: { companyName?: string }) => tidy(x.companyName) === rawUnderlying);
+        if (hit?.symbol) setSymbolByName((old) => ({ ...old, [rawUnderlying]: String(hit.symbol).toUpperCase() }));
+      })
+      .catch(() => {});
+  }, [rawUnderlying]);
+  const activeUnderlying = symbolByName[rawUnderlying] || rawUnderlying;
   const quoteProvider = String(activeChart?.datasource || "").trim().toLowerCase();
   // No account selector exists in the current workspace UI. Keep the established
   // primary account as the explicit backwards-compatible selection; MarketSocket
