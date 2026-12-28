@@ -8054,7 +8054,7 @@ export default function AjAlgoHomes() {
         }
 
         
-        /* AJ SPOT MENTOR TABLE + ENTRY STATUS SURGICAL FIX v1 */
+        /* AJ SPOT MENTOR TABLE */
 
         /* Keep the mentor card in its original execution overview position. */
         .aj-home .aj-mentor-preview.aj-spot-mentor-grid {
@@ -8068,7 +8068,7 @@ export default function AjAlgoHomes() {
           border-radius: 10px !important;
         }
 
-        /* Header: AJ Spot Mentor | NIFTY */
+        /* Header: AJ Spot Mentor Advice*/
         .aj-home .aj-spot-mentor-grid .aj-mentor-preview-head {
           display: flex !important;
           flex-direction: row !important;
@@ -8242,7 +8242,7 @@ export default function AjAlgoHomes() {
         }
 
         
-        /* AJ SPOT MENTOR VALUE ALIGNMENT LEFT v2 */
+        /* AJ SPOT MENTOR VALUE */
 
         .aj-home .aj-spot-mentor-grid .aj-spot-mentor-cell > strong {
           justify-content: flex-start !important;
@@ -8265,7 +8265,7 @@ export default function AjAlgoHomes() {
         }
 
         
-        /* AJ SPOT MENTOR COMPACT HEIGHT FIX v3 */
+        /* AJ SPOT MENTOR COMPACT */
 
         .aj-home .aj-spot-mentor-grid {
           align-self: start !important;
@@ -8342,6 +8342,41 @@ export default function AjAlgoHomes() {
           align-self: start !important;
           grid-template-rows: repeat(2, minmax(108px, auto)) !important;
           grid-auto-rows: minmax(108px, auto) !important;
+        }
+
+        
+        /* AJ SPOT MENTOR CENTERED */
+
+        .aj-home .aj-spot-mentor-grid .aj-mentor-preview-head {
+          display: flex !important;
+          flex-direction: row !important;
+          justify-content: center !important;
+          align-items: center !important;
+          width: 100% !important;
+          box-sizing: border-box !important;
+          padding: 7px 8px !important;
+          margin: 0 !important;
+          text-align: center !important;
+        }
+
+        .aj-home .aj-spot-mentor-grid .aj-mentor-title {
+          display: block !important;
+          width: 100% !important;
+          text-align: center !important;
+          font-size: 14px !important;
+          font-weight: 900 !important;
+          white-space: nowrap !important;
+          margin: 0 !important;
+        }
+
+        /* Hide any obsolete symbol heading if present. */
+        .aj-home .aj-spot-mentor-grid .aj-mentor-symbol {
+          display: none !important;
+        }
+
+        /* Header spans the complete two-column table width. */
+        .aj-home .aj-spot-mentor-grid .aj-spot-mentor-grid-body {
+          width: 100% !important;
         }
 
         /* Keep long option dates readable inside their existing tile. */
@@ -9256,9 +9291,8 @@ export default function AjAlgoHomes() {
 
                       <section className="aj-mentor-preview aj-spot-mentor-grid" aria-label="AJ Spot Mentor preview">
                         <div className="aj-mentor-preview-head">
-  <div className="aj-mentor-title">🧠 AJ Spot Mentor</div>
-  <div className="aj-mentor-symbol">NIFTY</div>
-</div>
+							<div className="aj-mentor-title">🧠 AJ Spot Mentor Advice</div>
+						</div>
 
                         <div className="aj-spot-mentor-grid-body">
                           <div className="aj-spot-mentor-cell mood">
