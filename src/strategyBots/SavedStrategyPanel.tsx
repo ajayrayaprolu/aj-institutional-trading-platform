@@ -77,11 +77,10 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
   const [nseCode, setNseCode] = useState<{ symbol: string; code: string } | null>(null);
   useEffect(() => {
     if (broker !== 'indstocks' || company?.symbol !== view.symbol || !company.name) return;
-    const tidy = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     fetch(`/api/indstocks/symbols/search?q=${encodeURIComponent(view.symbol)}&limit=30`, { credentials: 'include' })
       .then((r) => r.json())
       .then((j: { results?: { symbol?: string; companyName?: string; name?: string }[] }) => {
-        const hit = j.results?.find((x) => x.symbol?.startsWith('NSE_') && tidy(x.companyName ?? x.name) === tidy(company.name));
+        const hit = (j.results as { symbol?: string; tradingSymbol?: string; exchange?: string }[] | undefined)?.find((x) => x.exchange === 'NSE' && x.tradingSymbol === view.symbol && x.symbol?.startsWith('NSE_'));
         if (hit?.symbol) setNseCode({ symbol: view.symbol, code: hit.symbol });
       })
       .catch(() => {});
@@ -89,7 +88,11 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
   const feed = nseCode?.symbol === view.symbol ? nseCode.code : view.symbol;
   const wanted = JSON.stringify([
     { symbol: view.symbol, feed, exchange: ['SENSEX', 'BANKEX'].includes(view.symbol) ? 'BSE' : 'NSE' },
-    ...legs.flatMap((l) => { const c = contractFor(l); return c ? [{ symbol: c.symbol, exchange: c.exchange }] : []; }),
+    ...legs.flatMap((l) => { const c = contractFor(l); if (!c) return [];
+      if (broker !== 'indstocks') return [{ symbol: c.symbol, exchange: c.exchange }];
+      // IndStocks option ticks arrive as NFO_/BFO_, so subscribe under the same prefix.
+      const foExchange = ['SENSEX', 'BANKEX'].includes(view.symbol) ? 'BFO' : 'NFO';
+      return [{ symbol: c.symbol, feed: c.symbol.replace(/^[A-Z]+_/, `${foExchange}_`), exchange: foExchange }]; }),
   ]);
   useEffect(() => {
     const subs = JSON.parse(wanted) as { feed?: string; symbol: string; exchange: string }[];
