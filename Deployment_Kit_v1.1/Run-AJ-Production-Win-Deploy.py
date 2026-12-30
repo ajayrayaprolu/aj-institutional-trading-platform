@@ -4566,7 +4566,13 @@ def validate_production_source_contract(source: Path) -> dict:
     auth_path = source / "server" / "uiauth" / "authRoutes.js"
     login_path = source / "src" / "auth" / "AJLocalLogin.tsx"
     approvals_path = source / "src" / "components" / "RegistrationApprovalsPanel.tsx"
-    messaging_path = source / "src" / "pages" / "Messagingwatchlist.tsx"
+    # Accept the current page filename and the legacy filename used by older
+    # source snapshots. The current repository uses MessagingwatchlistPage.tsx.
+    messaging_candidates = (
+        source / "src" / "pages" / "MessagingwatchlistPage.tsx",
+        source / "src" / "pages" / "Messagingwatchlist.tsx",
+    )
+    messaging_path = next((candidate for candidate in messaging_candidates if candidate.is_file()), messaging_candidates[0])
     required_files = (auth_path, login_path, approvals_path, messaging_path)
     missing_files = [str(p.relative_to(source)) for p in required_files if not p.is_file()]
     if missing_files:
