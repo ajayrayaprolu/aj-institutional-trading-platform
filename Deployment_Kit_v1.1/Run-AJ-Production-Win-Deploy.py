@@ -123,7 +123,15 @@ DEFAULT_REPOSITORY = "https://github.com/ajayrayaprolu/aj-institutional-trading-
 BRANCH = "main"
 DEFAULT_WINDOWS = Path(r"C:\AjAlgoHomes")
 DEFAULT_LINUX = Path("/usr/AjAlgoHomes")
-REQUIRED = ("package.json", "package-lock.json", "ajalgohomes.js", "proxy-server.js", "server/index.js")
+REQUIRED = (
+    "package.json",
+    "package-lock.json",
+    "ajalgohomes.js",
+    "proxy-server.js",
+    "server/index.js",
+    "src/services/AIProviders/credentials/credentialManager.ts",
+    "src/services/AIProviders/credentials/credentialTypes.ts",
+)
 KIT_ROOT = Path(__file__).resolve().parent
 KIT_SUPPORT_ROOT = None
 # Cache the verified deployment-local Git executable between prerequisite checks.
@@ -4419,26 +4427,54 @@ def prepare_application_env(source: Path, network: dict) -> dict:
 
 
 def _source_code_inventory(source: Path) -> list[tuple[Path, str]]:
-    """Read candidate source files once; application source filenames are not part of the contract."""
-    excluded = {".git", "node_modules", "dist", "build", "coverage", ".venv", "__pycache__"}
+    """Read application source while excluding deployment workspaces and generated files."""
+    source = Path(source).expanduser().resolve()
+
+    excluded = {
+        ".git",
+        "node_modules",
+        "dist",
+        "build",
+        "coverage",
+        ".venv",
+        "__pycache__",
+    }
+
+    # Retained deployment workspaces contain duplicate copies of the application:
+    # checkout/ and source/. They must never be treated as installed application code.
+    excluded_workspace_prefixes = (
+        ".ajalgohomes-deploy-work-",
+    )
+
     suffixes = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}
     inventory = []
+
     for candidate in source.rglob("*"):
         if not candidate.is_file() or candidate.suffix.lower() not in suffixes:
             continue
+
         try:
             relative_parts = candidate.relative_to(source).parts
-            if any(part.lower() in excluded for part in relative_parts):
+            lowered_parts = tuple(part.lower() for part in relative_parts)
+
+            if any(
+                part in excluded
+                or part.startswith(excluded_workspace_prefixes)
+                for part in lowered_parts
+            ):
                 continue
+
             if candidate.stat().st_size > 3 * 1024 * 1024:
                 continue
+
             content = candidate.read_text(encoding="utf-8-sig")
-        except (OSError, UnicodeError):
+
+        except (OSError, UnicodeError, ValueError):
             continue
+
         inventory.append((candidate, content))
+
     return inventory
-
-
 def _discover_source_contract_files(source: Path) -> dict[str, tuple[Path, str]]:
     """Resolve backend and UI roles from behavior markers, never from component filenames."""
     inventory = _source_code_inventory(source)
@@ -5928,715 +5964,677 @@ def local_deploy():
     dest, had_existing_install, destination_action = destination_policy(chosen_path)
     backup_dir = None
     promotion_started = False
-    # Authenticate and prepare permissions before touching any existing files.
-    if sys.platform.startswith("linux"):
-        run(["sudo", "-v"], show_command=False)
-        _start_sudo_keepalive()
-    check_install_permissions(dest)
-    # Windows-only reinstall preparation. Stop only processes tied to this exact
-    # installation path, then ZIP/clear the previous tree before port selection.
-    if os.name == "nt" and had_existing_install:
-        windows_backup_zip = _prepare_windows_existing_install(dest, destination_action)
-        if windows_backup_zip:
-            print(f"[BACKUP] Previous installation is retained at: {windows_backup_zip}", flush=True)
-                                                                            
-    # BEFORE checking ingress ports. This prevents an old proxy or stale state
-    # from remaining active while the new deployment selects TCP 443.
-    if sys.platform.startswith("linux"):
-        # Also scan an apparently empty directory: a detached AJ process can
-        # outlive the files that originally launched it.
-        _stop_previous_aj_runtime(dest)
-        # A dedicated AJ proxy can outlive a manually deleted install tree.
-        # Recover that exact orphan before HTTPS port allocation; never infer
-        # ownership from the port number alone.
-        _stop_orphaned_aj_https_proxy(dest)
-        if had_existing_install and destination_action == "backup":
-            backup_dir = dest / ".ajalgohomes-backups" / stamp()
-            backup_dir.mkdir(parents=True, exist_ok=False)
-            moved = []
-            for item in list(dest.iterdir()):
-                if item == dest / ".ajalgohomes-backups":
-                    continue
-                shutil.move(str(item), str(backup_dir / item.name))
-                moved.append(item.name)
-            promotion_started = True
-            print(f"[BACKUP] Archived {len(moved)} existing item(s) BEFORE port allocation: {backup_dir}", flush=True)
-            print("[BACKUP] Includes the old .venv, proxy files/routes, runtime state/PID files, logs and interrupted workspaces when present.", flush=True)
-        elif had_existing_install and destination_action in ("overwrite", "delete"):
-            for item in list(dest.iterdir()):
-                if destination_action == "overwrite" and item == dest / ".ajalgohomes-backups":
-                    continue
-                if item.is_dir() and not item.is_symlink():
-                    shutil.rmtree(item)
-                else:
-                    item.unlink(missing_ok=True)
-            print(f"[{destination_action.upper()}] Existing directory contents cleared BEFORE port allocation, as confirmed.", flush=True)
-    # Extract helper assets only after the destination is selected and prepared.
-    _prepare_support_bundle(dest)
-    local_network = ask_local_network_config()
-    if local_network.get("shared_proxy_root"):
-        _migrate_legacy_aj_names(Path(local_network["shared_proxy_root"]))
-    remember_install_path(dest, local_network.get("shared_proxy_root"))
-    local_network["install_root"] = str(dest.resolve())
-    if os.name == "nt":
-        existing_env_for_migration = None
-    elif destination_action == "backup" and backup_dir:
-        existing_env_for_migration = backup_dir / ".env"
-    else:
-        existing_env_for_migration = None
-    ask_primary_admin_email(local_network, existing_env_for_migration)
-    # Windows UAC is requested only when the selected hostname needs a hosts edit.
-    # Audit mode never enters this deployment path and never requests elevation.
-    configure_hosts_entry(local_network)
-    local_network["existing_install_path"] = str(dest) if had_existing_install else None
-    if sys.platform.startswith("linux"):
-        local_network["destination_action"] = destination_action
-    print("\nPREREQUISITE DETECTION — immediately after website and SuperAdmin configuration", flush=True)
-    # Verify/install host tools before asking for the repository or cloning source.
-    # The launcher bootstraps Python only when absent so this orchestrator can run.
-    preflight_attempt = 0
-    while True:
-        try:
-            check_prerequisites(source=None)
-            break
-        except Exception as preflight_error:
-            preflight_attempt += 1
-            print(f"\nAUTOMATIC PREREQUISITE INSTALLATION ATTEMPT {preflight_attempt}/3 FAILED: {preflight_error}", flush=True)
-            if os.name == "nt":
-                if preflight_attempt < 3:
-                    print("[RETRY] The installer will automatically retry the download/install/verification; no manual dependency installation is requested.", flush=True)
-                    time.sleep(min(3 * preflight_attempt, 8))
-                    continue
-                raise RuntimeError("Automatic Windows prerequisite installation failed after three attempts. No GitHub URL was requested and no application build was started. Check network/proxy access and rerun; the installer did not ask you to install Node.js, Git, OpenSSL, UV, or SQLite manually.") from preflight_error
-            print_manual_install_url(preflight_error)
-            choice = input("Install/repair the missing dependency, then press R to recheck; Q quits: ").strip().lower()
-            if choice != "r":
-                raise RuntimeError("Prerequisite verification incomplete; deployment has not started.")
-    uv_python = ensure_uv_environment(dest)
-    if os.name == "nt":
-        print("\n[READY] Windows runtimes, Git, OpenSSL, UV, npm, and the better-sqlite3 native preflight are installed and verified.", flush=True)
-        print("[INFO] The selected repository URL is requested now. Repository-specific npm dependencies are installed from its package-lock.json immediately after checkout.", flush=True)
-    repo = selected_repository()
-    print(f"\nInstalling to: {dest}\nDownloading application source...", flush=True)
-
-    # The selected destination is the sole local staging root. No checkout, archive,
-    # installer, build log, or export is written to the user's profile or system TEMP.
-    if os.name == "nt":
-        dest.mkdir(parents=True, exist_ok=True)
-    else:
-        run(["sudo", "install", "-d", str(dest)])
-        run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(dest)])
-    work_root = None
-    source = None
-    runtime_url = None
     shared_proxy_manifest = None
     try:
+        # Authenticate and prepare permissions before touching any existing files.
+        if sys.platform.startswith("linux"):
+            run(["sudo", "-v"], show_command=False)
+            _start_sudo_keepalive()
+        check_install_permissions(dest)
+        # Windows-only reinstall preparation. Stop only processes tied to this exact
+        # installation path, then ZIP/clear the previous tree before port selection.
+        if os.name == "nt" and had_existing_install:
+            windows_backup_zip = _prepare_windows_existing_install(dest, destination_action)
+            if windows_backup_zip:
+                print(f"[BACKUP] Previous installation is retained at: {windows_backup_zip}", flush=True)
+                                                                                
+        # BEFORE checking ingress ports. This prevents an old proxy or stale state
+        # from remaining active while the new deployment selects TCP 443.
+        if sys.platform.startswith("linux"):
+            # Also scan an apparently empty directory: a detached AJ process can
+            # outlive the files that originally launched it.
+            _stop_previous_aj_runtime(dest)
+            # A dedicated AJ proxy can outlive a manually deleted install tree.
+            # Recover that exact orphan before HTTPS port allocation; never infer
+            # ownership from the port number alone.
+            _stop_orphaned_aj_https_proxy(dest)
+            if had_existing_install and destination_action == "backup":
+                backup_dir = dest / ".ajalgohomes-backups" / stamp()
+                backup_dir.mkdir(parents=True, exist_ok=False)
+                moved = []
+                for item in list(dest.iterdir()):
+                    if item == dest / ".ajalgohomes-backups":
+                        continue
+                    shutil.move(str(item), str(backup_dir / item.name))
+                    moved.append(item.name)
+                promotion_started = True
+                print(f"[BACKUP] Archived {len(moved)} existing item(s) BEFORE port allocation: {backup_dir}", flush=True)
+                print("[BACKUP] Includes the old .venv, proxy files/routes, runtime state/PID files, logs and interrupted workspaces when present.", flush=True)
+            elif had_existing_install and destination_action in ("overwrite", "delete"):
+                for item in list(dest.iterdir()):
+                    if destination_action == "overwrite" and item == dest / ".ajalgohomes-backups":
+                        continue
+                    if item.is_dir() and not item.is_symlink():
+                        shutil.rmtree(item)
+                    else:
+                        item.unlink(missing_ok=True)
+                print(f"[{destination_action.upper()}] Existing directory contents cleared BEFORE port allocation, as confirmed.", flush=True)
+        # Extract helper assets only after the destination is selected and prepared.
+        _prepare_support_bundle(dest)
+        local_network = ask_local_network_config()
+        if local_network.get("shared_proxy_root"):
+            _migrate_legacy_aj_names(Path(local_network["shared_proxy_root"]))
+        remember_install_path(dest, local_network.get("shared_proxy_root"))
+        local_network["install_root"] = str(dest.resolve())
         if os.name == "nt":
-            # Git was installed and verified during the pre-repository prerequisite
-            # phase. Keep using the same selected-root .ajalgohomes-tools\git installation;
-            # never create a second temporary Git directory or download MinGit again.
-            _configure_windows_runtime_environment()
-            git_exe = shutil.which("git.exe") or shutil.which("git")
-            if not git_exe:
-                raise RuntimeError("Git passed preflight but is no longer discoverable; refusing to download a second copy.")
-            git_check = subprocess.run([git_exe, "--version"], capture_output=True, text=True, timeout=15)
-            if git_check.returncode:
-                raise RuntimeError("Preflight Git failed its post-check: " + (git_check.stderr or git_check.stdout))
-            print("[PASS] Reusing preflight Git: " + git_check.stdout.strip(), flush=True)
+            existing_env_for_migration = None
+        elif destination_action == "backup" and backup_dir:
+            existing_env_for_migration = backup_dir / ".env"
         else:
-            while not shutil.which("git"):
-                sudo = shutil.which("sudo")
-                if not sudo:
-                    raise RuntimeError("A required source download component is missing. Install the supported system prerequisites and retry.")
-                try:
-                    run([sudo, "-v"])
-                    run([sudo, "apt-get", "install", "-y", "--no-upgrade", "git"], capture=True, show_command=False, show_output=False)
-                except Exception as git_error:
-                    print("\nA required source download component is unavailable. Installing or repairing it...")
-                    if input("Install/repair the required component in another terminal, then press R to retry (Q to quit): ").strip().lower() != "r":
-                        raise
-
-        # Destination itself is writable after the targeted permission check.
-        if os.name != "nt" and os.geteuid() != 0:
-            run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(dest)])
-        work_root = dest / (".ajalgohomes-deploy-work-" + stamp())
-        work_root.mkdir(parents=True, exist_ok=False)
-        # Keep tools, runtimes, and npm cache under the selected installation root.
-        # The deployment workspace is for source/build artifacts only.
-        if os.name == "nt":
-            _configure_windows_runtime_environment()
-            os.environ["npm_config_cache"] = str(Path(os.environ["AJ_BOOTSTRAP_DIR"]) / "npm-cache")
-            os.environ["NPM_CONFIG_CACHE"] = os.environ["npm_config_cache"]
-        else:
-            os.environ["AJ_DEPLOY_TOOLS_DIR"] = str(work_root / "tools")
-            Path(os.environ["AJ_DEPLOY_TOOLS_DIR"]).mkdir(parents=True, exist_ok=True)
-            os.environ["npm_config_cache"] = str(Path(os.environ["AJ_DEPLOY_TOOLS_DIR"]) / "npm-cache")
-        network_config_path = work_root / "deployment-network.json"
-        if local_network:
-            # Do not serialize preserved .env secrets into deployment diagnostics/workspace JSON.
-            safe_network = {k: v for k, v in local_network.items() if k not in {"existing_env_values", "existing_install_path"}}
-            network_config_path.write_text(json.dumps(safe_network, indent=2) + "\n", encoding="utf-8")
-
-        source, checkout = clone_source(repo, work_root)
-        run_launcher_embedded_validation(source, dest)
-        source_contract_report = validate_production_source_contract(source)
-        source_commit_result = run(["git", "rev-parse", "HEAD"], cwd=checkout, capture=True, show_command=False, show_output=False)
-        source_commit = (source_commit_result.stdout or "").strip()
-        if not re.fullmatch(r"[0-9a-f]{40}", source_commit):
-            raise RuntimeError("Could not verify the checked-out application source revision.")
-        if not local_network:
-            raise RuntimeError("Local website and port configuration is missing; refusing to deploy with template defaults.")
-        source_config_report = configure_cloned_application(source, local_network)
-        tls_name_report = configure_domain_specific_local_tls_names(source, local_network)
-        print(f"Application URL: {source_config_report['origin']}", flush=True)
+            existing_env_for_migration = None
+        ask_primary_admin_email(local_network, existing_env_for_migration)
+        # Windows UAC is requested only when the selected hostname needs a hosts edit.
+        # Audit mode never enters this deployment path and never requests elevation.
+        configure_hosts_entry(local_network)
+        local_network["existing_install_path"] = str(dest) if had_existing_install else None
+        if sys.platform.startswith("linux"):
+            local_network["destination_action"] = destination_action
+        print("\nPREREQUISITE DETECTION — immediately after website and SuperAdmin configuration", flush=True)
+        # Verify/install host tools before asking for the repository or cloning source.
+        # The launcher bootstraps Python only when absent so this orchestrator can run.
+        preflight_attempt = 0
         while True:
             try:
-                nodever = check_prerequisites(source=source)
+                check_prerequisites(source=None)
                 break
             except Exception as preflight_error:
-                print(f"\nPREREQUISITE ACTION REQUIRED: {preflight_error}", flush=True)
-                print_manual_install_url(preflight_error)
-                choice = input("Install the missing dependency in another window, return here, then press R to recheck; Q quits and retains the checkout: ").strip().lower()
-                if choice == "r":
-                    continue
-                raise RuntimeError("Preflight is incomplete. Checkout retained inside the selected installation directory; no application build was started.")
+                preflight_attempt += 1
+                print(f"\nAUTOMATIC PREREQUISITE INSTALLATION ATTEMPT {preflight_attempt}/3 FAILED: {preflight_error}", flush=True)
 
-        if os.name == "nt":
-            ps = shutil.which("pwsh.exe") or shutil.which("pwsh")
-            deployment_controller = kit_file("Invoke-AJ-Deployment.ps1")
-            dependency_log = work_root / "windows-dependencies.log"
-            if not deployment_controller.is_file():
-                raise RuntimeError(f"Consolidated deployment controller is missing from the kit: {deployment_controller}")
-            while True:
-                print("\n====================================================", flush=True)
-                print("APPLICATION DEPENDENCY INSTALLATION — MAIN WINDOW", flush=True)
-                print("All npm dependencies and native-module checks run here.", flush=True)
-                print("No second PowerShell window will open until this stage passes.", flush=True)
-                print("====================================================", flush=True)
-                dep_args = [ps, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                            str(deployment_controller), "-Action", "Dependencies",
-                            "-Source", str(source), "-LogFile", str(dependency_log)]
-                dep_result = subprocess.run(dep_args, cwd=str(source))
-                if dep_result.returncode == 0:
-                    print("APPLICATION DEPENDENCIES: ALL VERIFIED", flush=True)
-                    break
-                print(f"\nAPPLICATION DEPENDENCY INSTALLATION FAILED (exit {dep_result.returncode}).", flush=True)
-                if dependency_log.is_file():
-                    print(f"Full dependency log: {dependency_log}", flush=True)
-                    try:
-                        print("\n".join(dependency_log.read_text(encoding="utf-8", errors="replace").splitlines()[-18:]))
-                    except OSError:
-                        pass
-                print_manual_install_url("npm application dependencies / better-sqlite3")
-                if input("Press R to retry dependency installation in THIS window, or Q to stop and retain the checkout: ").strip().lower() != "r":
-                    raise RuntimeError("Application dependencies are incomplete. Checkout and diagnostic logs remain inside the selected installation directory.")
+            if os.name == "nt":
+                ps = shutil.which("pwsh.exe") or shutil.which("pwsh")
+                if not ps:
+                    raise RuntimeError("PowerShell 7 is not available after prerequisite verification.")
 
-
-                # Apply narrowly scoped fixes to the temporary checkout before compilation.
-                # The original GitHub repository and application source remain untouched.
-                _windows_apply_staged_build_compatibility(source)
-                
                 deployment_controller = kit_file("Invoke-AJ-Deployment.ps1")
+                dependency_log = work_root / "windows-dependencies.log"
                 build_log = work_root / "windows-build.log"
-                args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(deployment_controller),
-                        "-Action", "Build", "-Source", str(source), "-LogFile", str(build_log),
-                        "-NetworkConfigPath", str(network_config_path)]
 
-            print("\nAll mandatory prerequisites and application dependencies are ready.", flush=True)
-            print("Website URL and port allocation are configured.", flush=True)
-            print("Opening the separate PowerShell window for PRODUCTION BUILD ONLY...", flush=True)
-            creation_flag = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
-            build_proc = subprocess.Popen([ps, *args], creationflags=creation_flag, cwd=str(source))
-            status_file = work_root / "windows-build.exit"
-            # `time` is imported at module scope; do not import it inside this
-            # function, which would shadow it for earlier prerequisite retries.
-            while not status_file.exists():
-                if build_proc.poll() is not None:
+                if not deployment_controller.is_file():
+                    raise RuntimeError(
+                        f"Consolidated deployment controller is missing from the kit: {deployment_controller}"
+                    )
+
+                # Prepare build arguments BEFORE dependency installation.
+                # This prevents an uninitialized build command when dependencies
+                # succeed on the first attempt.
+                build_args = [
+                    "-NoLogo",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    str(deployment_controller),
+                    "-Action",
+                    "Build",
+                    "-Source",
+                    str(source),
+                    "-LogFile",
+                    str(build_log),
+                    "-NetworkConfigPath",
+                    str(network_config_path),
+                ]
+
+                while True:
+                    print("\n====================================================", flush=True)
+                    print("APPLICATION DEPENDENCY INSTALLATION — MAIN WINDOW", flush=True)
+                    print("All npm dependencies and native-module checks run here.", flush=True)
+                    print("No second PowerShell window will open until this stage passes.", flush=True)
+                    print("====================================================", flush=True)
+
+                    dep_args = [
+                        ps,
+                        "-NoLogo",
+                        "-NoProfile",
+                        "-ExecutionPolicy",
+                        "Bypass",
+                        "-File",
+                        str(deployment_controller),
+                        "-Action",
+                        "Dependencies",
+                        "-Source",
+                        str(source),
+                        "-LogFile",
+                        str(dependency_log),
+                    ]
+
+                    dep_result = subprocess.run(dep_args, cwd=str(source))
+
+                    if dep_result.returncode == 0:
+                        print("APPLICATION DEPENDENCIES: ALL VERIFIED", flush=True)
+                        break
+
+                    print(
+                        f"\nAPPLICATION DEPENDENCY INSTALLATION FAILED (exit {dep_result.returncode}).",
+                        flush=True,
+                    )
+
+                    if dependency_log.is_file():
+                        print(f"Full dependency log: {dependency_log}", flush=True)
+                        try:
+                            print(
+                                "\n".join(
+                                    dependency_log.read_text(
+                                        encoding="utf-8",
+                                        errors="replace",
+                                    ).splitlines()[-18:]
+                                )
+                            )
+                        except OSError:
+                            pass
+
+                    print_manual_install_url("npm application dependencies / better-sqlite3")
+
+                    if input(
+                        "Press R to retry dependency installation in THIS window, or Q to stop and retain the checkout: "
+                    ).strip().lower() != "r":
+                        raise RuntimeError(
+                            "Application dependencies are incomplete. "
+                            "Checkout and diagnostic logs remain inside the selected installation directory."
+                        )
+
+                print("\nAll mandatory prerequisites and application dependencies are ready.", flush=True)
+                print("Website URL and port allocation are configured.", flush=True)
+                print("Opening the separate PowerShell window for PRODUCTION BUILD ONLY...", flush=True)
+
+                creation_flag = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
+
+                build_proc = subprocess.Popen(
+                    [ps, *build_args],
+                    creationflags=creation_flag,
+                    cwd=str(source),
+                )
+
+                status_file = work_root / "windows-build.exit"
+                # `time` is imported at module scope; do not import it inside this
+                # function, which would shadow it for earlier prerequisite retries.
+                while not status_file.exists():
+                    if build_proc.poll() is not None:
+                        detail = ""
+                        if build_log.is_file():
+                            try:
+                                detail = "\n".join(build_log.read_text(encoding="utf-8", errors="replace").splitlines()[-30:])
+                            except OSError:
+                                pass
+                        raise RuntimeError(f"Build-only PowerShell window exited with code {build_proc.returncode} before writing its result marker. Log: {build_log}\n{detail or 'Inspect the PowerShell error displayed in the build window.'}")
+                    time.sleep(1)
+                status = status_file.read_text(encoding="utf-8").strip()
+                build_proc.wait()
+                if status != "0" or build_proc.returncode not in (0, None):
                     detail = ""
                     if build_log.is_file():
                         try:
                             detail = "\n".join(build_log.read_text(encoding="utf-8", errors="replace").splitlines()[-30:])
                         except OSError:
                             pass
-                    raise RuntimeError(f"Build-only PowerShell window exited with code {build_proc.returncode} before writing its result marker. Log: {build_log}\n{detail or 'Inspect the PowerShell error displayed in the build window.'}")
-                time.sleep(1)
-            status = status_file.read_text(encoding="utf-8").strip()
-            build_proc.wait()
-            if status != "0" or build_proc.returncode not in (0, None):
-                detail = ""
-                if build_log.is_file():
-                    try:
-                        detail = "\n".join(build_log.read_text(encoding="utf-8", errors="replace").splitlines()[-30:])
-                    except OSError:
-                        pass
-                raise RuntimeError(f"Windows production build failed with exit code {status}. Log: {build_log}\n{detail}")
-        else:
-                                                                             
-            # the local certificate before build if the repository has no PEMs.
-            host = (local_network or {}).get("hostname", "localhost")
-            host_tls_slug = re.sub(r"[^a-z0-9.-]", "-", str(host).lower()).strip(".") or "aj-host"
-            tls_material_dir = source / "server" / ".runtime-cert" / "tls"
-            cert = tls_material_dir / f"{host_tls_slug}-tls-cert.pem"
-            key = tls_material_dir / f"{host_tls_slug}-tls-key.pem"
-            windows_ca = tls_material_dir / "aj-local-root-ca.pem"
-            tls_mode = "local"  # Local deployment uses a locally trusted hostname/IP certificate, including LAN mode.
-            tls_generator = kit_file("Generate-TLS.py")
-
-            # GitHub contains development/test PEMs from the maintainer laptop.
-            # They are NEVER deployment inputs. Remove only AJ's known generated
-            # TLS artifacts from the fresh checkout, then issue a new per-deployment
-            # CA + leaf key/certificate for the hostname collected in this run.
-            certdir = source / "server" / ".runtime-cert"
-            certdir.mkdir(parents=True, exist_ok=True)
-            tls_material_dir = certdir / "tls"
-            tls_material_dir.mkdir(parents=True, exist_ok=True)
-            stale_tls_names = {
-                "ajtrade.pem", "ajtrade-key.pem", "ajtrade.csr", "ajtrade-cert-ext.cnf",
-                "ajtrade.srl", "aj-local-root-ca.pem", "aj-local-root-ca-key.pem",
-            }
-            # Remove only known certificate/key artifacts from the runtime-cert
-            # root and its dedicated tls/ subdirectory. This checkout is fresh;
-            # all deployment TLS files must be re-issued for the selected host.
-            tls_suffixes = {".pem", ".key", ".csr", ".srl", ".p12", ".pfx", ".cnf"}
-            removed_tls = []
-            for tls_folder in (certdir, tls_material_dir):
-                for stale_path in tls_folder.iterdir():
-                    if stale_path.is_file() or stale_path.is_symlink():
-                        if (stale_path.name in stale_tls_names or
-                                stale_path.suffix.lower() in tls_suffixes):
-                            stale_path.unlink()
-                            removed_tls.append(str(stale_path.relative_to(source)).replace("\\", "/"))
-            print("[TLS] Removed GitHub/template TLS artifacts before provisioning: " +
-                  (", ".join(removed_tls) if removed_tls else "none present"), flush=True)
-
+                    raise RuntimeError(f"Windows production build failed with exit code {status}. Log: {build_log}\n{detail}")
+            else:
                                                                                  
-                                                                                 
-            # Windows PowerShell/UAC from WSL. Declining means HTTPS cannot be
-            # represented as trusted, so stop before building or starting services.
-            if sys.platform.startswith("linux"):
-                print("\n[TLS] A NEW AJ AlgoHomes root certificate will be generated for this deployment.", flush=True)
-                print("[TLS] Install it in this Linux server's system trust store (/usr/local/share/ca-certificates)?", flush=True)
-                print("[TLS] This enables Linux applications and browsers using the Linux trust store to validate the selected HTTPS hostname.", flush=True)
-                trust_choice = input("[TLS] Install the newly generated SSL root certificate now? [Y/n]: ").strip().lower()
-                if trust_choice not in ("", "y", "yes"):
-                    raise RuntimeError("Linux SSL root-certificate installation was declined. Deployment stopped before application build/startup.")
-                                                                                  
-                # installing this deployment's newly generated root. Do not touch
-                # any unrelated certificates or Windows trust stores.
-                old_aj_ca = Path("/usr/local/share/ca-certificates/aj-algohomes-local-root-ca.crt")
-                run(["sudo", "rm", "-f", str(old_aj_ca)])
-                run(["sudo", "update-ca-certificates", "--fresh"])
-                print("[TLS] Previous AJ-managed Linux root CA removed; system trust links refreshed.", flush=True)
+                # the local certificate before build if the repository has no PEMs.
+                host = (local_network or {}).get("hostname", "localhost")
+                host_tls_slug = re.sub(r"[^a-z0-9.-]", "-", str(host).lower()).strip(".") or "aj-host"
+                tls_material_dir = source / "server" / ".runtime-cert" / "tls"
+                cert = tls_material_dir / f"{host_tls_slug}-tls-cert.pem"
+                key = tls_material_dir / f"{host_tls_slug}-tls-key.pem"
+                windows_ca = tls_material_dir / "aj-local-root-ca.pem"
+                tls_mode = "local"  # Local deployment uses a locally trusted hostname/IP certificate, including LAN mode.
+                tls_generator = kit_file("Generate-TLS.py")
 
-            print(f"TLS key/certificate and matching CA validation: generating a FRESH {tls_mode} HTTPS certificate for {host}...", flush=True)
-            run([str(uv_python), str(tls_generator), "--host", str(host), "--root", str(source),
-                 "--mode", tls_mode], cwd=source)
+                # GitHub contains development/test PEMs from the maintainer laptop.
+                # They are NEVER deployment inputs. Remove only AJ's known generated
+                # TLS artifacts from the fresh checkout, then issue a new per-deployment
+                # CA + leaf key/certificate for the hostname collected in this run.
+                certdir = source / "server" / ".runtime-cert"
+                certdir.mkdir(parents=True, exist_ok=True)
+                tls_material_dir = certdir / "tls"
+                tls_material_dir.mkdir(parents=True, exist_ok=True)
+                stale_tls_names = {
+                    "ajtrade.pem", "ajtrade-key.pem", "ajtrade.csr", "ajtrade-cert-ext.cnf",
+                    "ajtrade.srl", "aj-local-root-ca.pem", "aj-local-root-ca-key.pem",
+                }
+                # Remove only known certificate/key artifacts from the runtime-cert
+                # root and its dedicated tls/ subdirectory. This checkout is fresh;
+                # all deployment TLS files must be re-issued for the selected host.
+                tls_suffixes = {".pem", ".key", ".csr", ".srl", ".p12", ".pfx", ".cnf"}
+                removed_tls = []
+                for tls_folder in (certdir, tls_material_dir):
+                    for stale_path in tls_folder.iterdir():
+                        if stale_path.is_file() or stale_path.is_symlink():
+                            if (stale_path.name in stale_tls_names or
+                                    stale_path.suffix.lower() in tls_suffixes):
+                                stale_path.unlink()
+                                removed_tls.append(str(stale_path.relative_to(source)).replace("\\", "/"))
+                print("[TLS] Removed GitHub/template TLS artifacts before provisioning: " +
+                      (", ".join(removed_tls) if removed_tls else "none present"), flush=True)
 
-            if not (cert.is_file() and key.is_file() and windows_ca.is_file()):
-                raise RuntimeError("TLS provisioning did not produce the fresh leaf certificate, private key, and matching root CA.")
-            # The hostname-specific backend pair is already in server/.runtime-cert/tls
-            # using the exact filename contract consumed by server/index.js.
-            # No fixed-name ajtrade aliases or duplicate PEM copies are created.
-            active_key, active_cert = key, cert
-            print(f"[TLS] Active backend PEMs for {host}: {key.relative_to(source)} + {cert.relative_to(source)}", flush=True)
-            if sys.platform.startswith("linux"):
-                # Do not trust the generator's success message alone. Verify the
-                                                                                  
-                ca_bundle = Path("/etc/ssl/certs/ca-certificates.crt")
-                if not ca_bundle.is_file():
-                    raise RuntimeError("Linux CA bundle is missing after certificate installation; HTTPS trust cannot be verified.")
-                verify_tls = subprocess.run(
-                    [shutil.which("openssl") or "openssl", "verify", "-CAfile", str(ca_bundle), str(active_cert)],
-                    text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
-                )
-                if verify_tls.stdout:
-                    print("[TLS] " + verify_tls.stdout.strip(), flush=True)
-                if verify_tls.returncode != 0:
-                    raise RuntimeError("The newly generated AJ certificate is NOT trusted by the Linux system CA bundle. update-ca-certificates did not install the matching new root CA.")
-                print("[TLS] PASS: newly generated hostname certificate chains to the Linux system trust store.", flush=True)
-            if local_network.get("ingress_mode") == "https-443-direct":
-                _configure_linux_direct_proxy_route(source, local_network)
-                                                                                 
-            # separate explicit Windows certificate installation action.
-            print("\\nInstalling locked npm application dependencies...", flush=True)
-            npm_ci = subprocess.run(["npm", "ci", "--legacy-peer-deps"], cwd=str(source),
-                                    text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            if npm_ci.stdout:
-                print(npm_ci.stdout, end="" if npm_ci.stdout.endswith("\\n") else "\\n", flush=True)
-            if npm_ci.returncode:
-                npm_error = npm_ci.stdout or ""
-                compiler_missing = any(not shutil.which(tool) for tool in ("make", "gcc", "g++"))
-                native_compile_failure = bool(re.search(
-                    r"node-gyp|gyp ERR!|make: \\*\\*\\*|make not found|g\\+\\+ not found|C\\+\\+ compiler",
-                    npm_error, re.I
-                ))
-                if compiler_missing and native_compile_failure:
-                    print(
-                        "[ACTION] npm reports a native dependency needs source compilation. "
-                        "Installing only build-essential (not a general OS upgrade), then retrying npm ci.",
-                        flush=True
+                                                                                     
+                                                                                     
+                # Windows PowerShell/UAC from WSL. Declining means HTTPS cannot be
+                # represented as trusted, so stop before building or starting services.
+                if sys.platform.startswith("linux"):
+                    print("\n[TLS] A NEW AJ AlgoHomes root certificate will be generated for this deployment.", flush=True)
+                    print("[TLS] Install it in this Linux server's system trust store (/usr/local/share/ca-certificates)?", flush=True)
+                    print("[TLS] This enables Linux applications and browsers using the Linux trust store to validate the selected HTTPS hostname.", flush=True)
+                    trust_choice = input("[TLS] Install the newly generated SSL root certificate now? [Y/n]: ").strip().lower()
+                    if trust_choice not in ("", "y", "yes"):
+                        raise RuntimeError("Linux SSL root-certificate installation was declined. Deployment stopped before application build/startup.")
+                                                                                      
+                    # installing this deployment's newly generated root. Do not touch
+                    # any unrelated certificates or Windows trust stores.
+                    old_aj_ca = Path("/usr/local/share/ca-certificates/aj-algohomes-local-root-ca.crt")
+                    run(["sudo", "rm", "-f", str(old_aj_ca)])
+                    run(["sudo", "update-ca-certificates", "--fresh"])
+                    print("[TLS] Previous AJ-managed Linux root CA removed; system trust links refreshed.", flush=True)
+
+                print(f"TLS key/certificate and matching CA validation: generating a FRESH {tls_mode} HTTPS certificate for {host}...", flush=True)
+                run([str(uv_python), str(tls_generator), "--host", str(host), "--root", str(source),
+                     "--mode", tls_mode], cwd=source)
+
+                if not (cert.is_file() and key.is_file() and windows_ca.is_file()):
+                    raise RuntimeError("TLS provisioning did not produce the fresh leaf certificate, private key, and matching root CA.")
+                # The hostname-specific backend pair is already in server/.runtime-cert/tls
+                # using the exact filename contract consumed by server/index.js.
+                # No fixed-name ajtrade aliases or duplicate PEM copies are created.
+                active_key, active_cert = key, cert
+                print(f"[TLS] Active backend PEMs for {host}: {key.relative_to(source)} + {cert.relative_to(source)}", flush=True)
+                if sys.platform.startswith("linux"):
+                    # Do not trust the generator's success message alone. Verify the
+                                                                                      
+                    ca_bundle = Path("/etc/ssl/certs/ca-certificates.crt")
+                    if not ca_bundle.is_file():
+                        raise RuntimeError("Linux CA bundle is missing after certificate installation; HTTPS trust cannot be verified.")
+                    verify_tls = subprocess.run(
+                        [shutil.which("openssl") or "openssl", "verify", "-CAfile", str(ca_bundle), str(active_cert)],
+                        text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
                     )
-                    sudo = shutil.which("sudo")
-                    if not sudo:
-                        raise RuntimeError("Native npm dependency needs a compiler toolchain, but sudo is unavailable.")
-                    run([sudo, "apt-get", "update"])
-                    run([sudo, "apt-get", "install", "-y", "--no-upgrade", "build-essential"])
-                    npm_ci = subprocess.run(["npm", "ci", "--legacy-peer-deps"], cwd=str(source),
-                                            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-                    if npm_ci.stdout:
-                        print(npm_ci.stdout, end="" if npm_ci.stdout.endswith("\\n") else "\\n", flush=True)
+                    if verify_tls.stdout:
+                        print("[TLS] " + verify_tls.stdout.strip(), flush=True)
+                    if verify_tls.returncode != 0:
+                        raise RuntimeError("The newly generated AJ certificate is NOT trusted by the Linux system CA bundle. update-ca-certificates did not install the matching new root CA.")
+                    print("[TLS] PASS: newly generated hostname certificate chains to the Linux system trust store.", flush=True)
+                if local_network.get("ingress_mode") == "https-443-direct":
+                    _configure_linux_direct_proxy_route(source, local_network)
+                                                                                     
+                # separate explicit Windows certificate installation action.
+                print("\\nInstalling locked npm application dependencies...", flush=True)
+                npm_ci = subprocess.run(["npm", "ci", "--legacy-peer-deps"], cwd=str(source),
+                                        text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                if npm_ci.stdout:
+                    print(npm_ci.stdout, end="" if npm_ci.stdout.endswith("\\n") else "\\n", flush=True)
                 if npm_ci.returncode:
+                    npm_error = npm_ci.stdout or ""
+                    compiler_missing = any(not shutil.which(tool) for tool in ("make", "gcc", "g++"))
+                    native_compile_failure = bool(re.search(
+                        r"node-gyp|gyp ERR!|make: \\*\\*\\*|make not found|g\\+\\+ not found|C\\+\\+ compiler",
+                        npm_error, re.I
+                    ))
+                    if compiler_missing and native_compile_failure:
+                        print(
+                            "[ACTION] npm reports a native dependency needs source compilation. "
+                            "Installing only build-essential (not a general OS upgrade), then retrying npm ci.",
+                            flush=True
+                        )
+                        sudo = shutil.which("sudo")
+                        if not sudo:
+                            raise RuntimeError("Native npm dependency needs a compiler toolchain, but sudo is unavailable.")
+                        run([sudo, "apt-get", "update"])
+                        run([sudo, "apt-get", "install", "-y", "--no-upgrade", "build-essential"])
+                        npm_ci = subprocess.run(["npm", "ci", "--legacy-peer-deps"], cwd=str(source),
+                                                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                        if npm_ci.stdout:
+                            print(npm_ci.stdout, end="" if npm_ci.stdout.endswith("\\n") else "\\n", flush=True)
+                    if npm_ci.returncode:
+                        raise RuntimeError(
+                            f"npm application dependency installation failed (exit {npm_ci.returncode}). "
+                            "The installer did not upgrade the OS. Review the npm error above; the workspace is retained."
+                        )
+                run(["npm", "run", "build"], cwd=source)
+
+            if not (source / "dist" / "index.html").is_file():
+                raise RuntimeError("Build failed: dist/index.html missing.")
+            local_tls_dir = source / "server" / ".runtime-cert" / "tls"
+            expected_local_key = local_tls_dir / tls_name_report["key_file"]
+            expected_local_cert = local_tls_dir / tls_name_report["certificate_file"]
+            if not (expected_local_key.is_file() and expected_local_cert.is_file()):
+                raise RuntimeError(
+                    "Application build did not produce the hostname-specific local TLS pair. "
+                    f"Expected: {expected_local_key.name} and {expected_local_cert.name}. "
+                    "Check server/utils/generate-local-tls.mjs and the build log."
+                )
+            try:
+                if os.name != "nt":
+                    os.chmod(expected_local_key, 0o600)
+                    os.chmod(expected_local_cert, 0o644)
+            except OSError:
+                pass
+            print(f"[LOCAL TLS] VERIFIED: {expected_local_key.relative_to(source)}", flush=True)
+            print(f"[LOCAL TLS] VERIFIED: {expected_local_cert.relative_to(source)}", flush=True)
+            if os.name == "nt" and local_network.get("local_only"):
+                _trust_windows_local_ca(source, local_network)
+            if os.name == "nt" and local_network.get("ingress_mode") == "https-443-direct":
+                windows_route_report = _configure_windows_direct_proxy_route(source, local_network, tls_name_report)
+                if windows_route_report:
+                    source_config_report.setdefault("patched_files", []).append(windows_route_report)
+            copy_support(source)
+            receipt = {
+                "kit_version": KIT_VERSION,
+                "repository": repo, "branch": BRANCH, "source_commit": source_commit,
+                "source_contract": source_contract_report,
+                "installed_at": dt.datetime.now().astimezone().isoformat(),
+                "installation_directory": str(dest), "node": nodever,
+                "scripts_excluded": True, "docs_excluded": True,
+                "runtime": "node ajalgohomes.js -start production", "vite_started": False,
+                "source": "Application source downloaded from the configured repository",
+                "deployment_configuration": source_config_report,
+                "primary_admin_email": local_network.get("primary_admin_email"),
+                "first_run_required": source_config_report.get("first_run", {}).get("required", False),
+            }
+            (source / "AJ-DEPLOYMENT-INSTALL-RECEIPT.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+
+                                                                              
+            # backup/overwrite/delete choice; Windows retains its previous behavior.
+            backup_contents = []
+            if os.name == "nt":
+                # Windows old-installation handling already ran before port selection:
+                # its optional dated ZIP is retained in dest and the old tree is clear.
+                if had_existing_install:
+                    promotion_started = True
+                    print("[WINDOWS ROUTE] Previous installation cleanup was completed before deployment preparation.", flush=True)
+            elif had_existing_install:
+                if destination_action == "backup":
+                    # The old tree was already moved before port allocation. Keep
+                    # the new .venv and deployment workspace out of that archive.
+                    if not backup_dir or not backup_dir.is_dir():
+                        raise RuntimeError("The confirmed old-installation backup is missing; refusing to promote a new application.")
+                    print(f"[BACKUP] Previous installation is safely archived at: {backup_dir}", flush=True)
+                elif destination_action in ("overwrite", "delete"):
+                    # Old files were already cleared before port allocation.
+                    print(f"[{destination_action.upper()}] Confirmed old-directory cleanup was completed before port allocation.", flush=True)
+
+            # A fresh/unmanaged directory is never cleaned. Refuse only when a
+            # top-level application file would collide with unrelated user content.
+            if os.name == "nt" and not had_existing_install:
+                collisions = [dest / item.name for item in source.iterdir() if (dest / item.name).exists()]
+                if collisions:
+                    preview = ", ".join(str(path) for path in collisions[:8])
                     raise RuntimeError(
-                        f"npm application dependency installation failed (exit {npm_ci.returncode}). "
-                        "The installer did not upgrade the OS. Review the npm error above; the workspace is retained."
+                        "The selected directory contains non-AJ files that conflict with application files. "
+                        "No existing content was deleted. Choose an empty directory or move these items first: " + preview
                     )
-            run(["npm", "run", "build"], cwd=source)
 
-        if not (source / "dist" / "index.html").is_file():
-            raise RuntimeError("Build failed: dist/index.html missing.")
-        local_tls_dir = source / "server" / ".runtime-cert" / "tls"
-        expected_local_key = local_tls_dir / tls_name_report["key_file"]
-        expected_local_cert = local_tls_dir / tls_name_report["certificate_file"]
-        if not (expected_local_key.is_file() and expected_local_cert.is_file()):
-            raise RuntimeError(
-                "Application build did not produce the hostname-specific local TLS pair. "
-                f"Expected: {expected_local_key.name} and {expected_local_cert.name}. "
-                "Check server/utils/generate-local-tls.mjs and the build log."
-            )
-        try:
-            if os.name != "nt":
-                os.chmod(expected_local_key, 0o600)
-                os.chmod(expected_local_cert, 0o644)
-        except OSError:
-            pass
-        print(f"[LOCAL TLS] VERIFIED: {expected_local_key.relative_to(source)}", flush=True)
-        print(f"[LOCAL TLS] VERIFIED: {expected_local_cert.relative_to(source)}", flush=True)
-        if os.name == "nt" and local_network.get("local_only"):
-            _trust_windows_local_ca(source, local_network)
-        if os.name == "nt" and local_network.get("ingress_mode") == "https-443-direct":
-            windows_route_report = _configure_windows_direct_proxy_route(source, local_network, tls_name_report)
-            if windows_route_report:
-                source_config_report.setdefault("patched_files", []).append(windows_route_report)
-        copy_support(source)
-        receipt = {
-            "kit_version": KIT_VERSION,
-            "repository": repo, "branch": BRANCH, "source_commit": source_commit,
-            "source_contract": source_contract_report,
-            "installed_at": dt.datetime.now().astimezone().isoformat(),
-            "installation_directory": str(dest), "node": nodever,
-            "scripts_excluded": True, "docs_excluded": True,
-            "runtime": "node ajalgohomes.js -start production", "vite_started": False,
-            "source": "Application source downloaded from the configured repository",
-            "deployment_configuration": source_config_report,
-            "primary_admin_email": local_network.get("primary_admin_email"),
-            "first_run_required": source_config_report.get("first_run", {}).get("required", False),
-        }
-        (source / "AJ-DEPLOYMENT-INSTALL-RECEIPT.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+            # Promote the exported source contents into the selected directory.
+            for item in list(source.iterdir()):
+                target = dest / item.name
+                if target.exists():
+                    if target.is_dir() and not target.is_symlink():
+                        shutil.rmtree(target)
+                    else:
+                        target.unlink()
+                shutil.move(str(item), str(target))
 
-                                                                          
-        # backup/overwrite/delete choice; Windows retains its previous behavior.
-        backup_contents = []
-        if os.name == "nt":
-            # Windows old-installation handling already ran before port selection:
-            # its optional dated ZIP is retained in dest and the old tree is clear.
-            if had_existing_install:
-                promotion_started = True
-                print("[WINDOWS ROUTE] Previous installation cleanup was completed before deployment preparation.", flush=True)
-        elif had_existing_install:
-            if destination_action == "backup":
-                # The old tree was already moved before port allocation. Keep
-                # the new .venv and deployment workspace out of that archive.
-                if not backup_dir or not backup_dir.is_dir():
-                    raise RuntimeError("The confirmed old-installation backup is missing; refusing to promote a new application.")
-                print(f"[BACKUP] Previous installation is safely archived at: {backup_dir}", flush=True)
-            elif destination_action in ("overwrite", "delete"):
-                # Old files were already cleared before port allocation.
-                print(f"[{destination_action.upper()}] Confirmed old-directory cleanup was completed before port allocation.", flush=True)
+            _write_aj_install_marker(dest)
 
-        # A fresh/unmanaged directory is never cleaned. Refuse only when a
-        # top-level application file would collide with unrelated user content.
-        if os.name == "nt" and not had_existing_install:
-            collisions = [dest / item.name for item in source.iterdir() if (dest / item.name).exists()]
-            if collisions:
-                preview = ", ".join(str(path) for path in collisions[:8])
-                raise RuntimeError(
-                    "The selected directory contains non-AJ files that conflict with application files. "
-                    "No existing content was deleted. Choose an empty directory or move these items first: " + preview
-                )
+            if backup_dir:
+                preserved = preserve_user_data(backup_dir, dest)
+            else:
+                preserved = []
 
-        # Promote the exported source contents into the selected directory.
-        for item in list(source.iterdir()):
-            target = dest / item.name
-            if target.exists():
-                if target.is_dir() and not target.is_symlink():
-                    shutil.rmtree(target)
-                else:
-                    target.unlink()
-            shutil.move(str(item), str(target))
+            # The freshly cloned GitHub source is authoritative for ajalgohomes.js.
+            # Never overwrite it with a stale deployment-kit snapshot.
+            if not (dest / "ajalgohomes.js").is_file():
+                raise RuntimeError("The freshly deployed GitHub source does not contain ajalgohomes.js; refusing to substitute a bundled copy.")
+                                                                                 
+                                                                                    
+                                                                           
+            if sys.platform.startswith("linux"):
+                _configure_linux_launcher_runtime(dest / "ajalgohomes.js")
+                _configure_linux_privileged_proc_inspection(dest / "ajalgohomes.js")
+                _patch_linux_proxy_runtime(dest / "proxy-server.js")
+            elif os.name == "nt":
+                                                                                             
+                pass
+            else:
+                raise RuntimeError("Unsupported deployment platform; no platform-specific runtime changes were applied.")
 
-        _write_aj_install_marker(dest)
+            required_after = (dest / "dist" / "index.html", dest / "ajalgohomes.js", dest / "package.json", dest / "proxy-server.js", dest / "server" / "index.js")
+            missing = [str(path) for path in required_after if not path.is_file()]
+            if missing:
+                raise RuntimeError("Post-install validation failed; missing: " + ", ".join(missing))
+            installed_pkg = json.loads((dest / "package.json").read_text(encoding="utf-8"))
 
-        if backup_dir:
-            preserved = preserve_user_data(backup_dir, dest)
-        else:
-            preserved = []
-
-        # The freshly cloned GitHub source is authoritative for ajalgohomes.js.
-        # Never overwrite it with a stale deployment-kit snapshot.
-        if not (dest / "ajalgohomes.js").is_file():
-            raise RuntimeError("The freshly deployed GitHub source does not contain ajalgohomes.js; refusing to substitute a bundled copy.")
-                                                                             
-                                                                                
-                                                                       
-        if sys.platform.startswith("linux"):
-            _configure_linux_launcher_runtime(dest / "ajalgohomes.js")
-            _configure_linux_privileged_proc_inspection(dest / "ajalgohomes.js")
-            _patch_linux_proxy_runtime(dest / "proxy-server.js")
-        elif os.name == "nt":
-                                                                                         
-            pass
-        else:
-            raise RuntimeError("Unsupported deployment platform; no platform-specific runtime changes were applied.")
-
-        required_after = (dest / "dist" / "index.html", dest / "ajalgohomes.js", dest / "package.json", dest / "proxy-server.js", dest / "server" / "index.js")
-        missing = [str(path) for path in required_after if not path.is_file()]
-        if missing:
-            raise RuntimeError("Post-install validation failed; missing: " + ", ".join(missing))
-        installed_pkg = json.loads((dest / "package.json").read_text(encoding="utf-8"))
-
-        if local_network.get("ingress_mode") == "shared-existing-aj-proxy":
-            shared_proxy_manifest = configure_shared_proxy(local_network, dest)
-            activate_shared_proxy(local_network, shared_proxy_manifest)
-
-        # Install and verify the Windows end-user command before any application
-        # production startup. A CLI failure blocks startup rather than leaving an
-        # installation that cannot be managed with the documented command.
-        if os.name == "nt":
-            _install_windows_end_user_cli(dest)
-
-        # Start the production stack only after successful build, promotion and
-        # post-install validation. The helper detaches the supervisor, verifies
-        # backend + HTTPS readiness, opens first-run setup, then returns to menu.
-        runtime_launcher = dest / "ajalgohomes.js"
-        if not runtime_launcher.is_file():
-            raise RuntimeError(f"Single-file production launcher is missing after promotion: {runtime_launcher}")
-        if os.name == "nt" and local_network.get("first_run_setup_token"):
-            _configure_windows_python_browser_handoff(runtime_launcher)
-            print("[BROWSER] Windows first-run browser hand-off assigned to the deployment engine; token will be retained until setup authorization.", flush=True)
-        if sys.platform.startswith("linux"):
-            # WSL can expose Windows executables on PATH. Never prefer node.exe:
-                                                                            
-                                                                             
-            node_runtime = shutil.which("node")
-            if not node_runtime:
-                raise RuntimeError(
-                    "Native Linux Node.js was not found in WSL. Install/repair Node.js inside Ubuntu; "
-                    "a Windows node.exe is not a valid Linux runtime."
-                )
-            try:
-                node_platform = subprocess.check_output(
-                    [node_runtime, "-p", "process.platform"],
-                    text=True, stderr=subprocess.STDOUT, timeout=10
-                ).strip()
-            except (OSError, subprocess.SubprocessError) as exc:
-                raise RuntimeError(
-                    f"Native Linux Node.js could not be executed ({node_runtime}): {exc}"
-                ) from exc
-            if node_platform != "linux":
-                raise RuntimeError(
-                    f"Refusing non-Linux Node.js runtime in WSL: {node_runtime} reports "
-                    f"process.platform={node_platform!r}. Install native Linux Node.js."
-                )
-            print(f"[RUNTIME] Verified native Linux Node.js: {node_runtime} (process.platform=linux)", flush=True)
-            # WSL may append Windows directories to PATH. A child Node process can
-            # still resolve npm.cmd/cmd.exe from those entries even when its own
-                                                                                  
-            # explicitly validate the npm shim before starting production.
-            native_node_dir = str(Path(node_runtime).resolve().parent)
-            original_path_entries = os.environ.get("PATH", "").split(os.pathsep)
-            linux_path_entries = []
-            for entry in original_path_entries:
-                entry = entry.strip()
-                if not entry or "\\" in entry or re.match(r"^[A-Za-z]:", entry):
-                    continue
-                normalized = str(Path(entry).resolve()) if entry.startswith("/") else entry
-                if normalized.startswith("/mnt/") or normalized.startswith("/run/desktop/" ):
-                    continue
-                if normalized not in linux_path_entries:
-                    linux_path_entries.append(normalized)
-            # Native system paths are retained even if the inherited PATH was
-            # polluted by Windows interop or omitted standard directories.
-            for entry in (native_node_dir, "/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"):
-                if entry not in linux_path_entries:
-                    linux_path_entries.insert(0, entry)
-            linux_runtime_env = os.environ.copy()
-            linux_runtime_env["PATH"] = os.pathsep.join(linux_path_entries)
-            linux_runtime_env["npm_config_script_shell"] = "/bin/sh"
-            linux_runtime_env["NPM_CONFIG_SCRIPT_SHELL"] = "/bin/sh"
-            linux_runtime_env.pop("COMSPEC", None)
-            linux_runtime_env.pop("PATHEXT", None)
-            native_npm = shutil.which("npm", path=linux_runtime_env["PATH"])
-            if not native_npm or native_npm.lower().endswith((".cmd", ".bat", ".exe")):
-                raise RuntimeError(
-                    "Native Linux npm was not found after excluding Windows interop paths. "
-                    "Install npm inside Ubuntu (for example, with the Node.js Linux package); "
-                    "Windows npm.cmd is not supported for WSL production startup."
-                )
-            npm_check = subprocess.run(
-                [native_npm, "--version"], cwd=str(dest), env=linux_runtime_env,
-                text=True, capture_output=True, timeout=20
-            )
-            if npm_check.returncode != 0:
-                raise RuntimeError(
-                    f"Native Linux npm could not be executed ({native_npm}): "
-                    f"{(npm_check.stdout or '') + (npm_check.stderr or '')}".strip()
-                )
-            print(f"[RUNTIME] Verified native Linux npm: {native_npm} (npm {npm_check.stdout.strip()})", flush=True)
-            print("[RUNTIME] Windows interop paths removed from production child PATH; npm scripts use /bin/sh.", flush=True)
-            # Provision a separate capability-limited Node copy only when this
-            # deployment starts its own proxy. A validated shared AJ proxy owns
-            # ingress already and must not trigger an unnecessary capability setup.
             if local_network.get("ingress_mode") == "shared-existing-aj-proxy":
-                print("[HTTPS 443] Existing validated shared AJ proxy selected; no separate privileged proxy runtime is needed.", flush=True)
+                shared_proxy_manifest = configure_shared_proxy(local_network, dest)
+                activate_shared_proxy(local_network, shared_proxy_manifest)
+
+            # Install and verify the Windows end-user command before any application
+            # production startup. A CLI failure blocks startup rather than leaving an
+            # installation that cannot be managed with the documented command.
+            if os.name == "nt":
+                _install_windows_end_user_cli(dest)
+
+            # Start the production stack only after successful build, promotion and
+            # post-install validation. The helper detaches the supervisor, verifies
+            # backend + HTTPS readiness, opens first-run setup, then returns to menu.
+            runtime_launcher = dest / "ajalgohomes.js"
+            if not runtime_launcher.is_file():
+                raise RuntimeError(f"Single-file production launcher is missing after promotion: {runtime_launcher}")
+            if os.name == "nt" and local_network.get("first_run_setup_token"):
+                _configure_windows_python_browser_handoff(runtime_launcher)
+                print("[BROWSER] Windows first-run browser hand-off assigned to the deployment engine; token will be retained until setup authorization.", flush=True)
+            if sys.platform.startswith("linux"):
+                # WSL can expose Windows executables on PATH. Never prefer node.exe:
+                                                                                
+                                                                                 
+                node_runtime = shutil.which("node")
+                if not node_runtime:
+                    raise RuntimeError(
+                        "Native Linux Node.js was not found in WSL. Install/repair Node.js inside Ubuntu; "
+                        "a Windows node.exe is not a valid Linux runtime."
+                    )
+                try:
+                    node_platform = subprocess.check_output(
+                        [node_runtime, "-p", "process.platform"],
+                        text=True, stderr=subprocess.STDOUT, timeout=10
+                    ).strip()
+                except (OSError, subprocess.SubprocessError) as exc:
+                    raise RuntimeError(
+                        f"Native Linux Node.js could not be executed ({node_runtime}): {exc}"
+                    ) from exc
+                if node_platform != "linux":
+                    raise RuntimeError(
+                        f"Refusing non-Linux Node.js runtime in WSL: {node_runtime} reports "
+                        f"process.platform={node_platform!r}. Install native Linux Node.js."
+                    )
+                print(f"[RUNTIME] Verified native Linux Node.js: {node_runtime} (process.platform=linux)", flush=True)
+                # WSL may append Windows directories to PATH. A child Node process can
+                # still resolve npm.cmd/cmd.exe from those entries even when its own
+                                                                                      
+                # explicitly validate the npm shim before starting production.
+                native_node_dir = str(Path(node_runtime).resolve().parent)
+                original_path_entries = os.environ.get("PATH", "").split(os.pathsep)
+                linux_path_entries = []
+                for entry in original_path_entries:
+                    entry = entry.strip()
+                    if not entry or "\\" in entry or re.match(r"^[A-Za-z]:", entry):
+                        continue
+                    normalized = str(Path(entry).resolve()) if entry.startswith("/") else entry
+                    if normalized.startswith("/mnt/") or normalized.startswith("/run/desktop/" ):
+                        continue
+                    if normalized not in linux_path_entries:
+                        linux_path_entries.append(normalized)
+                # Native system paths are retained even if the inherited PATH was
+                # polluted by Windows interop or omitted standard directories.
+                for entry in (native_node_dir, "/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"):
+                    if entry not in linux_path_entries:
+                        linux_path_entries.insert(0, entry)
+                linux_runtime_env = os.environ.copy()
+                linux_runtime_env["PATH"] = os.pathsep.join(linux_path_entries)
+                linux_runtime_env["npm_config_script_shell"] = "/bin/sh"
+                linux_runtime_env["NPM_CONFIG_SCRIPT_SHELL"] = "/bin/sh"
+                linux_runtime_env.pop("COMSPEC", None)
+                linux_runtime_env.pop("PATHEXT", None)
+                native_npm = shutil.which("npm", path=linux_runtime_env["PATH"])
+                if not native_npm or native_npm.lower().endswith((".cmd", ".bat", ".exe")):
+                    raise RuntimeError(
+                        "Native Linux npm was not found after excluding Windows interop paths. "
+                        "Install npm inside Ubuntu (for example, with the Node.js Linux package); "
+                        "Windows npm.cmd is not supported for WSL production startup."
+                    )
+                npm_check = subprocess.run(
+                    [native_npm, "--version"], cwd=str(dest), env=linux_runtime_env,
+                    text=True, capture_output=True, timeout=20
+                )
+                if npm_check.returncode != 0:
+                    raise RuntimeError(
+                        f"Native Linux npm could not be executed ({native_npm}): "
+                        f"{(npm_check.stdout or '') + (npm_check.stderr or '')}".strip()
+                    )
+                print(f"[RUNTIME] Verified native Linux npm: {native_npm} (npm {npm_check.stdout.strip()})", flush=True)
+                print("[RUNTIME] Windows interop paths removed from production child PATH; npm scripts use /bin/sh.", flush=True)
+                # Provision a separate capability-limited Node copy only when this
+                # deployment starts its own proxy. A validated shared AJ proxy owns
+                # ingress already and must not trigger an unnecessary capability setup.
+                if local_network.get("ingress_mode") == "shared-existing-aj-proxy":
+                    print("[HTTPS 443] Existing validated shared AJ proxy selected; no separate privileged proxy runtime is needed.", flush=True)
+                else:
+                    linux_runtime_env["AJ_HTTPS_PROXY_NODE"] = _prepare_linux_https_proxy_runtime(node_runtime)
             else:
-                linux_runtime_env["AJ_HTTPS_PROXY_NODE"] = _prepare_linux_https_proxy_runtime(node_runtime)
-        else:
-            node_runtime = shutil.which("node.exe") or shutil.which("node")
-            linux_runtime_env = None
-            if not node_runtime:
-                raise RuntimeError("Node.js is required to run ajalgohomes.js.")
-        print("\n====================================================", flush=True)
-        print("AJ ALGOHOMES — PRODUCTION SERVICE STARTUP", flush=True)
-        print("====================================================", flush=True)
-        print("Application directory :", dest, flush=True)
-        print("Start command          : node ajalgohomes.js -start production", flush=True)
-        print("Launcher               : node ajalgohomes.js -start production (single cross-platform file)", flush=True)
-        print("Backend/API port       :", local_network.get("backend_port"), flush=True)
-        print("Frontend port          :", local_network.get("frontend_port"), "(built assets; Vite dev server is not started)", flush=True)
-        print("HTTPS ingress          :", local_network.get("origin"), flush=True)
-        print("Ingress mode           :", local_network.get("ingress_mode"), flush=True)
-        print("The consolidated ajalgohomes.js launcher starts production, verifies backend + HTTPS readiness,")
-        print("opens the first-run SuperAdmin setup page, prints the first-time setup checklist,")
-        print("and returns to this deployment menu without Ctrl+C. Services continue in the background.", flush=True)
-        print("====================================================", flush=True)
-        network_config_path = work_root / "deployment-network.json"
-        runtime_args = [str(node_runtime), str(dest / "ajalgohomes.js"), "-start", "production"]
-        browser_receipt = dest / "server" / ".runtime-cert" / "browser-launch.json"
-        try:
-            browser_receipt.unlink(missing_ok=True)
-        except OSError as receipt_error:
-            print(f"[BROWSER WARNING] Could not clear the previous browser receipt: {receipt_error}", flush=True)
-        if local_network.get("ingress_mode") == "shared-existing-aj-proxy":
-            runtime_args.append("--shared-proxy")
-        if local_network.get("local_test_fallback"):
-            runtime_args.append("--local-test-fallback")
-        if local_network.get("first_run_setup_token"):
-            launch_token_file = dest / "server" / ".runtime-cert" / "first-run-launch-token.txt"
-            launch_token_file.parent.mkdir(parents=True, exist_ok=True)
-            launch_token_file.write_text(str(local_network["first_run_setup_token"]), encoding="utf-8")
-            try: os.chmod(launch_token_file, 0o600)
-            except OSError: pass
-            runtime_args.extend(["--first-run-token-file", str(launch_token_file)])
-            local_network["first_run_setup_token"] = None
-        if network_config_path.is_file():
+                node_runtime = shutil.which("node.exe") or shutil.which("node")
+                linux_runtime_env = None
+                if not node_runtime:
+                    raise RuntimeError("Node.js is required to run ajalgohomes.js.")
+            print("\n====================================================", flush=True)
+            print("AJ ALGOHOMES — PRODUCTION SERVICE STARTUP", flush=True)
+            print("====================================================", flush=True)
+            print("Application directory :", dest, flush=True)
+            print("Start command          : node ajalgohomes.js -start production", flush=True)
+            print("Launcher               : node ajalgohomes.js -start production (single cross-platform file)", flush=True)
+            print("Backend/API port       :", local_network.get("backend_port"), flush=True)
+            print("Frontend port          :", local_network.get("frontend_port"), "(built assets; Vite dev server is not started)", flush=True)
+            print("HTTPS ingress          :", local_network.get("origin"), flush=True)
+            print("Ingress mode           :", local_network.get("ingress_mode"), flush=True)
+            print("The consolidated ajalgohomes.js launcher starts production, verifies backend + HTTPS readiness,")
+            print("opens the first-run SuperAdmin setup page, prints the first-time setup checklist,")
+            print("and returns to this deployment menu without Ctrl+C. Services continue in the background.", flush=True)
+            print("====================================================", flush=True)
+            network_config_path = work_root / "deployment-network.json"
+            runtime_args = [str(node_runtime), str(dest / "ajalgohomes.js"), "-start", "production"]
+            browser_receipt = dest / "server" / ".runtime-cert" / "browser-launch.json"
             try:
-                network_config = json.loads(network_config_path.read_text(encoding="utf-8-sig"))
-                selected_origin = network_config.get("origin")
-                if selected_origin:
-                    runtime_args.extend(["--origin", str(selected_origin)])
-                for key, flag in (("backend_port", "--backend-port"), ("https_port", "--https-port"), ("frontend_port", "--frontend-port")):
-                    if network_config.get(key): runtime_args.extend([flag, str(network_config[key])])
-            except (OSError, json.JSONDecodeError) as config_error:
-                raise RuntimeError(f"The selected local proxy URL configuration could not be read: {config_error}") from config_error
-        runtime_result = run(runtime_args, cwd=dest, capture=False, check=False, show_command=False,
-                             env=linux_runtime_env if sys.platform.startswith("linux") else None)
-        if runtime_result.returncode == 130:
-            print("AJ AlgoHomes production services were stopped by the operator.", flush=True)
-            return
-        if runtime_result.returncode != 0:
-            raise RuntimeError(
-                "Production service startup/readiness check failed. "
-                "Inspect the .logs\\backend.log file inside the selected installation directory."
-            )
-        runtime_url = str(local_network.get("origin") or "").strip()
-        if not runtime_url:
-            raise RuntimeError("The selected application URL is missing from the deployment configuration.")
+                browser_receipt.unlink(missing_ok=True)
+            except OSError as receipt_error:
+                print(f"[BROWSER WARNING] Could not clear the previous browser receipt: {receipt_error}", flush=True)
+            if local_network.get("ingress_mode") == "shared-existing-aj-proxy":
+                runtime_args.append("--shared-proxy")
+            if local_network.get("local_test_fallback"):
+                runtime_args.append("--local-test-fallback")
+            if local_network.get("first_run_setup_token"):
+                launch_token_file = dest / "server" / ".runtime-cert" / "first-run-launch-token.txt"
+                launch_token_file.parent.mkdir(parents=True, exist_ok=True)
+                launch_token_file.write_text(str(local_network["first_run_setup_token"]), encoding="utf-8")
+                try: os.chmod(launch_token_file, 0o600)
+                except OSError: pass
+                runtime_args.extend(["--first-run-token-file", str(launch_token_file)])
+                local_network["first_run_setup_token"] = None
+            if network_config_path.is_file():
+                try:
+                    network_config = json.loads(network_config_path.read_text(encoding="utf-8-sig"))
+                    selected_origin = network_config.get("origin")
+                    if selected_origin:
+                        runtime_args.extend(["--origin", str(selected_origin)])
+                    for key, flag in (("backend_port", "--backend-port"), ("https_port", "--https-port"), ("frontend_port", "--frontend-port")):
+                        if network_config.get(key): runtime_args.extend([flag, str(network_config[key])])
+                except (OSError, json.JSONDecodeError) as config_error:
+                    raise RuntimeError(f"The selected local proxy URL configuration could not be read: {config_error}") from config_error
+            runtime_result = run(runtime_args, cwd=dest, capture=False, check=False, show_command=False,
+                                 env=linux_runtime_env if sys.platform.startswith("linux") else None)
+            if runtime_result.returncode == 130:
+                print("AJ AlgoHomes production services were stopped by the operator.", flush=True)
+                return
+            if runtime_result.returncode != 0:
+                raise RuntimeError(
+                    "Production service startup/readiness check failed. "
+                    "Inspect the .logs\\backend.log file inside the selected installation directory."
+                )
+            runtime_url = str(local_network.get("origin") or "").strip()
+            if not runtime_url:
+                raise RuntimeError("The selected application URL is missing from the deployment configuration.")
 
-        # The AJ-server launcher normally opens the browser after HTTPS readiness.
-        # If it reused an already-running service, or its browser hand-off failed,
-        # the deployment engine performs one explicit fallback after readiness.
-        browser_state = {}
-        try:
-            if browser_receipt.is_file():
-                browser_state = json.loads(browser_receipt.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as receipt_error:
-            print(f"[BROWSER WARNING] Browser receipt could not be read: {receipt_error}", flush=True)
-        fallback_url, first_run_pending = _first_run_browser_url(runtime_url, dest)
-        # On Windows, the Python deployment engine is the sole browser launcher
-        # for a pending first-run setup. Do not trust the Node launch receipt,
-        # because it may describe the plain origin rather than the token URL.
-        must_open_first_run = os.name == "nt" and first_run_pending
-        if browser_state.get("opened") is True and not must_open_first_run:
-            print(f"[PASS] Website opened in browser: {browser_state.get('url') or runtime_url}", flush=True)
-        else:
-            if _open_deployed_website(fallback_url):
-                print(f"[PASS] Browser opened by deployment engine: {fallback_url}", flush=True)
-                if first_run_pending:
-                    print("[INFO] First-time SuperAdmin setup URL opened with its one-time token. Complete the account creation in this browser tab.", flush=True)
+            # The AJ-server launcher normally opens the browser after HTTPS readiness.
+            # If it reused an already-running service, or its browser hand-off failed,
+            # the deployment engine performs one explicit fallback after readiness.
+            browser_state = {}
+            try:
+                if browser_receipt.is_file():
+                    browser_state = json.loads(browser_receipt.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as receipt_error:
+                print(f"[BROWSER WARNING] Browser receipt could not be read: {receipt_error}", flush=True)
+            fallback_url, first_run_pending = _first_run_browser_url(runtime_url, dest)
+            # On Windows, the Python deployment engine is the sole browser launcher
+            # for a pending first-run setup. Do not trust the Node launch receipt,
+            # because it may describe the plain origin rather than the token URL.
+            must_open_first_run = os.name == "nt" and first_run_pending
+            if browser_state.get("opened") is True and not must_open_first_run:
+                print(f"[PASS] Website opened in browser: {browser_state.get('url') or runtime_url}", flush=True)
             else:
-                print("[NOTICE] Automatic browser launch was unavailable.", flush=True)
-                print(f"Open this URL manually: {fallback_url}", flush=True)
-                if first_run_pending:
-                    print("[NOTICE] This is the tokenized first-time SuperAdmin setup URL; keep it private.", flush=True)
+                if _open_deployed_website(fallback_url):
+                    print(f"[PASS] Browser opened by deployment engine: {fallback_url}", flush=True)
+                    if first_run_pending:
+                        print("[INFO] First-time SuperAdmin setup URL opened with its one-time token. Complete the account creation in this browser tab.", flush=True)
+                else:
+                    print("[NOTICE] Automatic browser launch was unavailable.", flush=True)
+                    print(f"Open this URL manually: {fallback_url}", flush=True)
+                    if first_run_pending:
+                        print("[NOTICE] This is the tokenized first-time SuperAdmin setup URL; keep it private.", flush=True)
 
-        # Post-deployment cleanup: archive known legacy shared-proxy backup
-        # sidecars so the live proxy directory contains only active files.
-        if local_network.get("ingress_mode") == "shared-existing-aj-proxy":
-            proxy_root_for_cleanup = Path(str(local_network.get("shared_proxy_root") or "")).resolve()
-            archived_sidecars = archive_loose_shared_proxy_backups(proxy_root_for_cleanup)
-            if archived_sidecars:
-                print(f"[CLEANUP] Archived {len(archived_sidecars)} legacy AJ proxy backup sidecar(s) under {proxy_root_for_cleanup / '.ajalgohomes-backups' / 'shared-proxy'}.", flush=True)
-        # Workspace remains nested in the selected directory, even during cleanup.
-        if not _remove_tree_with_retry(work_root):
-            print(f"\nWARNING: application is installed and validated, but this temporary workspace is still locked: {work_root}")
-            print("Close Git, PowerShell, Explorer preview, or antivirus activity using this folder.")
-            choice = input("Press R to retry cleanup, or C to keep the successful installation and clean it later: ").strip().lower()
-            while choice == "r" and not _remove_tree_with_retry(work_root):
-                choice = input("Still locked. Press R to retry or C to keep the successful installation: ").strip().lower()
-            if choice != "c" and work_root.exists():
-                print(f"Temporary workspace retained inside the selected directory: {work_root}")
+            # Post-deployment cleanup: archive known legacy shared-proxy backup
+            # sidecars so the live proxy directory contains only active files.
+            if local_network.get("ingress_mode") == "shared-existing-aj-proxy":
+                proxy_root_for_cleanup = Path(str(local_network.get("shared_proxy_root") or "")).resolve()
+                archived_sidecars = archive_loose_shared_proxy_backups(proxy_root_for_cleanup)
+                if archived_sidecars:
+                    print(f"[CLEANUP] Archived {len(archived_sidecars)} legacy AJ proxy backup sidecar(s) under {proxy_root_for_cleanup / '.ajalgohomes-backups' / 'shared-proxy'}.", flush=True)
+            # Workspace remains nested in the selected directory, even during cleanup.
+            if not _remove_tree_with_retry(work_root):
+                print(f"\nWARNING: application is installed and validated, but this temporary workspace is still locked: {work_root}")
+                print("Close Git, PowerShell, Explorer preview, or antivirus activity using this folder.")
+                choice = input("Press R to retry cleanup, or C to keep the successful installation and clean it later: ").strip().lower()
+                while choice == "r" and not _remove_tree_with_retry(work_root):
+                    choice = input("Still locked. Press R to retry or C to keep the successful installation: ").strip().lower()
+                if choice != "c" and work_root.exists():
+                    print(f"Temporary workspace retained inside the selected directory: {work_root}")
 
-        # Append deployment completion summary to the same consolidated log.
-        # Do not create separate runtime/deployment report or readiness files.
-        consolidated_log = dest / ".logs" / "backend.log"
-        consolidated_log.parent.mkdir(parents=True, exist_ok=True)
-        with consolidated_log.open("a", encoding="utf-8", newline="\n") as log:
-            log.write(
-                "\\n" + "=" * 60 + "\\n"
-                "AJ INSTITUTIONAL DEPLOYMENT FINAL REPORT\\n"
-                "Status: SUCCESS\\n"
-                f"Application URL: {runtime_url}\\n"
-                f"Installation: {dest}\\n"
-                f"Deployment support: {dest / 'deployment-kit'}\\n"
-                f"Python environment: {dest / '.venv'} (deployment helper)\\n"
-                f"Node runtime: system Node.js {nodever} (not virtualized)\\n"
-                f"HTTPS port: {local_network.get('https_port')}\\n"
-                f"Frontend port: {local_network.get('frontend_port')}\\n"
-                f"Backend port: {local_network.get('backend_port')}\\n"
-                "Production services: HEALTH-CHECKED\\n"
-                "Vite development server: NOT STARTED\\n"
-                f"Consolidated log: {consolidated_log}\\n"
-                + "=" * 60 + "\\n"
+            # Append deployment completion summary to the same consolidated log.
+            # Do not create separate runtime/deployment report or readiness files.
+            consolidated_log = dest / ".logs" / "backend.log"
+            consolidated_log.parent.mkdir(parents=True, exist_ok=True)
+            with consolidated_log.open("a", encoding="utf-8", newline="\n") as log:
+                log.write(
+                    "\\n" + "=" * 60 + "\\n"
+                    "AJ INSTITUTIONAL DEPLOYMENT FINAL REPORT\\n"
+                    "Status: SUCCESS\\n"
+                    f"Application URL: {runtime_url}\\n"
+                    f"Installation: {dest}\\n"
+                    f"Deployment support: {dest / 'deployment-kit'}\\n"
+                    f"Python environment: {dest / '.venv'} (deployment helper)\\n"
+                    f"Node runtime: system Node.js {nodever} (not virtualized)\\n"
+                    f"HTTPS port: {local_network.get('https_port')}\\n"
+                    f"Frontend port: {local_network.get('frontend_port')}\\n"
+                    f"Backend port: {local_network.get('backend_port')}\\n"
+                    "Production services: HEALTH-CHECKED\\n"
+                    "Vite development server: NOT STARTED\\n"
+                    f"Consolidated log: {consolidated_log}\\n"
+                    + "=" * 60 + "\\n"
+                )
+            _cleanup_windows_bootstrap_caches()
+            print(
+                f"\nINSTALLATION COMPLETE\nApplication: {runtime_url}\nInstall location: {dest}\n"
+                "Application build: complete | HTTPS services: ready\n"
+                "Complete the one-time SuperAdmin setup: create and confirm the password, then configure at least one broker API.\n"
+                f"Production services continue in the background. Stop this app backend with: node ajalgohomes -stop\n"
+                "The deployment menu is ready for another operation."
             )
-        _cleanup_windows_bootstrap_caches()
-        print(
-            f"\nINSTALLATION COMPLETE\nApplication: {runtime_url}\nInstall location: {dest}\n"
-            "Application build: complete | HTTPS services: ready\n"
-            "Complete the one-time SuperAdmin setup: create and confirm the password, then configure at least one broker API.\n"
-            f"Production services continue in the background. Stop this app backend with: node ajalgohomes -stop\n"
-            "The deployment menu is ready for another operation."
-        )
-        post_deployment_diagnostics(dest)
+            post_deployment_diagnostics(dest)
     except Exception:
         if shared_proxy_manifest:
             if shared_proxy_manifest.get("restartAttempted"):

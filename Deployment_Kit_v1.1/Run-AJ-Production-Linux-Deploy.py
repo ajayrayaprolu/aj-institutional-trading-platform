@@ -143,7 +143,15 @@ BRANCH = "main"
 DEFAULT_LINUX = Path("/usr/AjAlgoHomes")
 # The current production lifecycle is consolidated in ajalgohomes.js.
 # start-production.js remains an optional legacy entry point.
-REQUIRED = ("package.json", "package-lock.json", "ajalgohomes.js", "proxy-server.js", "server/index.js")
+REQUIRED = (
+    "package.json",
+    "package-lock.json",
+    "ajalgohomes.js",
+    "proxy-server.js",
+    "server/index.js",
+    "src/services/AIProviders/credentials/credentialManager.ts",
+    "src/services/AIProviders/credentials/credentialTypes.ts",
+)
 KIT_ROOT = Path(__file__).resolve().parent
 KIT_SUPPORT_ROOT = None
 _SUPPORT_TEMP_ROOT = None
@@ -3709,26 +3717,54 @@ def prepare_application_env(source: Path, network: dict) -> dict:
 
 
 def _source_code_inventory(source: Path) -> list[tuple[Path, str]]:
-    """Read candidate source files once; application source filenames are not part of the contract."""
-    excluded = {".git", "node_modules", "dist", "build", "coverage", ".venv", "__pycache__"}
+    """Read application source while excluding deployment workspaces and generated files."""
+    source = Path(source).expanduser().resolve()
+
+    excluded = {
+        ".git",
+        "node_modules",
+        "dist",
+        "build",
+        "coverage",
+        ".venv",
+        "__pycache__",
+    }
+
+    # Retained deployment workspaces contain duplicate copies of the application:
+    # checkout/ and source/. They must never be treated as installed application code.
+    excluded_workspace_prefixes = (
+        ".ajalgohomes-deploy-work-",
+    )
+
     suffixes = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}
     inventory = []
+
     for candidate in source.rglob("*"):
         if not candidate.is_file() or candidate.suffix.lower() not in suffixes:
             continue
+
         try:
             relative_parts = candidate.relative_to(source).parts
-            if any(part.lower() in excluded for part in relative_parts):
+            lowered_parts = tuple(part.lower() for part in relative_parts)
+
+            if any(
+                part in excluded
+                or part.startswith(excluded_workspace_prefixes)
+                for part in lowered_parts
+            ):
                 continue
+
             if candidate.stat().st_size > 3 * 1024 * 1024:
                 continue
+
             content = candidate.read_text(encoding="utf-8-sig")
-        except (OSError, UnicodeError):
+
+        except (OSError, UnicodeError, ValueError):
             continue
+
         inventory.append((candidate, content))
+
     return inventory
-
-
 def _discover_source_contract_files(source: Path) -> dict[str, tuple[Path, str]]:
     """Resolve backend and UI roles from behavior markers, never from component filenames."""
     inventory = _source_code_inventory(source)
