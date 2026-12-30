@@ -4372,14 +4372,195 @@ def _discover_source_contract_files(source: Path) -> dict[str, tuple[Path, str]]
         and "readFirstRunBootstrap" in t and "validFirstRunToken" in t
         and ("router.post(\"/register-request\"" in t or "router.post('/register-request'" in t))
     )
-    login = choose(
-        "login and first-run setup UI",
-        lambda t: (("register-first" in t and "registrationRequired" in t
-                    and "authRequest" in t and "authRequest(" in t)
-                   or ("/api/auth/register-first" in t and "setupToken" in t
-                       and "configuredEmail" in t and "readOnly" in t)),
-        {auth[0]},
+    # Discover the login UI through the actual frontend entry-point import
+    # graph. Do not reject an unused/legacy component merely because it
+    # contains similar authentication markers.
+    login_candidates = [
+        (path, content) for path, content in inventory
+        if path != auth[0] and (
+            (
+                "register-first" in content
+                and "registrationRequired" in content
+                and "authRequest(" in content
+            )
+            or (
+                "/api/auth/register-first" in content
+                and "setupToken" in content
+                and "configuredEmail" in content
+                and "readOnly" in content
+            )
+        )
+    ]
+
+    def resolve_frontend_module(importer: Path, specifier: str) -> Path | None:
+        """Resolve a frontend import without assuming a component filename."""
+        specifier = specifier.strip()
+        if specifier.startswith("@/"):
+            base = source / specifier[2:]
+        elif specifier.startswith("."):
+            base = importer.parent / specifier
+        else:
+            return None
+
+        base = base.resolve()
+        possibilities = [base]
+        if not base.suffix:
+            possibilities.extend(
+                base.with_suffix(ext)
+                for ext in (".tsx", ".ts", ".jsx", ".js", ".mjs", ".cjs")
+            )
+            possibilities.extend(
+                base / ("index" + ext)
+                for ext in (".tsx", ".ts", ".jsx", ".js", ".mjs", ".cjs")
+            )
+
+        for candidate in possibilities:
+            if candidate.is_file():
+                try:
+                    candidate.relative_to(source.resolve())
+                except ValueError:
+                    continue
+                return candidate
+        return None
+
+    # Obtain frontend entry modules from the project's HTML entry points.
+    entry_modules: set[Path] = set()
+    for html_file in source.rglob("index.html"):
+        try:
+            html_text = html_file.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError):
+            continue
+
+        for match in re.finditer(
+            r'<script\b[^>]*\bsrc\s*=\s*["\']([^"\']+)["\']',
+            html_text,
+            re.IGNORECASE,
+        ):
+            script_src = match.group(1).split("?", 1)[0].split("#", 1)[0]
+            if script_src.startswith(("http://", "https://", "//")):
+                continue
+
+            if script_src.startswith("/"):
+                entry = (source / script_src.lstrip("/")).resolve()
+            else:
+                entry = (html_file.parent / script_src).resolve()
+
+            if entry.is_file():
+                try:
+                    entry.relative_to(source.resolve())
+                except ValueError:
+                    continue
+                entry_modules.add(entry)
+
+    if not entry_modules:
+        raise RuntimeError(
+            "Could not identify the frontend entry module from index.html. "
+            "The installer cannot safely determine which login UI is active."
+        )
+
+    # Walk imports reachable from the real frontend entry modules.
+    inventory_by_path = {
+        path.resolve(): (path, content) for path, content in inventory
+    }
+    reachable: set[Path] = set()
+    pending = list(entry_modules)
+
+    import_pattern = re.compile(
+        r"""(?:\bfrom\s*|\bimport\s*\(\s*)["']([^"']+)["']"""
     )
+
+    while pending:
+        current = pending.pop()
+        current = current.resolve()
+
+        if current in reachable:
+            continue
+        reachable.add(current)
+
+        item = inventory_by_path.get(current)
+        if item is None:
+            continue
+
+        _, current_text = item
+        for import_match in import_pattern.finditer(current_text):
+            imported_path = resolve_frontend_module(
+                current, import_match.group(1)
+            )
+            if imported_path is not None and imported_path not in reachable:
+                pending.append(imported_path)
+
+    # A candidate is active only when a reachable module imports it and
+    # actually renders the imported component in JSX.
+    active_login_candidates: dict[Path, tuple[Path, str]] = {}
+
+    for importer_path in reachable:
+        importer_item = inventory_by_path.get(importer_path)
+        if importer_item is None:
+            continue
+
+        _, importer_text = importer_item
+
+        import_bindings: list[tuple[str, str]] = []
+
+        # React.lazy(() => import("./path/to/component"))
+        for match in re.finditer(
+            r"""\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*"""
+            r"""(?:React\.)?lazy\s*\(\s*\(\s*\)\s*=>\s*"""
+            r"""import\s*\(\s*["']([^"']+)["']\s*\)""",
+            importer_text,
+        ):
+            import_bindings.append((match.group(1), match.group(2)))
+
+        # Ordinary default imports.
+        for match in re.finditer(
+            r"""^\s*import\s+([A-Za-z_$][\w$]*)\s+from\s*["']([^"']+)["']""",
+            importer_text,
+            re.MULTILINE,
+        ):
+            import_bindings.append((match.group(1), match.group(2)))
+
+        for binding, specifier in import_bindings:
+            imported_path = resolve_frontend_module(importer_path, specifier)
+            if imported_path is None:
+                continue
+
+            candidate = next(
+                (
+                    item for item in login_candidates
+                    if item[0].resolve() == imported_path.resolve()
+                ),
+                None,
+            )
+            if candidate is None:
+                continue
+
+            # Require an actual JSX component reference, not just an import.
+            rendered_component = re.search(
+                r"<\s*" + re.escape(binding) + r"(?:\s|/|>)",
+                importer_text,
+            )
+            if rendered_component:
+                active_login_candidates[candidate[0]] = candidate
+
+    if len(active_login_candidates) != 1:
+        if not active_login_candidates:
+            raise RuntimeError(
+                "Could not identify one active login and first-run setup UI. "
+                "No supported login component was both reachable from the "
+                "frontend entry point and rendered by the application."
+            )
+
+        locations = ", ".join(
+            str(path.relative_to(source))
+            for path in list(active_login_candidates)[:8]
+        )
+        raise RuntimeError(
+            "Ambiguous active login UI discovery: multiple supported login "
+            "components are imported and rendered by the frontend "
+            f"({locations}). Keep one active login implementation."
+        )
+
+    login = next(iter(active_login_candidates.values()))
     approvals = choose(
         "registration approval UI",
         lambda t: "RegistrationApprovalsPanel" in t
