@@ -1,4 +1,6 @@
+//=====================================
 // File : src/auth/AJLocalLogin.tsx
+//=====================================
 import { useEffect, useState, type FormEvent } from "react";
 import logoImg from "../visuals/AJ_Institutional_AlgoHomes_Logo_Dark_706x91.png";
 import fyersLogo from "../visuals/fyers.png";

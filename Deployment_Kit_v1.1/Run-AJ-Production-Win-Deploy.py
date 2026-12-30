@@ -4345,29 +4345,6 @@ def _source_code_inventory(source: Path) -> list[tuple[Path, str]]:
     return inventory
 
 
-
-def _module_import_reference_count(candidate: Path, inventory: list[tuple[Path, str]]) -> int:
-    """Count relative-module imports of a candidate, independent of its filename."""
-    target = candidate.resolve()
-    count = 0
-    import_pattern = re.compile(r"(?:\bfrom\s*|\bimport\s*\(|\brequire\s*\()\s*['\"]([^'\"]+)['\"]")
-    for importer, content in inventory:
-        if importer.resolve() == target:
-            continue
-        for specifier in import_pattern.findall(content):
-            if not specifier.startswith("."):
-                continue
-            base = (importer.parent / specifier).resolve()
-            possibilities = {base}
-            if not base.suffix:
-                for suffix in (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"):
-                    possibilities.add(Path(str(base) + suffix))
-                for index_name in ("index.js", "index.jsx", "index.ts", "index.tsx", "index.mjs", "index.cjs"):
-                    possibilities.add(base / index_name)
-            if target in possibilities:
-                count += 1
-    return count
-
 def _discover_source_contract_files(source: Path) -> dict[str, tuple[Path, str]]:
     """Resolve backend and UI roles from behavior markers, never from component filenames."""
     inventory = _source_code_inventory(source)
@@ -4395,40 +4372,14 @@ def _discover_source_contract_files(source: Path) -> dict[str, tuple[Path, str]]
         and "readFirstRunBootstrap" in t and "validFirstRunToken" in t
         and ("router.post(\"/register-request\"" in t or "router.post('/register-request'" in t))
     )
-    login_candidates = [
-        (path, content) for path, content in inventory
-        if path != auth[0] and (
-            ("register-first" in content and "registrationRequired" in content
-             and "authRequest" in content and "authRequest(" in content)
-            or ("/api/auth/register-first" in content and "setupToken" in content
-                and "configuredEmail" in content and "readOnly" in content)
-        )
-    ]
-    if not login_candidates:
-        raise RuntimeError(
-            "Could not discover the login and first-run setup UI by its required behavior markers. "
-            "The selected source may be incomplete or use an unsupported contract."
-        )
-    # Legacy and dormant components may expose the same behavior. Select the
-    # uniquely most-imported implementation from the application's module graph.
-    login_imports = [
-        (_module_import_reference_count(path, inventory), path, content)
-        for path, content in login_candidates
-    ]
-    highest_import_count = max(item[0] for item in login_imports)
-    active_candidates = [item for item in login_imports if item[0] == highest_import_count]
-    if highest_import_count == 0 or len(active_candidates) != 1:
-        locations = ", ".join(
-            f"{path.relative_to(source)} (imports={count})"
-            for count, path, _ in sorted(login_imports, key=lambda item: str(item[1]))[:8]
-        )
-        raise RuntimeError(
-            "Ambiguous login and first-run setup UI source discovery: multiple behavior-compatible "
-            "components are referenced equally, or none is imported by the application "
-            f"({locations}). Declare the authoritative UI in the deployment contract."
-        )
-    _, login_path, login_content = active_candidates[0]
-    login = (login_path, login_content)
+    login = choose(
+        "login and first-run setup UI",
+        lambda t: (("register-first" in t and "registrationRequired" in t
+                    and "authRequest" in t and "authRequest(" in t)
+                   or ("/api/auth/register-first" in t and "setupToken" in t
+                       and "configuredEmail" in t and "readOnly" in t)),
+        {auth[0]},
+    )
     approvals = choose(
         "registration approval UI",
         lambda t: "RegistrationApprovalsPanel" in t
@@ -4513,7 +4464,7 @@ router.get("/status", (req, res) => {
 
 def _patch_first_run_login_ui(ui_text: str) -> str:
     """Add token-gated first-run behavior to supported login UI implementations."""
-    if "AJ_FIRST_RUN_GATE_V1" in ui_text:
+    if "AJ_FIRST_RUN_GATE_V1" in ui_text or "AJ_FIRST_RUN_LOCAL_LOGIN_V2" in ui_text:
         return ui_text
 
     # Current AJAuthGate implementation: discover by behavior, not component name.
@@ -4564,13 +4515,41 @@ def _patch_first_run_login_ui(ui_text: str) -> str:
         )
         return ui_text + "\n// AJ_FIRST_RUN_GATE_V1\n"
 
-    # Legacy AJLocalLogin-like implementation, already supporting the secure token flow.
-    if "/api/auth/register-first" in ui_text and "setupToken" in ui_text and "configuredEmail" in ui_text:
-        if "AJ_FIRST_RUN_RESUME_V1" in ui_text:
-            return ui_text
+    # AJLocalLogin contract: it already implements login, registration, and
+    # token-gated SuperAdmin bootstrap. The missing bridge was forwarding the
+    # installer token to GET /api/auth/status so the backend can authorize the
+    # bootstrap UI before POST /api/auth/register-first is submitted.
+    local_login_markers = (
+        'fetch("/api/auth/status"',
+        'new URLSearchParams(window.location.search).get("aj_setup")',
+        "data.firstRun",
+        "data.configuredEmail",
+        '"bootstrap"',
+        '"/api/auth/register-first"',
+        "setupToken",
+        "result.authenticated !== true",
+    )
+    missing = [marker for marker in local_login_markers if marker not in ui_text]
+    if not missing:
+        status_fetch = 'fetch("/api/auth/status", { cache:'
+        tokenized_fetch = 'fetch(`/api/auth/status${setupToken ? `?setup=${encodeURIComponent(setupToken)}` : ""}`, { cache:'
+        if status_fetch in ui_text:
+            ui_text = ui_text.replace(
+                status_fetch,
+                'const setupToken = new URLSearchParams(window.location.search).get("aj_setup") || "";\n    ' + tokenized_fetch,
+                1,
+            )
+        elif tokenized_fetch not in ui_text:
+            raise RuntimeError(
+                "AJLocalLogin exposes the first-run registration flow, but its status request "
+                "could not be safely updated to forward the one-time setup token."
+            )
+        return ui_text + "\n// AJ_FIRST_RUN_LOCAL_LOGIN_V2\n"
+
     raise RuntimeError(
-        "The discovered login UI does not expose a supported first-run registration flow. "
-        "Add the AJAuthGate-compatible status/register-first contract before deployment."
+        "The discovered login UI does not satisfy the supported first-run contract. "
+        "Expected AJLocalLogin status authorization, bootstrap mode, setupToken submission, "
+        "and authenticated-session confirmation. Missing: " + ", ".join(missing)
     )
 
 
