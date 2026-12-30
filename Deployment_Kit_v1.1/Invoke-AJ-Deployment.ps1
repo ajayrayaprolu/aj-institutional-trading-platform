@@ -19,6 +19,83 @@ $ErrorActionPreference = 'Stop'
 $script:AJKitRoot = Split-Path -Parent $PSCommandPath
 $script:AJExitCode = 1
 
+function Register-AJPostExitCleanup {
+    $root = $env:AJ_SELECTED_DEPLOYMENT_DIR
+
+    if ([string]::IsNullOrWhiteSpace($root)) {
+        $root = $env:AJALGOHOMES_ROOT
+    }
+
+    if ([string]::IsNullOrWhiteSpace($root)) {
+        throw 'No deployment directory was selected by the controller. Cleanup was not attempted.'
+    }
+
+    $root = [IO.Path]::GetFullPath($root)
+
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) {
+        throw "Selected deployment directory does not exist: $root"
+    }
+
+    $stateMarker = Join-Path $root '.ajalgohomes-install-state.json'
+    $ownerMarker = Join-Path $root '.ajalgohomes-deployment-owner.json'
+
+    if (-not (Test-Path -LiteralPath $stateMarker) -and
+        -not (Test-Path -LiteralPath $ownerMarker)) {
+        throw "AjAlgoHomes installation markers were not found in the selected directory: $root"
+    }
+
+    Write-Host ''
+    Write-Host "[INFO] Cleaning temporary deployment files in: $root"
+
+    $names = @(
+        '.ajalgohomes-cli',
+        '.ajalgohomes-cli-package',
+        '.ajalgohomes-runtime',
+        '.ajalgohomes-tools',
+        'deployment-kit'
+    )
+
+    $failures = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($name in $names) {
+        $path = Join-Path $root $name
+
+        # Ensure each deletion target is a direct child of the selected root.
+        $fullPath = [IO.Path]::GetFullPath($path)
+        $parentPath = [IO.Path]::GetFullPath((Split-Path -Parent $fullPath))
+
+        if (-not [string]::Equals(
+            $parentPath.TrimEnd('\'),
+            $root.TrimEnd('\'),
+            [StringComparison]::OrdinalIgnoreCase
+        )) {
+            $failures.Add("Rejected unsafe cleanup path: $fullPath")
+            Write-Host "[ERROR] Rejected unsafe path: $fullPath" -ForegroundColor Red
+            continue
+        }
+
+        if (-not (Test-Path -LiteralPath $fullPath)) {
+            Write-Host "[SKIP] Not present: $name"
+            continue
+        }
+
+        try {
+            Remove-Item -LiteralPath $fullPath -Recurse -Force -ErrorAction Stop
+            Write-Host "[REMOVED] $name" -ForegroundColor Green
+        }
+        catch {
+            $message = "$name : $($_.Exception.Message)"
+            $failures.Add($message)
+            Write-Host "[FAILED] $message" -ForegroundColor Red
+        }
+    }
+
+    if ($failures.Count -gt 0) {
+        throw ("Some deployment files could not be removed: " + ($failures -join '; '))
+    }
+
+    Write-Host '[PASS] Temporary deployment-file cleanup completed.' -ForegroundColor Green
+}
 function Invoke-AJMenu {
     $env:AJ_KIT_DIR = $script:AJKitRoot
     function global:Read-Host {
@@ -541,7 +618,15 @@ function Invoke-AJMenu {
         Write-Host '  5. Exit'
         Write-Host '===================================================='
         $choice = (Read-Host 'Select an option [1/2/3/4/5]').Trim()
-        if ($choice -eq '5') { Write-Host 'Exit selected.'; break }
+        if ($choice -eq '5') {
+            Write-Host 'Exit selected.'
+            try {
+                Register-AJPostExitCleanup
+            } catch {
+                Write-Host ('[WARNING] Cleanup could not be scheduled: ' + $_.Exception.Message) -ForegroundColor Yellow
+            }
+            exit 0
+        }
         if ($choice -notin @('1','2','3','4')) {
             Write-Host 'Invalid selection. Enter one number from 1 to 5.' -ForegroundColor Yellow
             continue
