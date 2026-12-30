@@ -4208,6 +4208,100 @@ if (-not (Test-Path -LiteralPath $target -PathType Container)) {{ throw "Install
 
 
 
+def _windows_apply_staged_build_compatibility(source: Path) -> None:
+    """
+    Apply narrowly scoped build compatibility fixes to the temporary
+    deployment checkout only. Never modify the GitHub repository or
+    the user's original application source.
+    """
+    if os.name != "nt":
+        return
+
+    source = Path(source).resolve()
+    barrel = source / "src" / "services" / "AIProviders" / "index.ts"
+
+    if not barrel.is_file():
+        print(
+            "[BUILD COMPAT] AIProviders barrel not present; no compatibility change required.",
+            flush=True,
+        )
+        return
+
+    module_base = (
+        source / "src" / "services" / "AIProviders"
+        / "credentials" / "credentialManager"
+    )
+
+    # Check TypeScript/JavaScript module-resolution candidates before
+    # considering the re-export stale.
+    extensions = (
+        ".ts", ".tsx", ".d.ts", ".mts", ".cts",
+        ".d.mts", ".d.cts", ".js", ".jsx", ".mjs",
+        ".cjs", ".json",
+    )
+
+    module_candidates = [
+        module_base.with_suffix(ext) for ext in extensions
+    ]
+
+    module_candidates.extend(
+        module_base / ("index" + ext) for ext in extensions
+    )
+
+    module_candidates.append(module_base / "package.json")
+
+    if any(candidate.is_file() for candidate in module_candidates):
+        print(
+            "[BUILD COMPAT] credentialManager module exists; preserving its export.",
+            flush=True,
+        )
+        return
+
+    raw = barrel.read_bytes()
+    has_bom = raw.startswith(b"\xef\xbb\xbf")
+    content = raw.decode("utf-8-sig")
+
+    target_line = 'export * from "./credentials/credentialManager";'
+    lines = content.splitlines(keepends=True)
+
+    matching_indexes = [
+        index
+        for index, line in enumerate(lines)
+        if line.rstrip("\r\n").strip() == target_line
+    ]
+
+    if not matching_indexes:
+        print(
+            "[BUILD COMPAT] No stale credentialManager export found; no change required.",
+            flush=True,
+        )
+        return
+
+    if len(matching_indexes) != 1:
+        raise RuntimeError(
+            "BUILD COMPATIBILITY STOPPED: Found multiple credentialManager "
+            "barrel exports. No staged source file was modified."
+        )
+
+    # Remove only the exact stale export line.
+    del lines[matching_indexes[0]]
+    updated = "".join(lines).encode("utf-8")
+
+    if has_bom:
+        updated = b"\xef\xbb\xbf" + updated
+
+    barrel.write_bytes(updated)
+
+    print(
+        "[BUILD COMPAT] Removed the unresolved credentialManager barrel export "
+        "from the temporary deployment checkout only.",
+        flush=True,
+    )
+    print(
+        "[BUILD COMPAT] Original application source and GitHub repository were not modified.",
+        flush=True,
+    )
+
 def configure_domain_specific_local_tls_names(source: Path, network: dict) -> dict:
     """Prepare the hostname for one explicit TLS-generator run during deployment.
 
@@ -6037,11 +6131,17 @@ def local_deploy():
                 if input("Press R to retry dependency installation in THIS window, or Q to stop and retain the checkout: ").strip().lower() != "r":
                     raise RuntimeError("Application dependencies are incomplete. Checkout and diagnostic logs remain inside the selected installation directory.")
 
-            deployment_controller = kit_file("Invoke-AJ-Deployment.ps1")
-            build_log = work_root / "windows-build.log"
-            args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(deployment_controller),
-                    "-Action", "Build", "-Source", str(source), "-LogFile", str(build_log),
-                    "-NetworkConfigPath", str(network_config_path)]
+
+                # Apply narrowly scoped fixes to the temporary checkout before compilation.
+                # The original GitHub repository and application source remain untouched.
+                _windows_apply_staged_build_compatibility(source)
+                
+                deployment_controller = kit_file("Invoke-AJ-Deployment.ps1")
+                build_log = work_root / "windows-build.log"
+                args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(deployment_controller),
+                        "-Action", "Build", "-Source", str(source), "-LogFile", str(build_log),
+                        "-NetworkConfigPath", str(network_config_path)]
+
             print("\nAll mandatory prerequisites and application dependencies are ready.", flush=True)
             print("Website URL and port allocation are configured.", flush=True)
             print("Opening the separate PowerShell window for PRODUCTION BUILD ONLY...", flush=True)
