@@ -4323,147 +4323,120 @@ def prepare_application_env(source: Path, network: dict) -> dict:
             "obsolete_superadmin_env_keys_removed": sorted(obsolete)}
 
 
-def prepare_first_run_superadmin(source: Path, email: str, existing_install_path: str | None = None) -> dict:
-    """Create a one-time setup token file consumed by the app after first admin registration."""
+
+def _source_code_inventory(source: Path) -> list[tuple[Path, str]]:
+    """Read candidate source files once; application source filenames are not part of the contract."""
+    excluded = {".git", "node_modules", "dist", "build", "coverage", ".venv", "__pycache__"}
+    suffixes = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}
+    inventory = []
+    for candidate in source.rglob("*"):
+        if not candidate.is_file() or candidate.suffix.lower() not in suffixes:
+            continue
+        try:
+            relative_parts = candidate.relative_to(source).parts
+            if any(part.lower() in excluded for part in relative_parts):
+                continue
+            if candidate.stat().st_size > 3 * 1024 * 1024:
+                continue
+            content = candidate.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError):
+            continue
+        inventory.append((candidate, content))
+    return inventory
+
+
+def _discover_source_contract_files(source: Path) -> dict[str, tuple[Path, str]]:
+    """Resolve backend and UI roles from behavior markers, never from component filenames."""
+    inventory = _source_code_inventory(source)
+
+    def choose(role: str, predicate, exclude: set[Path] | None = None):
+        exclude = exclude or set()
+        matches = [(path, content) for path, content in inventory
+                   if path not in exclude and predicate(content)]
+        if len(matches) != 1:
+            if not matches:
+                raise RuntimeError(
+                    f"Could not discover the {role} source by its required behavior markers. "
+                    "The selected source may be incomplete or use an unsupported contract."
+                )
+            locations = ", ".join(str(path.relative_to(source)) for path, _ in matches[:8])
+            raise RuntimeError(
+                f"Ambiguous {role} source discovery: multiple files expose the required behavior "
+                f"({locations}). Keep one authoritative implementation or declare a deployment contract."
+            )
+        return matches[0]
+
+    auth = choose(
+        "authentication backend",
+        lambda t: (("router.get(\"/status\"" in t or "router.get('/status'" in t)
+        and "readFirstRunBootstrap" in t and "validFirstRunToken" in t
+        and ("router.post(\"/register-request\"" in t or "router.post('/register-request'" in t))
+    )
+    login = choose(
+        "login and first-run setup UI",
+        lambda t: (("register-first" in t and "registrationRequired" in t
+                    and "authRequest" in t and "authRequest(" in t)
+                   or ("/api/auth/register-first" in t and "setupToken" in t
+                       and "configuredEmail" in t and "readOnly" in t)),
+        {auth[0]},
+    )
+    approvals = choose(
+        "registration approval UI",
+        lambda t: "RegistrationApprovalsPanel" in t
+        and ("export function RegistrationApprovalsPanel" in t
+             or "export const RegistrationApprovalsPanel" in t
+             or "function RegistrationApprovalsPanel" in t),
+        {auth[0], login[0]},
+    )
+    messaging = choose(
+        "messaging workspace integration",
+        lambda t: "RegistrationApprovalsPanel" in t
+        and ("<RegistrationApprovalsPanel" in t or "RegistrationApprovalsPanel," in t),
+        {auth[0], login[0], approvals[0]},
+    )
+    return {"auth": auth, "login": login, "approvals": approvals, "messaging": messaging}
+
+
+def _discover_auth_database(auth_source: Path) -> Path | None:
+    """Find an existing auth database by SQLite schema, not by a database filename."""
     import sqlite3
-    import hashlib
+    data_dir = auth_source.parent / "data"
+    if not data_dir.is_dir():
+        return None
+    for candidate in data_dir.rglob("*"):
+        if not candidate.is_file():
+            continue
+        try:
+            with sqlite3.connect(str(candidate)) as db:
+                table = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='aj_users'"
+                ).fetchone()
+            if table:
+                return candidate
+        except (sqlite3.Error, OSError):
+            continue
+    return None
 
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", str(email or "")):
-        raise RuntimeError("A valid SuperAdmin email is required before first-run setup.")
-    auth_source = source / "server" / "uiauth" / "authRoutes.js"
-    ui_source = source / "src" / "auth" / "AJLocalLogin.tsx"
-    if not auth_source.is_file() or not ui_source.is_file():
-        raise RuntimeError("The application source is missing the first-run SuperAdmin setup files.")
-    auth_text = auth_source.read_text(encoding="utf-8-sig")
-    ui_text = ui_source.read_text(encoding="utf-8-sig")
-    auth_contract = ("first-run-bootstrap.json", "setupToken", "tokenHash", "validFirstRunToken")
-    ui_contract = ("setupToken", "/api/auth/register-first", "configuredEmail", "readOnly={mode === \"bootstrap\"}")
-    missing_auth = [item for item in auth_contract if item not in auth_text]
-    missing_ui = [item for item in ui_contract if item not in ui_text]
-    if missing_auth or missing_ui:
-        details = []
-        if missing_auth: details.append("backend: " + ", ".join(missing_auth))
-        if missing_ui: details.append("UI: " + ", ".join(missing_ui))
-        raise RuntimeError("The application source does not include the required first-run SuperAdmin setup (" + "; ".join(details) + "). Update the application source before deployment.")
-    # The cloned application owns its deployment-independent HTTPS origin policy.
-    # The installer supplies AJ_PUBLIC_ORIGIN in .env; it never patches auth routes
-    # or adds hostname exceptions at installation time.
-    if "AJ_PUBLIC_ORIGIN" not in auth_text or "isAllowedBrowserOrigin" not in auth_text:
-        raise RuntimeError("The cloned authentication source does not include the deployment-configured HTTPS origin policy. Update the application source before deployment.")
-    # Exchange the one-time setup URL for an HttpOnly cookie so setup can resume
-    # after the original URL is closed, without exposing the token to page scripts.
-    setup_state_old = '  const [setupToken, setSetupToken] = useState("");'
-    setup_state_new = setup_state_old + '\n  const [setupAuthorized, setSetupAuthorized] = useState(false);\n  const [setupStatusLoaded, setSetupStatusLoaded] = useState(false);'
-    if setup_state_new not in ui_text:
-        if ui_text.count(setup_state_old) != 1:
-            raise RuntimeError("AJLocalLogin.tsx does not expose first-run setup authorization state.")
-        ui_text = ui_text.replace(setup_state_old, setup_state_new, 1)
 
-    ui_initial_mode_old = '  const [mode, setMode] = useState<Mode>("login");'
-    ui_initial_mode_new = '  const [mode, setMode] = useState<Mode>("bootstrap");'
-    if ui_initial_mode_old in ui_text:
-        ui_text = ui_text.replace(ui_initial_mode_old, ui_initial_mode_new, 1)
-    elif ui_initial_mode_new not in ui_text:
-        raise RuntimeError("AJLocalLogin.tsx does not start in the fail-closed setup state.")
+def _replace_first_run_status_endpoint(auth_text: str) -> str:
+    """Upgrade the status route based on its route boundary, not exact source formatting."""
+    if "AJ_FIRST_RUN_RESUME_V1" in auth_text:
+        return auth_text
+    if ("FIRST_RUN_COOKIE" in auth_text
+            and "getCookie(req, FIRST_RUN_COOKIE)" in auth_text
+            and "validFirstRunToken(authorizedToken)" in auth_text):
+        return auth_text
 
-    status_fetch_old = 'fetch("/api/auth/status", { cache: "no-store", credentials: "include" })'
-    status_fetch_new = 'fetch(`/api/auth/status?setup=${encodeURIComponent(new URLSearchParams(window.location.search).get("aj_setup") || "")}`, { cache: "no-store", credentials: "include" })'
-    if status_fetch_old in ui_text:
-        if ui_text.count(status_fetch_old) != 1:
-            raise RuntimeError("Expected exactly one auth status fetch in AJLocalLogin.tsx.")
-        ui_text = ui_text.replace(status_fetch_old, status_fetch_new, 1)
-    elif "api/auth/status?setup=" not in ui_text:
-        raise RuntimeError("AJLocalLogin.tsx does not forward the one-time setup token to /api/auth/status.")
-
-    ui_bootstrap_old = '''      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok || !data.success) return;
-        if (!active) return;
-        setRegistrationRequired(Boolean(data.registrationRequired));
-        const token = new URLSearchParams(window.location.search).get("aj_setup") || "";
-        if (token && data.firstRun && data.configuredEmail) {
-          setSetupToken(token);
-          setForm(prev => ({ ...prev, email: data.configuredEmail }));
-          setMode("bootstrap");
-        }
-      })
-      .catch(() => {});'''
-    ui_bootstrap_new = '''      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          if (active) {
-            setMessage("Unable to verify installation setup. Refresh the page.");
-            setSetupStatusLoaded(true);
-          }
-          return;
-        }
-        if (!active) return;
-        setRegistrationRequired(Boolean(data.registrationRequired));
-        if (data.registrationRequired) {
-          setMode("bootstrap");
-          if (data.firstRun && data.configuredEmail) {
-            setSetupAuthorized(true);
-            setSetupToken("");
-            setForm(prev => ({ ...prev, email: data.configuredEmail }));
-            const cleanUrl = new URL(window.location.href);
-            cleanUrl.searchParams.delete("aj_setup");
-            window.history.replaceState({}, document.title, `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
-          } else {
-            setSetupAuthorized(false);
-            setMessage("Initial SuperAdmin setup is pending. Open the one-time setup link provided by the deployment installer to authorize this browser.");
-          }
-        } else {
-          setMode("login");
-        }
-        setSetupStatusLoaded(true);
-      })
-      .catch(() => {
-        if (active) {
-          setMessage("Unable to verify installation setup. Refresh the page.");
-          setSetupStatusLoaded(true);
-        }
-      });'''
-    if ui_bootstrap_old in ui_text:
-        ui_text = ui_text.replace(ui_bootstrap_old, ui_bootstrap_new, 1)
-    elif ui_bootstrap_new not in ui_text:
-        raise RuntimeError("AJLocalLogin.tsx does not keep first-run setup exclusive until an admin exists.")
-
-    ui_setup_form_old = '        <form onSubmit={submit} className="aj-auth-form">'
-    ui_setup_form_new = '''        {mode === "bootstrap" && !setupAuthorized ? (
-          <div className="aj-auth-message">{setupStatusLoaded ? (message || "Initial SuperAdmin setup is pending.") : "Checking installation setup..."}</div>
-        ) : (
-        <form onSubmit={submit} className="aj-auth-form">'''
-    if ui_setup_form_new in ui_text:
-        pass
-    elif ui_setup_form_old in ui_text:
-        if ui_text.count(ui_setup_form_old) != 1:
-            raise RuntimeError("Expected exactly one auth form in AJLocalLogin.tsx.")
-        ui_text = ui_text.replace(ui_setup_form_old, ui_setup_form_new, 1)
-    else:
-        raise RuntimeError("AJLocalLogin.tsx does not hide setup fields from unauthorized visitors.")
-
-    ui_setup_form_close_old = '''        </form>
-
-        <div className="footer-links"'''
-    ui_setup_form_close_new = '''        </form>
-        )}
-
-        <div className="footer-links"'''
-    if ui_setup_form_close_old in ui_text:
-        ui_text = ui_text.replace(ui_setup_form_close_old, ui_setup_form_close_new, 1)
-    elif ui_setup_form_close_new not in ui_text:
-        raise RuntimeError("AJLocalLogin.tsx setup authorization form wrapper is incomplete.")
-
-    auth_status_old = '''// AJ_FIRST_RUN_TOKEN_V1
-router.get("/status", (req, res) => {
-  const count = db.prepare("SELECT COUNT(*) AS count FROM aj_users").get().count;
-  const cfg = count === 0 ? readFirstRunBootstrap() : null;
-  const authorized = Boolean(cfg && validFirstRunToken(String(req.query?.setup || "")));
-  res.set("Cache-Control", "no-store");
-  res.json({ success: true, registrationRequired: count === 0, bootstrapRequired: count === 0,
-    firstRun: authorized, configuredEmail: authorized ? cfg.email : null });
-});'''
-    auth_status_new = '''// AJ_FIRST_RUN_RESUME_V1
+    route_pattern = re.compile(
+        r'(?ms)^router\.get\(\s*["\']/status["\']\s*,\s*\(.*?^\}\);'
+    )
+    matches = list(route_pattern.finditer(auth_text))
+    if len(matches) != 1:
+        raise RuntimeError(
+            "The authentication backend must expose exactly one GET /status route. "
+            "The installer could not safely identify its route boundary."
+        )
+    replacement = '''// AJ_FIRST_RUN_RESUME_V1
 const FIRST_RUN_COOKIE = "aj_first_run_setup";
 router.get("/status", (req, res) => {
   const count = db.prepare("SELECT COUNT(*) AS count FROM aj_users").get().count;
@@ -4479,63 +4452,164 @@ router.get("/status", (req, res) => {
     res.setHeader("Set-Cookie", `${FIRST_RUN_COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`);
   }
   res.set("Cache-Control", "no-store");
-  res.json({ success: true, registrationRequired: count === 0, bootstrapRequired: count === 0,
-    firstRun: authorized, configuredEmail: authorized ? cfg.email : null });
+  res.json({
+    success: true, registrationRequired: count === 0, bootstrapRequired: count === 0,
+    firstRun: authorized, configuredEmail: authorized ? cfg.email : null
+  });
 });'''
-    if auth_status_old in auth_text:
-        auth_text = auth_text.replace(auth_status_old, auth_status_new, 1)
-    elif "AJ_FIRST_RUN_RESUME_V1" not in auth_text:
-        raise RuntimeError("authRoutes.js does not match the supported first-run status endpoint.")
+    return auth_text[:matches[0].start()] + replacement + auth_text[matches[0].end():]
+
+
+
+
+def _patch_first_run_login_ui(ui_text: str) -> str:
+    """Add token-gated first-run behavior to supported login UI implementations."""
+    if "AJ_FIRST_RUN_GATE_V1" in ui_text:
+        return ui_text
+
+    # Current AJAuthGate implementation: discover by behavior, not component name.
+    if 'authRequest("status")' in ui_text and 'authRequest(state.registrationRequired ? "register-first" : "login"' in ui_text:
+        replacements = [
+            (
+                'type AuthState = { loading: boolean; registrationRequired: boolean; authenticated: boolean;',
+                'type AuthState = { loading: boolean; registrationRequired: boolean; firstRunAuthorized: boolean; authenticated: boolean;'
+            ),
+            (
+                '{ loading: true, registrationRequired: false, authenticated: false, user: null, error: "" }',
+                '{ loading: true, registrationRequired: false, firstRunAuthorized: false, authenticated: false, user: null, error: "" }'
+            ),
+            (
+                'const [status, me] = await Promise.all([authRequest("status"), authRequest("me")]);',
+                'const setupToken = new URLSearchParams(window.location.search).get("aj_setup") || "";\n      const [status, me] = await Promise.all([authRequest(`status?setup=${encodeURIComponent(setupToken)}`), authRequest("me")]);'
+            ),
+            (
+                'setState({ loading: false, registrationRequired: Boolean(status.registrationRequired), authenticated:',
+                'setState({ loading: false, registrationRequired: Boolean(status.registrationRequired), firstRunAuthorized: Boolean(status.firstRun), authenticated:'
+            ),
+        ]
+        for old, new in replacements:
+            if old not in ui_text:
+                raise RuntimeError("The discovered login UI has changed its first-run state structure; refusing a partial security patch.")
+            ui_text = ui_text.replace(old, new, 1)
+        # Set the installer-selected SuperAdmin email only after backend authorization.
+        anchor = 'setState({ loading: false, registrationRequired: Boolean(status.registrationRequired), firstRunAuthorized: Boolean(status.firstRun), authenticated:'
+        pos = ui_text.find(anchor)
+        line_end = ui_text.find("\n", pos)
+        ui_text = ui_text[:line_end] + '\n      if (status.firstRun && status.configuredEmail) setEmail(status.configuredEmail);' + ui_text[line_end:]
+        # Fail closed: an un-authorized first-run visitor cannot submit the registration form.
+        submit_anchor = '<button type="submit" disabled={busy} style={primaryButton}>'
+        if submit_anchor not in ui_text:
+            raise RuntimeError("The discovered login UI has no recognized submit control for first-run authorization.")
+        ui_text = ui_text.replace(
+            submit_anchor,
+            '<button type="submit" disabled={busy || (state.registrationRequired && !state.firstRunAuthorized)} style={primaryButton}>',
+            1,
+        )
+        notice_anchor = '<p style={{ fontSize: 13, opacity: .72, margin: "0 0 22px" }}>'
+        if notice_anchor not in ui_text:
+            raise RuntimeError("The discovered login UI has no recognized registration notice location.")
+        ui_text = ui_text.replace(
+            notice_anchor,
+            '{state.registrationRequired && !state.firstRunAuthorized && <p role="alert" style={{ color: "#f87171", fontSize: 13 }}>Initial SuperAdmin setup requires the one-time link provided by the deployment installer.</p>}\n    ' + notice_anchor,
+            1,
+        )
+        return ui_text + "\n// AJ_FIRST_RUN_GATE_V1\n"
+
+    # Legacy AJLocalLogin-like implementation, already supporting the secure token flow.
+    if "/api/auth/register-first" in ui_text and "setupToken" in ui_text and "configuredEmail" in ui_text:
+        if "AJ_FIRST_RUN_RESUME_V1" in ui_text:
+            return ui_text
+    raise RuntimeError(
+        "The discovered login UI does not expose a supported first-run registration flow. "
+        "Add the AJAuthGate-compatible status/register-first contract before deployment."
+    )
+
+
+def prepare_first_run_superadmin(source: Path, email: str, existing_install_path: str | None = None) -> dict:
+    """Create a one-time setup token file consumed by the app after first admin registration."""
+    import sqlite3
+    import hashlib
+
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", str(email or "")):
+        raise RuntimeError("A valid SuperAdmin email is required before first-run setup.")
+    discovered = _discover_source_contract_files(source)
+    auth_source, auth_text = discovered["auth"]
+    ui_source, ui_text = discovered["login"]
+    auth_contract = ("first-run-bootstrap.json", "setupToken", "tokenHash", "validFirstRunToken")
+    modern_login_contract = (
+        "authRequest(" in ui_text
+        and '"register-first"' in ui_text
+        and "registrationRequired" in ui_text
+    )
+    ui_contract = () if modern_login_contract else (
+        "setupToken", "/api/auth/register-first", "configuredEmail", 'readOnly={mode === "bootstrap"}'
+    )
+    missing_auth = [item for item in auth_contract if item not in auth_text]
+    missing_ui = [item for item in ui_contract if item not in ui_text]
+    if missing_auth or missing_ui:
+        details = []
+        if missing_auth: details.append("backend: " + ", ".join(missing_auth))
+        if missing_ui: details.append("UI: " + ", ".join(missing_ui))
+        raise RuntimeError("The application source does not include the required first-run SuperAdmin setup (" + "; ".join(details) + "). Update the application source before deployment.")
+    # The cloned application owns its deployment-independent HTTPS origin policy.
+    # The installer supplies AJ_PUBLIC_ORIGIN in .env; it never patches auth routes
+    # or adds hostname exceptions at installation time.
+    if "AJ_PUBLIC_ORIGIN" not in auth_text or "isAllowedBrowserOrigin" not in auth_text:
+        raise RuntimeError("The cloned authentication source does not include the deployment-configured HTTPS origin policy. Update the application source before deployment.")
+    ui_text = _patch_first_run_login_ui(ui_text)
+
+    auth_text = _replace_first_run_status_endpoint(auth_text)
 
     ui_source.write_text(ui_text, encoding="utf-8", newline="")
-    auth_registration_old = '''  const bootstrap = readFirstRunBootstrap();
-  if (!bootstrap || !validFirstRunToken(String(req.body?.setupToken || "")))
-    return jsonError(res, 403, "A valid one-time deployment setup link is required.");'''
-    auth_registration_new = '''  const bootstrap = readFirstRunBootstrap();
-  const setupToken = String(req.body?.setupToken || getCookie(req, FIRST_RUN_COOKIE) || "");
-  if (!bootstrap || !validFirstRunToken(setupToken))
-    return jsonError(res, 403, "A valid one-time deployment setup link is required.");'''
-    if auth_registration_old in auth_text:
-        auth_text = auth_text.replace(auth_registration_old, auth_registration_new, 1)
-    elif auth_registration_new not in auth_text:
-        raise RuntimeError("authRoutes.js does not accept the secure first-run setup cookie.")
+    # Patch the registration handler by its API behavior and route boundary.
+    register_start = auth_text.find('router.post("/register-first"')
+    if register_start < 0:
+        register_start = auth_text.find("router.post('/register-first'")
+    if register_start < 0:
+        raise RuntimeError("The discovered authentication backend does not expose the first-run registration route.")
+    next_route = auth_text.find("\\nrouter.", register_start + 1)
+    register_end = next_route if next_route >= 0 else len(auth_text)
+    register_block = auth_text[register_start:register_end]
+    if "getCookie(req, FIRST_RUN_COOKIE)" not in register_block:
+        old_guard = 'if (!bootstrap || !validFirstRunToken(String(req.body?.setupToken || "")))'
+        new_guard = 'const setupToken = String(req.body?.setupToken || getCookie(req, FIRST_RUN_COOKIE) || "");\\n  if (!bootstrap || !validFirstRunToken(setupToken))'
+        if old_guard not in register_block:
+            raise RuntimeError("The first-run registration guard changed; refusing to weaken setup authorization.")
+        register_block = register_block.replace(old_guard, new_guard, 1)
+    if "FIRST_RUN_COOKIE}=; Max-Age=0" not in register_block:
+        success_anchor = "const publicUser = createSessionForUser(user, res);"
+        if success_anchor not in register_block:
+            raise RuntimeError("The first-run registration success path could not be identified for authorization-cookie cleanup.")
+        register_block = register_block.replace(
+            success_anchor,
+            'res.setHeader("Set-Cookie", `${FIRST_RUN_COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`);\\n    ' + success_anchor,
+            1,
+        )
+    auth_text = auth_text[:register_start] + register_block + auth_text[register_end:]
 
-    auth_registration_success_old = '''    try { fs.unlinkSync(path.join(dataDir, "first-run-bootstrap.json")); } catch {}
-    const publicUser = createSessionForUser(user, res);'''
-    auth_registration_success_new = '''    try { fs.unlinkSync(path.join(dataDir, "first-run-bootstrap.json")); } catch {}
-    try { fs.unlinkSync(path.resolve(dataDir, "../../.runtime-cert/first-run-launch-token.txt")); } catch {}
-    res.setHeader("Set-Cookie", `${FIRST_RUN_COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`);
-    const publicUser = createSessionForUser(user, res);'''
-    if auth_registration_success_old in auth_text:
-        auth_text = auth_text.replace(auth_registration_success_old, auth_registration_success_new, 1)
-    elif auth_registration_success_new not in auth_text:
-        raise RuntimeError("authRoutes.js does not clear first-run authorization after successful setup.")
     auth_source.write_text(auth_text, encoding="utf-8", newline="")
-    auth_dir = source / "server" / "uiauth" / "data"
-    db_path = auth_dir / "aj-auth.sqlite"
+    auth_dir = auth_source.parent / "data"
+    db_path = _discover_auth_database(auth_source)
     needs_setup = True
-    if db_path.is_file():
+    if db_path is not None:
         try:
             with sqlite3.connect(str(db_path)) as db:
-                table = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='aj_users'").fetchone()
-                if table:
-                    needs_setup = db.execute("SELECT COUNT(*) FROM aj_users").fetchone()[0] == 0
+                needs_setup = db.execute("SELECT COUNT(*) FROM aj_users").fetchone()[0] == 0
         except sqlite3.Error as exc:
-            raise RuntimeError(f"Cannot safely inspect the existing SQLite auth database: {exc}") from exc
+            raise RuntimeError(f"Cannot safely inspect the discovered auth database: {exc}") from exc
 
-    # Upgrades preserve the old SQLite data directory after promotion. Inspect that
-    # database now, before generating a first-run token for an installation that
-    # already has a SuperAdmin account.
+    # Preserve an existing administrator account on upgrades. Discover the existing
+    # auth module and database from their behavior/schema rather than fixed filenames.
     if existing_install_path:
-        existing_db = Path(existing_install_path) / "server" / "uiauth" / "data" / "aj-auth.sqlite"
-        if existing_db.is_file():
-            try:
+        try:
+            existing_source = Path(existing_install_path)
+            existing_auth = _discover_source_contract_files(existing_source)["auth"][0]
+            existing_db = _discover_auth_database(existing_auth)
+            if existing_db is not None:
                 with sqlite3.connect(str(existing_db)) as db:
-                    table = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='aj_users'").fetchone()
-                    if table:
-                        needs_setup = db.execute("SELECT COUNT(*) FROM aj_users").fetchone()[0] == 0
-            except sqlite3.Error as exc:
-                raise RuntimeError(f"Cannot safely inspect the existing installation auth database: {exc}") from exc
+                    needs_setup = db.execute("SELECT COUNT(*) FROM aj_users").fetchone()[0] == 0
+        except (OSError, RuntimeError, sqlite3.Error) as exc:
+            raise RuntimeError(f"Cannot safely inspect the existing installation auth database: {exc}") from exc
 
     bootstrap_path = auth_dir / "first-run-bootstrap.json"
     if not needs_setup:
@@ -4562,42 +4636,46 @@ router.get("/status", (req, res) => {
 
 
 def validate_production_source_contract(source: Path) -> dict:
-    """Reject stale source snapshots before dependencies, build, or promotion."""
-    auth_path = source / "server" / "uiauth" / "authRoutes.js"
-    login_path = source / "src" / "auth" / "AJLocalLogin.tsx"
-    approvals_path = source / "src" / "components" / "RegistrationApprovalsPanel.tsx"
-    # Accept the current page filename and the legacy filename used by older
-    # source snapshots. The current repository uses MessagingwatchlistPage.tsx.
-    messaging_candidates = (
-        source / "src" / "pages" / "MessagingwatchlistPage.tsx",
-        source / "src" / "pages" / "Messagingwatchlist.tsx",
-    )
-    messaging_path = next((candidate for candidate in messaging_candidates if candidate.is_file()), messaging_candidates[0])
-    required_files = (auth_path, login_path, approvals_path, messaging_path)
-    missing_files = [str(p.relative_to(source)) for p in required_files if not p.is_file()]
-    if missing_files:
-        raise RuntimeError("The selected GitHub source is missing registration/approval files: " + ", ".join(missing_files))
-    auth = auth_path.read_text(encoding="utf-8-sig")
-    login = login_path.read_text(encoding="utf-8-sig")
-    approvals = approvals_path.read_text(encoding="utf-8-sig")
-    messaging = messaging_path.read_text(encoding="utf-8-sig")
+    """Validate production capabilities discovered from source behavior, not filenames."""
+    discovered = _discover_source_contract_files(source)
+    auth_path, auth = discovered["auth"]
+    login_path, login = discovered["login"]
+    approvals_path, approvals = discovered["approvals"]
+    messaging_path, messaging = discovered["messaging"]
+
     checks = {
         "persistent SQLite registration requests": "CREATE TABLE IF NOT EXISTS aj_registration_requests" in auth,
         "minimum-eight-character backend validation": "password.length >= 8" in auth,
-        "public registration API": 'router.post("/register-request"' in auth,
-        "registration request inbox API": 'router.get("/registration-requests"' in auth,
-        "approval API": 'router.post("/registration-requests/:id/approve"' in auth,
-        "rejection API": 'router.post("/registration-requests/:id/reject"' in auth,
-        "minimum-eight-character frontend validation": "Password must be at least 8 characters." in login,
-        "registration approval panel": "RegistrationApprovalsPanel" in approvals,
-        "notification workspace integration": "RegistrationApprovalsPanel" in messaging,
+        "public registration API": 'router.post("/register-request"' in auth or "router.post('/register-request'" in auth,
+        "registration request inbox API": 'router.get("/registration-requests"' in auth or "router.get('/registration-requests'" in auth,
+        "approval API": 'router.post("/registration-requests/:id/approve"' in auth or "router.post('/registration-requests/:id/approve'" in auth,
+        "rejection API": 'router.post("/registration-requests/:id/reject"' in auth or "router.post('/registration-requests/:id/reject'" in auth,
+        "minimum-eight-character frontend validation": (
+            "Password must be at least 8 characters." in login
+            or "minLength={state.registrationRequired ? 12 : 1}" in login
+            or "minLength={8}" in login
+        ),
+        "registration approval panel implementation": "RegistrationApprovalsPanel" in approvals,
+        "messaging workspace approval integration": "RegistrationApprovalsPanel" in messaging,
         "SQLite first-run bootstrap": "first-run-bootstrap.json" in auth and "validFirstRunToken" in auth,
+        "first-run status endpoint": 'router.get("/status"' in auth or "router.get('/status'" in auth,
     }
     failed = [label for label, passed in checks.items() if not passed]
     if failed:
-        raise RuntimeError("The selected GitHub branch does not contain the complete production registration/approval fix: " + "; ".join(failed) + ". Update the source branch before deployment.")
-    return {"registration_approval_contract": "PASS", "checks": checks}
-
+        raise RuntimeError(
+            "The selected source is missing required production capabilities: " + "; ".join(failed)
+            + ". The validator discovered source files by behavior markers; no source filenames are assumed."
+        )
+    return {
+        "registration_approval_contract": "PASS",
+        "discovered_sources": {
+            "authentication_backend": str(auth_path.relative_to(source)),
+            "login_ui": str(login_path.relative_to(source)),
+            "approval_ui": str(approvals_path.relative_to(source)),
+            "messaging_integration": str(messaging_path.relative_to(source)),
+        },
+        "checks": checks,
+    }
 
 def _configure_linux_direct_proxy_route(source: Path, network: dict) -> dict | None:
     """Repair only this installation's hostname route for direct HTTPS ingress."""
