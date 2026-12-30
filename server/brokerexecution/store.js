@@ -289,6 +289,34 @@ function getRecordKey(order) {
   return order.brokerOrderId ? String(order.brokerOrderId) : `local:${order.clientRequestId ?? randomUUID()}`;
 }
 
+// ---- Unconfirmed ("orphan") orders ----
+const TAG_LENGTH = { fyers: 20, zerodha: 20, dhan: 30, aliceblue: 50, indstocks: 100 };
+const CLOSED_BY_APP = "AJ_CLOSED_BY_APP"; // if the broker later shows the order, the broker status wins
+const UNCONFIRMED = ["NEW", "SUBMITTING", "SUBMISSION_UNKNOWN", "UNKNOWN"];
+const UNFINISHED = [...UNCONFIRMED, "OPEN", "TRIGGER_PENDING", "PARTIALLY_FILLED", "MODIFY_PENDING", "CANCEL_PENDING"];
+const alnum = (value) => String(value ?? "").replace(/[^a-z0-9]/gi, "");
+const indiaDay = (ms) => new Date(ms + 19_800_000).toISOString().slice(0, 10);
+
+function isSameTag(broker, clientRequestId, order) {
+  const raw = order?.raw ?? {};
+  const tag = [order?.clientRequestId, raw.orderTag, raw.order_tag, raw.tag, raw.correlationId, raw.remarks]
+    .map((value) => String(value ?? "").trim()).find(Boolean) ?? "";
+  const mine = alnum(String(clientRequestId ?? "").slice(0, TAG_LENGTH[broker] ?? 20));
+  return mine !== "" && alnum(tag.replace(/^\d+:/, "")) === mine; // FYERS puts "1:" before the tag
+}
+
+// Same side and quantity at about the same time. Used only to AVOID a wrong rejection.
+function couldBeSame(row, order) {
+  const side = String(order.side ?? "").toUpperCase();
+  if (side && side !== "UNKNOWN" && side !== row.side) return false;
+  if (Number(order.quantity) !== Number(row.quantity)) return false;
+  const time = String(order.orderTime ?? "");
+  const at = /^\d{4}-\d{2}-\d{2}/.test(time) ? Date.parse(time) : NaN;
+  if (!Number.isFinite(at)) return true;
+  const sent = Date.parse(row.created_at);
+  return at >= sent - 120_000 && at <= sent + 300_000;
+}
+
 export class ExecutionStore {
   constructor({ db = null, dbPath = DEFAULT_DB_PATH } = {}) {
     if (db) {
@@ -432,8 +460,10 @@ export class ExecutionStore {
       for (const order of orders) {
         if (!order.brokerOrderId) continue;
         const existingByBrokerId = this.db.prepare(`SELECT * FROM execution_orders WHERE broker=? AND account_key=? AND broker_order_id=? LIMIT 1`).get(broker, accountKey, String(order.brokerOrderId));
-        const tag = String(order.raw?.orderTag ?? order.raw?.order_tag ?? order.raw?.remarks ?? "").trim();
-        const existingByTag = !existingByBrokerId && tag ? this.db.prepare(`SELECT * FROM execution_orders WHERE broker=? AND account_key=? AND substr(client_request_id,1,20)=? LIMIT 1`).get(broker, accountKey, tag) : null;
+        const existingByTag = !existingByBrokerId
+          ? this.db.prepare(`SELECT * FROM execution_orders WHERE broker=? AND account_key=? AND COALESCE(broker_order_id,'')='' AND client_request_id IS NOT NULL AND is_local=0`)
+            .all(broker, accountKey).find((row) => isSameTag(broker, row.client_request_id, order))
+          : null;
         const recordKey = existingByBrokerId?.record_key ?? existingByTag?.record_key ?? String(order.brokerOrderId);
         const priorRow = this.readOrder.get(broker, accountKey, recordKey);
         const prior = priorRow ? {
@@ -459,13 +489,19 @@ export class ExecutionStore {
           orderTime: priorRow.order_time,
           raw: priorRow.raw_json ? JSON.parse(priorRow.raw_json) : null,
         } : null;
+        // A row we could not confirm, or closed ourselves, takes the broker's answer.
+        if (prior && (priorRow.raw_status === CLOSED_BY_APP || !priorRow.broker_order_id)) {
+          prior.status = "UNKNOWN";
+          prior.rawStatus = null;
+          prior.statusMessage = null;
+        }
         const merged = mergeOrderState(prior, order);
         const createdAt = priorRow?.created_at ?? fetchedAt;
         const params = {
           broker,
           accountKey,
           recordKey,
-          clientRequestId: order.clientRequestId ?? priorRow?.client_request_id ?? null,
+          clientRequestId: priorRow?.client_request_id ?? order.clientRequestId ?? null,
           brokerOrderId: order.brokerOrderId,
           symbol: merged.symbol || "",
           exchange: merged.exchange || "",
@@ -594,6 +630,67 @@ export class ExecutionStore {
         .run(status, message, jsonOrNull({ code: error?.code, message }), now, broker, accountKey, recordKey);
       this.insertEvent.run(randomUUID(), broker, accountKey, recordKey, prior.broker_order_id, definiteReject ? "LIVE_SUBMISSION_REJECTED" : "LIVE_SUBMISSION_UNCERTAIN", prior.status, status, "BROKER_API", now, jsonOrNull({ code: error?.code }));
     }); transaction();
+  }
+
+  // Unfinished day orders from an earlier day can no longer be working.
+  closeOldOrders(broker, accountKey, nowMs = Date.now()) {
+    const today = indiaDay(nowMs);
+    const marks = UNFINISHED.map(() => "?").join(",");
+    const rows = this.db.prepare(`SELECT * FROM execution_orders WHERE broker=? AND account_key=? AND is_local=0 AND status IN (${marks})`)
+      .all(broker, accountKey, ...UNFINISHED);
+    for (const row of rows) {
+      const touched = Date.parse(row.updated_at);
+      if (!Number.isFinite(touched) || indiaDay(touched) >= today) continue;
+      if (row.broker_order_id) this._closeByApp(row, "EXPIRED", "Unfinished day order from an earlier day.", nowMs);
+      else this._closeByApp(row, "REJECTED", "Not confirmed by the broker: no order ID was received.", nowMs);
+    }
+  }
+
+  _closeByApp(row, status, message, nowMs = Date.now()) {
+    const now = new Date(nowMs).toISOString();
+    this.db.prepare(`UPDATE execution_orders SET status=?, raw_status=?, status_message=?, updated_at=? WHERE broker=? AND account_key=? AND record_key=?`)
+      .run(status, CLOSED_BY_APP, message, now, row.broker, row.account_key, row.record_key);
+    this.insertEvent.run(randomUUID(), row.broker, row.account_key, row.record_key, row.broker_order_id, `CLOSED_BY_APP_${status}`, row.status, status, "AJ_EXECUTION_SERVICE", now, jsonOrNull({ message }));
+  }
+
+  getUnconfirmedOrders(broker, accountKey) {
+    const marks = UNCONFIRMED.map(() => "?").join(",");
+    return this.db.prepare(`SELECT * FROM execution_orders WHERE broker=? AND account_key=? AND is_local=0 AND COALESCE(broker_order_id,'')='' AND client_request_id IS NOT NULL AND status IN (${marks})`)
+      .all(broker, accountKey, ...UNCONFIRMED).map(viewOrderRow);
+  }
+
+  // Call after upsertBrokerOrders. book = broker order list, or null if it could not be read.
+  resolveUnconfirmedOrder(broker, accountKey, recordKey, book, { final = true, brokerReply = "" } = {}) {
+    const row = this.readOrder.get(broker, accountKey, recordKey);
+    if (!row) return { outcome: "GONE", order: null };
+    if (row.broker_order_id) return { outcome: "FOUND", order: viewOrderRow(row) };
+    if (!UNCONFIRMED.includes(row.status)) return { outcome: "CLOSED", order: viewOrderRow(row) };
+    const owner = this.db.prepare(`SELECT * FROM execution_orders WHERE broker=? AND account_key=? AND broker_order_id=? LIMIT 1`);
+    // The broker order was already saved as its own row: this row is a duplicate.
+    const twin = (book ?? []).filter((order) => isSameTag(broker, row.client_request_id, order))
+      .map((order) => owner.get(broker, accountKey, String(order.brokerOrderId))).find(Boolean);
+    if (twin) {
+      this.db.prepare(`DELETE FROM execution_orders WHERE broker=? AND account_key=? AND record_key=?`).run(broker, accountKey, recordKey);
+      this.insertEvent.run(randomUUID(), broker, accountKey, recordKey, twin.broker_order_id, "DUPLICATE_ROW_REMOVED", row.status, twin.status, "BROKER_RECONCILIATION", new Date().toISOString(), null);
+      return { outcome: "FOUND", order: viewOrderRow(twin) };
+    }
+    if (!final) return { outcome: "WAIT", order: viewOrderRow(row) };
+
+    const label = String(broker).toUpperCase();
+    const reply = brokerReply ? ` Broker reply: ${brokerReply}` : "";
+    const lookAlike = (book ?? []).some((order) => {
+      const saved = owner.get(broker, accountKey, String(order.brokerOrderId));
+      const takenByOther = saved?.client_request_id && saved.client_request_id !== row.client_request_id;
+      return !takenByOther && couldBeSame(row, order);
+    });
+    if (book && !lookAlike) {
+      this._closeByApp(row, "REJECTED", `Not found in the ${label} order book.${reply}`.slice(0, 400));
+      return { outcome: "NOT_FOUND", order: viewOrderRow(this.readOrder.get(broker, accountKey, recordKey)) };
+    }
+    const why = book ? `a similar order is in the ${label} order book` : `the ${label} order book could not be read`;
+    this.db.prepare(`UPDATE execution_orders SET status='SUBMISSION_UNKNOWN', status_message=? WHERE broker=? AND account_key=? AND record_key=?`)
+      .run(`Not confirmed: ${why}. Check your broker app before ordering again.${reply}`.slice(0, 400), broker, accountKey, recordKey);
+    return { outcome: book ? "UNSURE" : "UNREADABLE", order: viewOrderRow(this.readOrder.get(broker, accountKey, recordKey)) };
   }
 
   getOwnedBrokerOrder(broker, accountKey, brokerOrderId) {

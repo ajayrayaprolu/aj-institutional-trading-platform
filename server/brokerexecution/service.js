@@ -233,7 +233,10 @@ export class ExecutionService {
     accountKey = process.env.AJ_EXECUTION_ACCOUNT_KEY || "primary",
     minimumSyncIntervalMs = 3_000,
     clock = () => Date.now(),
+    confirmDelaysMs = [1000, 2000, 3000],
   } = {}) {
+    this.confirmDelaysMs = confirmDelaysMs;
+    this.lastUnconfirmedCheck = new Map();
     this.store = store;
     this.adapterFactory = adapterFactory;
     // Per-service registry enables explicitly wired adapters without expanding
@@ -298,6 +301,8 @@ export class ExecutionService {
     const name = this._checkBroker(broker);
     const scopedAccountKey = resolveScopedAccountKey(scope, accountKey);
     const store = this._store();
+    store.closeOldOrders(name, scopedAccountKey, this.clock());
+    this._checkUnconfirmedOrders(name, scope, accountKey, scopedAccountKey);
     const orders = store.getOrders(name, scopedAccountKey);
     const trades = store.getTrades(name, scopedAccountKey);
     const allPositions = store.getPositions(name, scopedAccountKey, { includeFlat: true });
@@ -325,6 +330,50 @@ export class ExecutionService {
       source: "PERSISTED_BROKER_RECONCILIATION",
       returnedAt: new Date(this.clock()).toISOString(),
     };
+  }
+
+  // Orders still unconfirmed after 90 seconds: check the order book in the background, at most once a minute.
+  _checkUnconfirmedOrders(broker, scope, accountKey, scopedAccountKey) {
+    const store = this._store();
+    const now = this.clock();
+    const waiting = store.getUnconfirmedOrders(broker, scopedAccountKey).filter((order) => now - Date.parse(order.createdAt) > 90_000);
+    const key = `${broker}:${scopedAccountKey}`;
+    if (!waiting.length || now - (this.lastUnconfirmedCheck.get(key) ?? 0) < 60_000) return;
+    this.lastUnconfirmedCheck.set(key, now);
+    void (async () => {
+      let book = null;
+      try {
+        const adapter = this._createAdapter(broker, { ...scope, accountKey: String(accountKey ?? "primary") });
+        const rows = await readWithDeadline(() => adapter.getOrders(), "orders");
+        if (Array.isArray(rows)) {
+          store.upsertBrokerOrders(broker, scopedAccountKey, rows, new Date().toISOString());
+          book = rows;
+        }
+      } catch (error) {
+        console.warn(`${new Date().toISOString()} [LIVE ORDER] broker=${broker} order book check failed code=${error?.code ?? "UNKNOWN"}`);
+      }
+      for (const order of waiting) store.resolveUnconfirmedOrder(broker, scopedAccountKey, order.recordKey, book);
+    })().catch((error) => console.warn(`${new Date().toISOString()} [LIVE ORDER] unconfirmed order check failed: ${error?.message ?? error}`));
+  }
+
+  // The broker gave no clear answer: look for the order in the order book a few times.
+  async _confirmWithBroker(broker, scopedAccountKey, recordKey, adapter, brokerReply) {
+    const store = this._store();
+    let book = null;
+    for (const delayMs of this.confirmDelaysMs) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      try {
+        const rows = await readWithDeadline(() => adapter.getOrders(), "orders");
+        book = Array.isArray(rows) ? rows : null;
+        if (book) store.upsertBrokerOrders(broker, scopedAccountKey, book, new Date().toISOString());
+      } catch {
+        book = null;
+      }
+      if (!book) continue;
+      const found = store.resolveUnconfirmedOrder(broker, scopedAccountKey, recordKey, book, { final: false });
+      if (found.outcome === "FOUND") return found;
+    }
+    return store.resolveUnconfirmedOrder(broker, scopedAccountKey, recordKey, book, { brokerReply });
   }
 
   async syncSnapshot(broker = "fyers", { force = false, scope, accountKey = "primary" } = {}) {
@@ -980,10 +1029,9 @@ export class ExecutionService {
     } catch (error) {
       // readable reason + log of the broker actual rejection
       const brokerStatus = Number(error?.httpStatus ?? 502);
-      const definiteReject = brokerStatus >= 400 && brokerStatus < 500
-        || /aliceblue.*response.*did not include a broker order ID/i.test(brokerDetail);
       const brokerLabel = String(name).toUpperCase();
       const brokerDetail = String(error?.message ?? "").replace(/\s+/g, " ").trim().slice(0, 240);
+      const definiteReject = brokerStatus >= 400 && brokerStatus < 500;
       const readableMessage = !definiteReject
         ? /* translate non-4xx broker responses to meaningful user messages */
         brokerDetail
@@ -1009,8 +1057,17 @@ export class ExecutionService {
                 ? `${brokerLabel} refused the order (HTTP ${brokerStatus}): ${brokerDetail} Save the IP shown in your ${brokerLabel} API settings. Brokers usually allow IP changes only about once a week, so a fixed IP is the reliable fix.`
                 : `${brokerLabel} rejected the order (HTTP ${brokerStatus}${brokerDetail ? `: ${brokerDetail}` : ""}). Common reasons: not enough funds or margin, order type not allowed for this contract, invalid quantity, or market closed.`;
       console.warn(`${new Date().toISOString()} [LIVE ORDER] broker=${name} http=${brokerStatus} code=${error?.code ?? "UNKNOWN"} reject=${definiteReject} detail=${brokerDetail || "(none)"}`);
-      store.recordLiveSubmissionError(name, scopedAccountKey, intent.order.recordKey, { code: String(error?.code ?? "BROKER_SUBMISSION_UNCERTAIN"), httpStatus: brokerStatus, message: readableMessage });
-      throw new ExecutionServiceError(readableMessage, { code: error?.code ?? "BROKER_SUBMISSION_UNCERTAIN", httpStatus: brokerStatus });
+      store.recordLiveSubmissionError(name, scopedAccountKey, intent.order.recordKey, { code: String(error?.code ?? "BROKER_SUBMISSION_UNCERTAIN"), httpStatus: brokerStatus, message: definiteReject ? readableMessage : `No clear answer from ${brokerLabel}: ${brokerDetail}` });
+      let finalMessage = readableMessage;
+      if (!definiteReject) {
+        const checked = await this._confirmWithBroker(name, scopedAccountKey, intent.order.recordKey, adapter, brokerDetail);
+        const found = checked.outcome === "FOUND" ? checked.order : null;
+        if (found && found.status !== "REJECTED") {
+          return { success: true, broker: name, idempotentReplay: false, order: found, acknowledgement: { brokerOrderId: found.brokerOrderId, status: found.status }, message: `${brokerLabel} has this order. Status: ${found.status}.` };
+        }
+        finalMessage = checked.order?.statusMessage || readableMessage;
+      }
+      throw new ExecutionServiceError(finalMessage, { code: error?.code ?? "BROKER_SUBMISSION_UNCERTAIN", httpStatus: brokerStatus });
     }
   }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { api } from "./aiFix";
+import { api } from "./aiProviderLatency";
 import CustomIndicatorPopup from "./CustomIndicatorPopup";
 
 interface Mine { id: string; name: string; description: string; category: string }

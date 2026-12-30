@@ -1,6 +1,6 @@
 // The original catalogue cards, plus every other indicator found in src/indicators.
 import { useEffect, useMemo, useState } from "react";
-import { api } from "./aiFix";
+import { api } from "./aiProviderLatency";
 import { displayName } from "./indicatorNames";
 
 export interface CatalogueItem { name: string; category: string; source: string; description: string }

@@ -1,3 +1,6 @@
+//===============================================
+// File : src\components\indicators\template.ts
+//==============================================
 export const TEMPLATE = `export const meta: IndicatorMeta = {
   id: "MY_SMA",
   name: "My SMA",

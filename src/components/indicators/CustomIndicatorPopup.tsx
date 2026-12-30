@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { api, askAiToFix, loadAiSources, type AiSource } from "./aiFix";
+import { api, askAiToFix, loadAiSources, type AiSource } from "./aiProviderLatency";
 import { runInSandbox, sampleCandles, type SandboxParams, type SandboxPlot } from "./sandbox";
 import IndicatorPreview from "./IndicatorPreview";
 import { TEMPLATE } from "./template";
@@ -28,6 +28,7 @@ export default function CustomIndicatorPopup({ indicatorId, onClose, onSaved }: 
   const [sourceKey, setSourceKey] = useState("");
   const [proposal, setProposal] = useState<{ code: string; explanation: string } | null>(null);
   const [busy, setBusy] = useState("");
+  const [seconds, setSeconds] = useState(0);
   const [status, setStatus] = useState("");
 
   const dialog = useRef<HTMLDialogElement>(null);
@@ -51,6 +52,13 @@ export default function CustomIndicatorPopup({ indicatorId, onClose, onSaved }: 
         .catch(error => setStatus(message(error)));
     }
   }, [indicatorId]);
+
+  useEffect(() => {
+    if (!busy) return;
+    const started = Date.now();
+    const timer = window.setInterval(() => setSeconds(Math.round((Date.now() - started) / 1000)), 1000);
+    return () => { window.clearInterval(timer); setSeconds(0); };
+  }, [busy]);
 
   function edit(next: string) {
     setCode(next);
@@ -93,11 +101,16 @@ export default function CustomIndicatorPopup({ indicatorId, onClose, onSaved }: 
     onClose();
   });
 
-  const fix = () => run("Asking AI", async () => {
+  const fix = () => run("Checking", async () => {
+    // Local check first: working code needs no slow AI round trip.
+    const checked = await check();
+    if (checked.ok) { setStatus("No errors found, so there is nothing for AI to fix."); return; }
     const source = sources.find(s => s.key === sourceKey);
     if (!source) throw new Error("Add a Custom AI gateway in Integrations & Settings first.");
-    const problems = result?.diagnostics.map(d => `Line ${d.line}: ${d.message}`) ?? [];
-    setProposal(await askAiToFix(source, code, problems));
+    setBusy("Asking AI");
+    const reply = await askAiToFix(source, sources, code, checked.diagnostics.map(d => `Line ${d.line}: ${d.message}`));
+    setProposal(reply);
+    setStatus(`Answered by ${reply.usedLabel}.`);
   });
 
   const changeParam = (key: string, value: number | string | boolean) => {
@@ -194,7 +207,7 @@ export default function CustomIndicatorPopup({ indicatorId, onClose, onSaved }: 
             {sources.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
           <button type="button" style={control} disabled={!!busy || !sources.length} onClick={fix} title="Sends this code to the selected AI provider">Fix with AI</button>
-          <span role="status" style={{ fontSize: 13 }}>{busy ? `${busy}…` : status}</span>
+          <span role="status" style={{ fontSize: 13 }}>{busy ? `${busy}… ${seconds}s` : status}</span>
         </div>
 
         </footer>
