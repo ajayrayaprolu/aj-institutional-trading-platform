@@ -32,10 +32,15 @@ build/
 **/token.json
 **/session.json
 **/sessions/
+**/sessions/
 **/secrets/
 **/private/
-**/credentials/
-**/scripts
+
+# Credential source-code exception:
+# AIProviders credential manager is application TypeScript, not a secret.
+!src/services/AIProviders/credentials/
+!src/services/AIProviders/credentials/*.ts
+
 **/*patch-backups
 
 # Private keys and certificates
