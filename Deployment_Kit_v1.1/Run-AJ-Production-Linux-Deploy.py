@@ -5044,7 +5044,20 @@ def local_deploy():
     remember_install_path(dest, local_network.get("shared_proxy_root"))
     # Audit mode never enters this deployment path and never requests elevation.
     configure_hosts_entry(local_network)
-    local_network["existing_install_path"] = str(dest) if had_existing_install else None
+    # Preserve the old SuperAdmin database from the actual archived
+    # installation. Overwrite/delete must not inspect the cleared directory.
+    if sys.platform.startswith("linux"):
+        if had_existing_install and destination_action == "backup":
+            if backup_dir is None or not backup_dir.is_dir():
+                raise RuntimeError(
+                    "The confirmed old-installation backup is missing; "
+                    "refusing to inspect or replace existing SuperAdmin state."
+                )
+            local_network["existing_install_path"] = str(backup_dir)
+        else:
+            local_network["existing_install_path"] = None
+    else:
+        local_network["existing_install_path"] = str(dest) if had_existing_install else None
     if sys.platform.startswith("linux"):
         local_network["destination_action"] = destination_action
     preflight_stage = None
