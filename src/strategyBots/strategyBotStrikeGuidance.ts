@@ -7,7 +7,7 @@ export type StrategyBotStrikeGuidance = {
   expiry: string;
   expiries: string[];
   lastClose?: boolean;
-  contracts?: { strike: number; type: string; symbol: string; exchange: string }[];
+  contracts?: { strike: number; type: string; symbol: string; exchange: string; lotSize?: number; instrumentId?: string; brokerSymbol?: string; tradingSymbol?: string }[];
   strikes: number[];
   calls: { itm: number | null; atm: number; otm: number | null; };
   puts: { itm: number | null; atm: number; otm: number | null; };
@@ -121,7 +121,7 @@ export async function loadStrategyBotStrikeGuidance(
     contracts: ([[callPayload, "CE"], [putPayload, "PE"]] as const).flatMap(([payload, type]) =>
       (Array.isArray(payload?.results) ? payload.results : [])
         .filter((row: Record<string, unknown>) => canonicalUnderlying(row?.underlying) === underlying)
-        .map((row: Record<string, unknown>) => ({ strike: Number(row.strike), type, symbol: String(row.symbol ?? ""), exchange: String(row.exchange ?? "NFO") }))),
+        .map((row: Record<string, unknown>) => ({ strike: Number(row.strike), type, symbol: String(row.symbol ?? ""), exchange: String(row.exchange ?? "NFO"), lotSize: Number(row.lotSize), instrumentId: String(row.instrumentId ?? row.brokerNativeId ?? row.tokenIdentifier ?? row.token ?? ""), brokerSymbol: String(row.brokerSymbol ?? row.nativeSymbol ?? row.symbol ?? ""), tradingSymbol: String(row.tradingSymbol ?? "") }))),
     strikes,
     calls: { itm: below.at(-1) ?? null, atm, otm: above[0] ?? null },
     puts: { itm: above[0] ?? null, atm, otm: below.at(-1) ?? null },

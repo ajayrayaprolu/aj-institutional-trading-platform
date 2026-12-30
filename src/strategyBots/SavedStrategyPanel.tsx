@@ -1,6 +1,7 @@
 // File : src/strategyBots/SavedStrategyPanel.tsx — option strategy builder: legs on the left, payoff on the right.
 import { useEffect, useState, type CSSProperties } from 'react';
 import { marketSocket } from '../websocket/MarketSocket';
+import { useExecutionModeStatus } from '../core/useExecutionMode';
 import { savedStrategyApi, type StrategyApiRecord } from '../services/savedStrategyApi';
 import { loadStrategyBotStrikeGuidance, type StrategyBotStrikeGuidance } from './strategyBotStrikeGuidance';
 
@@ -19,7 +20,7 @@ const blankLegs = (): Leg[] => (['BUY', 'SELL'] as const).map((side, i) => ({ id
 export default function SavedStrategyPanel({ broker }: { broker: string }) {
   const [list, setList] = useState<StrategyApiRecord[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [chain, setChain] = useState<{ key: string; data?: StrategyBotStrikeGuidance & { expiries?: string[]; lastClose?: boolean; contracts?: { strike: number; type: string; symbol: string; exchange: string }[] }; error?: string } | null>(null);
+  const [chain, setChain] = useState<{ key: string; data?: StrategyBotStrikeGuidance & { expiries?: string[]; lastClose?: boolean; contracts?: { strike: number; type: string; symbol: string; exchange: string; lotSize?: number; instrumentId?: string; brokerSymbol?: string; tradingSymbol?: string }[] }; error?: string } | null>(null);
   const [note, setNote] = useState('');
   const [search, setSearch] = useState<string | null>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -86,6 +87,7 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
       .catch(() => {});
   }, [broker, view.symbol, company]);
   const feed = nseCode?.symbol === view.symbol ? nseCode.code : view.symbol;
+
   const wanted = JSON.stringify([
     { symbol: view.symbol, feed, exchange: ['SENSEX', 'BANKEX'].includes(view.symbol) ? 'BSE' : 'NSE' },
     ...legs.flatMap((l) => { const c = contractFor(l); if (!c) return [];
@@ -97,7 +99,7 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
   useEffect(() => {
     const subs = JSON.parse(wanted) as { feed?: string; symbol: string; exchange: string }[];
     const ids = subs.map((sub, i) => {
-      const requestId = `builder-${broker}-${i}-${sub.symbol}`;
+      const requestId = `builder-${broker}-${i}-${sub.feed ?? sub.symbol}`;
       marketSocket.subscribe({ requestId, provider: broker, symbol: sub.feed ?? sub.symbol, exchange: sub.exchange, accountKey: 'primary' }, (q) => {
         if (Number(q.ltp) > 0) setTicks((old) => ({ ...old, [`${broker}|${sub.symbol}`]: Number(q.ltp) }));
       });
@@ -109,6 +111,50 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
   // A typed price wins; otherwise the live premium is used.
   const priced = legs.map((l) => ({ ...l, price: l.price ?? ticks[tickKey(contractFor(l)?.symbol ?? '')] }));
   const moneyness = (l: Leg) => !spot || !l.strike ? '' : data && l.strike === data.calls.atm ? 'ATM' : (l.optionType === 'CE' ? l.strike < spot : l.strike > spot) ? 'ITM' : 'OTM';
+  const mode = useExecutionModeStatus(broker);
+  const [busy, setBusy] = useState(false);
+  const lot = Number(legs.map(contractFor).find(Boolean)?.lotSize) || 0;
+  const perLot = lot > 1 ? lot : view.qty;
+  const chosen = legs.filter((l) => l.on !== false);
+  const live = mode.mode === 'quick';
+  const route = live ? 'LIVE (Quick Trade)' : 'PAPER';
+  const blocked = !mode.available || !mode.mode ? 'Turn on Paper Trade or Quick Trade on AlgoHome to execute'
+    : !chosen.length ? 'Add a leg' : chosen.some((l) => !contractFor(l)?.instrumentId) ? 'Contract not loaded for every leg'
+    : lot < 1 ? 'Lot size not available' : '';
+  const execute = async () => {
+    const orders = [...chosen].sort((a, b) => Number(a.side === 'SELL') - Number(b.side === 'SELL'));
+    const describe = orders.map((l) => `${l.side} ${view.symbol} ${l.strike} ${l.optionType} x ${l.lots * perLot}`);
+    const warning = live ? 'WARNING: REAL orders will be sent to your broker with real money.\nEach leg is a separate order, so one can fill while another fails.' : 'Simulated order. No money is used.';
+    if (!window.confirm(`${route} on ${broker.toUpperCase()}, expiry ${data!.expiry}, MARKET, MIS\n${warning}\n\n${describe.join('\n')}`)) return;
+    setBusy(true);
+    const done: string[] = [];
+    try {
+      for (const [i, l] of orders.entries()) {
+        const c = contractFor(l)!;
+        const clientRequestId = `${live ? 'AJQT' : 'AJPT'}-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 8)}`;
+        const response = await fetch('/api/execution/orders', {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': clientRequestId },
+          body: JSON.stringify({ broker, mode: mode.mode, ...(live ? { confirmLiveOrder: true } : {}), accountKey: 'primary', symbol: c.tradingSymbol || c.symbol, brokerSymbol: c.brokerSymbol || c.symbol, instrumentId: c.instrumentId,
+            exchange: ['SENSEX', 'BANKEX'].includes(view.symbol) ? 'BFO' : 'NFO', product: 'MIS', side: l.side, orderType: 'MARKET', quantity: l.lots * perLot, lotSize: perLot, validity: 'DAY', clientRequestId }),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload?.success === false) throw new Error(`${describe[i]}: ${payload?.message || payload?.error || `HTTP ${response.status}`}`);
+        const filled = Number(payload?.order?.filledQuantity) > 0;
+        const status = String(payload?.order?.status ?? 'sent').toUpperCase();
+        done.push(`${describe[i]}: ${filled ? `filled at ${payload.order.averageFillPrice}` : `${status}, fill not confirmed`}`);
+        window.dispatchEvent(new CustomEvent('aj:execution-order-updated', { detail: { broker, mode: mode.mode } }));
+        if (/REJECT|CANCEL|FAIL/.test(status)) throw new Error('Stopped. Remaining legs were not sent.');
+        // Never send a SELL behind an unconfirmed BUY without asking.
+        const next = orders[i + 1];
+        if (!filled && next) {
+          if (!live) throw new Error('Stopped: waiting for a paper price. Remaining legs were not sent.');
+          if (next.side === 'SELL' && l.side === 'BUY' && !window.confirm(`LIVE: the BUY leg's fill is not confirmed. Check your broker.\n\nSend the next SELL leg anyway?`)) throw new Error('SELL leg not sent.');
+        }
+      }
+      setNote(`${live ? 'Live order' : 'Paper trade'}: ${done.join(' · ')}`);
+    } catch (e) { setNote([...done, (e as Error).message].join(' · ')); }
+    finally { setBusy(false); }
+  };
   const update = (patch: Partial<Draft>) => { setNote(''); setDraft({ ...view, legs, ...patch }); };
   const change = (i: number, patch: Partial<Leg>) => update({ legs: legs.map((l, n) => n === i ? { ...l, ...patch } : l) });
   const make = (side: Leg['side'], optionType: Leg['optionType'], offset = 0, i = 0): Leg => {
@@ -116,6 +162,8 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
     return { id: Date.now() + i, segment: 'Options', side, optionType, strikeType: 'Custom', strike: s[Math.max(0, Math.min(s.length - 1, at + offset))], lots: 1, expiry: 'Weekly' };
   };
   const fast: Record<string, () => Leg[]> = {
+    'Buy ATM Call': () => [make('BUY', 'CE', 0, 1)],
+    'Buy ATM Put': () => [make('BUY', 'PE', 0, 1)],
     'Bull Call Spread': () => [make('BUY', 'CE', 0, 1), make('SELL', 'CE', 4, 2)],
     'Bear Put Spread': () => [make('BUY', 'PE', 0, 1), make('SELL', 'PE', -4, 2)],
     'Long Straddle': () => [make('BUY', 'CE', 0, 1), make('BUY', 'PE', 0, 2)],
@@ -134,7 +182,7 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
   const ready = !!data && active.length > 0 && active.every((l) => Number(l.price) > 0);
   const demo = (strike: number, side: Leg['side'], price: number): Leg => ({ id: strike, segment: 'Options', side, optionType: 'CE', strikeType: 'Custom', strike, lots: 1, expiry: '', price });
   const used = ready ? active : [demo(25000, 'BUY', 180), demo(25300, 'SELL', 60)];
-  const at = ready ? spot : 25050, qty = ready ? view.qty : 75;
+  const at = ready ? spot : 25050, qty = ready ? perLot : 75;
   const t = ready ? Math.max(1 / 365, (Date.parse(`${data!.expiry}T15:30:00+05:30`) - Date.now()) / 31536e6) : 7 / 365;
   const vols = used.map((l) => implied(l, at, t));
   const sd = at * vols.reduce((a, v) => a + v, 0) / vols.length * Math.sqrt(1 / 365);
@@ -223,11 +271,11 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
             </tr>; })}</tbody>
           </table>
         </div>
-        <div style={{ display: 'flex', gap: 14, alignItems: 'center', justifyContent: 'center', margin: '14px 0', fontSize: 13 }}>Expiry {expirySelect} Qty per lot <input aria-label="Quantity per lot" type="number" min={1} style={{ ...box, width: 80 }} value={view.qty} onChange={(e) => update({ qty: Math.max(1, Math.floor(Number(e.target.value)) || 1) })} /></div>
+        <div style={{ display: 'flex', gap: 14, alignItems: 'center', justifyContent: 'center', margin: '14px 0', fontSize: 13 }}>Expiry {expirySelect} Qty per lot <input aria-label="Quantity per lot" type="number" min={1} style={{ ...box, width: 80 }} value={perLot} disabled={lot > 1} onChange={(e) => update({ qty: Math.max(1, Math.floor(Number(e.target.value)) || 1) })} /></div>
         <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', alignItems: 'center', background: 'rgba(148,163,184,.1)', padding: 14, borderRadius: 8 }}>
-          <span role="status" style={{ fontSize: 12, marginRight: 'auto' }}>{note}</span>
+          <span role="status" style={{ fontSize: 12, marginRight: 'auto' }}>{note || blocked || 'Pick a saved strategy above, or use Fast Create.'}</span>
           <button style={{ ...box, borderColor: P, color: P, fontWeight: 700 }} disabled={!data || !legs.length} onClick={() => void save()}>Save Strategy</button>
-          <button style={{ ...box, background: P, color: '#fff', opacity: 0.45, cursor: 'not-allowed' }} disabled title="Order route not connected yet">Execute ▶▶</button>
+          <button style={{ ...box, background: live ? '#dc2626' : P, color: '#fff', opacity: blocked || busy ? 0.45 : 1, cursor: blocked || busy ? 'not-allowed' : 'pointer' }} disabled={!!blocked || busy} title={blocked} onClick={() => void execute()}>{busy ? 'Sending…' : live ? 'Execute LIVE ▶▶' : 'Execute (Paper) ▶▶'}</button>
         </div>
       </div>
       <div style={{ flex: '1 1 560px', minWidth: 0 }}>
