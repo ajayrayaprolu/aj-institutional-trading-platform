@@ -900,7 +900,7 @@ function Invoke-AJWindowsBuild {
         [Parameter(Mandatory=$true)][string]$NetworkConfigPath
     )
 $ErrorActionPreference = 'Stop'
-$WorkRoot = Split-Path -Parent $LogFile
+$WorkRoot = Split-Path -Parent $NetworkConfigPath
 $ToolsDir = Join-Path $WorkRoot 'tools'
 $NpmCacheDir = Join-Path $ToolsDir 'npm-cache'
 New-Item -ItemType Directory -Force -Path $NpmCacheDir | Out-Null

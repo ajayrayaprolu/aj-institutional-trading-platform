@@ -1355,17 +1355,55 @@ def ask_local_network_config():
             parsed_origin = parse_https_origin(raw, allow_local_test_port=local_only)
             if local_only:
                 local_host = str(parsed_origin["hostname"]).lower().rstrip(".")
-                is_loopback_name = local_host == "localhost" or local_host.endswith(".localhost")
+                is_loopback_name = local_host == "localhost"
                 if not is_loopback_name:
                     try:
                         is_loopback_name = ipaddress.ip_address(local_host).is_loopback
                     except ValueError:
                         is_loopback_name = False
                 if not is_loopback_name:
+                    print(
+                        "[WARNING] This hostname is not localhost or a loopback IP. "
+                        "A custom domain or LAN/public IP requires external-device mode.",
+                        flush=True
+                    )
+                    switch_answer = input(
+                        "Return to the access-mode question and choose N for another-device access? [Y/n]: "
+                    ).strip().lower()
+                    if switch_answer in ("", "y", "yes"):
+                        local_answer = input(
+                            "Will access be limited to this (LOCAL-Y/PUBLIC-n) server only? [Y/n]: "
+                        ).strip().lower()
+                        local_only = local_answer in ("", "y", "yes")
+                        if local_only:
+                            print(
+                                "[INFO] PC-only mode remains selected. Use https://localhost or a loopback IP.",
+                                flush=True
+                            )
+                        else:
+                            print(
+                                "[INFO] External-device mode selected. Enter the exact LAN IP, public IP, or DNS hostname users will open.",
+                                flush=True
+                            )
+                            if os.name == "nt":
+                                print(
+                                    "\\nWINDOWS FIREWALL — AUTOMATIC PUBLIC HTTPS INGRESS SETUP",
+                                    flush=True
+                                )
+                                fw = _r20_windows_ensure_web_firewall_rules((443,), remediate=True)
+                                print(
+                                    f"[FIREWALL] {fw.get('status','INFO')}: {fw.get('detail','No firewall result returned.')}",
+                                    flush=True
+                                )
+                                if fw.get("status") != "PASS":
+                                    print(
+                                        "[WARNING] External HTTPS may remain blocked by Windows Firewall until the rule is repaired.",
+                                        flush=True
+                                    )
+                        continue
                     raise RuntimeError(
-                        "PC-only mode accepts only https://localhost or a loopback IP "
-                        "(127.0.0.1 / ::1). To use ajalgohomes.in or another custom domain, "
-                        "answer N to the LOCAL-Y/PUBLIC-n question and configure external-device mode."
+                        "PC-only mode requires https://localhost or a loopback IP "
+                        "(127.0.0.1 / ::1). Choose the return option to configure a custom hostname."
                     )
             if parsed_origin["https_port"] == 8443:
                 raise RuntimeError("Do not enter :8443 manually. The installer assigns 8443 only after detecting an occupied 443 listener.")
@@ -4939,12 +4977,12 @@ def prepare_first_run_superadmin(source: Path, email: str, existing_install_path
         register_start = auth_text.find("router.post('/register-first'")
     if register_start < 0:
         raise RuntimeError("The discovered authentication backend does not expose the first-run registration route.")
-    next_route = auth_text.find("\\nrouter.", register_start + 1)
+    next_route = auth_text.find("\nrouter.", register_start + 1)
     register_end = next_route if next_route >= 0 else len(auth_text)
     register_block = auth_text[register_start:register_end]
     if "getCookie(req, FIRST_RUN_COOKIE)" not in register_block:
         old_guard = 'if (!bootstrap || !validFirstRunToken(String(req.body?.setupToken || "")))'
-        new_guard = 'const setupToken = String(req.body?.setupToken || getCookie(req, FIRST_RUN_COOKIE) || "");\\n  if (!bootstrap || !validFirstRunToken(setupToken))'
+        new_guard = 'const setupToken = String(req.body?.setupToken || getCookie(req, FIRST_RUN_COOKIE) || "");\n  if (!bootstrap || !validFirstRunToken(setupToken))'
         if old_guard not in register_block:
             raise RuntimeError("The first-run registration guard changed; refusing to weaken setup authorization.")
         register_block = register_block.replace(old_guard, new_guard, 1)
@@ -4954,7 +4992,7 @@ def prepare_first_run_superadmin(source: Path, email: str, existing_install_path
             raise RuntimeError("The first-run registration success path could not be identified for authorization-cookie cleanup.")
         register_block = register_block.replace(
             success_anchor,
-            'res.setHeader("Set-Cookie", `${FIRST_RUN_COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`);\\n    ' + success_anchor,
+            'res.setHeader("Set-Cookie", `${FIRST_RUN_COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`);\n    ' + success_anchor,
             1,
         )
     auth_text = auth_text[:register_start] + register_block + auth_text[register_end:]
@@ -5442,7 +5480,7 @@ def configure_cloned_application(source: Path, network: dict) -> dict:
         raise RuntimeError("A SuperAdmin email is required.")
     env_report = prepare_application_env(source, network)
     first_run_report = prepare_first_run_superadmin(
-        source, network["primary_admin_email"], network.get("existing_install_path")
+        source, network["primary_admin_email"], None if os.name == "nt" else network.get("existing_install_path")
     )
     network["first_run_setup_token"] = first_run_report["token"]
     # Deployment settings live in the application's single .env file.
@@ -6007,6 +6045,9 @@ def local_deploy():
             run(["sudo", "-v"], show_command=False)
             _start_sudo_keepalive()
         check_install_permissions(dest)
+        windows_build_log_path = dest / "windows-build.log"
+        print("[INFO] Detailed deployment log:", flush=True)
+        print(f"       {windows_build_log_path}", flush=True)
         # Windows-only reinstall preparation. Stop only processes tied to this exact
         # installation path, then ZIP/clear the previous tree before port selection.
         if os.name == "nt" and had_existing_install:
@@ -6206,15 +6247,17 @@ def local_deploy():
                         raise RuntimeError("Application dependencies are incomplete. Checkout and diagnostic logs remain inside the selected installation directory.")
 
 
-                    # Apply narrowly scoped fixes to the temporary checkout before compilation.
-                    # The original GitHub repository and application source remain untouched.
-                    _windows_apply_staged_build_compatibility(source)
-                    
-                    deployment_controller = kit_file("Invoke-AJ-Deployment.ps1")
-                    build_log = work_root / "windows-build.log"
-                    args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(deployment_controller),
-                            "-Action", "Build", "-Source", str(source), "-LogFile", str(build_log),
-                            "-NetworkConfigPath", str(network_config_path)]
+
+                # Apply narrowly scoped fixes to the temporary checkout before compilation.
+                # The original GitHub repository and application source remain untouched.
+                _windows_apply_staged_build_compatibility(source)
+
+                deployment_controller = kit_file("Invoke-AJ-Deployment.ps1")
+                build_log = dest / "windows-build.log"
+                build_log.parent.mkdir(parents=True, exist_ok=True)
+                args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(deployment_controller),
+                        "-Action", "Build", "-Source", str(source), "-LogFile", str(build_log),
+                        "-NetworkConfigPath", str(network_config_path)]
 
                 print("\nAll mandatory prerequisites and application dependencies are ready.", flush=True)
                 print("Website URL and port allocation are configured.", flush=True)
