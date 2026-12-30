@@ -324,31 +324,142 @@ function Invoke-AJMenu {
 }; function Install-AJPython($root) {
     Set-AJRuntimeEnvironment $root
     $uv = Get-AJUV $root
+    $uvCheck = & $uv --version 2>&1
+    if ($LASTEXITCODE -ne 0 -or $uvCheck -notmatch '^uv\s+\d') {
+        throw "The selected UV executable failed verification: $uv"
+    }
+    $uv = (Resolve-Path -LiteralPath $uv).Path
+    $env:AJ_UV_PATH = $uv
+
     $store = $env:UV_PYTHON_INSTALL_DIR
     $venv = Join-Path $root '.ajalgohomes-runtime\python-env'
     $python = Join-Path $venv 'Scripts\python.exe'
     New-Item -ItemType Directory -Force -Path $store | Out-Null
 
-    # Detect the managed interpreter first. Only invoke the installer when the
-    # requested Python version is genuinely absent or cannot be executed.
-    $base = & $uv python find 3.14 2>$null
-    if ($LASTEXITCODE -eq 0 -and $base) {
-        $base = ([string]($base | Select-Object -Last 1)).Trim()
-        if (-not (Test-Path -LiteralPath $base -PathType Leaf)) { $base = $null }
+    $candidates = [System.Collections.Generic.List[string]]::new()
+    $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $addCandidate = {
+        param([string]$Candidate)
+        if (-not [string]::IsNullOrWhiteSpace($Candidate)) {
+            $value = $Candidate.Trim().Trim('"')
+            if ((Test-Path -LiteralPath $value -PathType Leaf) -and $seen.Add($value)) {
+                $candidates.Add($value)
+            }
+        }
     }
-    if (-not $base) {
-        Write-Host 'Python 3.14 is missing. Installing the verified managed runtime...' -ForegroundColor Cyan
-        $null = & $uv python install 3.14 --install-dir $store --no-bin 2>&1
-        if ($LASTEXITCODE -ne 0) { throw ('uv Python install failed with exit code ' + $LASTEXITCODE) }
-        $base = & $uv python find 3.14 2>$null
-        if ($LASTEXITCODE -ne 0 -or !$base) { throw 'uv could not locate the managed CPython 3.14 runtime after installation.' }
-        $base = ([string]($base | Select-Object -Last 1)).Trim()
-    }
-    if (-not (Test-Path -LiteralPath $base -PathType Leaf)) { throw ('uv returned a missing Python interpreter: ' + $base) }
-    $baseVersion = & $base -c 'import sys;print(chr(46).join(map(str,sys.version_info[:3])))'
-    if ($LASTEXITCODE -ne 0) { throw 'The managed Python interpreter failed its execution test.' }
-    Write-Host (('[PASS] Reusing verified managed Python {0} ({1}).' -f $baseVersion, $base)) -ForegroundColor Green
 
+    # Existing deployment-local environment first, then UV-managed Python.
+    & $addCandidate $python
+    $managedStore = Join-Path $root '.ajalgohomes-runtime\python-managed'
+    if (Test-Path -LiteralPath $managedStore -PathType Container) {
+        Get-ChildItem -LiteralPath $managedStore -Filter python.exe -File -Recurse -ErrorAction SilentlyContinue |
+            ForEach-Object { & $addCandidate $_.FullName }
+    }
+
+    # Python Launcher is the authoritative inventory of normal Windows Python
+    # installations, including versions not currently first on PATH.
+    $pyLauncher = Get-Command py.exe,py -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($pyLauncher -and $pyLauncher.Source) {
+        $launcherOutput = & $pyLauncher.Source -0p 2>$null
+        foreach ($line in $launcherOutput) {
+            $match = [regex]::Match([string]$line, '(?i)([A-Z]:\\.*?python(?:w)?\.exe)\s*$')
+            if ($match.Success) { & $addCandidate $match.Groups[1].Value }
+        }
+    }
+
+    # Finally inspect PATH, without trusting the Windows Store execution alias.
+    foreach ($commandName in @('python.exe','python')) {
+        $commands = Get-Command $commandName -All -ErrorAction SilentlyContinue
+        foreach ($command in $commands) {
+            if ($command.Source -and $command.Source -notmatch '\\WindowsApps\\') {
+                & $addCandidate $command.Source
+            }
+        }
+    }
+
+    $compatible = [System.Collections.Generic.List[object]]::new()
+    foreach ($candidate in $candidates) {
+        try {
+            $probe = & $candidate -c 'import sys,struct;print("%d.%d.%d|%d|%s" % (*sys.version_info[:3],struct.calcsize("P")*8,sys.executable))' 2>$null
+            if ($LASTEXITCODE -ne 0 -or -not $probe) { continue }
+            $parts = ([string]($probe | Select-Object -Last 1)).Trim().Split('|')
+            if ($parts.Count -ne 3) { continue }
+            $version = [version]$parts[0]
+            if ($version.Major -eq 3 -and $version -ge [version]'3.10.0' -and $parts[1] -eq '64') {
+                $compatible.Add([pscustomobject]@{ Version=$version; Path=$parts[2] })
+            }
+        }
+        catch { continue }
+    }
+
+    $selected = $compatible | Sort-Object Version -Descending | Select-Object -First 1
+    $base = $null
+    $baseVersion = $null
+    if ($selected) {
+        $base = [string]$selected.Path
+        $baseVersion = [string]$selected.Version
+        Write-Host ("[PASS] Detected compatible Python {0}; existing interpreter: {1}" -f $baseVersion,$base) -ForegroundColor Green
+        $upgradeChoice = Read-Host "Press U to install the latest stable Python 3.x with UV, or Enter to reuse Python $baseVersion"
+        if ($upgradeChoice.Trim() -match '^(?i:u)$') {
+            $oldNoRegistry = $env:UV_PYTHON_NO_REGISTRY
+            Remove-Item Env:UV_PYTHON_NO_REGISTRY -ErrorAction SilentlyContinue
+            try {
+                Write-Host 'Resolving and installing the latest stable Python 3.x with UV...' -ForegroundColor Cyan
+                $installOutput = & $uv python install 3 --install-dir $store --no-bin 2>&1
+                if ($LASTEXITCODE -ne 0) { throw ($installOutput -join ' ') }
+                $found = & $uv python find 3 2>$null
+                if ($LASTEXITCODE -ne 0 -or -not $found) { throw 'UV could not locate the newly installed Python 3.x interpreter.' }
+                $candidate = ([string]($found | Select-Object -Last 1)).Trim().Trim('"')
+                $probe = & $candidate -c 'import sys,struct;print("%d.%d.%d|%d|%s" % (*sys.version_info[:3],struct.calcsize("P")*8,sys.executable))' 2>$null
+                if ($LASTEXITCODE -ne 0 -or -not $probe) { throw 'The newly installed Python 3.x failed its execution test.' }
+                $parts = ([string]($probe | Select-Object -Last 1)).Trim().Split('|')
+                $version = [version]$parts[0]
+                if ($version.Major -ne 3 -or $version -lt [version]'3.10.0' -or $parts[1] -ne '64') {
+                    throw "UV installed an unsupported Python interpreter: $($parts -join '|')"
+                }
+                $base = $candidate
+                $baseVersion = [string]$version
+                Write-Host ("[PASS] Updated runtime selected: Python {0} ({1})." -f $baseVersion,$base) -ForegroundColor Green
+            }
+            catch {
+                Write-Host ("[WARNING] Python update could not be verified; continuing with the already detected Python {0}. Detail: {1}" -f $baseVersion,$_.Exception.Message) -ForegroundColor Yellow
+            }
+            finally {
+                if ($null -ne $oldNoRegistry) { $env:UV_PYTHON_NO_REGISTRY = $oldNoRegistry }
+                else { Remove-Item Env:UV_PYTHON_NO_REGISTRY -ErrorAction SilentlyContinue }
+            }
+        }
+        else {
+            Write-Host ("[INFO] Keeping detected Python {0}; no upgrade was performed." -f $baseVersion)
+        }
+    }
+    else {
+        $oldNoRegistry = $env:UV_PYTHON_NO_REGISTRY
+        Remove-Item Env:UV_PYTHON_NO_REGISTRY -ErrorAction SilentlyContinue
+        try {
+            Write-Host 'No compatible Python 3.x (3.10 or newer, x64) was found. Installing the latest stable Python 3.x...' -ForegroundColor Cyan
+            $installOutput = & $uv python install 3 --install-dir $store --no-bin 2>&1
+            if ($LASTEXITCODE -ne 0) { throw ('UV Python installation failed: ' + ($installOutput -join ' ')) }
+            $found = & $uv python find 3 2>$null
+            if ($LASTEXITCODE -ne 0 -or -not $found) { throw 'UV installed Python but could not locate the managed Python 3.x interpreter.' }
+            $base = ([string]($found | Select-Object -Last 1)).Trim().Trim('"')
+        }
+        finally {
+            if ($null -ne $oldNoRegistry) { $env:UV_PYTHON_NO_REGISTRY = $oldNoRegistry }
+            else { Remove-Item Env:UV_PYTHON_NO_REGISTRY -ErrorAction SilentlyContinue }
+        }
+        $probe = & $base -c 'import sys,struct;print("%d.%d.%d|%d|%s" % (*sys.version_info[:3],struct.calcsize("P")*8,sys.executable))' 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $probe) { throw 'The newly installed Python 3.x failed its execution test.' }
+        $parts = ([string]($probe | Select-Object -Last 1)).Trim().Split('|')
+        $version = [version]$parts[0]
+        if ($version.Major -ne 3 -or $version -lt [version]'3.10.0' -or $parts[1] -ne '64') {
+            throw "UV installed an unsupported Python interpreter: $($parts -join '|')"
+        }
+        $baseVersion = [string]$version
+        Write-Host ("[PASS] Installed and verified Python {0} ({1})." -f $baseVersion,$base) -ForegroundColor Green
+    }
+
+    if (-not (Test-Path -LiteralPath $base -PathType Leaf)) { throw "Selected Python interpreter does not exist: $base" }
     $currentVersion = $null
     if (Test-Path -LiteralPath $python -PathType Leaf) {
         $currentVersion = & $python -c 'import sys;print(chr(46).join(map(str,sys.version_info[:3])))' 2>$null
@@ -356,26 +467,28 @@ function Invoke-AJMenu {
     }
     if ($currentVersion -ne $baseVersion) {
         if (Test-Path -LiteralPath $venv) { Remove-Item $venv -Recurse -Force }
-        Write-Host 'Creating the deployment-local Python environment with pip...' -ForegroundColor Cyan
+        Write-Host ("Creating the deployment-local Python {0} environment with pip..." -f $baseVersion) -ForegroundColor Cyan
         $null = & $uv venv --seed --python $base $venv 2>&1
         if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $python)) { throw 'Could not create the deployment-local pip-enabled Python environment.' }
     }
+
     $pipVersion = & $python -m pip --version 2>&1
     if ($LASTEXITCODE -ne 0) {
-        Write-Host 'Pip is missing from the existing environment. Repairing pip only...' -ForegroundColor Yellow
+        Write-Host 'Pip is missing from the selected environment. Repairing pip only...' -ForegroundColor Yellow
         $null = & $uv pip install --python $python pip 2>&1
         if ($LASTEXITCODE -ne 0) { throw 'pip repair failed in the deployment-local Python environment.' }
         $pipVersion = & $python -m pip --version 2>&1
     }
     if ($LASTEXITCODE -ne 0) { throw 'pip verification failed in the deployment-local Python environment.' }
     Write-Host ('[PASS] Reusing verified pip: ' + ($pipVersion -join ' ')) -ForegroundColor Green
-    $pythonVersion = & $python --version 2>&1
+    $actualVersion = & $python -c 'import sys;print(chr(46).join(map(str,sys.version_info[:3])))'
     if ($LASTEXITCODE -ne 0) { throw 'Python verification failed in the deployment-local Python environment.' }
-    $null = & $python -c 'import sys,pip;assert sys.version_info >= (3,10)' 2>&1
-    if ($LASTEXITCODE -ne 0) { throw 'Python or pip verification failed.' }
+    Write-Host ("[PASS] Deployment Python {0} verified: {1}" -f $actualVersion,$python) -ForegroundColor Green
+
     Set-AJRuntimeEnvironment $root
+    $env:AJ_UV_PATH = $uv
     return $python
-};
+}
     function Read-AJPathInput([string]$Prompt) {
         # Minimal single-line path editor: Tab completes directories and repeated
         # Tab cycles matches. This is used only for path prompts in the controller.
@@ -533,6 +646,7 @@ function Invoke-AJMenu {
                 continue
             }
             $env:PATH = (Split-Path $python -Parent) + ';' + (Join-Path $env:AJ_DEPLOY_TOOLS_DIR 'uv-bin') + ';' + $env:PATH
+            if (-not $env:AJ_UV_PATH) { throw 'The selected UV executable was not pinned by the Python bootstrap.' }
             Write-Host ('PowerShell: {0} - OK' -f $PSVersionTable.PSVersion)
             Write-Host 'UV - OK'
             Write-Host ((& $python --version) + ' - OK')

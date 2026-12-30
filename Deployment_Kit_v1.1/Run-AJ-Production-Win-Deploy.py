@@ -1353,6 +1353,20 @@ def ask_local_network_config():
 
         try:
             parsed_origin = parse_https_origin(raw, allow_local_test_port=local_only)
+            if local_only:
+                local_host = str(parsed_origin["hostname"]).lower().rstrip(".")
+                is_loopback_name = local_host == "localhost" or local_host.endswith(".localhost")
+                if not is_loopback_name:
+                    try:
+                        is_loopback_name = ipaddress.ip_address(local_host).is_loopback
+                    except ValueError:
+                        is_loopback_name = False
+                if not is_loopback_name:
+                    raise RuntimeError(
+                        "PC-only mode accepts only https://localhost or a loopback IP "
+                        "(127.0.0.1 / ::1). To use ajalgohomes.in or another custom domain, "
+                        "answer N to the LOCAL-Y/PUBLIC-n question and configure external-device mode."
+                    )
             if parsed_origin["https_port"] == 8443:
                 raise RuntimeError("Do not enter :8443 manually. The installer assigns 8443 only after detecting an occupied 443 listener.")
         except RuntimeError as exc:
@@ -2484,6 +2498,15 @@ def print_manual_install_url(error_text):
 
 
 def _find_uv():
+    pinned = os.environ.get("AJ_UV_PATH", "").strip()
+    if pinned:
+        pinned_path = Path(pinned).expanduser()
+        if not pinned_path.is_file():
+            raise RuntimeError(f"The PowerShell-selected UV executable no longer exists: {pinned_path}")
+        check = subprocess.run([str(pinned_path), "--version"], capture_output=True, text=True, timeout=10)
+        if check.returncode != 0 or not re.search(r"\buv\s+\d", check.stdout or ""):
+            raise RuntimeError(f"The PowerShell-selected UV executable failed verification: {pinned_path}")
+        return str(pinned_path.resolve())
     tools = Path(os.environ.get("AJ_DEPLOY_TOOLS_DIR", ""))
     if sys.platform.startswith("linux"):
         # WSL PATH may include Windows directories. Never report or execute a
@@ -2538,6 +2561,16 @@ def _install_uv_windows():
     import urllib.request
     import urllib.error
     _configure_windows_runtime_environment()
+    pinned = os.environ.get("AJ_UV_PATH", "").strip()
+    if pinned:
+        pinned_path = Path(pinned).expanduser()
+        if not pinned_path.is_file():
+            raise RuntimeError(f"The PowerShell-selected UV executable no longer exists: {pinned_path}")
+        check = subprocess.run([str(pinned_path), "--version"], capture_output=True, text=True, timeout=15)
+        if check.returncode != 0 or not re.search(r"\buv\s+\d", check.stdout or ""):
+            raise RuntimeError(f"The PowerShell-selected UV executable failed verification: {pinned_path}")
+        print("[PASS] Reusing the same PowerShell-selected " + check.stdout.strip(), flush=True)
+        return str(pinned_path.resolve())
     root = Path(os.environ["AJ_SELECTED_DEPLOYMENT_DIR"])
     uv_dir = root / ".ajalgohomes-tools" / "uv-bin"
     uv_dir.mkdir(parents=True, exist_ok=True)
@@ -3082,7 +3115,7 @@ def check_prerequisites(remote=False, source=None):
         ]
         _print_prerequisite_checklist(rows)
         if sys.version_info < (3,10):
-            raise RuntimeError("Python 3.10+ is required to run this kit. Install the deployment-local CPython 3.14 runtime and relaunch.")
+            raise RuntimeError("Python 3.10+ is required to run this kit. Install a supported Python 3.x runtime (3.10 or newer) and relaunch.")
         pip_check = subprocess.run([sys.executable,"-m","pip","--version"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
         if pip_check.returncode != 0:
             print("Python pip is missing. Attempting recovery with the Python ensurepip module in this window...", flush=True)
@@ -5965,6 +5998,9 @@ def local_deploy():
     backup_dir = None
     promotion_started = False
     shared_proxy_manifest = None
+    work_root = None
+    source = None
+    runtime_url = None
     try:
         # Authenticate and prepare permissions before touching any existing files.
         if sys.platform.startswith("linux"):
@@ -6040,111 +6076,151 @@ def local_deploy():
             except Exception as preflight_error:
                 preflight_attempt += 1
                 print(f"\nAUTOMATIC PREREQUISITE INSTALLATION ATTEMPT {preflight_attempt}/3 FAILED: {preflight_error}", flush=True)
+                if os.name == "nt":
+                    if preflight_attempt < 3:
+                        print("[RETRY] The installer will automatically retry the download/install/verification; no manual dependency installation is requested.", flush=True)
+                        time.sleep(min(3 * preflight_attempt, 8))
+                        continue
+                    raise RuntimeError("Automatic Windows prerequisite installation failed after three attempts. No GitHub URL was requested and no application build was started. Check network/proxy access and rerun; the installer did not ask you to install Node.js, Git, OpenSSL, UV, or SQLite manually.") from preflight_error
+                print_manual_install_url(preflight_error)
+                choice = input("Install/repair the missing dependency, then press R to recheck; Q quits: ").strip().lower()
+                if choice != "r":
+                    raise RuntimeError("Prerequisite verification incomplete; deployment has not started.")
+        uv_python = ensure_uv_environment(dest)
+        if os.name == "nt":
+            print("\n[READY] Windows runtimes, Git, OpenSSL, UV, npm, and the better-sqlite3 native preflight are installed and verified.", flush=True)
+            print("[INFO] The selected repository URL is requested now. Repository-specific npm dependencies are installed from its package-lock.json immediately after checkout.", flush=True)
+        repo = selected_repository()
+        print(f"\nInstalling to: {dest}\nDownloading application source...", flush=True)
+
+        # The selected destination is the sole local staging root. No checkout, archive,
+        # installer, build log, or export is written to the user's profile or system TEMP.
+        if os.name == "nt":
+            dest.mkdir(parents=True, exist_ok=True)
+        else:
+            run(["sudo", "install", "-d", str(dest)])
+            run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(dest)])
+        work_root = None
+        source = None
+        runtime_url = None
+        shared_proxy_manifest = None
+        try:
+            if os.name == "nt":
+                # Git was installed and verified during the pre-repository prerequisite
+                # phase. Keep using the same selected-root .ajalgohomes-tools\git installation;
+                # never create a second temporary Git directory or download MinGit again.
+                _configure_windows_runtime_environment()
+                git_exe = shutil.which("git.exe") or shutil.which("git")
+                if not git_exe:
+                    raise RuntimeError("Git passed preflight but is no longer discoverable; refusing to download a second copy.")
+                git_check = subprocess.run([git_exe, "--version"], capture_output=True, text=True, timeout=15)
+                if git_check.returncode:
+                    raise RuntimeError("Preflight Git failed its post-check: " + (git_check.stderr or git_check.stdout))
+                print("[PASS] Reusing preflight Git: " + git_check.stdout.strip(), flush=True)
+            else:
+                while not shutil.which("git"):
+                    sudo = shutil.which("sudo")
+                    if not sudo:
+                        raise RuntimeError("A required source download component is missing. Install the supported system prerequisites and retry.")
+                    try:
+                        run([sudo, "-v"])
+                        run([sudo, "apt-get", "install", "-y", "--no-upgrade", "git"], capture=True, show_command=False, show_output=False)
+                    except Exception as git_error:
+                        print("\nA required source download component is unavailable. Installing or repairing it...")
+                        if input("Install/repair the required component in another terminal, then press R to retry (Q to quit): ").strip().lower() != "r":
+                            raise
+
+            # Destination itself is writable after the targeted permission check.
+            if os.name != "nt" and os.geteuid() != 0:
+                run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(dest)])
+            work_root = dest / (".ajalgohomes-deploy-work-" + stamp())
+            work_root.mkdir(parents=True, exist_ok=False)
+            # Keep tools, runtimes, and npm cache under the selected installation root.
+            # The deployment workspace is for source/build artifacts only.
+            if os.name == "nt":
+                _configure_windows_runtime_environment()
+                os.environ["npm_config_cache"] = str(Path(os.environ["AJ_BOOTSTRAP_DIR"]) / "npm-cache")
+                os.environ["NPM_CONFIG_CACHE"] = os.environ["npm_config_cache"]
+            else:
+                os.environ["AJ_DEPLOY_TOOLS_DIR"] = str(work_root / "tools")
+                Path(os.environ["AJ_DEPLOY_TOOLS_DIR"]).mkdir(parents=True, exist_ok=True)
+                os.environ["npm_config_cache"] = str(Path(os.environ["AJ_DEPLOY_TOOLS_DIR"]) / "npm-cache")
+            network_config_path = work_root / "deployment-network.json"
+            if local_network:
+                # Do not serialize preserved .env secrets into deployment diagnostics/workspace JSON.
+                safe_network = {k: v for k, v in local_network.items() if k not in {"existing_env_values", "existing_install_path"}}
+                network_config_path.write_text(json.dumps(safe_network, indent=2) + "\n", encoding="utf-8")
+
+            source, checkout = clone_source(repo, work_root)
+            run_launcher_embedded_validation(source, dest)
+            source_contract_report = validate_production_source_contract(source)
+            source_commit_result = run(["git", "rev-parse", "HEAD"], cwd=checkout, capture=True, show_command=False, show_output=False)
+            source_commit = (source_commit_result.stdout or "").strip()
+            if not re.fullmatch(r"[0-9a-f]{40}", source_commit):
+                raise RuntimeError("Could not verify the checked-out application source revision.")
+            if not local_network:
+                raise RuntimeError("Local website and port configuration is missing; refusing to deploy with template defaults.")
+            source_config_report = configure_cloned_application(source, local_network)
+            tls_name_report = configure_domain_specific_local_tls_names(source, local_network)
+            print(f"Application URL: {source_config_report['origin']}", flush=True)
+            while True:
+                try:
+                    nodever = check_prerequisites(source=source)
+                    break
+                except Exception as preflight_error:
+                    print(f"\nPREREQUISITE ACTION REQUIRED: {preflight_error}", flush=True)
+                    print_manual_install_url(preflight_error)
+                    choice = input("Install the missing dependency in another window, return here, then press R to recheck; Q quits and retains the checkout: ").strip().lower()
+                    if choice == "r":
+                        continue
+                    raise RuntimeError("Preflight is incomplete. Checkout retained inside the selected installation directory; no application build was started.")
 
             if os.name == "nt":
                 ps = shutil.which("pwsh.exe") or shutil.which("pwsh")
-                if not ps:
-                    raise RuntimeError("PowerShell 7 is not available after prerequisite verification.")
-
                 deployment_controller = kit_file("Invoke-AJ-Deployment.ps1")
                 dependency_log = work_root / "windows-dependencies.log"
-                build_log = work_root / "windows-build.log"
-
                 if not deployment_controller.is_file():
-                    raise RuntimeError(
-                        f"Consolidated deployment controller is missing from the kit: {deployment_controller}"
-                    )
-
-                # Prepare build arguments BEFORE dependency installation.
-                # This prevents an uninitialized build command when dependencies
-                # succeed on the first attempt.
-                build_args = [
-                    "-NoLogo",
-                    "-NoProfile",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-File",
-                    str(deployment_controller),
-                    "-Action",
-                    "Build",
-                    "-Source",
-                    str(source),
-                    "-LogFile",
-                    str(build_log),
-                    "-NetworkConfigPath",
-                    str(network_config_path),
-                ]
-
+                    raise RuntimeError(f"Consolidated deployment controller is missing from the kit: {deployment_controller}")
                 while True:
                     print("\n====================================================", flush=True)
                     print("APPLICATION DEPENDENCY INSTALLATION — MAIN WINDOW", flush=True)
                     print("All npm dependencies and native-module checks run here.", flush=True)
                     print("No second PowerShell window will open until this stage passes.", flush=True)
                     print("====================================================", flush=True)
-
-                    dep_args = [
-                        ps,
-                        "-NoLogo",
-                        "-NoProfile",
-                        "-ExecutionPolicy",
-                        "Bypass",
-                        "-File",
-                        str(deployment_controller),
-                        "-Action",
-                        "Dependencies",
-                        "-Source",
-                        str(source),
-                        "-LogFile",
-                        str(dependency_log),
-                    ]
-
+                    dep_args = [ps, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                str(deployment_controller), "-Action", "Dependencies",
+                                "-Source", str(source), "-LogFile", str(dependency_log)]
                     dep_result = subprocess.run(dep_args, cwd=str(source))
-
                     if dep_result.returncode == 0:
                         print("APPLICATION DEPENDENCIES: ALL VERIFIED", flush=True)
                         break
-
-                    print(
-                        f"\nAPPLICATION DEPENDENCY INSTALLATION FAILED (exit {dep_result.returncode}).",
-                        flush=True,
-                    )
-
+                    print(f"\nAPPLICATION DEPENDENCY INSTALLATION FAILED (exit {dep_result.returncode}).", flush=True)
                     if dependency_log.is_file():
                         print(f"Full dependency log: {dependency_log}", flush=True)
                         try:
-                            print(
-                                "\n".join(
-                                    dependency_log.read_text(
-                                        encoding="utf-8",
-                                        errors="replace",
-                                    ).splitlines()[-18:]
-                                )
-                            )
+                            print("\n".join(dependency_log.read_text(encoding="utf-8", errors="replace").splitlines()[-18:]))
                         except OSError:
                             pass
-
                     print_manual_install_url("npm application dependencies / better-sqlite3")
+                    if input("Press R to retry dependency installation in THIS window, or Q to stop and retain the checkout: ").strip().lower() != "r":
+                        raise RuntimeError("Application dependencies are incomplete. Checkout and diagnostic logs remain inside the selected installation directory.")
 
-                    if input(
-                        "Press R to retry dependency installation in THIS window, or Q to stop and retain the checkout: "
-                    ).strip().lower() != "r":
-                        raise RuntimeError(
-                            "Application dependencies are incomplete. "
-                            "Checkout and diagnostic logs remain inside the selected installation directory."
-                        )
+
+                    # Apply narrowly scoped fixes to the temporary checkout before compilation.
+                    # The original GitHub repository and application source remain untouched.
+                    _windows_apply_staged_build_compatibility(source)
+                    
+                    deployment_controller = kit_file("Invoke-AJ-Deployment.ps1")
+                    build_log = work_root / "windows-build.log"
+                    args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(deployment_controller),
+                            "-Action", "Build", "-Source", str(source), "-LogFile", str(build_log),
+                            "-NetworkConfigPath", str(network_config_path)]
 
                 print("\nAll mandatory prerequisites and application dependencies are ready.", flush=True)
                 print("Website URL and port allocation are configured.", flush=True)
                 print("Opening the separate PowerShell window for PRODUCTION BUILD ONLY...", flush=True)
-
                 creation_flag = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
-
-                build_proc = subprocess.Popen(
-                    [ps, *build_args],
-                    creationflags=creation_flag,
-                    cwd=str(source),
-                )
-
+                build_proc = subprocess.Popen([ps, *args], creationflags=creation_flag, cwd=str(source))
                 status_file = work_root / "windows-build.exit"
                 # `time` is imported at module scope; do not import it inside this
                 # function, which would shadow it for earlier prerequisite retries.
@@ -6635,6 +6711,44 @@ def local_deploy():
                 "The deployment menu is ready for another operation."
             )
             post_deployment_diagnostics(dest)
+        except Exception:
+            if shared_proxy_manifest:
+                if shared_proxy_manifest.get("restartAttempted"):
+                    print(
+                        "\n[SAFETY] Shared-proxy restart was attempted. Updated proxy source and route configuration "
+                        "were retained with timestamped backups; automatic rollback was skipped to avoid changing "
+                        "files underneath a proxy process that may already be running.",
+                        flush=True
+                    )
+                else:
+                    rollback_shared_proxy(shared_proxy_manifest)
+            # If promotion began, restore the previous app files from the in-path backup.
+            if backup_dir and backup_dir.is_dir() and promotion_started and not (shared_proxy_manifest and shared_proxy_manifest.get("restartAttempted")):
+                print(f"\nDeployment did not complete. Restoring the previous application from its backup: {backup_dir}")
+                for item in list(backup_dir.iterdir()):
+                    target = dest / item.name
+                    if target.exists():
+                        if target.is_dir() and not target.is_symlink():
+                            shutil.rmtree(target)
+                        else:
+                            target.unlink()
+                    shutil.move(str(item), str(target))
+                try:
+                    backup_dir.rmdir()
+                    backup_dir.parent.rmdir()
+                except OSError:
+                    pass
+                print("Previous application files restored. New deployment workspace remains inside the selected directory.")
+            elif backup_dir and backup_dir.is_dir() and promotion_started and shared_proxy_manifest and shared_proxy_manifest.get("restartAttempted"):
+                print(
+                    "[SAFETY] Keeping the newly promoted application in place because the shared proxy route now "
+                    "references its certificate and backend configuration. Previous application backup remains at: "
+                    + str(backup_dir),
+                    flush=True
+                )
+            if work_root and work_root.exists():
+                print(f"Temporary deployment files retained inside the selected directory for diagnosis: {work_root}")
+            raise
     except Exception:
         if shared_proxy_manifest:
             if shared_proxy_manifest.get("restartAttempted"):
@@ -6673,7 +6787,6 @@ def local_deploy():
         if work_root and work_root.exists():
             print(f"Temporary deployment files retained inside the selected directory for diagnosis: {work_root}")
         raise
-
 def _ensure_windows_openssh_client():
     """Detect or install the Windows OpenSSH Client capability for hosted deployment."""
     if os.name != "nt":
@@ -7930,8 +8043,8 @@ def _persist_windows_python_path(python_exe):
 
 
 
-def _install_windows_python_312():
-    """Provision CPython 3.14 in a deployment-local pip-enabled venv using uv, without Windows Installer."""
+def _install_windows_python_3():
+    """Provision the latest stable Python 3.x in a deployment-local pip-enabled venv using uv."""
     if os.name != "nt":
         raise RuntimeError("Windows Python bootstrap was called on a non-Windows platform.")
     _configure_windows_runtime_environment()
@@ -7944,19 +8057,19 @@ def _install_windows_python_312():
     env = os.environ.copy()
     env["UV_PYTHON_INSTALL_DIR"] = str(python_store)
     env["UV_PYTHON_INSTALL_BIN"] = "0"
-    env["UV_PYTHON_NO_REGISTRY"] = "1"
+    env.pop("UV_PYTHON_NO_REGISTRY", None)
     env["UV_PYTHON_PREFERENCE"] = "only-managed"
     env["UV_CACHE_DIR"] = str(root / ".ajalgohomes-bootstrap" / "uv-cache")
     python_store.mkdir(parents=True, exist_ok=True)
-    print("Installing the latest supported CPython 3.14 maintenance release inside the selected directory...", flush=True)
-    install = subprocess.run([uv, "python", "install", "3.14", "--install-dir", str(python_store), "--no-bin"],
+    print("No compatible Python 3.x interpreter was found. Installing the latest stable Python 3.x inside the selected directory...", flush=True)
+    install = subprocess.run([uv, "python", "install", "3", "--install-dir", str(python_store), "--no-bin"],
                              env=env, cwd=str(root), timeout=900)
     if install.returncode:
-        raise RuntimeError(f"uv could not install managed CPython 3.14 (exit {install.returncode}).")
-    find = subprocess.run([uv, "python", "find", "3.14"], env=env, cwd=str(root),
+        raise RuntimeError(f"uv could not install the latest stable managed Python 3.x (exit {install.returncode}).")
+    find = subprocess.run([uv, "python", "find", "3"], env=env, cwd=str(root),
                           capture_output=True, text=True, timeout=60)
     if find.returncode or not find.stdout.strip():
-        raise RuntimeError("uv installed Python but could not locate CPython 3.14: " + (find.stderr or find.stdout))
+        raise RuntimeError("uv installed Python but could not locate the managed Python 3.x interpreter: " + (find.stderr or find.stdout))
     base_python = Path(find.stdout.strip().splitlines()[-1].strip().strip('"'))
     if not base_python.is_file():
         raise RuntimeError("uv returned a Python path that does not exist: " + str(base_python))
@@ -8168,7 +8281,7 @@ def _bootstrap_windows_python_before_main():
         python_exe = _supported_windows_python()
     if not python_exe:
         print(f"Current Python {sys.version.split()[0]} is too old and no compatible deployment-local Python was found. Provisioning is required only to launch this deployment engine...", flush=True)
-        python_exe = _install_windows_python_312()
+        python_exe = _install_windows_python_3()
     print(f"Python {subprocess.check_output([python_exe, '--version'], text=True).strip()} verified. Restarting deployment with the supported interpreter...", flush=True)
     child_env = os.environ.copy()
     python_dir = str(Path(python_exe).resolve().parent)
