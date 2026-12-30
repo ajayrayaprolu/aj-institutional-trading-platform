@@ -6,7 +6,19 @@ import { savedStrategyApi, type StrategyApiRecord } from '../services/savedStrat
 import { loadStrategyBotStrikeGuidance, type StrategyBotStrikeGuidance } from './strategyBotStrikeGuidance';
 
 type Leg = { id: number; on?: boolean; segment: string; side: 'BUY' | 'SELL'; optionType: 'CE' | 'PE'; strikeType: string; strike: number; lots: number; expiry: string; price?: number };
-type Draft = { from: string; symbol: string; expiry: string; qty: number; legs: Leg[] };
+type Run = { id: string; name: string; symbol: string; slPct: number; rr: number; legs: { key: string; side: string; qty: number; entry: number }[] };
+type Position = { symbol?: string; brokerSymbol?: string; instrumentId?: string; netQuantity?: number; averagePrice?: number; lastPrice?: number; ltp?: number };
+const holds = (p: Position, key: string) => Number(p.netQuantity) !== 0 && [p.instrumentId, p.brokerSymbol, p.symbol].includes(key);
+const readRuns = (store: string): Run[] => { try { return JSON.parse(localStorage.getItem(store) || '[]') as Run[]; } catch { return []; } };
+const strategyType = (legs: Leg[]) => {
+  if (legs.length === 1) return `${legs[0].side === 'BUY' ? 'Long' : 'Short'} ${legs[0].optionType === 'CE' ? 'Call' : 'Put'}`;
+  const [a, b] = legs;
+  if (legs.length !== 2) return 'Multi-leg';
+  if (a.optionType === b.optionType && a.side !== b.side) { const buy = a.side === 'BUY' ? a : b, sell = buy === a ? b : a; return a.optionType === 'CE' ? (buy.strike < sell.strike ? 'Bull Call Spread' : 'Bear Call Spread') : (buy.strike > sell.strike ? 'Bear Put Spread' : 'Bull Put Spread'); }
+  if (a.optionType !== b.optionType && a.side === b.side) return `${a.side === 'BUY' ? 'Long' : 'Short'} ${a.strike === b.strike ? 'Straddle' : 'Strangle'}`;
+  return 'Two-leg';
+};
+type Draft = { rr?: number; slPct?: number; from: string; symbol: string; expiry: string; qty: number; legs: Leg[] };
 const P = '#8b5cf6', LINE = 'var(--chart-border)', BG = 'var(--bg-panel)', TXT = 'var(--text-primary)', MUT = 'var(--text-muted)';
 const box: CSSProperties = { border: `1px solid ${LINE}`, borderRadius: 8, background: BG, color: TXT, padding: '7px 10px', fontSize: 13, cursor: 'pointer' };
 const day = (iso: string) => iso ? new Date(`${iso}T12:00:00+05:30`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }) : '—';
@@ -33,8 +45,8 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
   }, [broker]);
 
   const load = (s: StrategyApiRecord): Draft => {
-    const extra = s as StrategyApiRecord & { expiryDate?: string; qty?: number };
-    return { from: s.id, symbol: s.underlying, expiry: extra.expiryDate ?? '', qty: extra.qty ?? 1, legs: s.legs as Leg[] };
+    const extra = s as StrategyApiRecord & { expiryDate?: string; qty?: number; rr?: number; slPct?: number };
+    return { from: s.id, symbol: s.underlying, expiry: extra.expiryDate ?? '', qty: extra.qty ?? 1, legs: s.legs as Leg[], rr: extra.rr, slPct: extra.slPct };
   };
   const view: Draft = draft ?? (list[0] ? load(list[0]) : { from: '', symbol: 'NIFTY', expiry: '', qty: 1, legs: blankLegs() });
   const key = `${broker}|${view.symbol}|${view.expiry}|${manual[view.symbol] ?? 0}`;
@@ -113,6 +125,22 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
   const moneyness = (l: Leg) => !spot || !l.strike ? '' : data && l.strike === data.calls.atm ? 'ATM' : (l.optionType === 'CE' ? l.strike < spot : l.strike > spot) ? 'ITM' : 'OTM';
   const mode = useExecutionModeStatus(broker);
   const [busy, setBusy] = useState(false);
+  const rr = view.rr ?? 2, slPct = view.slPct ?? 25;
+  const store = `aj-runs:${broker}:${mode.mode ?? 'off'}`;
+  const [open, setOpen] = useState<{ store: string; rows: Position[] } | null>(null);
+  useEffect(() => {
+    if (!mode.mode) return;
+    let alive = true;
+    const url = `/api/execution/${mode.mode === 'paper' ? 'paper/snapshot' : 'positions'}?broker=${encodeURIComponent(broker)}`;
+    const read = () => fetch(url, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((j) => { if (alive) setOpen({ store, rows: j.positions ?? j.data?.positions ?? [] }); }).catch(() => {});
+    void read();
+    const timer = window.setInterval(() => void read(), 5000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [broker, mode.mode, store]);
+  const rows = open?.store === store ? open.rows.filter((p) => Number(p.netQuantity) !== 0) : [];
+  const running = readRuns(store).filter((run) => run.legs.every((l) => rows.some((p) => holds(p, l.key))));
+  const others = rows.filter((p) => !running.some((run) => run.legs.some((l) => holds(p, l.key))));
   const lot = Number(legs.map(contractFor).find(Boolean)?.lotSize) || 0;
   const perLot = lot > 1 ? lot : view.qty;
   const chosen = legs.filter((l) => l.on !== false);
@@ -120,14 +148,19 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
   const route = live ? 'LIVE (Quick Trade)' : 'PAPER';
   const blocked = !mode.available || !mode.mode ? 'Turn on Paper Trade or Quick Trade on AlgoHome to execute'
     : !chosen.length ? 'Add a leg' : chosen.some((l) => !contractFor(l)?.instrumentId) ? 'Contract not loaded for every leg'
+    : new Set(chosen.map((l) => contractFor(l)!.instrumentId)).size < chosen.length ? 'Two legs use the same contract'
     : lot < 1 ? 'Lot size not available' : '';
+  const premium = chosen.reduce((sum, l) => sum + (l.side === 'BUY' ? 1 : -1) * Number(priced.find((p) => p.id === l.id)?.price ?? NaN) * l.lots * perLot, 0);
+  const risk = Math.abs(premium) * slPct / 100;
+  const levels = risk > 0 ? `Stop loss ₹${Math.round(risk).toLocaleString('en-IN')} · Target ₹${Math.round(risk * rr).toLocaleString('en-IN')}` : 'Stop loss and target need a price on every leg';
   const execute = async () => {
     const orders = [...chosen].sort((a, b) => Number(a.side === 'SELL') - Number(b.side === 'SELL'));
     const describe = orders.map((l) => `${l.side} ${view.symbol} ${l.strike} ${l.optionType} x ${l.lots * perLot}`);
     const warning = live ? 'WARNING: REAL orders will be sent to your broker with real money.\nEach leg is a separate order, so one can fill while another fails.' : 'Simulated order. No money is used.';
-    if (!window.confirm(`${route} on ${broker.toUpperCase()}, expiry ${data!.expiry}, MARKET, MIS\n${warning}\n\n${describe.join('\n')}`)) return;
+    if (!window.confirm(`${route} on ${broker.toUpperCase()}, expiry ${data!.expiry}, MARKET, MIS\n${warning}\n\n${describe.join('\n')}\n\n${levels}\n(Watched on this screen only. No stop-loss order is sent.)`)) return;
     setBusy(true);
     const done: string[] = [];
+    const record: Run = { id: `${Date.now()}`, name: `${list.find((s) => s.id === view.from)?.name ?? strategyType(orders)} (${strategyType(orders)})`, symbol: view.symbol, slPct, rr, legs: [] };
     try {
       for (const [i, l] of orders.entries()) {
         const c = contractFor(l)!;
@@ -141,6 +174,10 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
         if (!response.ok || payload?.success === false) throw new Error(`${describe[i]}: ${payload?.message || payload?.error || `HTTP ${response.status}`}`);
         const filled = Number(payload?.order?.filledQuantity) > 0;
         const status = String(payload?.order?.status ?? 'sent').toUpperCase();
+        if (!/REJECT|CANCEL|FAIL/.test(status)) {
+          record.legs.push({ key: c.instrumentId!, side: l.side, qty: l.lots * perLot, entry: Number(payload?.order?.averageFillPrice) || Number(priced.find((p) => p.id === l.id)?.price) || 0 });
+          try { localStorage.setItem(store, JSON.stringify([...readRuns(store).filter((r) => r.id !== record.id), record].slice(-20))); } catch { /* storage unavailable */ }
+        }
         done.push(`${describe[i]}: ${filled ? `filled at ${payload.order.averageFillPrice}` : `${status}, fill not confirmed`}`);
         window.dispatchEvent(new CustomEvent('aj:execution-order-updated', { detail: { broker, mode: mode.mode } }));
         if (/REJECT|CANCEL|FAIL/.test(status)) throw new Error('Stopped. Remaining legs were not sent.');
@@ -171,7 +208,7 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
   };
   const save = async () => {
     const old = list.find((s) => s.id === view.from);
-    const item = { timeframe: '5m', risk: 1, rules: [], exit: '', ...old, id: old?.id ?? crypto.randomUUID(), name: old?.name ?? `${view.symbol} strategy`, underlying: view.symbol, legs, expiryDate: data?.expiry ?? view.expiry, qty: view.qty, updatedAt: new Date().toISOString() };
+    const item = { timeframe: '5m', risk: 1, rules: [], exit: '', ...old, id: old?.id ?? crypto.randomUUID(), name: old?.name ?? `${view.symbol} strategy`, underlying: view.symbol, legs, expiryDate: data?.expiry ?? view.expiry, qty: view.qty, rr: view.rr ?? 2, slPct: view.slPct ?? 25, updatedAt: new Date().toISOString() };
     try {
       await savedStrategyApi.save(item, broker);
       setList((await savedStrategyApi.list(broker)).strategies); setDraft(load(item)); setNote('Saved.');
@@ -229,7 +266,7 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
     </svg>;
   }
   const symbols = [...new Set(['NIFTY', 'SENSEX', 'BANKNIFTY', 'RELIANCE', view.symbol])];
-  const pickSymbol = (symbol: string) => { setSearch(null); setDraft({ from: '', symbol, expiry: '', qty: view.qty, legs: view.legs.length ? view.legs.map((l) => ({ ...l, strike: 0, strikeType: 'ATM', price: undefined })) : blankLegs() }); };
+  const pickSymbol = (symbol: string) => { setNote(''); setSearch(null); setDraft({ from: '', symbol, expiry: '', qty: view.qty, legs: view.legs.length ? view.legs.map((l) => ({ ...l, strike: 0, strikeType: 'ATM', price: undefined })) : blankLegs() }); };
   const expiries = data?.expiries ?? [];
   const expirySelect = <select aria-label="Expiry" style={box} value={data?.expiry ?? ''} onChange={(e) => update({ expiry: e.target.value, legs: legs.map((l) => ({ ...l, price: undefined })) })}>{expiries.length ? expiries.map((v) => <option key={v} value={v}>{day(v)}</option>) : <option value="">No data</option>}</select>;
 
@@ -272,6 +309,26 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
           </table>
         </div>
         <div style={{ display: 'flex', gap: 14, alignItems: 'center', justifyContent: 'center', margin: '14px 0', fontSize: 13 }}>Expiry {expirySelect} Qty per lot <input aria-label="Quantity per lot" type="number" min={1} style={{ ...box, width: 80 }} value={perLot} disabled={lot > 1} onChange={(e) => update({ qty: Math.max(1, Math.floor(Number(e.target.value)) || 1) })} /></div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 10px', fontSize: 13 }}>
+          {[2, 3].map((n) => <button key={n} style={{ ...box, borderRadius: 999, background: rr === n ? '#2563eb' : BG, color: rr === n ? '#fff' : TXT }} onClick={() => update({ rr: n })}>R:R 1:{n}</button>)}
+          <span style={{ color: MUT }}>{levels}</span>
+          {view.from && <details style={{ width: '100%' }}><summary>Adjust R:R</summary>
+            Stop loss % of net premium <input type="number" min={1} max={100} style={{ ...box, width: 70 }} value={slPct} onChange={(e) => update({ slPct: Math.min(100, Math.max(1, Number(e.target.value) || 25)) })} />{' '}
+            Target (R) <input type="number" min={0.5} step={0.5} style={{ ...box, width: 70 }} value={rr} onChange={(e) => update({ rr: Math.max(0.5, Number(e.target.value) || 2) })} /> then press Save Strategy
+          </details>}
+        </div>
+        {running.map((run) => {
+          const value = run.legs.reduce((sum, l) => { const p = rows.find((x) => holds(x, l.key))!; const now = Number(p.lastPrice ?? p.ltp); return sum + (now > 0 && l.entry > 0 ? (l.side === 'BUY' ? 1 : -1) * (now - l.entry) * l.qty : NaN); }, 0);
+          const cost = Math.abs(run.legs.reduce((sum, l) => sum + (l.side === 'BUY' ? 1 : -1) * l.entry * l.qty, 0)) * run.slPct / 100;
+          const hit = value <= -cost ? 'STOP LOSS REACHED. Exit in Positions.' : value >= cost * run.rr ? 'TARGET REACHED. Exit in Positions.' : '';
+          return <div key={run.id} role="status" style={{ border: `1px solid ${hit ? '#dc2626' : '#16a34a'}`, borderRadius: 8, padding: 10, marginBottom: 8, fontSize: 13 }}>
+            <b>● {run.symbol}: {run.name} running</b> ({mode.mode === 'quick' ? 'Live' : 'Paper'})<br />
+            P&L {Number.isFinite(value) ? `₹${Math.round(value).toLocaleString('en-IN')}` : 'waiting for price'} · SL ₹{Math.round(cost)} · Target ₹{Math.round(cost * run.rr)} (1:{run.rr}) {hit && <b style={{ color: '#dc2626' }}>{hit}</b>}
+          </div>;
+        })}
+        {others.length > 0 && <div style={{ border: `1px solid ${LINE}`, borderRadius: 8, padding: 10, marginBottom: 8, fontSize: 12 }}>
+          <b>Other open {mode.mode === 'quick' ? 'Live' : 'Paper'} positions</b>{others.map((p, i) => <div key={i}>{p.symbol ?? p.brokerSymbol} · {Number(p.netQuantity) > 0 ? 'BUY' : 'SELL'} {Math.abs(Number(p.netQuantity))}</div>)}
+        </div>}
         <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', alignItems: 'center', background: 'rgba(148,163,184,.1)', padding: 14, borderRadius: 8 }}>
           <span role="status" style={{ fontSize: 12, marginRight: 'auto' }}>{note || blocked || 'Pick a saved strategy above, or use Fast Create.'}</span>
           <button style={{ ...box, borderColor: P, color: P, fontWeight: 700 }} disabled={!data || !legs.length} onClick={() => void save()}>Save Strategy</button>
