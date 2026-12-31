@@ -1,6 +1,6 @@
 # File : server/utils/AJ-Institutional-User-Tenant-Session-Manager.ps1
 [CmdletBinding()]
-param([string]$ProjectRoot = "C:\AI-Institutional")
+param([string]$ProjectRoot = "C:\AjAlgoHomes")
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 

@@ -1,3 +1,6 @@
+//===================================
+// File : server/uiauth/authRoutes.js
+//===================================
 import express from "express";
 import dotenv from "dotenv";
 dotenv.config();
@@ -7,6 +10,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import {
+  BROKER_REGISTRY,
+  VALID_BROKERS,
+  normalizeBrokerId
+} from "./brokerRegistry.js";
 
 const router = express.Router();
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -166,7 +175,7 @@ function saveMembership(userId, tenantId, membershipRole, actorId, brokers, feat
     metadata: { changedFields: ["role", "status", "brokers", "features"] }
   });
 }
-const VALID_BROKERS = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
+
 const VALID_FEATURES = new Set([
   "algohome", "terminal", "strategies", "positions", "monitor", "broker-config", "messaging-config"
 ]);
@@ -1779,16 +1788,20 @@ router.requireFeature = function requireFeature(feature) {
 };
 
 router.requireBroker = function requireBroker(broker) {
-  const normalized = String(broker || "").toLowerCase();
-  const valid = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
+  const normalized = normalizeBrokerId(broker);
   return function brokerAccess(req, res, next) {
     const user = currentUser(req);
     if (!user) return jsonError(res, 401, "Sign in required.");
     req.ajUser = user;
-    if (!valid.has(normalized)) return jsonError(res, 400, "Unknown broker.");
+    if (!normalized) {
+      return jsonError(res, 400, "Unknown broker.");
+    }
     if (isPlatformAdmin(user.id)) return next();
     const access = getUserAccess(user);
-    if (!Array.isArray(access.brokers) || !access.brokers.includes(normalized)) {
+    if (
+      !Array.isArray(access.brokers) ||
+      !access.brokers.includes(normalized)
+    ) {
       return jsonError(res, 403, "This broker is not assigned to your account.");
     }
     next();
@@ -1797,11 +1810,13 @@ router.requireBroker = function requireBroker(broker) {
 
 router.requireBrokerFromPath = function requireBrokerFromPath(req, res, next) {
   const segments = String(req.path || "").split("/").filter(Boolean);
-  const broker = String(segments[0] || "").toLowerCase();
-  const valid = new Set(["fyers", "indstocks", "aliceblue", "zerodha", "dhan"]);
-  if (!valid.has(broker)) return jsonError(res, 404, "Unknown broker resource.");
+  const broker = normalizeBrokerId(segments[0] || "");
+  if (!broker) {
+    return jsonError(res, 404, "Unknown broker resource.");
+  }
   return router.requireBroker(broker)(req, res, next);
 };
+
 router.post("/ws-ticket", requireSameOrigin, (req, res) => {
   const user = currentUser(req);
   const sessionToken = getCookie(req, SESSION_COOKIE);
@@ -1865,11 +1880,12 @@ router.authenticateWebSocket = function authenticateWebSocket(req) {
 };
 
 router.canAccessBroker = function canAccessBroker(user, broker) {
-  const normalized = String(broker || "").trim().toLowerCase();
-  if (!user || !new Set(["fyers", "aliceblue", "indstocks", "zerodha", "dhan"]).has(normalized)) return false;
+  const normalized = normalizeBrokerId(broker);
+  if (!user || !normalized) return false;
   if (isPlatformAdmin(user.id)) return true;
   const access = getUserAccess(user);
-  return Array.isArray(access.brokers) && access.brokers.includes(normalized);
+  return Array.isArray(access.brokers) &&
+    access.brokers.includes(normalized);
 };
 
 // Shared execution-scope resolver. Execution routes use this process-wide auth
