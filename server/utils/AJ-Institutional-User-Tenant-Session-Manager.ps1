@@ -1,8 +1,16 @@
 # File : server/utils/AJ-Institutional-User-Tenant-Session-Manager.ps1
 [CmdletBinding()]
-param([string]$ProjectRoot = "C:\AjAlgoHomes")
+param([string]$ProjectRoot)
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+
+if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
+    $ProjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+}
+
+if (-not (Test-Path -LiteralPath $ProjectRoot -PathType Container)) {
+    throw "Project root directory not found: $ProjectRoot"
+}
 
 $root = (Resolve-Path -LiteralPath $ProjectRoot).Path
 $dbPath = Join-Path $root "server\uiauth\data\aj-auth.sqlite"
@@ -291,7 +299,7 @@ async function setDisabled(u) {
   } catch(e) { console.error(`Update failed (transaction rolled back): ${e.message}`); }
 }
 async function manageMembership(u) {
-  if(isPrimary(u.id)) return console.log("Primary-admin tenant assignment is protected; use the authenticated application admin-access flow.");
+
   const tenants=db.prepare("SELECT id,name,status FROM aj_tenants ORDER BY name").all();
   console.log("\nTENANTS");
   tenants.forEach((t,i)=>console.log(`${i+1}. ${t.name} | ID=${t.id} | status=${t.status}`));
