@@ -21,7 +21,7 @@ function fail(message, code = 1) {
   process.exit(code);
 }
 
-const root = path.resolve(arg("--root", process.cwd()));
+const root = path.resolve(arg("--root", path.resolve(__dirname, "..", "..")));
 const userInput = arg("--user");
 const tenantOverride = arg("--tenant");
 const accountKey = String(arg("--account", "primary")).trim();

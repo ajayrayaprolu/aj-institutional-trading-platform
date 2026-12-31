@@ -1,4 +1,4 @@
-S C:\AI-Institutional> node server\utils\brokerintegration\newbrokerintegration.mjs plan Dhan --config-dir .\server\utils\brokerintegration\
+S <PROJECT_ROOT>> node server\utils\brokerintegration\newbrokerintegration.mjs plan Dhan --config-dir .\server\utils\brokerintegration\
 
 No reference config for "dhan" under server/utils/brokersconfig (extract broker.zip there). Available: none
 
@@ -119,9 +119,9 @@ Accent colour [#22d3ee]:
   64 file(s) total. Installed after this run: fyers, indstocks, aliceblue, zerodha, dhan (5/5).
 
 Dry run - nothing was written.
-PS C:\AI-Institutional> dir .\server\utils\brokerintegration\
+PS <PROJECT_ROOT>> dir .\server\utils\brokerintegration\
 
-    Directory: C:\AI-Institutional\server\utils\brokerintegration
+    Directory: <PROJECT_ROOT>\server\utils\brokerintegration
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
@@ -135,9 +135,9 @@ d----          08-12-2026    18:51                templates
 -a---          08-12-2026    18:51          19385 newbrokerintegration.mjs
 -a---          08-12-2026    18:51           2714 README.md
 
-PS C:\AI-Institutional> dir .\server\utils\brokerintegration\templates\
+PS <PROJECT_ROOT>> dir .\server\utils\brokerintegration\templates\
 
-    Directory: C:\AI-Institutional\server\utils\brokerintegration\templates
+    Directory: <PROJECT_ROOT>\server\utils\brokerintegration\templates
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
@@ -145,29 +145,18 @@ d----          08-12-2026    18:51                broker-dir
 d----          08-12-2026    18:51                brokerexecution
 d----          08-12-2026    18:51                oiProfile
 
-PS C:\AI-Institutional> dir .\server\utils\brokersconfig\
-PS C:\AI-Institutional> dir .\server\utils\brokerintegration\specs\
+PS <PROJECT_ROOT>> dir .\server\utils\brokersconfig\
+PS <PROJECT_ROOT>> dir .\server\utils\brokerintegration\specs\
 
-    Directory: C:\AI-Institutional\server\utils\brokerintegration\specs
+    Directory: <PROJECT_ROOT>\server\utils\brokerintegration\specs
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
 -a---          08-12-2026    18:51           2204 dhan.json
 
-PS C:\AI-Institutional> dir .\server\utils\brokerintegration\lib\
+PS <PROJECT_ROOT>> dir .\server\utils\brokerintegration\lib\
 
-    Directory: C:\AI-Institutional\server\utils\brokerintegration\lib
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a---          08-12-2026    18:51           8204 discover.mjs
--a---          08-12-2026    18:51          13116 rules.mjs
--a---          08-12-2026    18:51           3943 vfs.mjs
--a---          08-12-2026    18:51          16220 wire.mjs
-
-PS C:\AI-Institutional> dir .\server\utils\brokerintegration\lib\
-
-    Directory: C:\AI-Institutional\server\utils\brokerintegration\lib
+    Directory: <PROJECT_ROOT>\server\utils\brokerintegration\lib
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
@@ -176,7 +165,18 @@ Mode                 LastWriteTime         Length Name
 -a---          08-12-2026    18:51           3943 vfs.mjs
 -a---          08-12-2026    18:51          16220 wire.mjs
 
-PS C:\AI-Institutional> node server\utils\brokerintegration\newbrokerintegration.mjs plan Dhan
+PS <PROJECT_ROOT>> dir .\server\utils\brokerintegration\lib\
+
+    Directory: <PROJECT_ROOT>\server\utils\brokerintegration\lib
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a---          08-12-2026    18:51           8204 discover.mjs
+-a---          08-12-2026    18:51          13116 rules.mjs
+-a---          08-12-2026    18:51           3943 vfs.mjs
+-a---          08-12-2026    18:51          16220 wire.mjs
+
+PS <PROJECT_ROOT>> node server\utils\brokerintegration\newbrokerintegration.mjs plan Dhan
 
 No reference config for "dhan" under server/utils/brokersconfig (extract broker.zip there). Available: none
 
@@ -192,7 +192,7 @@ Display name [Dhan]: AbortError: Aborted with Ctrl+C
     at addChunk (node:internal/streams/readable:563:12)
     at readableAddChunkPushByteMode (node:internal/streams/readable:514:3)
     at Readable.push (node:internal/streams/readable:394:5)
-PS C:\AI-Institutional> node server\utils\brokerintegration\newbrokerintegration.mjs
+PS <PROJECT_ROOT>> node server\utils\brokerintegration\newbrokerintegration.mjs
 
 End-to-end broker integration orchestrator for AJ Institutional AlgoHomes.
 
@@ -214,7 +214,7 @@ data/), plus server/brokerexecution/brokers/<Name>ExecutionAdapter.js, <id>Order
 ---------------------------------------------------------------------------- spec
 ---------------------------------------------------------------------------- verification
 ---------------------------------------------------------------------------- backup / rollback
-PS C:\AI-Institutional> node server\utils\brokerintegration\newbrokerintegration.mjs --dry-run
+PS <PROJECT_ROOT>> node server\utils\brokerintegration\newbrokerintegration.mjs --dry-run
 
 End-to-end broker integration orchestrator for AJ Institutional AlgoHomes.
 
@@ -236,10 +236,10 @@ data/), plus server/brokerexecution/brokers/<Name>ExecutionAdapter.js, <id>Order
 ---------------------------------------------------------------------------- spec
 ---------------------------------------------------------------------------- verification
 ---------------------------------------------------------------------------- backup / rollback
-PS C:\AI-Institutional> node server\utils\brokerintegration\newbrokerintegration.mjs --dry-run Dhan --config-dir .\server\utils\brokersconfig\
+PS <PROJECT_ROOT>> node server\utils\brokerintegration\newbrokerintegration.mjs --dry-run Dhan --config-dir .\server\utils\brokersconfig\
 
 ERROR: Usage: newbrokerintegration.mjs <discover|plan|apply|rollback> <broker>
-PS C:\AI-Institutional> node server\utils\brokerintegration\newbrokerintegration.mjs apply Dhan
+PS <PROJECT_ROOT>> node server\utils\brokerintegration\newbrokerintegration.mjs apply Dhan
 
 No reference config for "dhan" under server/utils/brokersconfig (extract broker.zip there). Available: none
 
@@ -388,9 +388,9 @@ Backup tag "dhan-20261208-133346" -> .broker-integration-backups\dhan\dhan-20261
    - Rate limits: orders 10/s (7000/day), data 5/s, market quote 1/s (1000 instruments), non-trading 20/s.
 (node:12488) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
 (Use `node --trace-deprecation ...` to show where the warning was created)
-PS C:\AI-Institutional> dir .\server\dhan\
+PS <PROJECT_ROOT>> dir .\server\dhan\
 
-    Directory: C:\AI-Institutional\server\dhan
+    Directory: <PROJECT_ROOT>\server\dhan
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
@@ -406,10 +406,10 @@ d----          08-12-2026    19:03                data
 -a---          08-12-2026    19:03          14230 token.js
 -a---          08-12-2026    19:03          11961 websocket.js
 
-PS C:\AI-Institutional> dir .\server\broker-integrations\
-PS C:\AI-Institutional> dir
+PS <PROJECT_ROOT>> dir .\server\broker-integrations\
+PS <PROJECT_ROOT>> dir
 
-    Directory: C:\AI-Institutional
+    Directory: <PROJECT_ROOT>
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
@@ -451,9 +451,9 @@ d-r--          28-11-2026    17:19                src
 -a---          03-12-2026    17:45            450 vite.config.binder.ts
 -a---          04-12-2026    23:33           5676 vite.config.ts
 
-PS C:\AI-Institutional> dir .\.broker-integration-backups\
+PS <PROJECT_ROOT>> dir .\.broker-integration-backups\
 
-    Directory: C:\AI-Institutional\.broker-integration-backups
+    Directory: <PROJECT_ROOT>\.broker-integration-backups
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
@@ -465,9 +465,9 @@ d----          06-12-2026    14:50                rollbackcheck
 d----          06-12-2026    15:54                samplexbroker
 d----          06-12-2026    14:53                testbroker
 
-PS C:\AI-Institutional>   dir .\server\utils\brokerintegration\^C
-PS C:\AI-Institutional> dir .\server\utils\brokerintegration\brokersconfig\^C
-PS C:\AI-Institutional> npm run build
+PS <PROJECT_ROOT>>   dir .\server\utils\brokerintegration\^C
+PS <PROJECT_ROOT>> dir .\server\utils\brokerintegration\brokersconfig\^C
+PS <PROJECT_ROOT>> npm run build
 npm notice run ai-institutional@0.0.0 build
 npm notice run tsc -b && vite build
 vite v8.3.4 building client environment for production...
@@ -502,6 +502,6 @@ dist/assets/ChartWindow-DXkusCqI.js                              514.63 kB │ g
 dist/assets/index-Cb-yvHGb.js                                    616.91 kB │ gzip: 158.15 kB
 
 ✓ built in 1.93s
-PS C:\AI-Institutional>
+PS <PROJECT_ROOT>>
 
 

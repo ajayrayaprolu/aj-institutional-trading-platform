@@ -1,13 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
 const argv = process.argv.slice(2);
 // Accept the documented short form `node po_user_check.mjs --list` from the
 // project root, as well as the explicit `node po_user_check.mjs <ROOT> --list`.
 const shortListMode = argv[0] === "--list";
-const ROOT = path.resolve(shortListMode ? process.cwd() : (argv[0] || process.cwd()));
+const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const ROOT = path.resolve(shortListMode ? DEFAULT_ROOT : (argv[0] || DEFAULT_ROOT));
 const WHO_RAW = shortListMode ? "--list" : (argv[1] ?? "");
 const ONLY_RAW = shortListMode ? "-" : (argv[2] ?? "-");
 const SYNC = shortListMode ? "0" : (argv[3] ?? "0");

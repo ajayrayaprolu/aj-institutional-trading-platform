@@ -4,7 +4,7 @@
 const path = require("node:path");
 const fs = require("node:fs");
 const { createRequire } = require("node:module");
-const root = path.resolve(process.argv.includes("--root") ? process.argv[process.argv.indexOf("--root") + 1] : process.cwd());
+const root = path.resolve(process.argv.includes("--root") ? process.argv[process.argv.indexOf("--root") + 1] : path.resolve(__dirname, "..", ".."));
 const userIdArg = process.argv.includes("--user") ? process.argv[process.argv.indexOf("--user") + 1] : null;
 const req = createRequire(path.join(root, "package.json"));
 const Database = req("better-sqlite3");

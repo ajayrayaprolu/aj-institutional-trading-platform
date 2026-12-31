@@ -1,7 +1,7 @@
-// File : scripts/files/verify-oi-profile.cjs
+// File : server/utils/verify-oi-profile.cjs
 // READ-ONLY health check for the OI Profile wiring. Changes nothing.
-// Run from C:\AI-Institutional:   node .\scripts\files\verify-oi-profile.cjs
-// Optional:                       node .\scripts\files\verify-oi-profile.cjs --port 3001
+// Run from any directory: node .\server\utils\verify-oi-profile.cjs
+// Optional: node .\server\utils\verify-oi-profile.cjs --port 3001
 // Checks: installed files and versions, server\index.js wiring, syntax, that the server
 // modules load and export the providers, the fallback logic of the INSTALLED route (with
 // fake brokers), the front-end provider, whether the last build is newer than the code,
@@ -14,7 +14,7 @@ const http = require("http");
 const { spawnSync } = require("child_process");
 const { pathToFileURL } = require("url");
 
-const root = process.cwd();
+const root = path.resolve(__dirname, "..", "..");
 const P = (...p) => path.join(root, ...p);
 const portArg = process.argv.indexOf("--port");
 const PORT = portArg > -1 ? Number(process.argv[portArg + 1]) : 3001;
@@ -29,7 +29,7 @@ const has = f => fs.existsSync(f);
 const rel = f => path.relative(root, f);
 
 (async () => {
-  if (!has(P("server", "index.js"))) { console.log("Run this from C:\\AI-Institutional (server\\index.js not found)."); process.exit(1); }
+  if (!has(P("server", "index.js"))) { console.log("Project root not found (server\\index.js is missing): " + root); process.exit(1); }
 
   console.log("\n[1] installed files");
   const files = [

@@ -3,13 +3,14 @@
 # Merges each WAL into its .db file with PRAGMA wal_checkpoint(TRUNCATE). No data is deleted.
 #
 #  1. STOP the backend first (close the nodemon / npm run server window; nothing may listen on port 3001).
-#  2. pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\Compact-AJ-SQLite-WAL.ps1
+#  2. pwsh -NoProfile -ExecutionPolicy Bypass -File .\server\utils\Compact-AJ-SQLite-WAL.ps1
 #  3. Start the backend again.
 #
 # NEVER delete a *-wal file by hand: it can hold committed data that is not yet in the .db file.
 # Opening a database that has a 10+ GB WAL can take a few minutes per file; let it finish.
 
-param([string]$Root = "C:\AI-Institutional", [int]$Port = 3001, [switch]$Force)
+param([string]$Root = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)), [int]$Port = 3001, [switch]$Force)
+$Root = [System.IO.Path]::GetFullPath($Root)
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path (Join-Path $Root 'server\index.js'))) { throw "Project root not recognised: $Root" }
 

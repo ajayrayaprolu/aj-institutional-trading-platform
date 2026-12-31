@@ -6,11 +6,12 @@
 # reports "blocked", changes nothing and tries again next run. Nothing is deleted; no data is lost.
 # Every run appends one line per database to .logs\wal-compact.log (rotated at 5 MB).
 #
-# Manual run:   pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\Compact-AJ-SQLite-WAL-Online.ps1
-# Schedule it:  .\scripts\Register-AJ-WalCompactTask.ps1
+# Manual run:   pwsh -NoProfile -ExecutionPolicy Bypass -File .\server\utils\Compact-AJ-SQLite-WAL-Online.ps1
+# Schedule it:  .\server\utils\Register-AJ-WalCompactTask.ps1
 # Use Compact-AJ-SQLite-WAL.ps1 (backend stopped) only for a WAL that has already grown to gigabytes.
 
-param([string]$Root = "C:\AI-Institutional", [int]$ThresholdMB = 16)
+param([string]$Root = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)), [int]$ThresholdMB = 16)
+$Root = [System.IO.Path]::GetFullPath($Root)
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path (Join-Path $Root 'server\index.js'))) { throw "Project root not recognised: $Root" }
 

@@ -11,7 +11,7 @@ function arg(name, fallback) {
   const i = process.argv.indexOf(name);
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 }
-const root = path.resolve(arg("--root", process.cwd()));
+const root = path.resolve(arg("--root", path.resolve(__dirname, "..", "..")));
 const req = createRequire(path.join(root, "package.json"));
 let Database;
 try { Database = req("better-sqlite3"); }

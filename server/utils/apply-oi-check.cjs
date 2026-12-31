@@ -1,6 +1,6 @@
 // Adds ONE URL that checks all four brokers' OI for the logged-in user:
 //     https://<your app address>/api/oi-profile/check?underlying=NIFTY
-// Run from C:\AI-Institutional:   node .\server\utils\apply-oi-check.cjs
+// Run from any directory: node .\server\utils\apply-oi-check.cjs
 // Needs in server\oiProfile\:        oiCheck.js
 // What it does (checked, backed up, restored on failure):
 //   1. copies oiCheck.js to server\oiProfile\
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 
-const root = process.cwd();
+const root = path.resolve(__dirname, "..", "..");
 const P = (...p) => path.join(root, ...p);
 const src = P("server", "oiProfile", "oiCheck.js");
 const dst = P("server", "oiProfile", "oiCheck.js");
@@ -41,7 +41,7 @@ function stop(msg) {
 const check = file => spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
 
 // checks
-if (!fs.existsSync(indexJs)) stop("server\\index.js not found. Run this from C:\\AI-Institutional.");
+if (!fs.existsSync(indexJs)) stop("server\\index.js not found. Run this from the repository root or invoke the script by its absolute path.");
 if (!fs.existsSync(src)) stop("server\\oiProfile\\oiCheck.js is missing. Download it again.");
 const text = fs.readFileSync(src, "utf8");
 if (!text.includes(MARKER)) stop("server\\oiProfile\\oiCheck.js is not the expected version (no " + MARKER + ").");

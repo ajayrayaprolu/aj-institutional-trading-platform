@@ -2,7 +2,7 @@
 "use strict";
 const fs = require("node:fs"), path = require("node:path"), { createRequire } = require("node:module");
 function val(flag, def) { const i = process.argv.indexOf(flag); return i >= 0 ? process.argv[i + 1] : def; }
-const root = path.resolve(val("--root", process.cwd()));
+const root = path.resolve(val("--root", path.resolve(__dirname, "..", "..")));
 const apply = process.argv.includes("--apply");
 const tenantId = val("--tenant", "platform");
 const userId = val("--user", "a83c5158-6fe7-4198-a40e-fde8ecbc2151");

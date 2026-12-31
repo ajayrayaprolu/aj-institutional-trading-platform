@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
-const ROOT = process.argv[2];
+const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const ROOT = path.resolve(process.argv[2] || DEFAULT_ROOT);
 const PREFIX = String(process.argv[3] || "");
 const require = createRequire(path.join(ROOT, "package.json"));
 const Database = require("better-sqlite3");

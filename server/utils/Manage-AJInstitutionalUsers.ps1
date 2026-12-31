@@ -1,6 +1,6 @@
 # File : server/utils/Manage-AJInstitutionalUsers.ps1
 [CmdletBinding()]
-param([string]$ProjectRoot = "C:\AI-Institutional")
+param([string]$ProjectRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 

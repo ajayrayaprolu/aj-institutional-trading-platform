@@ -3,8 +3,8 @@
   Check-MasterDataAlerts.ps1  -  command-line check for the master-contract alerts
   (use this instead of the browser console; no developer tools needed)
 
-  Show status:        pwsh -NoProfile -File .\scripts\Check-MasterDataAlerts.ps1
-  Fake one update:    pwsh -NoProfile -File .\scripts\Check-MasterDataAlerts.ps1 -Simulate indstocks
+  Show status:        pwsh -NoProfile -File .\server\utils\Check-MasterDataAlerts.ps1
+  Fake one update:    pwsh -NoProfile -File .\server\utils\Check-MasterDataAlerts.ps1 -Simulate indstocks
                       (indstocks | aliceblue | fyers | zerodha)
 
   What it checks:
@@ -15,10 +15,11 @@
        which is exactly what the bell shows)
 #>
 param(
-  [string]$Root = 'C:\AI-Institutional',
+  [string]$Root = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
   [ValidateSet('', 'indstocks', 'aliceblue', 'fyers', 'zerodha')]
   [string]$Simulate = ''
 )
+$Root = [System.IO.Path]::GetFullPath($Root)
 $ErrorActionPreference = 'Stop'
 $backendLog = Join-Path $Root '.logs\backend.log'
 $updateLog  = Join-Path $Root '.logs\mastercontractdataupdate.log'

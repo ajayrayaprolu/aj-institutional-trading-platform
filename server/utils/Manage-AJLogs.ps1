@@ -1,4 +1,4 @@
-# C:\AI-Institutional\server\utils\Manage-AJLogs.ps1
+# <PROJECT_ROOT>\server\utils\Manage-AJLogs.ps1
 # - Cleans .logs: removes .log files older than 5 days.
 # - Enforces a 5 MB combined cap on eligible .log files.
 # - Protects known active logs and non-log files.
@@ -6,16 +6,17 @@
 # - Audits existing market-data logging for FYERS, Zerodha, AliceBlue and IndStocks.
 #
 # Run from PowerShell:
-# powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AI-Institutional\server\utils\Manage-AJLogs.ps1"
+# powershell -NoProfile -ExecutionPolicy Bypass -File "<PROJECT_ROOT>\server\utils\Manage-AJLogs.ps1"
 
 [CmdletBinding()]
 param(
-    [switch]$RunCleanupOnly
+    [switch]$RunCleanupOnly,
+    [string]$Root = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 )
 
 $ErrorActionPreference = "Stop"
 
-$Root       = "C:\AI-Institutional"
+$Root       = [System.IO.Path]::GetFullPath($Root)
 $LogDir     = Join-Path $Root ".logs"
 $ScriptDir  = Join-Path $Root "server\utils"
 $TaskName   = "AJ-Institutional-Log-Retention"

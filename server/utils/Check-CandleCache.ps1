@@ -1,7 +1,8 @@
-param([string]$Root = 'C:\AI-Institutional')
+param([string]$Root = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
+$Root = [System.IO.Path]::GetFullPath($Root)
 
 # Read-only: reports what each broker's candle cache holds. Changes no data.
-#cd C:\AI-Institutional
+# Project root is resolved from this script location.
 #pwsh -NoProfile -ExecutionPolicy Bypass -File .\server\utils\Check-CandleCache.ps1
 $ErrorActionPreference = 'Stop'
 $temp = Join-Path $Root 'server\utils\check-candle-cache.tmp.cjs'

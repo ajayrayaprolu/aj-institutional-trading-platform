@@ -1,8 +1,10 @@
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
-const [, , ROOT, PREFIX] = process.argv;
+const [, , rootArg, PREFIX] = process.argv;
+const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const ROOT = path.resolve(rootArg || DEFAULT_ROOT);
 const require = createRequire(path.join(ROOT, "package.json"));
 const Database = require("better-sqlite3");
 const BASE = "https://a3.aliceblueonline.com/open-api/od/v1";

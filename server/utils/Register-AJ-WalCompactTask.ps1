@@ -5,12 +5,12 @@
 # The task runs as YOU while you are logged on. If Task Scheduler says "Access is denied", open PowerShell as
 # Administrator and run this script again.
 #
-#   pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\Register-AJ-WalCompactTask.ps1
-#   pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\Register-AJ-WalCompactTask.ps1 -Unregister
+#   pwsh -NoProfile -ExecutionPolicy Bypass -File .\server\utils\Register-AJ-WalCompactTask.ps1
+#   pwsh -NoProfile -ExecutionPolicy Bypass -File .\server\utils\Register-AJ-WalCompactTask.ps1 -Unregister
 #   Start-ScheduledTask -TaskName AJ-SQLite-WAL-Compact      # run it once right now
 #   Get-ScheduledTaskInfo -TaskName AJ-SQLite-WAL-Compact    # last run time and result
 
-param([string]$Root = "C:\AI-Institutional", [switch]$Unregister)
+param([string]$Root = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)), [switch]$Unregister)
 $ErrorActionPreference = 'Stop'
 $taskName = 'AJ-SQLite-WAL-Compact'
 
@@ -20,8 +20,9 @@ if ($Unregister) {
   return
 }
 
-$script = Join-Path $Root 'scripts\Compact-AJ-SQLite-WAL-Online.ps1'
-if (-not (Test-Path $script)) { throw "Not found: $script . Copy Compact-AJ-SQLite-WAL-Online.ps1 into the scripts folder first." }
+$Root = [System.IO.Path]::GetFullPath($Root)
+$script = Join-Path $Root 'server\utils\Compact-AJ-SQLite-WAL-Online.ps1'
+if (-not (Test-Path $script)) { throw "Not found: $script . Check that the server\utils copy is present." }
 $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
 
 $action = New-ScheduledTaskAction -Execute $pwsh -WorkingDirectory $Root `

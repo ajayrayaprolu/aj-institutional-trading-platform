@@ -10,13 +10,15 @@ Unregisters the scheduled task  \AJ-Institutional-MorningHealthCheck
 No other task is touched.
 #>
 param(
-    [switch]$Apply
+    [switch]$Apply,
+    [string]$Root = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 )
 
 $ErrorActionPreference = 'Stop'
 $TaskName  = 'AJ-Institutional-MorningHealthCheck'
 $TaskPath  = '\'
-$BackupDir = 'C:\AI-Institutional\backups\scheduler-tasks'
+$Root = [System.IO.Path]::GetFullPath($Root)
+$BackupDir = Join-Path $Root 'backups\scheduler-tasks'
 
 Write-Host ('Mode: ' + $(if ($Apply) { 'APPLY' } else { 'DRY RUN (add -Apply to remove the task)' })) -ForegroundColor Magenta
 

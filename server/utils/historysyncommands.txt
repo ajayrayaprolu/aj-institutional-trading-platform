@@ -2,9 +2,9 @@
 npm run history:sync -- --date=2026-11-16
 
 
--NoProfile -ExecutionPolicy Bypass -File "C:\AI-Institutional\server\utils\npm run history:sync -- --date=2026-11-16" -Root "C:\AI-Institutional"
+-NoProfile -ExecutionPolicy Bypass -File "<PROJECT_ROOT>\server\utils\npm run history:sync -- --date=2026-11-16" -Root "<PROJECT_ROOT>"
 
--NoProfile -ExecutionPolicy Bypass -File "C:\AI-Institutional\server\utils\Sync-CandleHistory-Daily.ps1" -Root "C:\AI-Institutional"
+-NoProfile -ExecutionPolicy Bypass -File "<PROJECT_ROOT>\server\utils\Sync-CandleHistory-Daily.ps1" -Root "<PROJECT_ROOT>"
 
--NoProfile -ExecutionPolicy Bypass -File "C:\AI-Institutional\server\utils\Compact-AJ-SQLite-WAL-Online.ps1" -Root "C:\AI-Institutional"
+-NoProfile -ExecutionPolicy Bypass -File "<PROJECT_ROOT>\server\utils\Compact-AJ-SQLite-WAL-Online.ps1" -Root "<PROJECT_ROOT>"
 

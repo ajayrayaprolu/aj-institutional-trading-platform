@@ -5,7 +5,7 @@
 Write-Host "=== AJ Institutional Deployment Export ===" -ForegroundColor Cyan
 Write-Host ""
 
-$Root = "C:\AI-Institutional"
+$Root = [System.IO.Path]::GetFullPath((Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
 $LogDir = Join-Path $Root ".logs"
 $ScriptDir = Join-Path $Root "server\utils"
 $ExportDir = Join-Path $Root "server\deploy_export"

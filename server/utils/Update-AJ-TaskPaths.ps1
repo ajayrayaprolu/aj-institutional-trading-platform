@@ -1,7 +1,7 @@
 # File : server/utils/Update-AJ-TaskPaths.ps1
 <#
 Update-AJ-TaskPaths.ps1
-Repoints the scheduled-task actions to C:\AI-Institutional\server\utils
+Repoints scheduled-task actions to the server\utils directory under the current project root.
 
   Default      = DRY RUN (shows BEFORE / AFTER, changes nothing)
   -Apply       = backs up each task to XML, then changes only the action
@@ -12,21 +12,22 @@ The MorningHealthCheck task is NOT touched here (healthcheck.cmd must be recover
 #>
 param(
     [switch]$Apply,
-    [switch]$Force
+    [switch]$Force,
+    [string]$Root = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 )
 
 $ErrorActionPreference = 'Stop'
-$Root      = 'C:\AI-Institutional'
-$NewDir    = Join-Path $Root 'server\utils'
+$Root = [System.IO.Path]::GetFullPath($Root)
+$NewDir = Join-Path $Root 'server\utils'
 $BackupDir = Join-Path $Root 'backups\scheduler-tasks'
 
 $Items = @(
     @{ TaskName = 'AJ Institutional Git Update'
-       Old      = 'C:\AI-Institutional\gitupdate.ps1'
-       Script   = 'gitupdate.ps1' },
+       OldPattern = '(?i)([A-Z]:\\[^"]*\\gitupdate\.ps1)'
+       Script     = 'gitupdate.ps1' },
     @{ TaskName = 'AJ-SQLite-WAL-Compact'
-       Old      = 'C:\AI-Institutional\scripts\Compact-AJ-SQLite-WAL-Online.ps1'
-       Script   = 'Compact-AJ-SQLite-WAL-Online.ps1' }
+       OldPattern = '(?i)([A-Z]:\\[^"]*\\scripts\\Compact-AJ-SQLite-WAL-Online\.ps1)'
+       Script     = 'Compact-AJ-SQLite-WAL-Online.ps1' }
 )
 
 Write-Host ("Mode: {0}" -f $(if ($Apply) { 'APPLY' } else { 'DRY RUN (add -Apply to change)' })) -ForegroundColor Magenta
@@ -42,7 +43,7 @@ foreach ($it in $Items) {
 
     $act     = $task.Actions[0]
     $oldArgs = [string]$act.Arguments
-    if ($oldArgs -notmatch [regex]::Escape($it.Old)) {
+    if ($oldArgs -notmatch $it.OldPattern) {
         Write-Host '  SKIP: old script path not found in task arguments (already changed?)' -ForegroundColor Yellow
         Write-Host ('  Current args: ' + $oldArgs)
         continue
@@ -52,10 +53,12 @@ foreach ($it in $Items) {
         continue
     }
 
-    $oldExists = Test-Path -LiteralPath $it.Old
+    $oldMatch = [regex]::Match($oldArgs, $it.OldPattern)
     $same = $false
-    if ($oldExists) { $same = ((Get-FileHash -LiteralPath $it.Old).Hash -eq (Get-FileHash -LiteralPath $new).Hash) }
-    Write-Host ('  Old copy : {0}  (exists={1})' -f $it.Old, $oldExists)
+    $oldPath = if ($oldMatch.Success) { $oldMatch.Groups[1].Value } else { $null }
+    $oldExists = if ($oldPath) { Test-Path -LiteralPath $oldPath } else { $false }
+    if ($oldExists) { $same = ((Get-FileHash -LiteralPath $oldPath).Hash -eq (Get-FileHash -LiteralPath $new).Hash) }
+    Write-Host ('  Old copy : {0}  (exists={1})' -f $oldPath, $oldExists)
     Write-Host ('  New copy : {0}' -f $new)
     Write-Host ('  Identical: {0}' -f $same)
 
@@ -69,8 +72,8 @@ foreach ($it in $Items) {
     Select-String -LiteralPath $new -Pattern 'PSScriptRoot|MyInvocation|Set-Location|Push-Location' |
         ForEach-Object { Write-Host ('  [path-sensitive] line {0}: {1}' -f $_.LineNumber, $_.Line.Trim()) -ForegroundColor Yellow }
 
-    $newArgs = $oldArgs -replace [regex]::Escape($it.Old), $new
-    $wd      = if ($act.WorkingDirectory) { $act.WorkingDirectory } else { $Root }
+    $newArgs = $oldArgs -replace $it.OldPattern, $new
+    $wd      = $Root
 
     Write-Host ('  BEFORE Args   : ' + $oldArgs)
     Write-Host ('  BEFORE StartIn: ' + $act.WorkingDirectory)
@@ -105,7 +108,7 @@ $reg = Join-Path $NewDir 'Register-AJ-WalCompactTask.ps1'
 if (Test-Path -LiteralPath $reg) {
     Select-String -LiteralPath $reg -Pattern 'scripts\\|Compact-AJ|PSScriptRoot|-File' |
         ForEach-Object { Write-Host ('  line {0}: {1}' -f $_.LineNumber, $_.Line.Trim()) }
-    Write-Host '  If these lines still point to \scripts\, re-running this register script would revert the task path.' -ForegroundColor Yellow
+    Write-Host '  The register script must target the server\utils compaction script.' -ForegroundColor Yellow
 } else {
     Write-Host ('  not found: ' + $reg) -ForegroundColor Red
 }

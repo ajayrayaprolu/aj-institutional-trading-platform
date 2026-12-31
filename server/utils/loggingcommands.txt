@@ -1,5 +1,5 @@
 # File : server/utils/loggingcommands.txt
-PS C:\AI-Institutional> powershell -ExecutionPolicy Bypass -File .\scripts\aj-log\apply-aj-log.ps1
+PS <PROJECT_ROOT>> powershell -ExecutionPolicy Bypass -File .\scripts\aj-log\apply-aj-log.ps1
 useAJSpotSniper.ts : update
 server\index.js    : patch
 Files written.
@@ -11,7 +11,7 @@ Next:
   2. in the app press 'Enable logging' (the existing button), keep the CE/PE charts open
   3. read the log:          Get-Content .\logs\aj-spot-sniper.log -Wait -Tail 60
   4. candles for the trace: npx tsx scripts\aj-log\tools\export-candles.ts
-PS C:\AI-Institutional> npm run build
+PS <PROJECT_ROOT>> npm run build
 npm notice run ai-institutional@0.0.0 build
 npm notice run tsc -b && vite build
 vite v8.3.4 building client environment for production...
@@ -22,7 +22,7 @@ dist/assets/index-BAiCZJwc.css      6.68 kB │ gzip:   1.90 kB
 dist/assets/index-B0vu4PKH.js   1,041.79 kB │ gzip: 289.71 kB
 
 ✓ built in 1.67s
-PS C:\AI-Institutional> npx tsx scripts\aj-log\tools\export-candles.ts
+PS <PROJECT_ROOT>> npx tsx scripts\aj-log\tools\export-candles.ts
 npm notice run ai-institutional@0.0.0 npx
 npm notice run tsx scripts\aj-log\tools\export-candles.ts
 Reading candle store (7 days)
@@ -31,9 +31,9 @@ Reading candle store (7 days)
   OK   BSE:SENSEX26O2273400CE     resolution 3: 516 bars
   OK   BSE:SENSEX26O2273300PE     resolution 3: 516 bars
 
-Written C:\AI-Institutional\aj-sniper-data.json (147 KB)
+Written <PROJECT_ROOT>\aj-sniper-data.json (147 KB)
 Next: npx tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect "14:52 248" --expect "14:42 271"
-PS C:\AI-Institutional> npx tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect "14:52 248" --expect "14:42 271"
+PS <PROJECT_ROOT>> npx tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect "14:52 248" --expect "14:42 271"
 npm notice run ai-institutional@0.0.0 npx
 npm notice run tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect 14:52 248 --expect 14:42 271
 Loaded 2 chart(s): BSE:SENSEX26O2273400CE | BSE:SENSEX26O2273300PE
@@ -353,7 +353,7 @@ BSE:SENSEX26O2273300PE   (PE, index SENSEX, 3m, feed fyers)
         as app: NO LIQUIDITY SWEEP in last 12 bars
         gate off: NO LIQUIDITY SWEEP in last 12 bars
 
-PS C:\AI-Institutional>  npx tsx scripts\aj-log\tools\export-candles.ts
+PS <PROJECT_ROOT>>  npx tsx scripts\aj-log\tools\export-candles.ts
 npm notice run ai-institutional@0.0.0 npx
 npm notice run tsx scripts\aj-log\tools\export-candles.ts
 Reading candle store (7 days)
@@ -362,9 +362,9 @@ Reading candle store (7 days)
   OK   BSE:SENSEX26O2273400CE     resolution 3: 516 bars
   OK   BSE:SENSEX26O2273300PE     resolution 3: 516 bars
 
-Written C:\AI-Institutional\aj-sniper-data.json (147 KB)
+Written <PROJECT_ROOT>\aj-sniper-data.json (147 KB)
 Next: npx tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect "14:52 248" --expect "14:42 271"
-PS C:\AI-Institutional> npx tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect "14:52 248" --expect "14:42 271"
+PS <PROJECT_ROOT>> npx tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect "14:52 248" --expect "14:42 271"
 npm notice run ai-institutional@0.0.0 npx
 npm notice run tsx scripts\aj-e2e-ps\sniper-trace.ts --file aj-sniper-data.json --expect 14:52 248 --expect 14:42 271
 Loaded 2 chart(s): BSE:SENSEX26O2273400CE | BSE:SENSEX26O2273300PE
@@ -684,12 +684,12 @@ BSE:SENSEX26O2273300PE   (PE, index SENSEX, 3m, feed fyers)
         as app: NO LIQUIDITY SWEEP in last 12 bars
         gate off: NO LIQUIDITY SWEEP in last 12 bars
 
-PS C:\AI-Institutional>
+PS <PROJECT_ROOT>>
 ===========================================
 freellmapi load
 
 # Read FreeLLMAPI key from project .env
-$envFile = "C:\AI-Institutional\.env"
+$envFile = "<PROJECT_ROOT>\.env"
 
 if (!(Test-Path $envFile)) {
     throw "Project .env file not found: $envFile"
@@ -798,7 +798,7 @@ Get-ScheduledTaskInfo -TaskName "FreeLLMAPI-Secure-Tunnel-0930" |
 
 Write-Host "`n===== TUNNEL LOG =====" -ForegroundColor Cyan
 
-Get-Content "C:\AI-Institutional\logs\tunnel-client-scheduled.log" -Tail 60
+Get-Content "<PROJECT_ROOT>\logs\tunnel-client-scheduled.log" -Tail 60
 
 Write-Host "`n===== TUNNEL PROCESS =====" -ForegroundColor Cyan
 

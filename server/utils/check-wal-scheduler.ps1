@@ -1,9 +1,10 @@
 # File : server/utils/check-wal-scheduler.ps1
 param(
-    [string]$ProjectRoot = 'C:\AI-Institutional',
+    [string]$ProjectRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
     [string]$Pattern = 'wal|compact|checkpoint|vacuum|sqlite|duckdb|maintenance|AI-Institutional|FIX|history'
 )
 
+$ProjectRoot = [System.IO.Path]::GetFullPath($ProjectRoot)
 $ErrorActionPreference = 'SilentlyContinue'
 
 function Write-Section($t) {
