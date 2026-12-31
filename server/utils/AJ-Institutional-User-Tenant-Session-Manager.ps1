@@ -320,7 +320,13 @@ async function manageMembership(u) {
         else db.prepare("INSERT INTO aj_tenant_memberships(tenant_id,user_id,role,status,created_at,updated_at,created_by) VALUES(?,?,?,'active',?,?,?)").run(tenant.id,u.id,role,now,now,admin.id);
         if(!db.prepare("SELECT 1 FROM aj_tenant_access WHERE tenant_id=? AND user_id=?").get(tenant.id,u.id)) {
           db.prepare("INSERT INTO aj_tenant_access(tenant_id,user_id,brokers_json,features_json,updated_at) VALUES(?,?,?,?,?)")
-            .run(tenant.id,u.id,JSON.stringify(["fyers","indstocks","aliceblue","zerodha"]),JSON.stringify([]),now);
+            .run(
+			tenant.id,
+			u.id,
+			JSON.stringify(["fyers","indstocks","aliceblue","zerodha","dhan"]),
+			JSON.stringify([]),
+			now
+			);
         }
       }
       if(has("aj_tenant_audit")) {
@@ -334,6 +340,261 @@ async function manageMembership(u) {
     console.log(`Tenant membership updated. Backup: ${b}`);
   } catch(e) { console.error(`Membership update failed (transaction rolled back): ${e.message}`); }
 }
+
+async function manageBrokerAccess(targetUser){
+  const requiredTables = [
+    "aj_users",
+    "aj_tenants",
+    "aj_tenant_memberships",
+    "aj_tenant_access"
+  ];
+
+  for(const table of requiredTables){
+    if(!has(table)){
+      console.log(`Required table missing: ${table}`);
+      return;
+    }
+  }
+
+  const accessColumns = db.prepare(
+    "PRAGMA table_info(aj_tenant_access)"
+  ).all().map(c=>c.name);
+
+  const requiredColumns = [
+    "tenant_id",
+    "user_id",
+    "brokers_json",
+    "features_json",
+    "updated_at"
+  ];
+
+  for(const column of requiredColumns){
+    if(!accessColumns.includes(column)){
+      console.log(`Required aj_tenant_access column missing: ${column}`);
+      return;
+    }
+  }
+
+  const target = db.prepare(`
+    SELECT u.id,u.email,u.full_name,u.disabled,
+           p.role AS platform_role,
+           p.protected_primary
+    FROM aj_users u
+    LEFT JOIN aj_platform_roles p ON p.user_id=u.id
+    WHERE u.id=?
+  `).get(targetUser.id);
+
+  if(!target || Number(target.disabled) === 1){
+    console.log("Target user does not exist or is disabled.");
+    return;
+  }
+
+  const primary =
+    target.platform_role === "primary_admin" &&
+    Number(target.protected_primary) === 1;
+
+  const tenants = db.prepare(`
+    SELECT id,name
+    FROM aj_tenants
+    WHERE status='active'
+    ORDER BY name
+  `).all();
+
+  if(!tenants.length){
+    console.log("No active tenants found.");
+    return;
+  }
+
+  console.log(`\nBroker permissions for: ${target.email}`);
+  console.log("Select a tenant:");
+
+  tenants.forEach((tenant,index)=>{
+    console.log(
+      `${index+1}. ${tenant.name || tenant.id}`
+    );
+  });
+
+  console.log("0. Back");
+
+  const choice = await ask("Tenant: ");
+
+  if(choice === "0") return;
+
+  const tenantIndex = Number(choice)-1;
+
+  if(!Number.isInteger(tenantIndex) ||
+     tenantIndex < 0 ||
+     tenantIndex >= tenants.length){
+    console.log("Invalid tenant selection.");
+    return;
+  }
+
+  const tenant = tenants[tenantIndex];
+
+  const membership = db.prepare(`
+    SELECT 1
+    FROM aj_tenant_memberships
+    WHERE tenant_id=? AND user_id=?
+    LIMIT 1
+  `).get(tenant.id,target.id);
+
+  if(!primary && !membership){
+    console.log(
+      "This user does not have membership in the selected tenant. " +
+      "Assign tenant membership first."
+    );
+    return;
+  }
+
+  const access = db.prepare(`
+    SELECT brokers_json,features_json
+    FROM aj_tenant_access
+    WHERE tenant_id=? AND user_id=?
+  `).get(tenant.id,target.id);
+
+  let brokers = [];
+
+  try{
+    const parsed = JSON.parse(access?.brokers_json || "[]");
+    if(Array.isArray(parsed)){
+      brokers = parsed.filter(
+        value => typeof value === "string"
+      );
+    }
+  }catch{
+    console.log("Existing broker permissions contain invalid JSON.");
+    return;
+  }
+
+  console.log("\nCurrent broker permissions:");
+  console.log(brokers.length ? brokers.join(", ") : "(none)");
+
+  const broker = (
+    await ask("Broker ID to manage (example: dhan): ")
+  ).trim().toLowerCase();
+
+  if(!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(broker)){
+    console.log("Invalid broker ID.");
+    return;
+  }
+
+  console.log("\n1. Grant broker permission");
+  console.log("2. Revoke broker permission");
+  console.log("0. Back");
+
+  const action = await ask("Action: ");
+
+  if(action === "0") return;
+
+  if(action !== "1" && action !== "2"){
+    console.log("Invalid action.");
+    return;
+  }
+
+  if(action === "1" && brokers.includes(broker)){
+    console.log(`${broker} permission is already granted.`);
+    return;
+  }
+
+  if(action === "2" && !brokers.includes(broker)){
+    console.log(`${broker} permission is not currently granted.`);
+    return;
+  }
+
+  if(action === "1"){
+    brokers.push(broker);
+  }else{
+    brokers = brokers.filter(value=>value !== broker);
+  }
+
+  const now = new Date().toISOString();
+
+  try{
+    db.transaction(()=>{
+      const freshTarget = db.prepare(`
+        SELECT u.id,u.disabled,
+               p.role AS platform_role,
+               p.protected_primary
+        FROM aj_users u
+        LEFT JOIN aj_platform_roles p ON p.user_id=u.id
+        WHERE u.id=?
+      `).get(target.id);
+
+      if(!freshTarget || Number(freshTarget.disabled) === 1){
+        throw new Error("Target user is missing or disabled.");
+      }
+
+      const freshTenant = db.prepare(`
+        SELECT id
+        FROM aj_tenants
+        WHERE id=? AND status='active'
+      `).get(tenant.id);
+
+      if(!freshTenant){
+        throw new Error("Tenant is missing or disabled.");
+      }
+
+      const freshPrimary =
+        freshTarget.platform_role === "primary_admin" &&
+        Number(freshTarget.protected_primary) === 1;
+
+      if(!freshPrimary){
+        const freshMembership = db.prepare(`
+          SELECT 1
+          FROM aj_tenant_memberships
+          WHERE tenant_id=? AND user_id=?
+          LIMIT 1
+        `).get(tenant.id,target.id);
+
+        if(!freshMembership){
+          throw new Error(
+            "Tenant membership was removed. Permission change cancelled."
+          );
+        }
+      }
+
+      const existing = db.prepare(`
+        SELECT features_json
+        FROM aj_tenant_access
+        WHERE tenant_id=? AND user_id=?
+      `).get(tenant.id,target.id);
+
+      const featuresJson =
+        existing?.features_json ??
+        access?.features_json ??
+        "{}";
+
+      db.prepare(`
+        INSERT INTO aj_tenant_access
+          (tenant_id,user_id,brokers_json,features_json,updated_at)
+        VALUES(?,?,?,?,?)
+        ON CONFLICT(tenant_id,user_id)
+        DO UPDATE SET
+          brokers_json=excluded.brokers_json,
+          updated_at=excluded.updated_at
+      `).run(
+        tenant.id,
+        target.id,
+        JSON.stringify(brokers),
+        featuresJson,
+        now
+      );
+    })();
+
+    console.log(
+      `\nBroker permission updated: ${broker} ` +
+      `${action === "1" ? "GRANTED" : "REVOKED"}`
+    );
+
+    console.log(`User: ${target.email}`);
+    console.log(`Tenant: ${tenant.name || tenant.id}`);
+    console.log(`Current brokers: ${brokers.join(", ") || "(none)"}`);
+
+  }catch(error){
+    console.log(`Broker permission update failed: ${error.message}`);
+  }
+}
+
 async function manageTenant() {
   const rows=db.prepare("SELECT id,name,status,created_at FROM aj_tenants ORDER BY name").all();
   console.log("\nTENANTS");
@@ -715,13 +976,26 @@ try {
     else if(choice==="2") {
       const u=await selectUser(); if(!u) continue;
       console.log(`\nSelected ${u.email} | ID=${u.id} | role=${u.platform_role||u.role||"user"}`);
-      console.log("1. Change email\n2. Reset password\n3. Change display name\n4. Enable/disable account\n5. Assign/revoke tenant membership\n0. Back");
+
+      console.log(
+        "1. Change email\n" +
+        "2. Reset password\n" +
+        "3. Change display name\n" +
+        "4. Enable/disable account\n" +
+        "5. Assign/revoke tenant membership\n" +
+        "6. Manage tenant broker permissions\n" +
+        "0. Back"
+      );
+
       const a=await ask("Action: ");
+
       if(a==="1") await updateEmail(u);
       else if(a==="2") await resetPassword(u);
       else if(a==="3") await updateDisplayName(u);
       else if(a==="4") await setDisabled(u);
       else if(a==="5") await manageMembership(u);
+      else if(a==="6") await manageBrokerAccess(u);
+
     } else if(choice==="3") await manageTenant();
     else if(choice==="4") {
       console.log(`Protected DB identity: ${admin.id} / ${admin.email}`);
