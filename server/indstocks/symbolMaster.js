@@ -1031,7 +1031,11 @@ export function searchIndstocksOptions(options = {}) {
     return [...mcx, ...otherExchanges].slice(0, max);
   }
 
-  return result.slice(0, max);
+  if (requestedSpot > 0) {
+        const nearestToSpot = [...result].sort((a, b) => Math.abs(Number(a.strike) - requestedSpot) - Math.abs(Number(b.strike) - requestedSpot));
+        return nearestToSpot.slice(0, max);
+    }
+    return result.slice(0, max);
 }
 
 export function searchIndstocksStrike(strike, underlying = "", limit = 100) {

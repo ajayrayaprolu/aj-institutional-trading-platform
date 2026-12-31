@@ -152,7 +152,8 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
     : lot < 1 ? 'Lot size not available' : '';
   const premium = chosen.reduce((sum, l) => sum + (l.side === 'BUY' ? 1 : -1) * Number(priced.find((p) => p.id === l.id)?.price ?? NaN) * l.lots * perLot, 0);
   const risk = Math.abs(premium) * slPct / 100;
-  const levels = risk > 0 ? `Stop loss ₹${Math.round(risk).toLocaleString('en-IN')} · Target ₹${Math.round(risk * rr).toLocaleString('en-IN')}` : 'Stop loss and target need a price on every leg';
+  const uncovered = (['CE', 'PE'] as const).some((t) => { const lots = (side: string) => chosen.filter((l) => l.optionType === t && l.side === side).reduce((n, l) => n + l.lots, 0); return lots('SELL') > lots('BUY'); });
+  const levels = uncovered ? 'No stop loss or target: a sold option is uncovered, loss can be very large' : risk > 0 ? `Stop loss ₹${Math.round(risk).toLocaleString('en-IN')} · Target ₹${Math.round(risk * rr).toLocaleString('en-IN')}` : 'Stop loss and target need a price on every leg';
   const execute = async () => {
     const orders = [...chosen].sort((a, b) => Number(a.side === 'SELL') - Number(b.side === 'SELL'));
     const describe = orders.map((l) => `${l.side} ${view.symbol} ${l.strike} ${l.optionType} x ${l.lots * perLot}`);
@@ -160,7 +161,7 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
     if (!window.confirm(`${route} on ${broker.toUpperCase()}, expiry ${data!.expiry}, MARKET, MIS\n${warning}\n\n${describe.join('\n')}\n\n${levels}\n(Watched on this screen only. No stop-loss order is sent.)`)) return;
     setBusy(true);
     const done: string[] = [];
-    const record: Run = { id: `${Date.now()}`, name: `${list.find((s) => s.id === view.from)?.name ?? strategyType(orders)} (${strategyType(orders)})`, symbol: view.symbol, slPct, rr, legs: [] };
+    const record: Run = { id: `${Date.now()}`, name: `${list.find((s) => s.id === view.from)?.name ?? strategyType(orders)} (${strategyType(orders)})`, symbol: view.symbol, slPct: uncovered ? 0 : slPct, rr, legs: [] };
     try {
       for (const [i, l] of orders.entries()) {
         const c = contractFor(l)!;
@@ -320,10 +321,10 @@ export default function SavedStrategyPanel({ broker }: { broker: string }) {
         {running.map((run) => {
           const value = run.legs.reduce((sum, l) => { const p = rows.find((x) => holds(x, l.key))!; const now = Number(p.lastPrice ?? p.ltp); return sum + (now > 0 && l.entry > 0 ? (l.side === 'BUY' ? 1 : -1) * (now - l.entry) * l.qty : NaN); }, 0);
           const cost = Math.abs(run.legs.reduce((sum, l) => sum + (l.side === 'BUY' ? 1 : -1) * l.entry * l.qty, 0)) * run.slPct / 100;
-          const hit = value <= -cost ? 'STOP LOSS REACHED. Exit in Positions.' : value >= cost * run.rr ? 'TARGET REACHED. Exit in Positions.' : '';
+          const hit = !cost ? '' : value <= -cost ? 'STOP LOSS REACHED. Exit in Positions.' : value >= cost * run.rr ? 'TARGET REACHED. Exit in Positions.' : '';
           return <div key={run.id} role="status" style={{ border: `1px solid ${hit ? '#dc2626' : '#16a34a'}`, borderRadius: 8, padding: 10, marginBottom: 8, fontSize: 13 }}>
             <b>● {run.symbol}: {run.name} running</b> ({mode.mode === 'quick' ? 'Live' : 'Paper'})<br />
-            P&L {Number.isFinite(value) ? `₹${Math.round(value).toLocaleString('en-IN')}` : 'waiting for price'} · SL ₹{Math.round(cost)} · Target ₹{Math.round(cost * run.rr)} (1:{run.rr}) {hit && <b style={{ color: '#dc2626' }}>{hit}</b>}
+            P&L {Number.isFinite(value) ? `₹${Math.round(value).toLocaleString('en-IN')}` : 'waiting for price'} {cost ? ` · SL ₹${Math.round(cost)} · Target ₹${Math.round(cost * run.rr)} (1:${run.rr})` : ' · No SL or target (uncovered sold option)'} {hit && <b style={{ color: '#dc2626' }}>{hit}</b>}
           </div>;
         })}
         {others.length > 0 && <div style={{ border: `1px solid ${LINE}`, borderRadius: 8, padding: 10, marginBottom: 8, fontSize: 12 }}>
