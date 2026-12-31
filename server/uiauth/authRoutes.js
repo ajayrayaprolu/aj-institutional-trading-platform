@@ -1126,6 +1126,16 @@ router.post("/register-admin", requireSameOrigin, (req, res) => {
 });
 
 migrateTenantSchema(db);
+// Tenant-wide default access policy. Existing member permissions remain independent.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS aj_tenant_policy (
+    tenant_id TEXT PRIMARY KEY REFERENCES aj_tenants(id) ON DELETE RESTRICT,
+    brokers_json TEXT NOT NULL,
+    features_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by TEXT
+  );
+`);
 
 // Password material is scrypt-hashed before persistence; plaintext is never stored.
 db.exec(`
@@ -1327,6 +1337,110 @@ router.post("/admin-access/tenants", requireSameOrigin, requireAdmin, (req, res)
   }
 });
 
+router.get("/admin-access/tenants/:id/policy", requireAdmin, (req, res) => {
+  const tenantId = String(req.params.id || "").trim();
+
+  const tenant = db.prepare(
+    "SELECT id FROM aj_tenants WHERE id = ? AND status = 'active'"
+  ).get(tenantId);
+
+  if (!tenant) return jsonError(res, 404, "Active tenant not found.");
+
+  const row = db.prepare(`
+    SELECT brokers_json, features_json, updated_at
+    FROM aj_tenant_policy
+    WHERE tenant_id = ?
+  `).get(tenantId);
+
+  try {
+    return res.json({
+      success: true,
+      tenantId,
+      brokers: row ? JSON.parse(row.brokers_json) : [...VALID_BROKERS],
+      features: row ? JSON.parse(row.features_json) : [...VALID_FEATURES],
+      updatedAt: row?.updated_at ?? null,
+      isDefault: !row
+    });
+  } catch (error) {
+    console.error("[AJ TENANT POLICY READ]", error?.message);
+    return jsonError(res, 500, "Unable to read tenant policy.");
+  }
+});
+
+router.put(
+  "/admin-access/tenants/:id/policy",
+  requireSameOrigin,
+  requireAdmin,
+  (req, res) => {
+    const tenantId = String(req.params.id || "").trim();
+
+    const tenant = db.prepare(
+      "SELECT id FROM aj_tenants WHERE id = ? AND status = 'active'"
+    ).get(tenantId);
+
+    if (!tenant) return jsonError(res, 404, "Active tenant not found.");
+
+    const brokers = normalizeAccessList(req.body?.brokers, VALID_BROKERS);
+    const features = normalizeAccessList(req.body?.features, VALID_FEATURES);
+
+    if (!brokers || !features) {
+      return jsonError(res, 400, "Invalid broker or feature permissions.");
+    }
+
+    if (brokers.length === 0 || features.length === 0) {
+      return jsonError(
+        res,
+        400,
+        "Select at least one broker and one feature."
+      );
+    }
+
+    const now = Date.now();
+
+    try {
+      db.transaction(() => {
+        db.prepare(`
+          INSERT INTO aj_tenant_policy
+            (tenant_id, brokers_json, features_json, updated_at, updated_by)
+          VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(tenant_id) DO UPDATE SET
+            brokers_json = excluded.brokers_json,
+            features_json = excluded.features_json,
+            updated_at = excluded.updated_at,
+            updated_by = excluded.updated_by
+        `).run(
+          tenantId,
+          JSON.stringify(brokers),
+          JSON.stringify(features),
+          now,
+          req.ajUser.id
+        );
+
+        writeTenantAudit(db, {
+          actorUserId: req.ajUser.id,
+          tenantId,
+          action: "tenant.update",
+          targetType: "tenant",
+          targetId: tenantId,
+          metadata: {
+            changedFields: ["default_brokers", "default_features"]
+          }
+        });
+      })();
+
+      return res.json({
+        success: true,
+        tenantId,
+        brokers,
+        features,
+        updatedAt: now
+      });
+    } catch (error) {
+      console.error("[AJ TENANT POLICY SAVE]", error?.message);
+      return jsonError(res, 500, "Unable to save tenant policy.");
+    }
+  }
+);
 router.get("/admin-access/users", requireTenantOrPlatformAdmin, (req, res) => {
   const platformAdmin = isPlatformAdmin(req.ajUser.id);
   const aiOps = isAIOpsUser(req.ajUser.id);
@@ -1957,3 +2071,4 @@ router.requirePlatformAdmin = function requirePlatformAdmin(req, res, next) {
 router.isPrimaryAdmin = userId => platformRole(String(userId))?.role === "primary_admin";
 
 export default router;
+

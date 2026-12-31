@@ -1,3 +1,6 @@
+//======================================
+// File : src/pages/AdminAccessPage.tsx
+//======================================
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { useTheme } from "../theme/useTheme";
 import AJInstitutionalMasterHeader, { type AJBrokerState } from "../components/AJInstitutionalMasterHeader";
@@ -64,6 +67,13 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
   const [loginEmail, setLoginEmail] = useState("");
   const [isPrimaryAdmin, setIsPrimaryAdmin] = useState(false);
   const [expandedTenants, setExpandedTenants] = useState<Record<string, boolean>>({});
+  
+  const [policyTenantId, setPolicyTenantId] = useState("");
+  const [policyBrokers, setPolicyBrokers] = useState<Broker[]>([]);
+  const [policyFeatures, setPolicyFeatures] = useState<Feature[]>([]);
+  const [policyLoading, setPolicyLoading] = useState(false);
+  const [policySaving, setPolicySaving] = useState(false);
+
 
   useEffect(() => {
     let active = true;
@@ -164,6 +174,98 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
     }
   }
 
+  async function loadAccountTenantDefaults(tenantId: string) {
+    setSelectedBrokers([]);
+    setSelectedFeatures([]);
+    setMessage("");
+
+    try {
+      const result = await api(
+        `/api/auth/admin-access/tenants/${encodeURIComponent(tenantId)}/policy`
+      );
+
+      setSelectedBrokers(
+        Array.isArray(result.brokers) ? result.brokers as Broker[] : []
+      );
+      setSelectedFeatures(
+        Array.isArray(result.features) ? result.features as Feature[] : []
+      );
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to load tenant defaults.");
+    }
+  }
+
+  async function loadTenantPolicy(tenantId: string) {
+    setPolicyTenantId(tenantId);
+    setPolicyBrokers([]);
+    setPolicyFeatures([]);
+
+    if (!tenantId) {
+      setPolicyLoading(false);
+      return;
+    }
+
+    setPolicyLoading(true);
+    setMessage("");
+
+    try {
+      const result = await api(
+        `/api/auth/admin-access/tenants/${encodeURIComponent(tenantId)}/policy`
+      );
+
+      setPolicyBrokers(
+        Array.isArray(result.brokers) ? result.brokers as Broker[] : []
+      );
+      setPolicyFeatures(
+        Array.isArray(result.features) ? result.features as Feature[] : []
+      );
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to load tenant policy.");
+    } finally {
+      setPolicyLoading(false);
+    }
+  }
+
+  async function saveTenantPolicy() {
+    if (!policyTenantId) {
+      setMessage("Select a tenant before saving its default permissions.");
+      return;
+    }
+
+    if (policyBrokers.length === 0 || policyFeatures.length === 0) {
+      setMessage("Select at least one broker and one feature.");
+      return;
+    }
+
+    setPolicySaving(true);
+    setMessage("");
+
+    try {
+      const result = await api(
+        `/api/auth/admin-access/tenants/${encodeURIComponent(policyTenantId)}/policy`,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            brokers: policyBrokers,
+            features: policyFeatures
+          })
+        }
+      );
+
+      if (Array.isArray(result.brokers)) {
+        setPolicyBrokers(result.brokers as Broker[]);
+      }
+      if (Array.isArray(result.features)) {
+        setPolicyFeatures(result.features as Feature[]);
+      }
+
+      setMessage("Tenant default permissions saved successfully. Existing users' individual permissions were not changed.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to save tenant policy.");
+    } finally {
+      setPolicySaving(false);
+    }
+  }
   async function createTenant() {
     const answer = window.prompt("Enter the new tenant name:");
     if (answer === null) return;
@@ -350,7 +452,13 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
                   <select
                     style={field}
                     value={selectedTenantId}
-                    onChange={e => setSelectedTenantId(e.target.value)}
+                    onChange={e => {
+					  const tenantId = e.target.value;
+					  setSelectedTenantId(tenantId);
+					  if (!editing && tenantId) {
+					  	void loadAccountTenantDefaults(tenantId);
+					  }
+					}}
                     required={editing?.platform_role !== "primary_admin"}
                   >
                     <option value="">{editing?.platform_role === "primary_admin" ? "No tenant group" : "Select tenant"}</option>
@@ -403,6 +511,91 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
           </form>
         </section>
         <section style={{ ...panel, maxWidth: 1500, width: "100%" }}>
+		
+		 {isPlatformAdmin && (
+		 <section style={{ ...panel, maxWidth: 1500, width: "100%" }}>
+			 <h2>Tenant Default Permissions</h2>
+			 <p style={{ color: muted }}>
+			 Select a tenant to view and update its default broker access and page permissions.
+			 Saving this policy does not change existing users' individual permissions.
+			 </p>
+		 
+			 <label style={{ display: "block", maxWidth: 500 }}>
+			 Select tenant
+			 <select
+				 style={field}
+				 value={policyTenantId}
+				 onChange={e => void loadTenantPolicy(e.target.value)}
+			 >
+				 <option value="">Select tenant</option>
+				 {tenants.map(tenant => (
+				 <option key={tenant.id} value={tenant.id}>
+					 {tenant.name}
+				 </option>
+				 ))}
+			 </select>
+			 </label>
+		 
+			 {policyLoading && <p>Loading tenant permissions…</p>}
+		 
+			 {policyTenantId && !policyLoading && (
+			 <>
+				 <div style={{
+				 display: "grid",
+				 gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+				 gap: 24,
+				 marginTop: 18
+				 }}>
+				 <section>
+					 <h3>Default allowed brokers</h3>
+					 {brokers.map(broker => (
+					 <label style={label} key={broker.id}>
+						 <input
+						 type="checkbox"
+						 checked={policyBrokers.includes(broker.id)}
+						 onChange={() => toggle(
+							 policyBrokers,
+							 broker.id,
+							 setPolicyBrokers
+						 )}
+						 />
+						 {broker.label}
+					 </label>
+					 ))}
+				 </section>
+		 
+				 <section>
+					 <h3>Default allowed pages and features</h3>
+					 {features.map(feature => (
+					 <label style={label} key={feature.id}>
+						 <input
+						 type="checkbox"
+						 checked={policyFeatures.includes(feature.id)}
+						 onChange={() => toggle(
+							 policyFeatures,
+							 feature.id,
+							 setPolicyFeatures
+						 )}
+						 />
+						 {feature.label}
+					 </label>
+					 ))}
+				 </section>
+				 </div>
+		 
+				 <button
+				 style={button}
+				 type="button"
+				 disabled={policySaving || policyLoading}
+				 onClick={() => void saveTenantPolicy()}
+				 >
+				 {policySaving ? "Saving…" : "Save Tenant Permissions"}
+				 </button>
+			 </>
+			 )}
+		 </section>
+		 )}
+
           <h2>Manage Users</h2>
           <p style={{ color: palette.muted }}>Platform accounts are listed first. Expand a tenant to view its Tenant Admin and Tenant Users. Use Edit to update access; the server remains responsible for authorization.</p>
           <div style={{ display: "grid", gap: 12 }}>
