@@ -185,6 +185,41 @@ function normalizeAccessList(input, allowed) {
   const values = [...new Set(input.map(v => String(v).toLowerCase()))];
   return values.every(v => allowed.has(v)) ? values : null;
 }
+
+function getTenantPolicyDefaults(tenantId) {
+  const row = db.prepare(`
+    SELECT brokers_json, features_json
+    FROM aj_tenant_policy
+    WHERE tenant_id = ?
+  `).get(tenantId);
+
+  if (!row) {
+    return {
+      brokers: [...VALID_BROKERS],
+      features: [...VALID_FEATURES]
+    };
+  }
+
+  let savedBrokers;
+  let savedFeatures;
+
+  try {
+    savedBrokers = JSON.parse(row.brokers_json);
+    savedFeatures = JSON.parse(row.features_json);
+  } catch {
+    throw new Error("Saved tenant access policy contains invalid JSON.");
+  }
+
+  const brokers = normalizeAccessList(savedBrokers, VALID_BROKERS);
+  const features = normalizeAccessList(savedFeatures, VALID_FEATURES);
+
+  if (!brokers?.length || !features?.length) {
+    throw new Error("Saved tenant access policy is invalid.");
+  }
+
+  return { brokers, features };
+}
+
 const SESSION_COOKIE = "aj_session";
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const production = process.env.NODE_ENV === "production";
@@ -366,8 +401,19 @@ router.post("/register-request", requireSameOrigin, (req, res) => {
   const email = normalizeEmail(req.body?.email);
   const password = req.body?.password;
   const confirmPassword = req.body?.confirmPassword;
-  const validationError = validateRegistration(email, password, confirmPassword);
-  if (validationError) return jsonError(res, 400, validationError);
+  
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return jsonError(res, 400, "Enter a valid email address.");
+  }
+  
+  if (typeof password !== "string" || password.length < 6 || password.length > 1024) {
+    return jsonError(res, 400, "Use a password of at least 6 characters.");
+  }
+  
+  if (password !== confirmPassword) {
+    return jsonError(res, 400, "Passwords do not match.");
+  }
+  
   if (!fullName || fullName.length > 100 || /[\u0000-\u001F\u007F]/.test(fullName)) {
     return jsonError(res, 400, "Enter a valid full name (100 characters or fewer).");
   }
@@ -649,9 +695,33 @@ router.post("/registration-requests/:id/approve", requireSameOrigin, (req, res) 
 
   const membershipRole = String(req.body?.membershipRole || "tenant_user");
   if (!["tenant_user", "tenant_admin"].includes(membershipRole)) return jsonError(res, 400, "Unsupported tenant membership role.");
-  const brokers = normalizeAccessList(req.body?.brokers, VALID_BROKERS);
-  const features = normalizeAccessList(req.body?.features, VALID_FEATURES);
-  if (!brokers || brokers.length === 0 || !features || features.length === 0) {
+  
+  let tenantDefaults = null;
+
+  if (
+    !Object.prototype.hasOwnProperty.call(req.body ?? {}, "brokers") ||
+    !Object.prototype.hasOwnProperty.call(req.body ?? {}, "features")
+  ) {
+    try {
+      tenantDefaults = getTenantPolicyDefaults(tenantId);
+    } catch (error) {
+      console.error("[AJ TENANT POLICY DEFAULTS]", error?.message);
+      return jsonError(res, 500, "Unable to load tenant default permissions.");
+    }
+  }
+
+  const brokersInput = Object.prototype.hasOwnProperty.call(req.body ?? {}, "brokers")
+    ? req.body.brokers
+    : tenantDefaults?.brokers;
+
+  const featuresInput = Object.prototype.hasOwnProperty.call(req.body ?? {}, "features")
+    ? req.body.features
+    : tenantDefaults?.features;
+
+  const brokers = normalizeAccessList(brokersInput, VALID_BROKERS);
+  const features = normalizeAccessList(featuresInput, VALID_FEATURES);
+
+  if (!brokers?.length || !features?.length) {
     return jsonError(res, 400, "Select at least one valid broker and one feature.");
   }
 
@@ -1337,6 +1407,78 @@ router.post("/admin-access/tenants", requireSameOrigin, requireAdmin, (req, res)
   }
 });
 
+router.delete(
+  "/admin-access/tenants/:id",
+  requireSameOrigin,
+  requireAdmin,
+  (req, res) => {
+    const tenantId = String(req.params.id || "").trim();
+
+    if (!tenantId) {
+      return jsonError(res, 400, "Tenant ID is required.");
+    }
+
+    const now = Date.now();
+
+    try {
+      const archived = db.transaction(() => {
+        const tenant = db.prepare(`
+          SELECT id, name, status
+          FROM aj_tenants
+          WHERE id = ?
+        `).get(tenantId);
+
+        if (!tenant || tenant.status !== "active") {
+          return null;
+        }
+
+        const result = db.prepare(`
+          UPDATE aj_tenants
+          SET status = 'archived',
+              updated_at = ?
+          WHERE id = ?
+            AND status = 'active'
+        `).run(now, tenantId);
+
+        if (result.changes !== 1) {
+          return null;
+        }
+
+        writeTenantAudit(db, {
+          actorUserId: req.ajUser.id,
+          tenantId,
+          action: "tenant.delete",
+          targetType: "tenant",
+          targetId: tenantId,
+          metadata: {
+            changedFields: ["status"],
+            previousStatus: "active",
+            status: "archived"
+          }
+        });
+
+        return {
+          id: tenant.id,
+          name: tenant.name,
+          status: "archived",
+          updated_at: now
+        };
+      })();
+
+      if (!archived) {
+        return jsonError(res, 404, "Active tenant not found.");
+      }
+
+      return res.json({
+        success: true,
+        tenant: archived
+      });
+    } catch (error) {
+      console.error("[AJ TENANT ARCHIVE]", error?.message);
+      return jsonError(res, 500, "Unable to archive tenant.");
+    }
+  }
+);
 router.get("/admin-access/tenants/:id/policy", requireAdmin, (req, res) => {
   const tenantId = String(req.params.id || "").trim();
 
@@ -1537,9 +1679,38 @@ router.post("/admin-access/users", requireSameOrigin, requireTenantOrPlatformAdm
   const validationError = validateRegistration(email, password, confirmPassword);
   if (validationError) return jsonError(res, 400, validationError);
 
-  const brokers = normalizeAccessList(req.body?.brokers, VALID_BROKERS);
-  const features = normalizeAccessList(req.body?.features, VALID_FEATURES);
-  if (!brokers || !features) return jsonError(res, 400, "Invalid broker or feature permissions.");
+  let tenantDefaults = null;
+
+  if (
+    role !== "admin" &&
+    (
+      !Object.prototype.hasOwnProperty.call(req.body ?? {}, "brokers") ||
+      !Object.prototype.hasOwnProperty.call(req.body ?? {}, "features")
+    )
+  ) {
+    try {
+      tenantDefaults = getTenantPolicyDefaults(tenantId);
+    } catch (error) {
+      console.error("[AJ TENANT POLICY DEFAULTS]", error?.message);
+      return jsonError(res, 500, "Unable to load tenant default permissions.");
+    }
+  }
+
+  const brokersInput = Object.prototype.hasOwnProperty.call(req.body ?? {}, "brokers")
+    ? req.body.brokers
+    : tenantDefaults?.brokers;
+
+  const featuresInput = Object.prototype.hasOwnProperty.call(req.body ?? {}, "features")
+    ? req.body.features
+    : tenantDefaults?.features;
+
+  const brokers = normalizeAccessList(brokersInput, VALID_BROKERS);
+  const features = normalizeAccessList(featuresInput, VALID_FEATURES);
+
+  if (!brokers || !features) {
+    return jsonError(res, 400, "Invalid broker or feature permissions.");
+  }
+
   if (role !== "admin" && brokers.length === 0) {
     return jsonError(res, 400, "Select at least one broker.");
   }

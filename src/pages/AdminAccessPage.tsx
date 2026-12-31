@@ -1,7 +1,7 @@
 //======================================
 // File : src/pages/AdminAccessPage.tsx
 //======================================
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useState, useRef, type CSSProperties, type FormEvent } from "react";
 import { useTheme } from "../theme/useTheme";
 import AJInstitutionalMasterHeader, { type AJBrokerState } from "../components/AJInstitutionalMasterHeader";
 import { clearNavigationState, navigateToPage, navigateToWorkspacePage, setNavigationUser } from "../core/navigation/navigationController";
@@ -61,6 +61,9 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
   const [editing, setEditing] = useState<Account | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [accountSaveSuccess, setAccountSaveSuccess] = useState("");
+  const [policySaveSuccess, setPolicySaveSuccess] = useState("");
+  const [tenantSaveSuccess, setTenantSaveSuccess] = useState("");
   const [tenants, setTenants] = useState<Array<{ id: string; name: string; status?: string; }>>([]);
   const [tenantBusy, setTenantBusy] = useState(false);
   const [selectedTenantId, setSelectedTenantId] = useState("");
@@ -73,7 +76,10 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
   const [policyFeatures, setPolicyFeatures] = useState<Feature[]>([]);
   const [policyLoading, setPolicyLoading] = useState(false);
   const [policySaving, setPolicySaving] = useState(false);
-
+  const [accountDefaultsLoading, setAccountDefaultsLoading] = useState(false);
+  const [accountDefaultsReady, setAccountDefaultsReady] = useState(false);
+  const accountDefaultsRequest = useRef(0);
+  const accountFormRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -102,12 +108,30 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
   const toggle = <T extends string,>(values: T[], value: T, set: (next: T[]) => void) =>
     set(values.includes(value) ? values.filter(v => v !== value) : [...values, value]);
   function resetForm() {
-    setEditing(null); setEmail(""); setPassword(""); setConfirmPassword("");
-    setRole("user"); setMembershipRole("tenant_user"); setSelectedBrokers(["fyers"]); setSelectedFeatures(["algohome"]);
-    setSelectedTenantId("");
-  }
+	setEditing(null); setEmail(""); setPassword(""); setConfirmPassword("");
+	setRole("user"); setMembershipRole("tenant_user"); setSelectedBrokers(["fyers"]); setSelectedFeatures(["algohome"]);
+	setSelectedTenantId("");
+	
+	accountDefaultsRequest.current += 1;
+	setAccountDefaultsLoading(false);
+	setAccountDefaultsReady(false);
+	}
   async function submit(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setMessage("");
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    setAccountSaveSuccess("");
+	if (
+	  !editing &&
+	  isPlatformAdmin &&
+	  role === "user" &&
+	  selectedTenantId &&
+	  (accountDefaultsLoading || !accountDefaultsReady)
+    ) {
+      setBusy(false);
+      setMessage("Wait until the selected tenant's default permissions have loaded successfully.");
+      return;
+    }
     try {
       if (editing) {
         if (editing.platform_role === "primary_admin") {
@@ -139,18 +163,38 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
           throw new Error("Only platform administrators can create AIOpsUsers.");
         }
 
-        if (password.length < 12) throw new Error("Use a password of at least 12 characters.");
-        if (password !== confirmPassword) throw new Error("Passwords do not match.");
+		if (password.length < 6) {
+		throw new Error("Use a password of at least 6 characters.");
+		}
+		if (password !== confirmPassword) throw new Error("Passwords do not match.");
+		
         await api("/api/auth/admin-access/users", {
           method: "POST",
-          body: JSON.stringify({ email, password, confirmPassword, role, tenantId: selectedTenantId, brokers: selectedBrokers, features: selectedFeatures })
+          body: JSON.stringify({
+			email,
+			password,
+			confirmPassword,
+			role,
+			tenantId: selectedTenantId,
+			...(
+				isAIOpsUser
+				? {}
+				: {
+					brokers: selectedBrokers,
+					features: selectedFeatures
+					}
+			   )
+		    })
         });
         setMessage("Account created.");
       }
-      resetForm(); await load();
+      resetForm();
+      await load();
+      setAccountSaveSuccess(editing ? "Changes saved successfully." : "Account created successfully.");
     } catch (e) { setMessage(e instanceof Error ? e.message : "Request failed."); }
     finally { setBusy(false); }
   }
+  
   async function disable(account: Account) {
     try {
       await api(`/api/auth/admin-access/users/${encodeURIComponent(account.id)}/disabled`, {
@@ -159,12 +203,20 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
       await load();
     } catch (e) { setMessage(e instanceof Error ? e.message : "Request failed."); }
   }
+  
   function edit(account: Account) {
-    setEditing(account); setRole(account.role); setMembershipRole(account.membership_role === "tenant_admin" ? "tenant_admin" : "tenant_user"); setEmail(account.email);
-    setSelectedTenantId(account.tenant_id || "");
-    setSelectedBrokers(account.access?.brokers || []); setSelectedFeatures(account.access?.features || []);
-    setPassword(""); setConfirmPassword(""); setMessage(account.platform_role === "primary_admin" ? `Editing SuperAdmin tenant group: ${account.email}` : account.platform_role === "secondary_admin" ? `Editing Admin profile: ${account.email}` : account.platform_role === "aiops_user" ? `Editing AIOpsUser profile: ${account.email}` : `Editing permissions for ${account.email}`);
+	  accountDefaultsRequest.current += 1;
+	  setAccountDefaultsLoading(false);
+	  setAccountDefaultsReady(false);
+  
+	  setEditing(account); setRole(account.role); setMembershipRole(account.membership_role === "tenant_admin" ? "tenant_admin" : "tenant_user"); setEmail(account.email);
+	  setSelectedTenantId(account.tenant_id || "");
+	  setSelectedBrokers(account.access?.brokers || []); setSelectedFeatures(account.access?.features || []);
+	  setPassword(""); setConfirmPassword(""); setMessage(account.platform_role === "primary_admin" ? `Editing SuperAdmin tenant group: ${account.email}` : account.platform_role === "secondary_admin" ? `Editing Admin profile: ${account.email}` : account.platform_role === "aiops_user" ? `Editing AIOpsUser profile: ${account.email}` : `Editing permissions for ${account.email}`);
+	  setAccountSaveSuccess("");
+	  accountFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  
   async function loadTenants() {
     try {
       const result = await api("/api/auth/admin-access/tenants");
@@ -175,23 +227,53 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
   }
 
   async function loadAccountTenantDefaults(tenantId: string) {
+    const requestId = ++accountDefaultsRequest.current;
+  
     setSelectedBrokers([]);
     setSelectedFeatures([]);
+    setAccountDefaultsReady(false);
+    setAccountDefaultsLoading(Boolean(tenantId));
     setMessage("");
-
+  
+    if (!tenantId) {
+      return;
+    }
+  
     try {
       const result = await api(
         `/api/auth/admin-access/tenants/${encodeURIComponent(tenantId)}/policy`
       );
-
-      setSelectedBrokers(
-        Array.isArray(result.brokers) ? result.brokers as Broker[] : []
-      );
-      setSelectedFeatures(
-        Array.isArray(result.features) ? result.features as Feature[] : []
-      );
+  
+      if (requestId !== accountDefaultsRequest.current) return;
+  
+      if (
+        !Array.isArray(result.brokers) ||
+        !Array.isArray(result.features) ||
+        result.brokers.length === 0 ||
+        result.features.length === 0
+      ) {
+        throw new Error("The selected tenant has invalid default permissions.");
+      }
+  
+      setSelectedBrokers(result.brokers as Broker[]);
+      setSelectedFeatures(result.features as Feature[]);
+      setAccountDefaultsReady(true);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to load tenant defaults.");
+      if (requestId !== accountDefaultsRequest.current) return;
+  
+      setSelectedBrokers([]);
+      setSelectedFeatures([]);
+      setAccountDefaultsReady(false);
+  
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to load tenant defaults."
+      );
+    } finally {
+      if (requestId === accountDefaultsRequest.current) {
+        setAccountDefaultsLoading(false);
+      }
     }
   }
 
@@ -239,6 +321,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
 
     setPolicySaving(true);
     setMessage("");
+    setPolicySaveSuccess("");
 
     try {
       const result = await api(
@@ -259,7 +342,8 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
         setPolicyFeatures(result.features as Feature[]);
       }
 
-      setMessage("Tenant default permissions saved successfully. Existing users' individual permissions were not changed.");
+setMessage("Tenant default permissions saved successfully. Existing users' individual permissions were not changed.");
+setPolicySaveSuccess("Tenant permissions saved successfully.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to save tenant policy.");
     } finally {
@@ -282,6 +366,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
 
     setTenantBusy(true);
     setMessage("");
+    setTenantSaveSuccess("");
     try {
       await api("/api/auth/admin-access/tenants", {
         method: "POST",
@@ -289,8 +374,39 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
       });
       await loadTenants();
       setMessage(`Tenant "${name}" created successfully.`);
+      setTenantSaveSuccess("Tenant created successfully.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Tenant creation failed.");
+    } finally {
+      setTenantBusy(false);
+    }
+  }
+  async function deleteTenant(tenant: { id: string; name: string }) {
+    const confirmed = window.confirm(
+      `Archive tenant "${tenant.name}"? All its members will lose active tenant access.`
+    );
+
+    if (!confirmed) return;
+
+    setTenantBusy(true);
+    setMessage("");
+    setTenantSaveSuccess("");
+
+    try {
+      await api(
+        `/api/auth/admin-access/tenants/${encodeURIComponent(tenant.id)}`,
+        { method: "DELETE" }
+      );
+
+      await loadTenants();
+      setMessage(`Tenant "${tenant.name}" archived successfully.`);
+      setTenantSaveSuccess("Tenant archived successfully.");
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Tenant archive failed."
+      );
     } finally {
       setTenantBusy(false);
     }
@@ -394,21 +510,36 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
           <div><h1 style={{ margin: "0 0 8px", fontSize: "clamp(27px, 3vw, 38px)", letterSpacing: "-.045em", lineHeight: 1.12, fontWeight: 850 }}>AJ User & Broker Access</h1><p style={{ margin: 0, maxWidth: 800, color: muted, fontSize: 13, lineHeight: 1.7 }}>Platform administrators manage tenants, platform accounts, and tenant access.</p></div>
         </header>
 
-        <section style={{ ...panel, maxWidth: 1500, width: "100%" }}>
+        <section ref={accountFormRef} style={{ ...panel, maxWidth: 1500, width: "100%", scrollMarginTop: 100 }}>
           <p>{isAIOpsUser ? "Manage normal Tenant Users across tenant groups. AIOpsUsers cannot manage tenant records or platform accounts." : isPlatformAdmin ? "Platform administrators manage tenants, platform accounts, and tenant access." : "Manage users and permissions only within your assigned tenant."}</p>
           {message && <p role="status">{message}</p>}
-          <form onSubmit={submit}>
+          <form onSubmit={submit} autoComplete="off">
             <h2>{editing ? "Update Access" : "Create Account"}</h2>
             <div style={{
               display: "grid",
-              gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+              gridTemplateColumns: editing ? "repeat(3, minmax(0, 1fr))" : "repeat(5, minmax(0, 1fr))",
               gap: 12,
               alignItems: "start"
             }}>
-              <label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>Email address<input style={field} type="email" required disabled={!!editing && !((editing.platform_role === "secondary_admin" && isPrimaryAdmin) || (editing.platform_role === "aiops_user" && isPlatformAdmin))} value={email} onChange={e => setEmail(e.target.value)} /></label>
+              <label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>
+                Email address
+                <input
+                  style={field}
+                  type="email"
+                  name="new-account-email"
+                  autoComplete="off"
+                  placeholder="john.doe@example.com"
+                  required
+                  disabled={!!editing && !((editing.platform_role === "secondary_admin" && isPrimaryAdmin) || (editing.platform_role === "aiops_user" && isPlatformAdmin))}
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                />
+              </label>
               {!editing && <>
-                <label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>Password (minimum 12 characters)<input style={field} type="password" minLength={12} required value={password} onChange={e => setPassword(e.target.value)} /></label>
-                <label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>Confirm password<input style={field} type="password" minLength={12} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label>
+			  
+			<label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>Password (min 6 characters)<input style={field} type="password" name="new-account-password" autoComplete="new-password" minLength={6} required value={password} onChange={e => setPassword(e.target.value)} /></label>
+			<label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>Confirm password<input style={field} type="password" name="confirm-new-account-password" autoComplete="new-password" minLength={6} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label>
+				
                 {isPlatformAdmin ? (
                   <label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>Role
                     <select
@@ -428,7 +559,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
                   <p>New accounts will be normal users in your assigned tenant.</p>
                 )}
               </>}
-              {editing && !editing.platform_role && !isAIOpsUser && <label>
+              {editing && !editing.platform_role && !isAIOpsUser && <label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>
                 Account role
                 <select
                   style={field}
@@ -438,13 +569,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
                   <option value="tenant_user">Tenant User</option>
                   <option value="tenant_admin" disabled={!isPlatformAdmin && editing.membership_role === "tenant_admin"}>Tenant Admin</option>
                 </select>
-                <small style={{ color: palette.muted }}>
-                  {isPlatformAdmin
-                    ? "Platform administrators may assign either tenant role, subject to server authorization."
-                    : "Tenant Admins may promote a Tenant User to Tenant Admin or demote them to Tenant User within their own tenant."}
-                </small>
               </label>}
-              {}
               {(isPlatformAdmin || isAIOpsUser) &&
                 ((role !== "admin" && editing?.platform_role !== "secondary_admin" && editing?.platform_role !== "aiops_user") ||
                   (editing?.platform_role === "primary_admin" && isPrimaryAdmin)) && <label style={{ display: "grid", gridTemplateRows: "40px auto", minWidth: 0, textAlign: "center" }}>
@@ -452,13 +577,14 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
                   <select
                     style={field}
                     value={selectedTenantId}
-                    onChange={e => {
-					  const tenantId = e.target.value;
-					  setSelectedTenantId(tenantId);
-					  if (!editing && tenantId) {
-					  	void loadAccountTenantDefaults(tenantId);
-					  }
-					}}
+					  onChange={e => {
+					    const tenantId = e.target.value;
+					    setSelectedTenantId(tenantId);
+					    
+					    if (!editing && role === "user" && isPlatformAdmin) {
+					 	   void loadAccountTenantDefaults(tenantId);
+					    }
+					  }}
                     required={editing?.platform_role !== "primary_admin"}
                   >
                     <option value="">{editing?.platform_role === "primary_admin" ? "No tenant group" : "Select tenant"}</option>
@@ -466,47 +592,161 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
                   </select>
                 </label>}
             </div>
-            {}
-            {(role === "user" || role === "aiops_user") && editing?.platform_role !== "secondary_admin" && editing?.platform_role !== "aiops_user" && <div style={{
-              display: "grid",
-              gridTemplateColumns: isPlatformAdmin ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))",
-              gap: 20,
-              alignItems: "start",
-              margin: "16px 0"
-            }}>
-              <section style={{ minWidth: 0 }}>
-                <h3 style={{ marginTop: 0 }}>Allowed brokers</h3>
-                {brokers.map(b => <label style={label} key={b.id}>
-                  <input type="checkbox" checked={selectedBrokers.includes(b.id)} onChange={() => toggle(selectedBrokers, b.id, setSelectedBrokers)} />
-                  {b.label}
-                </label>)}
-              </section>
-              <section style={{ minWidth: 0 }}>
-                <h3 style={{ marginTop: 0 }}>Allowed features</h3>
-                {features.map(f => <label style={label} key={f.id}>
-                  <input type="checkbox" checked={selectedFeatures.includes(f.id)} onChange={() => toggle(selectedFeatures, f.id, setSelectedFeatures)} />
-                  {f.label}
-                </label>)}
-              </section>
-              {isPlatformAdmin && !isAIOpsUser && !editing && <section style={{
-                minWidth: 0,
-                padding: 14,
-                border: `1px solid ${palette.line}`,
-                borderRadius: 10,
-                background: palette.panel
+            {(
+              role === "user" ||
+              role === "aiops_user" ||
+              (isPlatformAdmin && !isAIOpsUser && !editing)
+            ) &&
+              editing?.platform_role !== "secondary_admin" &&
+              editing?.platform_role !== "aiops_user" && <div style={{
+                display: "grid",
+                gridTemplateColumns: isPlatformAdmin && !isAIOpsUser && !editing
+                  ? "repeat(3, minmax(0, 1fr))"
+                  : "repeat(2, minmax(0, 1fr))",
+                gap: 2,
+                alignItems: "start",
+                margin: "16px 0"
               }}>
-                <h3 style={{ marginTop: 0 }}>Manage Tenants</h3>
-                <button style={button} type="button" disabled={tenantBusy} onClick={() => void createTenant()}>Create Tenant</button>
-                <h4 style={{ marginBottom: 8 }}>Existing tenants</h4>
-                <button style={button} type="button" disabled={tenantBusy} onClick={() => void loadTenants()}>Refresh Tenants</button>
-                {tenants.length === 0 ? <p style={{ color: palette.muted, marginBottom: 0 }}>No tenants created yet.</p> :
-                  <ul style={{ margin: "8px 0 0", paddingLeft: 20 }}>
-                    {tenants.map(tenant => <li key={tenant.id} style={{ padding: "5px 0" }}>{tenant.name}</li>)}
-                  </ul>}
-              </section>}
+                {(role === "user" || role === "aiops_user") && <>
+                  <section style={{
+                    minWidth: 0,
+                    padding: 14,
+                    border: `1px solid ${palette.line}`,
+                    borderRadius: 10,
+                    background: palette.panel
+                  }}>
+                    <h3 style={{ marginTop: 0 }}>Allowed brokers</h3>
+                    {brokers.map(b => <label style={label} key={b.id}>
+                      <input type="checkbox" checked={selectedBrokers.includes(b.id)} onChange={() => toggle(selectedBrokers, b.id, setSelectedBrokers)} />
+                      {b.label}
+                    </label>)}
+{!editing && (role === "user" || role === "aiops_user") && (
+<button
+				style={button}
+				disabled={
+					busy ||
+					(
+					!editing &&
+					isPlatformAdmin &&
+					role === "user" &&
+					Boolean(selectedTenantId) &&
+					(accountDefaultsLoading || !accountDefaultsReady)
+					)
+				}
+				type="submit"
+			>{busy ? "Saving…" : editing ? "Save Access" : "Create Account"}</button>
+)}
+
+                  </section>
+                  <section style={{
+                    minWidth: 0,
+                    padding: 14,
+                    border: `1px solid ${palette.line}`,
+                    borderRadius: 10,
+                    background: palette.panel
+                  }}>
+                    <h3 style={{ marginTop: 0 }}>Allowed features</h3>
+                    {features.map(f => <label style={label} key={f.id}>
+                      <input type="checkbox" checked={selectedFeatures.includes(f.id)} onChange={() => toggle(selectedFeatures, f.id, setSelectedFeatures)} />
+                      {f.label}
+                    </label>)}
+                  </section>
+                </>}
+                {isPlatformAdmin && !isAIOpsUser && !editing && <section style={{
+      minWidth: 0,
+      padding: 14,
+      border: `1px solid ${palette.line}`,
+      borderRadius: 10,
+      background: palette.panel
+    }}>
+      <h3 style={{ marginTop: 0 }}>Manage Tenants</h3>
+
+      <h4 style={{ marginBottom: 8 }}>Existing tenants</h4>
+
+      {tenants.length === 0 ? (
+        <p style={{ color: palette.muted, marginBottom: 0 }}>
+          No tenants created yet.
+        </p>
+      ) : (
+        <div style={{ marginTop: 8 }}>
+          {tenants.map(tenant => (
+            <div
+              key={tenant.id}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                padding: "6px 0",
+              }}
+            >
+              <span style={{
+                minWidth: 0,
+                overflowWrap: "anywhere"
+              }}>
+                {tenant.name}
+              </span>
+
+              <button
+                type="button"
+                style={{
+                  ...button,
+                  padding: "4px 9px",
+                  fontSize: 12,
+                  flexShrink: 0
+                }}
+                disabled={tenantBusy}
+                onClick={() => void deleteTenant(tenant)}
+              >
+                Delete
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <button
+        style={{ ...button, marginTop: 12 }}
+        type="button"
+        disabled={tenantBusy}
+        onClick={() => void createTenant()}
+      >
+        Create Tenant
+      </button>
+
+      {tenantSaveSuccess && (
+        <span
+          role="status"
+          style={{
+            display: "inline-block",
+            margin: "6px 8px",
+            color: "#16a34a",
+            fontWeight: 700
+          }}
+        >
+          {tenantSaveSuccess}
+        </span>
+      )}
+    </section>}
             </div>}
             {(role === "admin" || editing?.platform_role === "secondary_admin") && <p>{editing?.platform_role === "secondary_admin" ? "Update the Admin profile email. Platform access is managed by the server." : "Administrator accounts receive all brokers and features automatically."}</p>}
-            <button style={button} disabled={busy} type="submit">{busy ? "Saving…" : editing ? "Save Access" : "Create Account"}</button>
+            {(editing || (role !== "user" && role !== "aiops_user")) && (
+<button
+				style={button}
+				disabled={
+					busy ||
+					(
+					!editing &&
+					isPlatformAdmin &&
+					role === "user" &&
+					Boolean(selectedTenantId) &&
+					(accountDefaultsLoading || !accountDefaultsReady)
+					)
+				}
+				type="submit"
+			>{busy ? "Saving…" : editing ? "Save Access" : "Create Account"}</button>
+)}
+             {accountSaveSuccess && <span role="status" style={{ display: "inline-block", margin: "6px 8px", color: "#16a34a", fontWeight: 700 }}>{accountSaveSuccess}</span>}
             {editing && <button style={{ ...button, background: palette.line }} type="button" onClick={resetForm}>Cancel</button>}
           </form>
         </section>
@@ -591,6 +831,7 @@ export default function AdminAccessPage({ isPlatformAdmin = false, isAIOpsUser =
 				 >
 				 {policySaving ? "Saving…" : "Save Tenant Permissions"}
 				 </button>
+                            {policySaveSuccess && <span role="status" style={{ display: "inline-block", margin: "6px 8px", color: "#16a34a", fontWeight: 700 }}>{policySaveSuccess}</span>}
 			 </>
 			 )}
 		 </section>
