@@ -66,15 +66,15 @@ if not defined AJ_PWSH (
 
 echo.
 echo PowerShell verified: "%AJ_PWSH%"
-if not exist "%AJ_KIT_DIR%Invoke-AJ-Deployment.ps1" (
+if not exist "%AJ_KIT_DIR%Run-AJ-Invoke-Deployment.ps1" (
   echo ERROR: Missing deployment controller:
-  echo "%AJ_KIT_DIR%Invoke-AJ-Deployment.ps1"
+  echo "%AJ_KIT_DIR%Run-AJ-Invoke-Deployment.ps1"
   pause
   exit /b 1
 )
 
 echo Opening the AJ deployment menu in a new PowerShell 7 window...
-start "AJ Institutional Deployment - PowerShell 7" "%AJ_PWSH%" -NoLogo -NoProfile -ExecutionPolicy Bypass -NoExit -File "%AJ_KIT_DIR%Invoke-AJ-Deployment.ps1" -Action Menu
+start "AJ Institutional Deployment - PowerShell 7" "%AJ_PWSH%" -NoLogo -NoProfile -ExecutionPolicy Bypass -NoExit -File "%AJ_KIT_DIR%Run-AJ-Invoke-Deployment.ps1" -Action Menu
 if errorlevel 1 (
   echo ERROR: Could not open the PowerShell 7 deployment window.
   pause

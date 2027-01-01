@@ -7,6 +7,261 @@ from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
 KIT_VERSION = "6.0-R10-WINDOWS-IDEMPOTENT-DIAGNOSTICS-PATH-COMPLETION"
 DEPLOYMENT_TARGET = "windows"
+
+# Embedded AJ Shared HTTPS Proxy Server (AJ_MULTI_HOST_PROXY_V1)
+# This is the shared proxy implementation that was previously a separate file.
+# It is embedded here to reduce the deployment kit to 6 files.
+_SHARED_PROXY_SERVER_JS = r"""// AJ_MULTI_HOST_PROXY_V1
+// Shared HTTPS ingress: one TCP/443 listener, hostname routes, SNI certificates.
+import https from "node:https";
+import fs from "node:fs";
+import path from "node:path";
+import tls from "node:tls";
+
+const ROOT = import.meta.dirname;
+const RUNTIME_TLS_DIR = path.resolve(ROOT, process.env.AJ_RUNTIME_TLS_DIR || path.join("server", ".runtime-cert"));
+const DEFAULT_HOST = String(process.env.AJ_DEFAULT_PROXY_HOST || "ajtrade.in").trim().toLowerCase().replace(/\.$/, "");
+const DEFAULT_KEY = path.join(RUNTIME_TLS_DIR, `${DEFAULT_HOST}-key.pem`);
+const DEFAULT_CERT = path.join(RUNTIME_TLS_DIR, `${DEFAULT_HOST}.pem`);
+const ROUTES_FILE = path.resolve(ROOT, process.env.AJ_PROXY_ROUTES_FILE || "proxy-routes.json");
+const BIND_HOST = process.env.PROXY_HOST || "0.0.0.0";
+const LISTEN_PORT = 443;
+
+function hostOnly(value) {
+    return String(value || "").trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+}
+
+function readRoutes() {
+    let cfg = {};
+    try {
+        cfg = JSON.parse(fs.readFileSync(ROUTES_FILE, "utf8"));
+    } catch (error) {
+        if (error.code !== "ENOENT") {
+            console.error("[PROXY CONFIG] Cannot parse " + ROUTES_FILE + ": " + error.message);
+            throw error;
+        }
+    }
+    const routes = cfg.routes && typeof cfg.routes === "object" ? cfg.routes : {};
+    // Backward-compatible defaults for the original AJ Trade installation.
+    if (!Object.keys(routes).length) {
+        const legacy = {
+            targetHost: "127.0.0.1",
+            targetPort: Number(process.env.BACKEND_PORT || process.env.PORT || 3001),
+            tlsKey: DEFAULT_KEY,
+            tlsCert: DEFAULT_CERT,
+            upstreamHostHeader: "localhost:" + Number(process.env.BACKEND_PORT || process.env.PORT || 3001),
+            websocketHostHeader: DEFAULT_HOST,
+            websocketPaths: ["/ws/market"]
+        };
+        routes[DEFAULT_HOST] = legacy;
+        routes["localhost"] = legacy;
+        routes["127.0.0.1"] = legacy;
+    }
+    return routes;
+}
+
+function routeFor(host) {
+    const routes = readRoutes();
+    return routes[hostOnly(host)] || null;
+}
+
+function certPaths(route) {
+    const keyValue = String(route.tlsKey || DEFAULT_KEY);
+    const certValue = String(route.tlsCert || DEFAULT_CERT);
+    const key = path.isAbsolute(keyValue) ? keyValue : path.resolve(ROOT, keyValue);
+    const cert = path.isAbsolute(certValue) ? certValue : path.resolve(ROOT, certValue);
+    return { key, cert };
+}
+
+function makeSecureContext(route) {
+    const files = certPaths(route);
+    if (!fs.existsSync(files.key) || !fs.existsSync(files.cert)) {
+        throw new Error("TLS key/certificate missing for hostname route: " + files.cert);
+    }
+    return tls.createSecureContext({
+        key: fs.readFileSync(files.key),
+        cert: fs.readFileSync(files.cert)
+    });
+}
+
+const defaultContext = makeSecureContext({ tlsKey: DEFAULT_KEY, tlsCert: DEFAULT_CERT });
+const contextCache = new Map();
+
+function sniCallback(servername, callback) {
+    try {
+        const hostname = hostOnly(servername);
+        const route = routeFor(hostname);
+        if (!route) {
+            // Unknown SNI gets the existing default certificate; HTTP Host is
+            // rejected with 421 after the TLS handshake.
+            callback(null, defaultContext);
+            return;
+        }
+        const files = certPaths(route);
+        const stats = [fs.statSync(files.key).mtimeMs, fs.statSync(files.cert).mtimeMs].join(":");
+        const cached = contextCache.get(hostname);
+        if (cached && cached.stats === stats) {
+            callback(null, cached.context);
+            return;
+        }
+        const context = makeSecureContext(route);
+        contextCache.set(hostname, { stats, context });
+        callback(null, context);
+    } catch (error) {
+        console.error("[PROXY SNI ERROR]", servername, error.message);
+        callback(error);
+    }
+}
+
+function proxyHttp(req, res) {
+    const hostname = hostOnly(req.headers.host);
+    const route = routeFor(hostname);
+    if (!route) {
+        res.writeHead(421, { "Content-Type": "text/plain", "Connection": "close" });
+        res.end("No HTTPS route configured for this hostname.");
+        return;
+    }
+
+    const targetHost = route.targetHost || "127.0.0.1";
+    const targetPort = Number(route.targetPort);
+    if (targetHost !== "127.0.0.1" || !Number.isInteger(targetPort) || targetPort < 1 || targetPort > 65535) {
+        res.writeHead(500, { "Content-Type": "text/plain" });
+        res.end("Invalid upstream route configuration.");
+        return;
+    }
+
+    const headers = {
+        ...req.headers,
+        host: route.upstreamHostHeader || ("localhost:" + targetPort),
+        "x-forwarded-host": req.headers.host || hostname,
+        "x-forwarded-proto": "https"
+    };
+    if (req.socket.remoteAddress) {
+        headers["x-forwarded-for"] = [req.headers["x-forwarded-for"], req.socket.remoteAddress].filter(Boolean).join(", ");
+    }
+    const proxyReq = https.request({
+        hostname: targetHost,
+        port: targetPort,
+        path: req.url,
+        method: req.method,
+        rejectUnauthorized: false,
+        headers
+    }, proxyRes => {
+        res.writeHead(proxyRes.statusCode ?? 502, {
+            ...proxyRes.headers,
+            "x-aj-proxy-host": hostname
+        });
+        proxyRes.pipe(res);
+    });
+
+    proxyReq.on("error", error => {
+        console.error("[PROXY ERROR]", hostname, targetHost + ":" + targetPort, error.code || error.message);
+        if (!res.headersSent) {
+            res.writeHead(502, { "Content-Type": "text/plain", "x-aj-proxy-host": hostname });
+        }
+        res.end("Proxy upstream error");
+    });
+    req.pipe(proxyReq);
+}
+
+const server = https.createServer({
+    key: fs.readFileSync(DEFAULT_KEY),
+    cert: fs.readFileSync(DEFAULT_CERT),
+    SNICallback: sniCallback
+}, proxyHttp);
+
+server.on("upgrade", (req, socket, head) => {
+    let requestPath = "/";
+    try {
+        requestPath = new URL(req.url || "/", "https://" + (req.headers.host || "localhost")).pathname;
+    } catch {
+        socket.destroy();
+        return;
+    }
+
+    const hostname = hostOnly(req.headers.host);
+    const route = routeFor(hostname);
+    const allowedPaths = route && Array.isArray(route.websocketPaths) ? route.websocketPaths : ["/ws/market"];
+    if (!route || !allowedPaths.includes(requestPath)) {
+        socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+        socket.destroy();
+        return;
+    }
+
+    const targetHost = route.targetHost || "127.0.0.1";
+    const targetPort = Number(route.targetPort);
+    if (targetHost !== "127.0.0.1" || !Number.isInteger(targetPort) || targetPort < 1 || targetPort > 65535) {
+        socket.destroy();
+        return;
+    }
+
+    console.log("[PROXY WS] " + hostname + " " + requestPath + " -> " + targetHost + ":" + targetPort);
+    socket.on("error", error => {
+        console.error("[PROXY WS CLIENT SOCKET ERROR]", hostname, requestPath, error.code || error.message);
+        socket.destroy();
+    });
+
+    const upstream = https.request({
+        hostname: targetHost,
+        port: targetPort,
+        path: req.url,
+        method: "GET",
+        rejectUnauthorized: false,
+        headers: {
+            ...req.headers,
+            host: route.websocketHostHeader || route.upstreamHostHeader || hostname
+        }
+    });
+
+    upstream.on("upgrade", (proxyRes, proxySocket, proxyHead) => {
+        proxySocket.on("error", error => {
+            console.error("[PROXY WS UPSTREAM SOCKET ERROR]", hostname, requestPath, error.code || error.message);
+            socket.destroy();
+        });
+        let handshake = "HTTP/1.1 101 Switching Protocols\r\n";
+        for (let i = 0; i + 1 < proxyRes.rawHeaders.length; i += 2) {
+            handshake += proxyRes.rawHeaders[i] + ": " + proxyRes.rawHeaders[i + 1] + "\r\n";
+        }
+        socket.write(handshake + "\r\n");
+        if (proxyHead && proxyHead.length) socket.write(proxyHead);
+        if (head && head.length) proxySocket.write(head);
+        proxySocket.pipe(socket);
+        socket.pipe(proxySocket);
+        socket.on("close", () => proxySocket.destroy());
+        proxySocket.on("close", () => socket.destroy());
+    });
+
+    upstream.on("response", proxyRes => {
+        console.error("[PROXY WS] upstream rejected " + hostname + requestPath + " status=" + proxyRes.statusCode);
+        let reply = "HTTP/1.1 " + proxyRes.statusCode + " " + (proxyRes.statusMessage || "") + "\r\n";
+        for (let i = 0; i + 1 < proxyRes.rawHeaders.length; i += 2) {
+            const name = proxyRes.rawHeaders[i];
+            if (/^(connection|transfer-encoding)$/i.test(name)) continue;
+            reply += name + ": " + proxyRes.rawHeaders[i + 1] + "\r\n";
+        }
+        socket.write(reply + "Connection: close\r\n\r\n");
+        proxyRes.pipe(socket);
+    });
+
+    upstream.on("error", error => {
+        console.error("[PROXY WS ERROR]", hostname, error.code || error.message);
+        socket.destroy();
+    });
+    upstream.end();
+});
+
+server.on("secureConnection", tlsSocket => {
+    tlsSocket.on("error", error => console.error("[PROXY TLS SOCKET ERROR]", error.code || error.message));
+});
+server.on("tlsClientError", error => console.error("[PROXY TLS CLIENT ERROR]", error.code || error.message));
+server.on("error", error => console.error("[PROXY SERVER ERROR]", error.message));
+
+server.listen(LISTEN_PORT, BIND_HOST, () => {
+    console.log("[PROXY] AJ_MULTI_HOST_PROXY_V1 listening on HTTPS port 443");
+    console.log("[PROXY] Route configuration: " + ROUTES_FILE);
+});
+"""
+
 _EMBEDDED_SUPPORT_ZIP_B64 = (
     'UEsDBBQAAAAIAMiRhV0gH2DM1RQAAFc+AAAPAAAAR2VuZXJhdGUtVExTLnB51Vttc9tGkv7OXzGLuE7ghgTpl3gdZbVbjKJsnCi2'
     'ylJ2707WoUBgSMICAQQDWKJd+u/3dM8M3khKcu1tbZ2SMsnBTE9PT7883TP46g+TShWTeZxOZPpR5JtylaXPB47jnBXZx1jFWSrK'
@@ -1287,36 +1542,62 @@ def _print_initial_port_status(ports):
 def ask_local_network_config():
     """Collect ingress settings after displaying the platform's current port state."""
     print("\nLOCAL WEBSITE / HTTPS INGRESS CONFIGURATION", flush=True)
+    print("=" * 78, flush=True)
     print("The menu and installation settings are collected before deployment prerequisites.", flush=True)
     print("Choose how people will open the website:", flush=True)
-    print("  Y = THIS WINDOWS SERVER ONLY: use https://localhost, https://localhost.com, or https://example.com; no public IP or DNS is required. The application listener will run on https://127.0.0.1:3001 and https://127.0.0.1:5174 for local access.", flush=True)
-    print("  N = ANOTHER DEVICE / WEBSITE ACCESS: use a reachable LAN IP, public IP, or DNS hostname in the next prompt.", flush=True)
-    print("Examples:", flush=True)
-    print("  This Local PC:   https://localhost, https://localhost.com, https://example.com   [YOUR_LOOPBACK_IP]", flush=True)
-    print("  This Local PC:   https://127.0.0.1      [YOUR_LOOPBACK_IP]", flush=True)
-    print("  LAN:       https://192.168.1.25          [YOUR_LAN_IP]", flush=True)
-    print("  Public IP: https://203.0.113.10         [YOUR_PUBLIC_IP]", flush=True)
-    print("  Domain:    https://www.example.com      [YOUR_DOMAINNAME]", flush=True)
     print("", flush=True)
-    print("WHAT THIS Y/N SETTING CONTROLS", flush=True)
-    print("  Y — THIS SERVER LOCAL ONLY", flush=True)
-    print("      HTTPS: localhost/custom domain local access; no public ingress rule is added.", flush=True)
-    print("      Custom domain (e.g. https://example.com) will be added to Windows hosts file via UAC.", flush=True)
-    print("      The application listener runs on BOTH the custom domain AND localhost for broker callbacks.", flush=True)
-    print("      Windows Firewall: no unnecessary public TCP/443 or TCP/80 rule.", flush=True)
-    print("      Backend API 3001 and frontend development 5173 remain private.", flush=True)
-    print("      DNS: validate the local hostname; TLS: validate the local certificate.", flush=True)
-    print("      External reachability: not applicable.", flush=True)
-    print("  N — ANOTHER DEVICE / EXTERNAL PUBLIC ACCESS", flush=True)
-    print("      HTTPS proxy: listen on 0.0.0.0:443 (or the private VNIC address).", flush=True)
-    print("      Windows Firewall: automatically create/verify inbound TCP/443.", flush=True)
-    print("      Hosted HTTP/Let's Encrypt: TCP/80 is also required when HTTP-01 is used.", flush=True)
-    print("      Backend API 3001 and frontend development 5173 remain private.", flush=True)
-    print("      DNS: validate public authoritative DNS; TLS: validate hostname and certificate.", flush=True)
-    print("      External reachability: independently test; never infer it from localhost success.", flush=True)
-    print("  CLOUD PUBLIC IP NOTE: OCI public IPv4 is NAT-mapped to the private VNIC.", flush=True)
-    print("      Do not bind Node to the public IP; bind to 0.0.0.0/private VNIC instead.", flush=True)
-    print("      Cloud NSG/security-list, route table and public-IP association remain provider-side checks.", flush=True)
+    print("┌────────────────────────────────────────────────────────────────────────────┐", flush=True)
+    print("│ MODE  │ DESCRIPTION                                                        │", flush=True)
+    print("├────────────────────────────────────────────────────────────────────────────┤", flush=True)
+    print("│   Y   │ THIS WINDOWS SERVER ONLY                                           │", flush=True)
+    print("│       │  • Use https://localhost, https://localhost.com, or https://example.com │", flush=True)
+    print("│       │  • No public IP or DNS required                                     │", flush=True)
+    print("│       │  • App listener runs on https://127.0.0.1:3001 and :5174            │", flush=True)
+    print("├────────────────────────────────────────────────────────────────────────────┤", flush=True)
+    print("│   N   │ ANOTHER DEVICE / WEBSITE ACCESS                                    │", flush=True)
+    print("│       │  • Use reachable LAN IP, public IP, or DNS hostname                 │", flush=True)
+    print("│       │  • Requires public ingress (Firewall/NSG)                           │", flush=True)
+    print("└────────────────────────────────────────────────────────────────────────────┘", flush=True)
+    print("", flush=True)
+    print("┌────────────────────────────────────────────────────────────────────────────┐", flush=True)
+    print("│ EXAMPLES                                                                    │", flush=True)
+    print("├──────────────────────┬──────────────────────────────────────────────────────┤", flush=True)
+    print("│ This Local PC        │ https://localhost                                    │", flush=True)
+    print("│                      │ https://localhost.com                                │", flush=True)
+    print("│                      │ https://example.com                                  │", flush=True)
+    print("│                      │ https://127.0.0.1                                    │", flush=True)
+    print("├──────────────────────┼──────────────────────────────────────────────────────┤", flush=True)
+    print("│ LAN                  │ https://192.168.1.25                                 │", flush=True)
+    print("├──────────────────────┼──────────────────────────────────────────────────────┤", flush=True)
+    print("│ Public IP            │ https://203.0.113.10                                 │", flush=True)
+    print("├──────────────────────┼──────────────────────────────────────────────────────┤", flush=True)
+    print("│ Domain               │ https://www.example.com                              │", flush=True)
+    print("└──────────────────────┴──────────────────────────────────────────────────────┘", flush=True)
+    print("", flush=True)
+    print("┌────────────────────────────────────────────────────────────────────────────┐", flush=True)
+    print("│ WHAT THIS Y/N SETTING CONTROLS                                             │", flush=True)
+    print("├────────────────────────────────────────────────────────────────────────────┤", flush=True)
+    print("│ Y — THIS SERVER LOCAL ONLY                                                 │", flush=True)
+    print("│   • HTTPS: localhost/custom domain local access; no public ingress rule    │", flush=True)
+    print("│   • Custom domain (e.g. https://example.com) added to Windows hosts file  │", flush=True)
+    print("│   • App listener runs on BOTH custom domain AND localhost for callbacks    │", flush=True)
+    print("│   • Windows Firewall: no unnecessary public TCP/443 or TCP/80 rule         │", flush=True)
+    print("│   • Backend API 3001 and frontend dev 5173 remain private                  │", flush=True)
+    print("│   • DNS: validate local hostname; TLS: validate local certificate          │", flush=True)
+    print("│   • External reachability: not applicable                                  │", flush=True)
+    print("├────────────────────────────────────────────────────────────────────────────┤", flush=True)
+    print("│ N — ANOTHER DEVICE / EXTERNAL PUBLIC ACCESS                                │", flush=True)
+    print("│   • HTTPS proxy: listen on 0.0.0.0:443 (or private VNIC address)           │", flush=True)
+    print("│   • Windows Firewall: automatically create/verify inbound TCP/443          │", flush=True)
+    print("│   • Hosted HTTP/Let's Encrypt: TCP/80 also required for HTTP-01            │", flush=True)
+    print("│   • Backend API 3001 and frontend dev 5173 remain private                  │", flush=True)
+    print("│   • DNS: validate public authoritative DNS; TLS: validate hostname/cert    │", flush=True)
+    print("│   • External reachability: independently test; never infer from localhost  │", flush=True)
+    print("├────────────────────────────────────────────────────────────────────────────┤", flush=True)
+    print("│ CLOUD PUBLIC IP NOTE: OCI public IPv4 is NAT-mapped to private VNIC        │", flush=True)
+    print("│   • Do not bind Node to the public IP; bind to 0.0.0.0/private VNIC        │", flush=True)
+    print("│   • Cloud NSG/security-list, route table, public-IP association: provider  │", flush=True)
+    print("└────────────────────────────────────────────────────────────────────────────┘", flush=True)
     print("", flush=True)
     
     local_answer = input("Will access be limited to this (LOCAL-Y/PUBLIC-n) server only? [Y/n]: ").strip().lower()
@@ -1461,6 +1742,7 @@ def ask_local_network_config():
 
     # For local deployments with custom domain, AJ_PUBLIC_ORIGIN should include both
     # the custom domain and localhost for browser origin validation
+    origin = parsed_origin["origin"]
     is_custom_domain = local_only and host != "localhost" and not _is_ip_address(host)
     if is_custom_domain:
         # Include both custom domain and localhost in AJ_PUBLIC_ORIGIN
@@ -1985,6 +2267,7 @@ def _ensure_python_tools():
     tools = Path(os.environ.get("AJ_DEPLOY_TOOLS_DIR", ""))
     if not str(tools):
         raise RuntimeError("AJ_DEPLOY_TOOLS_DIR is not set; refusing to install UV outside the selected deployment directory.")
+    print("", flush=True)
     uv_bin = tools / "uv-bin"
     uv_bin.mkdir(parents=True, exist_ok=True)
     uv = shutil.which("uv")
@@ -2446,7 +2729,8 @@ def _print_prerequisite_checklist(rows, heading="PREREQUISITE DETECTION"):
         print(f"[{status:<12}] {name:<24} {detail_text}", flush=True)
         if path_text:
             print(f"               Executable path: {path_text}", flush=True)
-        if name in urls:
+        # Only show download URLs for non-PASS statuses (DETECTED, PENDING, SUPPORTED, MISSING, etc.)
+        if status.upper() not in ("PASS", "OK", "VERIFIED") and name in urls:
             print(f"               Download / documentation: {urls[name]}", flush=True)
         if name == "better-sqlite3 prebuilt":
             match = re.search(r"version\s+([^\s|]+)", str(detail), re.I)
@@ -2565,7 +2849,13 @@ def _uv_version(uv_path):
     if not uv_path:
         return "not found"
     try:
-        return subprocess.check_output([uv_path,"--version"],text=True,stderr=subprocess.STDOUT).strip()
+        version_output = subprocess.check_output([uv_path,"--version"],text=True,stderr=subprocess.STDOUT).strip()
+        # Extract version number from output like "uv 0.14.0 (5fa93ac02 2026-12-17 x86_64-pc-windows-msvc)"
+        # Return just "0.14.0" for clean table display
+        parts = version_output.split()
+        if len(parts) >= 2:
+            return parts[1]
+        return version_output
     except Exception as exc:
         return f"detected at {uv_path}, version check failed: {exc}"
 
@@ -3152,8 +3442,10 @@ def check_prerequisites(remote=False, source=None):
             raise RuntimeError("PowerShell 7.6.6+ could not be verified after installation. The installer may require UAC approval or a reboot.")
         refresh_windows_path()
         local_uv = Path(os.environ["AJ_DEPLOY_TOOLS_DIR"]) / "uv-bin" / "uv.exe"
+        print("", flush=True)
         if not local_uv.is_file():
             print("UV is missing from the selected deployment directory. Downloading Astral's latest verified portable binary...", flush=True)
+        print("", flush=True)
         uv_path = _install_uv_windows()
         if not node_ok or not npm:
             print("A compatible Node.js 24 LTS x64 runtime with npm was not found. Installing the latest official Node.js 24 maintenance ZIP inside the selected deployment directory...", flush=True)
@@ -3208,19 +3500,7 @@ def check_prerequisites(remote=False, source=None):
               if _locked_better_sqlite_version(source) else "not required")),
             ("npm application dependencies", "AFTER REPOSITORY", "exact package-lock dependencies are installed after the selected repository is cloned"),
         ], "ALL REQUIRED PREREQUISITES VERIFIED")
-
-        # Aligned version summary
-        py_version = sys.version.split()[0]
-        pip_version = subprocess.check_output([sys.executable,"-m","pip","--version"],text=True).strip().split()[1]
-        uv_version = _uv_version(uv_path).split()[1] if " " in _uv_version(uv_path) else _uv_version(uv_path)
-        pwsh_version = pwsh_text if pwsh_text else "not found"
-        print("\nVERSION SUMMARY", flush=True)
-        print("-" * 40, flush=True)
-        print(f"PowerShell: {pwsh_version:<15} - OK", flush=True)
-        print(f"UV:         {uv_version:<15} - OK", flush=True)
-        print(f"Python:     {py_version:<15} - OK", flush=True)
-        print(f"Pip:        {pip_version:<15} - OK", flush=True)
-        print("-" * 40, flush=True)
+    
     else:
         if os.geteuid() == 0:
             raise RuntimeError("Run the launcher as your normal Linux user; the installer uses sudo only for privileged setup.")
@@ -3930,8 +4210,10 @@ def _destination_policy_windows_legacy(dest):
         raise RuntimeError(f"The selected installation path exists but is not a directory: {dest}")
     support_dirs = {".ajalgohomes-bootstrap", ".ajalgohomes-runtime", ".ajalgohomes-tools"}
     entries = [item for item in dest.iterdir() if item.name.lower() not in support_dirs]
+    print("", flush=True)
     if not entries:
         print(f"[PASS] Selected deployment directory {dest} is ready.", flush=True)
+        print("", flush=True)
         return dest, False, "fresh"
 
     marker_path = dest / ".ajalgohomes-deployment-owner.json"
@@ -3971,8 +4253,10 @@ def _destination_policy_windows_legacy(dest):
     # A non-empty folder without AJ-specific evidence is NOT an old AJ install.
     # Never offer backup/overwrite/delete for an unrelated folder. Keep its files
     # and proceed as a fresh target; promotion below separately blocks collisions.
+    print("", flush=True)
     if not managed:
         print(f"[PASS] Selected deployment directory {dest} is ready; no previous AJ installation detected (existing non-AJ files preserved).", flush=True)
+        print("", flush=True)
         return dest, False, "fresh"
 
     print(f"\nExisting AJ AlgoHomes installation detected: {dest}", flush=True)
@@ -4106,8 +4390,7 @@ def support_files():
         "Run-AJ-Production-Linux-Deploy.py",
         "Remote-Hosted-Deploy.py",
         "Run-AJ-Production-Deploy.bat",
-        "AJ-Shared-Proxy-Server.js",
-        "Invoke-AJ-Deployment.ps1",
+        "Run-AJ-Invoke-Deployment.ps1",
         "Generate-TLS.py",
     )
     flat_files = [KIT_ROOT / name for name in names if (KIT_ROOT / name).is_file()]
@@ -4237,6 +4520,7 @@ def check_install_permissions(dest):
         probe.write_text("ok", encoding="ascii")
         probe.unlink()
         print(f"Install-directory permissions: PASS ({dest})", flush=True)
+        print("", flush=True)
         return
     except OSError as exc:
         if os.name == "nt":
@@ -4427,7 +4711,9 @@ def prepare_application_env(source: Path, network: dict) -> dict:
         created_from_sample = True
 
     lines = env_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
-    public_origin = str(network.get("origin") or "").strip().rstrip("/")
+    # network["origin"] may contain comma-separated origins (e.g., "https://domain,https://localhost")
+    # parse_https_origin expects a single origin, so extract the first one
+    public_origin = str(network.get("origin") or "").strip().rstrip("/").split(",")[0]
     parsed_origin = parse_https_origin(public_origin, allow_local_test_port=bool(network.get("local_only") and network.get("local_test_fallback")))
     if parsed_origin["https_port"] != selected_https_port:
         raise RuntimeError("Configured HTTPS origin port does not match the selected ingress port.")
@@ -5725,11 +6011,9 @@ def configure_shared_proxy(network: dict, installed_root: Path) -> dict | None:
             shutil.copy2(routes_file, routes_backup)
 
         if b"AJ_MULTI_HOST_PROXY_V1" not in original_proxy:
-            kit_proxy = kit_file("AJ-Shared-Proxy-Server.js")
-            if not kit_proxy.is_file():
-                raise RuntimeError(f"Shared proxy implementation is missing from the kit: {kit_proxy}")
+            # Write embedded proxy server implementation directly
             staged_proxy = proxy_file.with_suffix(".js.ajalgohomes-staged")
-            shutil.copy2(kit_proxy, staged_proxy)
+            staged_proxy.write_text(_SHARED_PROXY_SERVER_JS, encoding="utf-8")
             os.replace(staged_proxy, proxy_file)
 
         staged_routes = routes_file.with_suffix(".json.ajalgohomes-staged")
@@ -5873,7 +6157,7 @@ def activate_shared_proxy(network: dict, manifest: dict) -> None:
             f"Last verification: {last_error}. Manifest: {root / '.ajalgohomes-shared-proxy-install.json'}"
         )
 
-    deployment_controller = kit_file("Invoke-AJ-Deployment.ps1")
+    deployment_controller = kit_file("Run-AJ-Invoke-Deployment.ps1")
     if os.name != "nt":
         raise RuntimeError("Automatic shared-proxy restart is currently supported only on Windows. Proxy files are prepared and backed up; use the Windows restart helper.")
     powershell = shutil.which("pwsh.exe") or shutil.which("pwsh") or shutil.which("powershell.exe") or shutil.which("powershell")
@@ -5893,7 +6177,7 @@ def activate_shared_proxy(network: dict, manifest: dict) -> None:
     print("[SHARED HTTPS] Existing AJ backend : TCP 3001 (restarted by the existing AJ supervisor if it is down)", flush=True)
     print("[SHARED HTTPS] New application route: " + host + " -> 127.0.0.1:" + str(network["backend_port"]), flush=True)
     print("[SHARED HTTPS] Restart scope       : identified proxy PID only; if backend 3001 is down, the existing AJ ajalgohomes.js supervisor restores its backend + proxy.", flush=True)
-    print("[SHARED HTTPS] Command             : PowerShell -File Invoke-AJ-Deployment.ps1 -Action RestartProxy", flush=True)
+    print("[SHARED HTTPS] Command             : PowerShell -File Run-AJ-Invoke-Deployment.ps1 -Action RestartProxy", flush=True)
     print("[SHARED HTTPS] Starting restart helper; progress will be printed below.", flush=True)
 
     try:
@@ -6078,6 +6362,7 @@ def local_deploy():
         windows_build_log_path = dest / "windows-build.log"
         print("[INFO] Detailed deployment log:", flush=True)
         print(f"       {windows_build_log_path}", flush=True)
+        print("", flush=True)
         # Windows-only reinstall preparation. Stop only processes tied to this exact
         # installation path, then ZIP/clear the previous tree before port selection.
         if os.name == "nt" and had_existing_install:
@@ -6248,7 +6533,7 @@ def local_deploy():
 
             if os.name == "nt":
                 ps = shutil.which("pwsh.exe") or shutil.which("pwsh")
-                deployment_controller = kit_file("Invoke-AJ-Deployment.ps1")
+                deployment_controller = kit_file("Run-AJ-Invoke-Deployment.ps1")
                 dependency_log = work_root / "windows-dependencies.log"
                 if not deployment_controller.is_file():
                     raise RuntimeError(f"Consolidated deployment controller is missing from the kit: {deployment_controller}")
@@ -6282,7 +6567,7 @@ def local_deploy():
                 # The original GitHub repository and application source remain untouched.
                 _windows_apply_staged_build_compatibility(source)
 
-                deployment_controller = kit_file("Invoke-AJ-Deployment.ps1")
+                deployment_controller = kit_file("Run-AJ-Invoke-Deployment.ps1")
                 build_log = dest / "windows-build.log"
                 build_log.parent.mkdir(parents=True, exist_ok=True)
                 args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(deployment_controller),
@@ -8162,7 +8447,6 @@ def _install_windows_python_3():
     print(verify.stdout.strip(), flush=True)
     return str(python_exe)
 
-
 def _configure_windows_runtime_environment():
     """Keep runtime, package caches, and tool state inside the selected deployment directory."""
     if os.name != "nt":
@@ -9774,9 +10058,9 @@ def main():
                         help="1=audit, 2=local deployment, 3=hosted deployment, 4=server diagnostics, 5=exit")
     args=parser.parse_args()
     if os.name == "nt":
-        print(f"DEPLOYMENT ROUTE: WINDOWS\nOPERATING SYSTEM: {platform.platform()}", flush=True)
+        pass  # Skip DEPLOYMENT ROUTE/OPERATING SYSTEM - already validated by BAT launcher
     elif sys.platform.startswith("linux"):
-        print(f"OPERATING SYSTEM: {platform.platform()}\nDEPLOYMENT ROUTE: LINUX", flush=True)
+        pass  # Skip DEPLOYMENT ROUTE/OPERATING SYSTEM
     if os.name!="nt" and not sys.platform.startswith("linux"):
         raise RuntimeError("Supported operating systems: Windows and Linux.")
 

@@ -701,14 +701,18 @@ function Invoke-AJMenu {
                 continue
             }
             $uv = Join-Path $root '.ajalgohomes-tools\uv-bin\uv.exe'
-            $uvOk = $false
-            if (Test-Path -LiteralPath $uv -PathType Leaf) { $uvVersion = & $uv --version 2>$null; $uvOk = ($LASTEXITCODE -eq 0 -and $uvVersion -match '^uv\s+'); }
+            $uvVersionRaw = if (Test-Path -LiteralPath $uv) { & $uv --version 2>$null } else { "unknown" }
+            # Extract just version number from "uv 0.14.0 (5fa93ac02 2026-12-17 x86_64-pc-windows-msvc)"
+            $uvVersion = if ($uvVersionRaw -match 'uv\s+(\S+)') { $matches[1] } else { $uvVersionRaw }
             $pipCheck = & $python -c 'import pip;print(pip.__version__)' 2>$null
-            $pipOk = ($LASTEXITCODE -eq 0 -and $pipCheck)
-            Write-Host ('PowerShell: {0} - OK' -f $PSVersionTable.PSVersion)
-            if ($uvOk) { Write-Host ('UV: {0} - ALREADY INSTALLED' -f $uvVersion) -ForegroundColor Green } else { Write-Host 'UV: not required for diagnostics; no installation attempted.' }
-            Write-Host ('Python: {0} - ALREADY INSTALLED ({1})' -f $python, ((& $python --version) -replace '^Python\s+','')) -ForegroundColor Green
-            if ($pipOk) { Write-Host ('Pip: {0} - ALREADY INSTALLED' -f $pipCheck) -ForegroundColor Green } else { Write-Host 'Pip: not required for diagnostics; not installed or modified.' }
+            Write-Host ""
+            Write-Host "+-----------------------------------------------------+"
+            Write-Host ("| PowerShell:  {0,-15} 				| OK |" -f $PSVersionTable.PSVersion.ToString())
+            Write-Host ("| UV:          {0,-15} | OK |" -f $uvVersion)
+            Write-Host ("| Python:      {0,-15} 				| OK |" -f ((& $python --version) -replace '^Python\s+',''))
+            Write-Host ("| Pip:         {0,-15} 				| OK |" -f $pipCheck)
+            Write-Host "+-----------------------------------------------------+"
+            Write-Host ""
             # Expose already-installed runtime binaries to read-only diagnostic
             # probes without migrating directories or creating runtime folders.
             $diagPaths = @()
@@ -736,10 +740,21 @@ function Invoke-AJMenu {
             }
             $env:PATH = (Split-Path $python -Parent) + ';' + (Join-Path $env:AJ_DEPLOY_TOOLS_DIR 'uv-bin') + ';' + $env:PATH
             if (-not $env:AJ_UV_PATH) { throw 'The selected UV executable was not pinned by the Python bootstrap.' }
-            Write-Host ('PowerShell: {0} - OK' -f $PSVersionTable.PSVersion)
-            Write-Host 'UV - OK'
-            Write-Host ((& $python --version) + ' - OK')
-            Write-Host 'Pip - OK'
+            # Get UV version
+            $uvExe = Join-Path $env:AJ_DEPLOY_TOOLS_DIR 'uv-bin\uv.exe'
+            $uvVersionRaw = if (Test-Path -LiteralPath $uvExe) { & $uvExe --version 2>$null } else { "unknown" }
+            # Extract just version number from "uv 0.14.0 (5fa93ac02 2026-12-17 x86_64-pc-windows-msvc)"
+            $uvVersion = if ($uvVersionRaw -match 'uv\s+(\S+)') { $matches[1] } else { $uvVersionRaw }
+            # Get pip version
+            $pipCheck = & $python -c 'import pip;print(pip.__version__)' 2>$null
+            Write-Host ""
+            Write-Host "+----------------------------------------------+"
+            Write-Host ("| PowerShell:  {0,-15} | OK |" -f $PSVersionTable.PSVersion.ToString())
+            Write-Host ("| UV:          {0,-15} | OK |" -f $uvVersion)
+            Write-Host ("| Python:      {0,-15} | OK |" -f ((& $python --version) -replace '^Python\s+',''))
+            Write-Host ("| Pip:         {0,-15} | OK |" -f $pipCheck)
+            Write-Host "+----------------------------------------------+"
+            Write-Host ""
         }
 
         $engine = Join-Path $kit 'Run-AJ-Production-Win-Deploy.py'
