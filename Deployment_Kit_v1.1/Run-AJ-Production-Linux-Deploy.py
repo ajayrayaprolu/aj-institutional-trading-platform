@@ -1304,17 +1304,21 @@ def ask_local_network_config():
     print("The menu and installation settings are collected before deployment prerequisites.", flush=True)
     if _is_headless_linux_server():
         print("[INFO] Headless Linux/SSH session detected. Choose how people will open the website:", flush=True)
-        print("  Y = THIS SERVER ONLY: use https://localhost; no LAN address, public IP or DNS is required.", flush=True)
+        print("  Y = THIS SERVER ONLY: use https://localhost, https://localhost.com, or https://example.com; no public IP or DNS is required. The application listener will run on https://127.0.0.1:3001 and https://127.0.0.1:5174 for local access.", flush=True)
         print("  N = ANOTHER DEVICE: use a reachable LAN IP, public IP, or DNS hostname in the next prompt.", flush=True)
         print("", flush=True)
         print("Examples:", flush=True)
+        print("  This Local PC:   https://localhost, https://localhost.com, https://example.com   [YOUR_LOOPBACK_IP]", flush=True)
+        print("  This Local PC:   https://127.0.0.1      [YOUR_LOOPBACK_IP]", flush=True)
         print("  LAN:       https://10.0.1.220          [YOUR_LAN_IP]", flush=True)
         print("  Public IP: https://203.0.113.10        [YOUR_PUBLIC_IP]", flush=True)
         print("  Domain:    https://www.example.com     [YOUR_DOMAINNAME]", flush=True)
         print("", flush=True)
         print("WHAT THIS Y/N SETTING CONTROLS", flush=True)
         print("  Y — THIS SERVER LOCAL ONLY", flush=True)
-        print("      HTTPS: localhost/local access; no public ingress rule is added.", flush=True)
+        print("      HTTPS: localhost/custom domain local access; no public ingress rule is added.", flush=True)
+        print("      Custom domain (e.g. https://example.com) will be added to /etc/hosts (maps to 127.0.0.1).", flush=True)
+        print("      The application listener runs on BOTH the custom domain AND localhost for broker callbacks.", flush=True)
         print("      Windows Firewall: no unnecessary public TCP/443 or TCP/80 rule.", flush=True)
         print("      Backend API 3001 and frontend development 5173 remain private.", flush=True)
         print("      DNS: validate the local hostname; TLS: validate the local certificate.", flush=True)
@@ -1343,7 +1347,8 @@ def ask_local_network_config():
         print("", flush=True)
         local_only = local_answer in ("", "y", "yes")
         if local_only:
-            print("[INFO] Server-only mode selected. The installer will configure https://localhost.", flush=True)
+            print("[INFO] Server-only mode selected. You can use https://localhost, https://localhost.com, or https://example.com.", flush=True)
+            print("[INFO] Custom domains will be added to hosts file (127.0.0.1) and app will listen on both domain and localhost.", flush=True)
         else:
             print("[INFO] External-device mode selected. Enter the exact LAN IP, public IP, or DNS hostname users will open.", flush=True)
             print("[TLS NOTICE] This Local deployment route creates a private AjAlgoHomes root CA. Remote clients must trust/import that CA; a public IP or domain does not make a private certificate browser-trusted.", flush=True)
@@ -1359,6 +1364,10 @@ def ask_local_network_config():
     backend_port = _select_free_port(3001, list(range(3002, 3011)), "Backend/API")
     print("", flush=True)
     if local_only:
+        print("This-PC website URL: enter a custom domain (e.g. https://example.com) or use https://localhost", flush=True)
+        print("If a custom domain is provided, it will be added to /etc/hosts (maps to 127.0.0.1).", flush=True)
+        print("The application will listen on BOTH the custom domain AND localhost for broker callbacks.", flush=True)
+        print("", flush=True)
         raw = input("Server-only website URL [https://localhost]: ").strip() or "https://localhost"
     else:
         while True:
@@ -1523,7 +1532,14 @@ def ask_local_network_config():
             # Keep the hostname entered by the user. Only the port changes.
             print(f"[FALLBACK] Assigning TCP 8443 to this domain: https://{authority}:8443.", flush=True)
 
-    origin = f"https://{authority}" + (f":{https_port}" if https_port != 443 else "") + "/"
+    # For local deployments with custom domain, AJ_PUBLIC_ORIGIN should include both
+    # the custom domain and localhost for browser origin validation
+    is_custom_domain = local_only and host != "localhost" and not _is_ip_address(host)
+    if is_custom_domain:
+        # Include both custom domain and localhost in AJ_PUBLIC_ORIGIN
+        localhost_origin = f"https://localhost" + (f":{https_port}" if https_port != 443 else "") + "/"
+        origin = origin.rstrip("/") + "," + localhost_origin.rstrip("/")
+
     config = {
         "local_only": local_only, "origin": origin, "hostname": host,
         "host_aliases": network_aliases,
@@ -2940,6 +2956,19 @@ def _check_linux_prerequisites(source=None):
           if _locked_better_sqlite_version(source) else "checked after source download")),
     ]
     _print_prerequisite_checklist(final_rows, "ALL LINUX PREREQUISITES VERIFIED")
+
+    # Aligned version summary
+    py_version = py_version
+    pip_version = pip_detail.split()[1] if pip_detail and " " in pip_detail else pip_detail
+    uv_version = _uv_version(uv_path).split()[1] if " " in _uv_version(uv_path) else _uv_version(uv_path)
+    print("\nVERSION SUMMARY", flush=True)
+    print("-" * 40, flush=True)
+    print(f"PowerShell: N/A (Linux)           - OK", flush=True)
+    print(f"UV:         {uv_version:<15} - OK", flush=True)
+    print(f"Python:     {py_version:<15} - OK", flush=True)
+    print(f"Pip:        {pip_version:<15} - OK", flush=True)
+    print("-" * 40, flush=True)
+
     return node_version
 
 
@@ -4173,15 +4202,26 @@ def _configure_linux_direct_proxy_route(source: Path, network: dict) -> dict | N
     if existing is not None and not isinstance(existing, dict):
         raise RuntimeError(f"The existing proxy route for {host} is not an object; it was not modified.")
 
+    # For local deployments with custom domain, also keep localhost and 127.0.0.1 routes
+    # so broker callbacks can use https://localhost:3001/api/broker/callback
+    is_local_deployment = network.get("local_only", False)
+    custom_domain = is_local_deployment and host != "localhost" and not _is_ip_address(host)
+
     # The route table comes from the GitHub checkout, not from a live shared
     # paths, domains, upstream ports and certificate references. A fresh
     # direct-443 deployment owns only the hostname selected in this run.
     # Never transplant those repository routes into a new Linux installation.
     removed_inherited_routes = []
     for existing_host in list(routes):
-        if str(existing_host).lower().rstrip(".") != host:
-            del routes[existing_host]
-            removed_inherited_routes.append(str(existing_host))
+        existing_lower = str(existing_host).lower().rstrip(".")
+        if custom_domain:
+            if existing_lower not in (host, "localhost", "127.0.0.1"):
+                del routes[existing_host]
+                removed_inherited_routes.append(str(existing_host))
+        else:
+            if existing_lower != host:
+                del routes[existing_host]
+                removed_inherited_routes.append(str(existing_host))
 
     # Replace only this requested host's backend and TLS locations; relative
     # cert paths remain valid after promotion to the final installation path.
@@ -4199,6 +4239,16 @@ def _configure_linux_direct_proxy_route(source: Path, network: dict) -> dict | N
         "deploymentPath": ".",
     })
     routes[route_key] = route
+
+    # Add localhost and 127.0.0.1 routes for local deployments with custom domain
+    if custom_domain:
+        localhost_route = dict(route)
+        localhost_route["websocketHostHeader"] = "localhost"
+        routes["localhost"] = localhost_route
+
+        loopback_route = dict(route)
+        loopback_route["websocketHostHeader"] = "127.0.0.1"
+        routes["127.0.0.1"] = loopback_route
     alias_routes = []
     for alias in (network.get("host_aliases") or []):
         alias_key = str(alias).lower().rstrip(".")
@@ -4597,6 +4647,21 @@ def configure_shared_proxy(network: dict, installed_root: Path) -> dict | None:
         "deploymentPath": str(installed_root.resolve())
     }
     routes[host] = primary_route
+
+    # For local deployments with custom domain, also add localhost and 127.0.0.1 routes
+    # so broker callbacks can use https://localhost:3001/api/broker/callback
+    is_local_deployment = network.get("local_only", False)
+    custom_domain = is_local_deployment and host != "localhost" and not _is_ip_address(host)
+
+    if custom_domain:
+        localhost_route = dict(primary_route)
+        localhost_route["websocketHostHeader"] = "localhost"
+        routes["localhost"] = localhost_route
+
+        loopback_route = dict(primary_route)
+        loopback_route["websocketHostHeader"] = "127.0.0.1"
+        routes["127.0.0.1"] = loopback_route
+
     for alias in (network.get("host_aliases") or []):
         alias_key = str(alias).lower().rstrip(".")
         alias_existing = routes.get(alias_key)

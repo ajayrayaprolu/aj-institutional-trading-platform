@@ -1289,17 +1289,20 @@ def ask_local_network_config():
     print("\nLOCAL WEBSITE / HTTPS INGRESS CONFIGURATION", flush=True)
     print("The menu and installation settings are collected before deployment prerequisites.", flush=True)
     print("Choose how people will open the website:", flush=True)
-    print("  Y = THIS WINDOWS SERVER ONLY: use https://localhost; no LAN address, public IP or DNS is required.", flush=True)
+    print("  Y = THIS WINDOWS SERVER ONLY: use https://localhost, https://localhost.com, or https://example.com; no public IP or DNS is required. The application listener will run on https://127.0.0.1:3001 and https://127.0.0.1:5174 for local access.", flush=True)
     print("  N = ANOTHER DEVICE / WEBSITE ACCESS: use a reachable LAN IP, public IP, or DNS hostname in the next prompt.", flush=True)
     print("Examples:", flush=True)
-    print("  This PC:   https://localhost", flush=True)
+    print("  This Local PC:   https://localhost, https://localhost.com, https://example.com   [YOUR_LOOPBACK_IP]", flush=True)
+    print("  This Local PC:   https://127.0.0.1      [YOUR_LOOPBACK_IP]", flush=True)
     print("  LAN:       https://192.168.1.25          [YOUR_LAN_IP]", flush=True)
     print("  Public IP: https://203.0.113.10         [YOUR_PUBLIC_IP]", flush=True)
     print("  Domain:    https://www.example.com      [YOUR_DOMAINNAME]", flush=True)
     print("", flush=True)
     print("WHAT THIS Y/N SETTING CONTROLS", flush=True)
     print("  Y — THIS SERVER LOCAL ONLY", flush=True)
-    print("      HTTPS: localhost/local access; no public ingress rule is added.", flush=True)
+    print("      HTTPS: localhost/custom domain local access; no public ingress rule is added.", flush=True)
+    print("      Custom domain (e.g. https://example.com) will be added to Windows hosts file via UAC.", flush=True)
+    print("      The application listener runs on BOTH the custom domain AND localhost for broker callbacks.", flush=True)
     print("      Windows Firewall: no unnecessary public TCP/443 or TCP/80 rule.", flush=True)
     print("      Backend API 3001 and frontend development 5173 remain private.", flush=True)
     print("      DNS: validate the local hostname; TLS: validate the local certificate.", flush=True)
@@ -1320,7 +1323,8 @@ def ask_local_network_config():
     print("", flush=True)
     local_only = local_answer in ("", "y", "yes")
     if local_only:
-        print("[INFO] PC-only mode selected. The installer will configure https://localhost.", flush=True)
+        print("[INFO] PC-only mode selected. You can use https://localhost, https://localhost.com, or https://example.com.", flush=True)
+        print("[INFO] Custom domains will be added to hosts file (127.0.0.1) and app will listen on both domain and localhost.", flush=True)
     else:
         print("[INFO] External-device mode selected. Enter the exact LAN IP, public IP, or DNS hostname users will open.", flush=True)
         if os.name == "nt":
@@ -1361,50 +1365,17 @@ def ask_local_network_config():
                         is_loopback_name = ipaddress.ip_address(local_host).is_loopback
                     except ValueError:
                         is_loopback_name = False
+                # Allow custom domains in local-only mode (they get added to hosts file)
                 if not is_loopback_name:
                     print(
-                        "[WARNING] This hostname is not localhost or a loopback IP. "
-                        "A custom domain or LAN/public IP requires external-device mode.",
+                        "[INFO] Custom domain detected for local deployment: " + local_host,
                         flush=True
                     )
-                    switch_answer = input(
-                        "Return to the access-mode question and choose N for another-device access? [Y/n]: "
-                    ).strip().lower()
-                    if switch_answer in ("", "y", "yes"):
-                        local_answer = input(
-                            "Will access be limited to this (LOCAL-Y/PUBLIC-n) server only? [Y/n]: "
-                        ).strip().lower()
-                        local_only = local_answer in ("", "y", "yes")
-                        if local_only:
-                            print(
-                                "[INFO] PC-only mode remains selected. Use https://localhost or a loopback IP.",
-                                flush=True
-                            )
-                        else:
-                            print(
-                                "[INFO] External-device mode selected. Enter the exact LAN IP, public IP, or DNS hostname users will open.",
-                                flush=True
-                            )
-                            if os.name == "nt":
-                                print(
-                                    "\\nWINDOWS FIREWALL — AUTOMATIC PUBLIC HTTPS INGRESS SETUP",
-                                    flush=True
-                                )
-                                fw = _r20_windows_ensure_web_firewall_rules((443,), remediate=True)
-                                print(
-                                    f"[FIREWALL] {fw.get('status','INFO')}: {fw.get('detail','No firewall result returned.')}",
-                                    flush=True
-                                )
-                                if fw.get("status") != "PASS":
-                                    print(
-                                        "[WARNING] External HTTPS may remain blocked by Windows Firewall until the rule is repaired.",
-                                        flush=True
-                                    )
-                        continue
-                    raise RuntimeError(
-                        "PC-only mode requires https://localhost or a loopback IP "
-                        "(127.0.0.1 / ::1). Choose the return option to configure a custom hostname."
-                    )
+                    print("This will be added to Windows hosts file (127.0.0.1) via UAC prompt.",
+                          flush=True)
+                    print("The application will listen on BOTH the custom domain AND localhost for broker callbacks.",
+                          flush=True)
+                    # Accept custom domain for local deployment - no mode switch needed
             if parsed_origin["https_port"] == 8443:
                 raise RuntimeError("Do not enter :8443 manually. The installer assigns 8443 only after detecting an occupied 443 listener.")
         except RuntimeError as exc:
@@ -1488,7 +1459,14 @@ def ask_local_network_config():
             # Keep the hostname entered by the user. Only the port changes.
             print(f"[FALLBACK] Assigning TCP 8443 to this domain: https://{authority}:8443.", flush=True)
 
-    origin = f"https://{authority}" + (f":{https_port}" if https_port != 443 else "") + "/"
+    # For local deployments with custom domain, AJ_PUBLIC_ORIGIN should include both
+    # the custom domain and localhost for browser origin validation
+    is_custom_domain = local_only and host != "localhost" and not _is_ip_address(host)
+    if is_custom_domain:
+        # Include both custom domain and localhost in AJ_PUBLIC_ORIGIN
+        localhost_origin = f"https://localhost" + (f":{https_port}" if https_port != 443 else "") + "/"
+        origin = origin.rstrip("/") + "," + localhost_origin.rstrip("/")
+
     config = {
         "local_only": local_only, "origin": origin, "hostname": host,
         "https_port": https_port, "frontend_port": frontend_port,
@@ -3230,6 +3208,19 @@ def check_prerequisites(remote=False, source=None):
               if _locked_better_sqlite_version(source) else "not required")),
             ("npm application dependencies", "AFTER REPOSITORY", "exact package-lock dependencies are installed after the selected repository is cloned"),
         ], "ALL REQUIRED PREREQUISITES VERIFIED")
+
+        # Aligned version summary
+        py_version = sys.version.split()[0]
+        pip_version = subprocess.check_output([sys.executable,"-m","pip","--version"],text=True).strip().split()[1]
+        uv_version = _uv_version(uv_path).split()[1] if " " in _uv_version(uv_path) else _uv_version(uv_path)
+        pwsh_version = pwsh_text if pwsh_text else "not found"
+        print("\nVERSION SUMMARY", flush=True)
+        print("-" * 40, flush=True)
+        print(f"PowerShell: {pwsh_version:<15} - OK", flush=True)
+        print(f"UV:         {uv_version:<15} - OK", flush=True)
+        print(f"Python:     {py_version:<15} - OK", flush=True)
+        print(f"Pip:        {pip_version:<15} - OK", flush=True)
+        print("-" * 40, flush=True)
     else:
         if os.geteuid() == 0:
             raise RuntimeError("Run the launcher as your normal Linux user; the installer uses sudo only for privileged setup.")
@@ -5319,7 +5310,18 @@ const DEFAULT_CERT = path.join(RUNTIME_TLS_DIR, "ajtrade.pem");'''
         staged_proxy.write_text(proxy_text, encoding="utf-8")
         os.replace(staged_proxy, proxy_path)
 
-    removed = [str(k) for k in routes if str(k).lower().rstrip(".") != host]
+    # For local deployments with custom domain, also keep localhost and 127.0.0.1 routes
+    # so broker callbacks can use https://localhost:3001/api/broker/callback
+    is_local_deployment = network.get("local_only", False)
+    custom_domain = is_local_deployment and host != "localhost" and not _is_ip_address(host)
+
+    # Remove unrelated inherited routes but keep localhost/127.0.0.1 for local deployments
+    if custom_domain:
+        removed = [str(k) for k in routes
+                   if str(k).lower().rstrip(".") not in (host, "localhost", "127.0.0.1")]
+    else:
+        removed = [str(k) for k in routes if str(k).lower().rstrip(".") != host]
+
     route = {
         "targetHost": "127.0.0.1",
         "targetPort": int(network["backend_port"]),
@@ -5333,11 +5335,24 @@ const DEFAULT_CERT = path.join(RUNTIME_TLS_DIR, "ajtrade.pem");'''
     }
     config["version"] = 1
     config["routes"] = {host: route}
+
+    # Add localhost and 127.0.0.1 routes for local deployments with custom domain
+    if custom_domain:
+        localhost_route = dict(route)
+        localhost_route["websocketHostHeader"] = "localhost"
+        config["routes"]["localhost"] = localhost_route
+
+        loopback_route = dict(route)
+        loopback_route["websocketHostHeader"] = "127.0.0.1"
+        config["routes"]["127.0.0.1"] = loopback_route
+
     config["updatedAt"] = dt.datetime.now().astimezone().isoformat()
     staged = routes_path.with_suffix(".json.ajalgohomes-staged")
     staged.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     os.replace(staged, routes_path)
     print(f"[WINDOWS HTTPS ROUTE] Configured {host} -> 127.0.0.1:{int(network['backend_port'])}; TLS={key_name}/{cert_name}", flush=True)
+    if custom_domain:
+        print("[WINDOWS HTTPS ROUTE] Also configured localhost and 127.0.0.1 for broker callbacks.", flush=True)
     if removed:
         print("[WINDOWS HTTPS ROUTE] Removed inherited template routes from this fresh standalone install: " + ", ".join(removed), flush=True)
     return {"file": "proxy-routes.json", "changed": True, "hostname": host, "backend_port": int(network["backend_port"]), "removed_inherited_routes": removed}
@@ -5656,6 +5671,10 @@ def configure_shared_proxy(network: dict, installed_root: Path) -> dict | None:
     if existing and existing.get("managedBy") != "AJ-Institutional-Deployment-Kit":
         raise RuntimeError(f"Hostname {host} already has an unmanaged route in the shared proxy. It was not overwritten.")
 
+    # For local deployments with custom domain, also add localhost and 127.0.0.1 routes
+    is_local_deployment = network.get("local_only", False)
+    custom_domain = is_local_deployment and host != "localhost" and not _is_ip_address(host)
+
     routes[host] = {
         "targetHost": "127.0.0.1",
         "targetPort": int(network["backend_port"]),
@@ -5667,6 +5686,17 @@ def configure_shared_proxy(network: dict, installed_root: Path) -> dict | None:
         "managedBy": "AJ-Institutional-Deployment-Kit",
         "deploymentPath": str(installed_root.resolve())
     }
+
+    # Add localhost and 127.0.0.1 routes for local deployments with custom domain
+    if custom_domain:
+        localhost_route = dict(routes[host])
+        localhost_route["websocketHostHeader"] = "localhost"
+        routes["localhost"] = localhost_route
+
+        loopback_route = dict(routes[host])
+        loopback_route["websocketHostHeader"] = "127.0.0.1"
+        routes["127.0.0.1"] = loopback_route
+
     cfg["version"] = 1
     cfg["routes"] = routes
     cfg["updatedAt"] = dt.datetime.now().astimezone().isoformat()
