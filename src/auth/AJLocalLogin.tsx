@@ -9,6 +9,7 @@ import aliceblueLogo from "../visuals/aliceblue.png";
 import zerodhaLogo from "../visuals/kite.png";
 import dhanLogo from "../visuals/dhan.png";
 import AJAuthHero from "./AJAuthHero";
+import ForgotPasswordModal from "./ForgotPasswordModal";
 
 type Props = { onAuthenticated: () => void; welcomeBack?: boolean };
 type Broker = "fyers" | "indstocks" | "aliceblue" | "zerodha" | "dhan";
@@ -37,6 +38,7 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
   const [mode, setMode] = useState<Mode>("login");
   const [setupToken, setSetupToken] = useState("");
   const [, setRegistrationRequired] = useState(false);
+  const [showForgotModal, setShowForgotModal] = useState(false);
   const [form, setForm] = useState({
     fullName: "",
     email: "",
@@ -225,7 +227,7 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
 
         <div className="footer-links" style={mode === "bootstrap" ? { display: "none" } : undefined}>
           {mode === "login" && (
-            <p><button type="button" className="link" onClick={() => setMessage("Contact admin for password reset.")}>Forgot password?</button></p>
+            <p><button type="button" className="link" onClick={() => setShowForgotModal(true)}>Forgot password?</button></p>
           )}
           {mode === "login" ? (
             <p>New here? <button type="button" className="link" onClick={() => setMode("register")}>Register for an account</button></p>
@@ -236,6 +238,12 @@ export default function AJLocalLogin({ onAuthenticated, welcomeBack = false }: P
         </div>
       </section>
       </div>
+      {showForgotModal && (
+        <ForgotPasswordModal
+          onClose={() => setShowForgotModal(false)}
+          onSuccess={() => { setShowForgotModal(false); setMode("login"); }}
+        />
+      )}
 
       <style>{`
         .aj-auth-shell { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0b1020; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #eef2ff; padding: 32px 16px; box-sizing: border-box; }

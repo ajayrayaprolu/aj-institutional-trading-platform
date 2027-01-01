@@ -1,5 +1,5 @@
 //@version=5
-indicator("AJSpotSniper—SMCv8", shorttitle="AJSpotSniper—SMCv8", overlay=true, scale=scale.right, max_boxes_count=200, max_lines_count=100, max_labels_count=200)
+indicator("AJSpotSniper—SMCv10", shorttitle="AJSpotSniper—SMCv10", overlay=true, scale=scale.right, max_boxes_count=200, max_lines_count=100, max_labels_count=200)
 
 // OPTION PREMIUM CHART SCRIPT: SMC Sniper entries, stop loss, targets, trailing and re-entry.
 // V3: synced with the latest AJSpotSniper source engine (IST session close, calibrated sweeps,
@@ -20,7 +20,7 @@ swingLen = input.int(3, "Sniper pivot length", minval=1, maxval=20, group=groupS
 requireAboveAvgVolume = input.bool(false, "Require above-average volume", group=groupSniper)
 requireAboveVWAP = input.bool(false, "Require close above session VWAP", group=groupSniper)
 minTargetPoints = input.float(10.0, "Minimum T1 target distance", minval=0.1, group=groupSniper)
-cooldownBars = input.int(5, "Signal cooldown bars", minval=0, group=groupSniper)
+cooldownBars = input.int(1, "Signal cooldown bars", minval=0, group=groupSniper)
 waitForTargetSL = input.bool(true, "Wait for target/SL before next entry", group=groupSniper)
 useTrailingSL = input.bool(true, "Use ATR trailing stop after T1", group=groupSniper)
 trailingATRMult = input.float(2.3, "Trailing SL ATR multiple", minval=0.1, step=0.1, group=groupSniper)
@@ -30,10 +30,16 @@ otherMaxSLCap = input.float(40.0, "Other symbols maximum SL points", minval=2, g
 t2Mult = input.float(2.0, "T2 multiple (other symbols)", minval=1, step=0.1, group=groupSniper)
 t3Mult = input.float(2.8, "T3 multiple (other symbols)", minval=1, step=0.1, group=groupSniper)
 showFVGOB = input.bool(false, "Show order blocks and FVG (background zones)", group=groupSniper)
-tradesDrawn = input.int(10, "Recent trade levels to retain", minval=1, maxval=50, group=groupSniper)
-showSignals = input.bool(true, "Show entry/exit labels", group=groupSniper)
+tradesDrawn = input.int(1, "Recent trade levels to retain", minval=1, maxval=50, group=groupSniper)
+showSignals = input.bool(false, "Show entry/exit labels", group=groupSniper)
 showTradeLevels = input.bool(true, "Show active Entry / SL / targets", group=groupSniper)
 maxSniperZones = input.int(4, "Maximum visible zones per side", minval=1, maxval=10, group=groupSniper)
+showSweepTrap = input.bool(false, "Show SWEEP / TRAP text", group=groupSniper)
+showStatus = input.bool(true, "Show status line", group=groupSniper)
+indexMode = input.string("Auto", "Index for targets", options=["Auto", "NIFTY", "SENSEX", "Other"], group=groupSniper)
+sarmaFirstBack = input.int(2, "SARMA sweep: earliest candle back (0 = entry candle)", minval=0, maxval=2, group=groupSniper)
+sarmaLastBack = input.int(4, "SARMA sweep: oldest candle back (2-4)", minval=2, maxval=4, group=groupSniper)
+sarmaExit = input.bool(true, "SARMA exits: close at T3, stop only trails, no re-entry", group=groupSniper)
 
 // ── Inputs: Re-entry ─────────────────────────────────────────────────────────
 groupRe = "Re-entry"
@@ -53,9 +59,11 @@ volSma = ta.sma(volume, 20)
 vwapSession = ta.vwap(hlc3)
 plot(showVWAP ? vwapSession : na, "Session VWAP", color=color.new(color.orange, 0), linewidth=2)
 
-tickerUpper = str.upper(syminfo.ticker)
-isNifty = str.contains(tickerUpper, "NIFTY") and not str.contains(tickerUpper, "BANKNIFTY") and not str.contains(tickerUpper, "FINNIFTY") and not str.contains(tickerUpper, "MIDCPNIFTY")
-isSensex = str.contains(tickerUpper, "SENSEX") or str.contains(tickerUpper, "BSX")
+symbolKey = str.upper(syminfo.ticker + " " + syminfo.tickerid + " " + syminfo.root + " " + syminfo.description)
+autoSensex = str.contains(symbolKey, "SENSEX") or str.contains(symbolKey, "BSX")
+autoNifty = str.contains(symbolKey, "NIFTY") and not str.contains(symbolKey, "BANKNIFTY") and not str.contains(symbolKey, "NIFTY BANK") and not str.contains(symbolKey, "FINNIFTY") and not str.contains(symbolKey, "NIFTY FIN") and not str.contains(symbolKey, "MIDCPNIFTY") and not str.contains(symbolKey, "NIFTY MID")
+isNifty = indexMode == "NIFTY" or (indexMode == "Auto" and autoNifty)
+isSensex = indexMode == "SENSEX" or (indexMode == "Auto" and autoSensex)
 slCap = isNifty ? niftyMaxSLCap : isSensex ? sensexMaxSLCap : otherMaxSLCap
 
 // Exchange/session timestamps use the chart exchange timezone for the session
@@ -208,14 +216,14 @@ if sweepEvent
     latestSweepLow := low
     latestSweepBar := bar_index
 // Compact text-only event markers: no filled label/shape background.
-if enableSniper and showSignals and sweepEvent
+if enableSniper and showSweepTrap and sweepEvent
     label.new(bar_index, low, "SWEEP", xloc=xloc.bar_index, style=label.style_none, textcolor=color.aqua, size=size.small)
-if enableSniper and showSignals and trapEvent
+if enableSniper and showSweepTrap and trapEvent
     label.new(bar_index, high, "TRAP", xloc=xloc.bar_index, style=label.style_none, textcolor=color.orange, size=size.small)
 
 // SARMA entry: a sweep bar 2–4 bars ago pierced one of the previous five lows and closed back above it.
 bool sarmaSweep = false
-for d = 2 to 4
+for d = sarmaFirstBack to sarmaLastBack
     if bar_index >= d + 6
         for x = 1 to 5
             if low[d] < low[d + x] and close[d] > low[d + x] + 0.1 * nz(atr[d], atr)
@@ -272,6 +280,8 @@ var int rootReEntries = 0
 
 var array<line> historicalLines = array.new_line()
 var array<label> historicalLabels = array.new_label()
+var array<label> eventLabels = array.new_label()
+int labelsBefore = array.size(eventLabels)
 var line entryLine = na
 var line stopLine = na
 var line t1Line = na
@@ -298,7 +308,7 @@ if sessionEndExit
     exitSignal := true
     exitReason := "SESSION END"
     if showSignals
-        label.new(bar_index > 0 ? bar_index - 1 : bar_index, exitPrice, exitReason, xloc=xloc.bar_index, style=label.style_none, textcolor=color.gray, size=size.small)
+        array.push(eventLabels, label.new(bar_index > 0 ? bar_index - 1 : bar_index, exitPrice, exitReason, xloc=xloc.bar_index, style=label.style_none, textcolor=color.gray, size=size.small))
     tradeOpen := false
     pendingReEntry := false
     reEntryTouched := false
@@ -310,10 +320,10 @@ else if tradeOpen
         exitSignal := true
         exitReason := stopPrice > initialStop ? "TRAIL SL" : "STOP LOSS"
         if showSignals
-            label.new(bar_index, exitPrice, exitReason, xloc=xloc.bar_index, style=label.style_none, textcolor=color.red, size=size.small)
+            array.push(eventLabels, label.new(bar_index, exitPrice, exitReason, xloc=xloc.bar_index, style=label.style_none, textcolor=color.red, size=size.small))
         tradeOpen := false
         lastExitBar := bar_index
-        pendingReEntry := enableReEntry and tp1Hit and reEntriesUsed < maxReEntries
+        pendingReEntry := enableReEntry and not sarmaExit and tp1Hit and reEntriesUsed < maxReEntries
         reEntryTouched := false
         reEntryExitBar := bar_index
         reEntryLow := low
@@ -322,25 +332,37 @@ else if tradeOpen
         if not tp1Hit and high >= target1
             tp1Hit := true
             hitT1Now := true
-            stopPrice := math.max(stopPrice, entryPrice)
+            if not sarmaExit // [SARMA] no stop jump at targets
+                stopPrice := math.max(stopPrice, entryPrice)
             if showSignals
-                label.new(bar_index, target1, "T1 HIT", xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small)
+                array.push(eventLabels, label.new(bar_index, target1, "T1 HIT", xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small))
         if tp1Hit and not tp2Hit and high >= target2
             tp2Hit := true
             hitT2Now := true
-            stopPrice := math.max(stopPrice, target1)
+            if not sarmaExit // [SARMA] no stop jump at targets
+                stopPrice := math.max(stopPrice, target1)
             if showSignals
-                label.new(bar_index, target2, "T2 HIT", xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small)
+                array.push(eventLabels, label.new(bar_index, target2, "T2 HIT", xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small))
         if tp2Hit and not tp3Hit and high >= target3
             tp3Hit := true
             hitT3Now := true
-            stopPrice := math.max(stopPrice, target2)
+            if not sarmaExit // [SARMA] no stop jump at targets
+                stopPrice := math.max(stopPrice, target2)
             if showSignals
-                label.new(bar_index, target3, "T3 HIT — TRAIL", xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small)
+                array.push(eventLabels, label.new(bar_index, target3, "T3 HIT — TRAIL", xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small))
         if useTrailingSL and tp1Hit
             trailStop = highestHigh - trailingATRMult * atr
             if trailStop > stopPrice and trailStop < close
                 stopPrice := trailStop
+        if sarmaExit and tp3Hit // [SARMA] T3 is the last target: close there (after the trail update)
+            exitPrice := target3
+            exitSignal := true
+            exitReason := "T3 TARGET"
+            if showSignals
+                array.push(eventLabels, label.new(bar_index, exitPrice, exitReason, xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small))
+            tradeOpen := false
+            lastExitBar := bar_index
+            pendingReEntry := false
 
 if pendingReEntry and not tradeOpen
     reEntryLow := math.min(nz(reEntryLow, low), low)
@@ -395,7 +417,7 @@ if canReEnter
     pendingReEntry := false
     newEntrySignal := true
     if showSignals
-        label.new(bar_index, low, "RE-ENTRY BUY " + str.tostring(entryPrice, format.mintick), xloc=xloc.bar_index, style=label.style_none, textcolor=color.aqua, size=size.small)
+        array.push(eventLabels, label.new(bar_index, low, "RE-ENTRY BUY " + str.tostring(entryPrice, format.mintick), xloc=xloc.bar_index, style=label.style_none, textcolor=color.aqua, size=size.small))
 else if canNormalEnter and normalCondition
     entryPrice := close
     float candidateSL = na
@@ -439,7 +461,7 @@ else if canNormalEnter and normalCondition
     pendingReEntry := false
     newEntrySignal := true
     if showSignals
-        label.new(bar_index, low, "BUY " + str.tostring(entryPrice, format.mintick), xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small)
+        array.push(eventLabels, label.new(bar_index, low, "BUY " + str.tostring(entryPrice, format.mintick), xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small))
 
 // ── Trade levels: horizontal lines + price labels ─────────────────────────────
 // Each trade gets five explicit horizontal line objects. While the trade is live,
@@ -506,9 +528,21 @@ if showTradeLevels and not na(entryLine)
 
 // Text-only BUY / EXIT markers replace the previous large filled plotshapes.
 if showSignals and newEntrySignal
-    label.new(bar_index, low, "BUY", xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small)
+    array.push(eventLabels, label.new(bar_index, low, "BUY", xloc=xloc.bar_index, style=label.style_none, textcolor=color.lime, size=size.small))
 if showSignals and exitSignal
-    label.new(bar_index, high, "EXIT", xloc=xloc.bar_index, style=label.style_none, textcolor=color.red, size=size.small)
+    array.push(eventLabels, label.new(bar_index, high, "EXIT", xloc=xloc.bar_index, style=label.style_none, textcolor=color.red, size=size.small))
+
+// A new trade removes the older trade texts
+if newEntrySignal and labelsBefore > 0
+    for n = 1 to labelsBefore
+        label.delete(array.shift(eventLabels))
+
+// Status line: shows which script and which rules this chart is using
+var table status = table.new(position.bottom_right, 1, 1)
+if barstate.islast and showStatus
+    idxName = isNifty ? "NIFTY" : isSensex ? "SENSEX" : "OTHER"
+    targetText = isNifty ? "T +18/+35/+50" : isSensex ? "T +32/+63/+90" : "T 1R/" + str.tostring(t2Mult) + "R/" + str.tostring(t3Mult) + "R"
+    table.cell(status, 0, 0, "AJ Sniper v10 | " + idxName + " | " + targetText + " | SL cap " + str.tostring(slCap) + " | cooldown " + str.tostring(cooldownBars) + " | sweep " + str.tostring(sarmaFirstBack) + "-" + str.tostring(sarmaLastBack) + " | " + (sarmaExit ? "SARMA exits" : "AJ exits"), bgcolor=color.rgb(0, 0, 128), text_color=color.white, text_size=size.small)
 
 alertcondition(newEntrySignal, "AJ Spot Sniper BUY", "AJ Spot Sniper: BUY signal on {{ticker}} at {{close}}")
 alertcondition(hitT1Now, "AJ Spot Sniper T1", "AJ Spot Sniper: Target 1 hit on {{ticker}}")

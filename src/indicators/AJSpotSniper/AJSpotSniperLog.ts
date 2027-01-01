@@ -111,7 +111,7 @@ function explainBar(
     const lastSig = roots.length ? roots[roots.length - 1].idx : -1e9;
     if (i - lastSig < s.cooldownBars) return "COOLDOWN after last signal";
     if (s.entryMode === "sarma") {
-        if (sarmaSweepBar(c, i, pineAtr(sub)) < 0) return "no sweep 2-4 bars ago (a bar that pierced one of the previous 5 lows and closed back above it by 0.1 ATR)";
+        if (sarmaSweepBar(c, i, pineAtr(sub), s.sarmaFirstBack, s.sarmaLastBack) < 0) return "no sweep in the SARMA window (a bar that pierced one of the previous 5 lows and closed back above it by 0.1 ATR)";
         if (!(k.close > k.open)) return "not a green candle";
         return "entry conditions met by another path";
     }
@@ -161,7 +161,27 @@ function captureMaybe(ctx: SniperLogContext): void {
     }
 }
 
+// newest candles of each chart, kept in the browser for "Download candles"
+const lastContext = new Map<string, SniperLogContext>();
+
 export const AJSpotSniperLog = {
+
+    // save this chart's candles + settings as a file (no server, no sign-in needed)
+    downloadCandles(chartKey: string): boolean {
+        const ctx = lastContext.get(chartKey);
+        if (!ctx || !ctx.candles?.length) return false;
+        const data = {
+            symbol: ctx.symbol, index: ctx.index, optionType: ctx.optionType, timeframe: ctx.timeframe,
+            datasource: ctx.datasource, settings: ctx.settings, candles: ctx.candles,
+            exportedAt: new Date().toISOString()
+        };
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+        link.download = `aj-candles-${ctx.symbol.replace(/[^A-Za-z0-9]+/g, "-")}-${Date.now()}.json`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+        return true;
+    },
 
     isOn(): boolean {
         return AJLoggingGate.isEnabled();
@@ -175,6 +195,8 @@ export const AJSpotSniperLog = {
 
     // full state summary of one chart; only written when it changed (or heartbeat)
     snapshot(ctx: SniperLogContext, force = false): void {
+
+        lastContext.set(ctx.chartKey, ctx);
 
         if (!AJLoggingGate.isEnabled()) return;
         captureMaybe(ctx);

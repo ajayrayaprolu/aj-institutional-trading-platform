@@ -42,6 +42,10 @@ export interface AJSpotSniperSettings {
   maxSniperZones: number;      // Pine sniper v8: Maximum visible zones per side
   showExtraBoxes: boolean;     // sweep / trap / trade-result boxes (TS only, not in Pine)
   tradesDrawn: number;
+  tradesOnChart: number;       // trades drawn on the option chart (Pine v9: 1)
+  sarmaFirstBack: number;      // SARMA sweep: earliest candle back (0-2)
+  sarmaExit: boolean;          // SARMA exits: close at T3, stop only trails, no re-entry
+  sarmaLastBack: number;       // SARMA sweep: oldest candle back (2-4)
 
   // merged-indicator extras
   enableSpotMentor: boolean;   // Spot Mentor: index chart analysis; on an option chart it only feeds the mentor dock (never gates trades)
@@ -82,7 +86,7 @@ export const DEFAULT_AJ_SPOT_SNIPER_SETTINGS: AJSpotSniperSettings = {
   requireAboveAvgVolume: false,
   requireAboveVWAP: false,
   minTargetPoints: 10,
-  cooldownBars: 5,
+  cooldownBars: 1,
   useTrailingSL: true,
   trailingATRMult: 2.3,
   niftyMaxSLCap: 20,
@@ -92,6 +96,10 @@ export const DEFAULT_AJ_SPOT_SNIPER_SETTINGS: AJSpotSniperSettings = {
   maxSniperZones: 4,
   showExtraBoxes: false,
   tradesDrawn: 10,
+  tradesOnChart: 1,
+  sarmaFirstBack: 2,
+  sarmaExit: true,
+  sarmaLastBack: 4,
 
   enableSpotMentor: true,
   enableSniper: true,

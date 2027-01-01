@@ -344,7 +344,8 @@ export function runAJSpotSniper(
   // only trades that are still open or were taken on the latest candle's trading day (no days-old trades on the chart / dashboard)
   const lastDayKey = c.length ? istDay(c[c.length - 1].time) : 0;
   const isCurrent = (t: SniperTrade): boolean => t.exit === null || istDay(t.time) === lastDayKey;
-  const drawn = sniper.trades.slice(-2).filter(isCurrent);          // last two current trades only (markers + result boxes)
+  const shownTrades = Math.max(1, s.tradesOnChart);
+  const drawn = sniper.trades.slice(-shownTrades).filter(isCurrent);   // newest current trade(s) only (markers + result boxes)
   const markers: HostMarker[] = drawn.map(t => ({
     time: t.time, position: "belowBar", shape: "arrowUp",
     color: t.isReEntry ? "#40C4FF" : "#00C853",
@@ -401,9 +402,9 @@ export function runAJSpotSniper(
     ));
   }
 
-  // ---- anchored ENTRY / SL staircase / T1-T3 segments for the latest two trades ----
+  // ---- anchored ENTRY / SL staircase / T1-T3 segments for the shown trade(s) ----
   const tradeLevels: TradeLevelSegment[] = [];
-  const levelTrades = sniper.trades.slice(-2).filter(isCurrent);
+  const levelTrades = sniper.trades.slice(-shownTrades).filter(isCurrent);
   levelTrades.forEach((t, n) => {
     tradeLevels.push(...tradeSegments(t, c, lastIdx, n === levelTrades.length - 1));
   });

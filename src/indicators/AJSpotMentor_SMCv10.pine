@@ -1,5 +1,5 @@
 //@version=5
-indicator("AJSpotMentor—SMCv8", shorttitle="AJSpotMentor—SMCv8", overlay=true, scale=scale.right, max_boxes_count=200, max_lines_count=100, max_labels_count=200)
+indicator("AJSpotMentor—SMCv10", shorttitle="AJSpotMentor—SMCv10", overlay=true, scale=scale.right, max_boxes_count=200, max_lines_count=100, max_labels_count=200)
 
 // ── Inputs: Spot & SMC Mentor ────────────────────────────────────────────────
 groupSpot = "Spot & SMC Mentor"

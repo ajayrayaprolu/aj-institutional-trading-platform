@@ -57,8 +57,8 @@ export function targetsFor(
 //   1) a bar j "sweeps": it pierces one of the previous 5 lows and closes back above that low by at least 0.1 x ATR
 //      (a tiny reclaim does not count - that was producing entries SARMA never took)
 //   2) the entry is the first GREEN candle that closes 2 to 4 bars after that sweep bar (entry price = that candle's close)
-export function sarmaSweepBar(c: AJCandle[], i: number, A: number[]): number {
-  for (let d = 2; d <= 4; d++) {
+export function sarmaSweepBar(c: AJCandle[], i: number, A: number[], firstBack = 2, lastBack = 4): number {
+  for (let d = firstBack; d <= lastBack; d++) {       // Pine v9: sarmaFirstBack (2 = as before, 0 = entry candle)
     const j = i - d;
     if (j < 6) break;
     const ref = Number.isNaN(A[j]) ? A[i] : A[j];        // Pine: nz(atr[d], atr)
@@ -170,7 +170,7 @@ export function analyzeSniper(
         // protected winner stopped out -> watch for a managed re-entry
         const root: SniperTrade = t.parentId !== null ? trades[t.parentId - 1] : t;
         pending =
-          s.enableReEntry && t.tp1 && (reCount.get(root.id) ?? 0) < s.maxReEntries   // Pine: TP1 flag of the stopped trade
+          s.enableReEntry && !s.sarmaExit && t.tp1 && (reCount.get(root.id) ?? 0) < s.maxReEntries   // Pine: TP1 flag of the stopped trade
             ? { root, exitIdx: i, touched: false, low: k.low }
             : null;
       } else {
@@ -183,17 +183,17 @@ export function analyzeSniper(
         };
         if (!t.tp1 && k.high >= t.t1) {
           t.tp1 = true;
-          moveStop(t.entry);                       // TP1 -> stop to break-even
+          if (!s.sarmaExit) moveStop(t.entry);     // AJ: TP1 -> stop to break-even. SARMA: no jump
           t.events.push({ idx: i, type: "TP1_HIT", price: t.t1 });
         }
         if (t.tp1 && !t.tp2 && k.high >= t.t2) {
           t.tp2 = true;
-          moveStop(t.t1);                          // TP2 -> lock TP1
+          if (!s.sarmaExit) moveStop(t.t1);        // AJ: TP2 -> lock TP1
           t.events.push({ idx: i, type: "TP2_HIT", price: t.t2 });
         }
         if (t.tp2 && !t.tp3 && k.high >= t.t3) {
           t.tp3 = true;
-          moveStop(t.t2);                          // TP3 -> lock TP2, trail from here
+          if (!s.sarmaExit) moveStop(t.t2);        // AJ: TP3 -> lock TP2, trail from here
           t.events.push({ idx: i, type: "TP3_HIT_TRAIL_NOW", price: t.t3 });
         }
         if (s.useTrailingSL && t.tp1) {
@@ -205,6 +205,12 @@ export function analyzeSniper(
         }
         const hit = (n: string): boolean => t.events.some(e => e.type.startsWith(n));
         t.status = hit("TP3") ? "TP3_HIT" : hit("TP2") ? "TP2_HIT" : hit("TP1") ? "TP1_HIT" : "RUNNING";
+        if (s.sarmaExit && t.tp3) {                // SARMA: T3 is the last target, the trade is closed there
+          t.exit = t.t3;
+          t.exitIdx = i;
+          open = null;
+          pending = null;
+        }
       }
     }
 
@@ -323,7 +329,7 @@ export function analyzeSniper(
     let reason: string;
 
     if (s.entryMode === "sarma") {
-      if (sarmaSweepBar(c, i, A) < 0) continue;
+      if (sarmaSweepBar(c, i, A, s.sarmaFirstBack, s.sarmaLastBack) < 0) continue;
       if (!(k.close > k.open)) continue;
       let lo = Infinity;
       for (let q = Math.max(0, i - 10); q <= i; q++) lo = Math.min(lo, c[q].low);

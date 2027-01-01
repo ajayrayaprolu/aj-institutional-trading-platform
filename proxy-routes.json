@@ -1,18 +1,6 @@
 {
   "version": 1,
   "routes": {
-    "ajtrade.in": {
-      "targetHost": "127.0.0.1",
-      "targetPort": 3001,
-      "tlsKey": "server/.runtime-cert/ajtrade.in-key.pem",
-      "tlsCert": "server/.runtime-cert/ajtrade.in.pem",
-      "upstreamHostHeader": "localhost:3001",
-      "websocketHostHeader": "ajtrade.in",
-      "websocketPaths": [
-        "/ws/market"
-      ],
-      "managedBy": "AJ-local-runtime"
-    },
     "localhost": {
       "targetHost": "127.0.0.1",
       "targetPort": 3001,
@@ -36,7 +24,19 @@
         "/ws/market"
       ],
       "managedBy": "AJ-local-runtime"
+    },
+    "ajtrade.in": {
+      "targetHost": "127.0.0.1",
+      "targetPort": 3001,
+      "tlsKey": "server/.runtime-cert/ajtrade.in-key.pem",
+      "tlsCert": "server/.runtime-cert/ajtrade.in.pem",
+      "upstreamHostHeader": "localhost:3001",
+      "websocketHostHeader": "ajtrade.in",
+      "websocketPaths": [
+        "/ws/market"
+      ],
+      "managedBy": "AJ-local-runtime"
     }
   },
-  "updatedAt": "2026-12-31T13:04:38.407Z"
+  "updatedAt": "2027-01-01T12:48:36.038Z"
 }

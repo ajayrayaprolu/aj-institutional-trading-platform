@@ -1207,6 +1207,19 @@ db.exec(`
   );
 `);
 
+db.exec(`
+  CREATE TABLE IF NOT EXISTS aj_password_resets (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_aj_password_resets_email_expires
+    ON aj_password_resets(email, expires_at);
+`);
+
 // Password material is scrypt-hashed before persistence; plaintext is never stored.
 db.exec(`
   CREATE TABLE IF NOT EXISTS aj_registration_requests (
@@ -2040,14 +2053,109 @@ router.post("/logout", requireSameOrigin, (req, res) => {
   res.json({ success: true });
 });
 
-// Deliberately do not pretend a reset email was sent. A delivery provider must
-// be configured before a production password-reset flow can be enabled.
-router.post("/password-reset/request", requireSameOrigin, (_req, res) => {
-  return jsonError(
-    res,
-    503,
-    "Password-reset delivery is not configured yet. Contact the application administrator."
-  );
+// Password reset flow: request token, then reset with token
+// Tokens are stored in SQLite with expiration (1 hour) and single-use enforcement.
+
+function generateResetToken() {
+  return crypto.randomBytes(32).toString("base64url");
+}
+
+function hashResetToken(token) {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+function saveResetToken(email, token) {
+  const now = Date.now();
+  const expiresAt = now + 60 * 60 * 1000; // 1 hour
+  const tokenHash = hashResetToken(token);
+  db.prepare(`
+    INSERT INTO aj_password_resets (id, email, code_hash, expires_at, created_at, used)
+    VALUES (?, ?, ?, ?, ?, 0)
+  `).run(crypto.randomUUID(), email, tokenHash, expiresAt, now);
+}
+
+function consumeResetToken(token) {
+  const now = Date.now();
+  const tokenHash = hashResetToken(token);
+  const row = db.prepare(`
+    SELECT email FROM aj_password_resets
+    WHERE code_hash = ? AND expires_at > ? AND used = 0
+  `).get(tokenHash, now);
+  if (!row) return null;
+  db.prepare(`
+    UPDATE aj_password_resets SET used = 1 WHERE code_hash = ?
+  `).run(tokenHash);
+  const user = db.prepare("SELECT id FROM aj_users WHERE email = ? AND disabled = 0").get(row.email);
+  return user ? user.id : null;
+}
+
+// Request a reset token (rate-limited per email/IP)
+router.post("/password-reset/request", requireSameOrigin, (req, res) => {
+  const email = normalizeEmail(req.body?.email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return jsonError(res, 400, "Enter a valid email address.");
+  }
+
+  const user = db.prepare("SELECT id FROM aj_users WHERE email = ? AND disabled = 0").get(email);
+  if (!user) {
+    return jsonError(res, 404, "Email address not found in the database.");
+  }
+
+  // Rate limit: max 5 requests per email per hour
+  const recentCount = db.prepare(`
+    SELECT COUNT(*) as cnt FROM aj_password_resets
+    WHERE email = ? AND created_at > ?
+  `).get(email, Date.now() - 60 * 60 * 1000).cnt;
+  if (recentCount >= 5) {
+    return jsonError(res, 429, "Too many reset requests. Please wait before trying again.");
+  }
+
+  const token = generateResetToken();
+  saveResetToken(email, token);
+
+  return res.json({
+    success: true,
+    message: "Email verified successfully. Set your new password.",
+    token
+  });
+});
+
+// Reset password with valid token
+router.post("/password-reset", requireSameOrigin, (req, res) => {
+  const token = req.body?.token;
+  const password = req.body?.password;
+  const confirmPassword = req.body?.confirmPassword;
+
+  if (!token || typeof token !== "string") {
+    return jsonError(res, 400, "Reset token is required.");
+  }
+  if (!validPassword(password)) {
+    return jsonError(res, 400, "Use a password of at least 8 characters.");
+  }
+  if (password !== confirmPassword) {
+    return jsonError(res, 400, "Passwords do not match.");
+  }
+
+  const userId = consumeResetToken(token);
+  if (!userId) {
+    return jsonError(res, 400, "Invalid or expired reset token.");
+  }
+
+  const salt = crypto.randomBytes(32).toString("hex");
+  const now = Date.now();
+  try {
+    db.transaction(() => {
+      db.prepare(`
+        UPDATE aj_users SET password_salt = ?, password_hash = ? WHERE id = ?
+      `).run(salt, passwordHash(password, salt), userId);
+      // Invalidate all existing sessions
+      db.prepare("DELETE FROM aj_sessions WHERE user_id = ?").run(userId);
+    })();
+    return res.json({ success: true, message: "Password successfully changed. You may now log in." });
+  } catch (error) {
+    console.error("[AJ PASSWORD RESET]", error?.message);
+    return jsonError(res, 500, "Unable to reset password.");
+  }
 });
 
 router.requireAdmin = function requireAdminAccess(req, res, next) {

@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { AJSpotSniperSettingsStore } from "./AJSpotSniperSettingsStore";
+import { AJSpotSniperLog } from "./AJSpotSniperLog";
 import SettingsPopupFrame from "../../components/SettingsPopupFrame";
 import type { AJSpotSniperSettings } from "./AJSpotSniperTypes";
 
@@ -154,6 +155,18 @@ export default function AJSpotSniperSettingsPanel({
           </div>
         </div>
 
+        <button
+          type="button"
+          style={{ gridColumn: "1 / -1", justifySelf: "start", ...numInput, width: "auto", cursor: "pointer" }}
+          onClick={() => {
+            if (!AJSpotSniperLog.downloadCandles(String(chartId))) {
+              window.alert("No candles yet. Wait for the chart to load with AJ Spot+Sniper on.");
+            }
+          }}
+        >
+          Download candles (for checking)
+        </button>
+
         {/* ------------------------------ OPTION CHART ------------------------------ */}
         <div style={cardStyle(s.enableSniper)}>
           {Master("enableSniper", "SMC SNIPER", "Option premium chart (3m): entries, SL, T1-T3, trailing")}
@@ -169,6 +182,8 @@ export default function AJSpotSniperSettingsPanel({
                 <div style={grid(3)}>
                   {Num("obDisplacement", "OB Displacement", 0.1)}
                   {Num("cooldownBars", "Cooldown Bars")}
+                  {Num("sarmaFirstBack", "SARMA Sweep From (0-2)")}
+                  {Num("sarmaLastBack", "SARMA Sweep To (2-4)")}
                 </div>
               </div>
             ))}
@@ -183,15 +198,17 @@ export default function AJSpotSniperSettingsPanel({
                   {Chk("useTrailingSL", "Use Trailing SL")}
                   {Num("trailingATRMult", "Trailing ATR Mult", 0.1)}
                 </div>
+                {Chk("sarmaExit", "SARMA exits (close at T3, no stop jump at T1/T2, no re-entry)")}
               </div>
             ))}
             {Group("Re-entry (AJ extension) & display", (
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 <div style={grid(2)}>
-                  {Chk("enableReEntry", "Enable Re-Entry (pullback)")}
+                  {Chk("enableReEntry", "Enable Re-Entry (only with SARMA exits off)")}
                   {Chk("showFVGOB", "Show FVG / OB Zones")}
                   {Chk("showExtraBoxes", "Sweep / Trap / Result boxes (not in Pine)")}
                   {Num("maxSniperZones", "Max Zones Per Side")}
+                  {Num("tradesOnChart", "Trades Shown On Chart")}
                 </div>
                 <div style={grid(3)}>
                   {Num("maxReEntries", "Max Re-Entries")}

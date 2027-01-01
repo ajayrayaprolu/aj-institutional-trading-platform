@@ -986,7 +986,7 @@ async function statusMode(options = {}) {
       ...publicAddresses.map(address => ["Public IP", address])
     ];
     if (!isLocalhost && !dnsAddresses.length) targets.unshift(["Proxy / Domain", "DNS unavailable"]);
-    if (!publicAddresses.length) targets.push(["Public IP (local interface)", "none assigned"]);
+    if (!publicAddresses.length) targets.push(["Public IP", "none assigned"]);
     return Promise.all(targets.map(async ([access, address]) => {
       const accessible = address !== "DNS unavailable" && address !== "none assigned" && await websiteReachable(website.origin, address);
       return {
