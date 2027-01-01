@@ -1,22 +1,13 @@
-
 # ============================================================
-# AJ ALGOHOMES - CURRENT USER ROOT CA CLEANUP V4
-# Uses CERTUTIL instead of PowerShell Remove-Item
+# AJ ALGOHOMES - CURRENT USER ROOT CA CLEANUP
+# Dynamically finds AJ AlgoHomes certificates and asks user which to remove
 # ============================================================
 
 $ErrorActionPreference = "Continue"
 
-$thumbprints = @(
-    "ED7C658224A1D60CF1C9FF9A3672D1AFD298F565",
-    "E1AA32AACFEC1F07FEABB8B3FB60B875FC45B038",
-    "D4FF17025CA3DF715F294813136BB9CA80DABCAC",
-    "8E07F7A4838AB88CF4CFA125219F7D45E94A98AC",
-    "2B31AAE617684223B77CA46FC025CF66FED398C0"
-)
-
 Write-Host ""
 Write-Host "==============================================" -ForegroundColor Cyan
-Write-Host " AJ ALGOHOMES ROOT CA CLEANUP V4" -ForegroundColor Cyan
+Write-Host " AJ ALGOHOMES ROOT CA CLEANUP" -ForegroundColor Cyan
 Write-Host "==============================================" -ForegroundColor Cyan
 
 # Ensure certutil exists
@@ -25,71 +16,153 @@ if (-not (Get-Command certutil.exe -ErrorAction SilentlyContinue)) {
     return
 }
 
-# Close Chrome
-Write-Host "`nClosing Chrome..." -ForegroundColor Yellow
+# Find AJ AlgoHomes certificates in CurrentUser\Root
+# AJ AlgoHomes certificates typically have subjects like:
+# CN=AJ AlgoHomes Local Root CA, CN=ajalgohomes.in, CN=localhost, etc.
+$ajCerts = Get-ChildItem Cert:\CurrentUser\Root |
+    Where-Object {
+        $_.Subject -match "AJ AlgoHomes|ajalgohomes|localhost"
+    }
 
-Get-Process chrome -ErrorAction SilentlyContinue |
-    Stop-Process -Force -ErrorAction SilentlyContinue
-
-Start-Sleep -Seconds 3
-
-if (Get-Process chrome -ErrorAction SilentlyContinue) {
-    Write-Host "Chrome is still running. Aborting." -ForegroundColor Red
+if ($ajCerts.Count -eq 0) {
+    Write-Host "`nNo AJ AlgoHomes certificates found in CurrentUser\Root." -ForegroundColor Green
     return
 }
 
-# Verify all five certificates exist before deletion
-$existing = @()
+Write-Host "`nFound AJ AlgoHomes certificates in CurrentUser\Root:" -ForegroundColor Yellow
+Write-Host "----------------------------------------------" -ForegroundColor Cyan
 
-foreach ($thumb in $thumbprints) {
-    $cert = Get-ChildItem Cert:\CurrentUser\Root |
+$i = 1
+foreach ($cert in $ajCerts) {
+    $subject = $cert.Subject
+    $thumbprint = $cert.Thumbprint
+    $notAfter = $cert.NotAfter
+    $notBefore = $cert.NotBefore
+
+    Write-Host "  [$i] Subject:      $subject" -ForegroundColor White
+    Write-Host "      Thumbprint:  $thumbprint" -ForegroundColor Gray
+    Write-Host "      Valid:       $notBefore to $notAfter" -ForegroundColor Gray
+    Write-Host ""
+    $i++
+}
+
+# Also check LocalMachine\Root if running as admin
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+$lmAjCerts = @()
+if ($isAdmin) {
+    $lmAjCerts = Get-ChildItem Cert:\LocalMachine\Root |
         Where-Object {
-            $_.Thumbprint -eq $thumb
+            $_.Subject -match "AJ AlgoHomes|ajalgohomes|localhost"
         }
 
-    if ($cert) {
-        $existing += $thumb
-        Write-Host "[FOUND] $thumb" -ForegroundColor Yellow
-    }
-    else {
-        Write-Host "[ALREADY ABSENT] $thumb" -ForegroundColor Green
+    if ($lmAjCerts.Count -gt 0) {
+        Write-Host "`nFound AJ AlgoHomes certificates in LocalMachine\Root (machine-wide):" -ForegroundColor Yellow
+        Write-Host "----------------------------------------------" -ForegroundColor Cyan
+
+        foreach ($cert in $lmAjCerts) {
+            $subject = $cert.Subject
+            $thumbprint = $cert.Thumbprint
+            $notAfter = $cert.NotAfter
+            $notBefore = $cert.NotBefore
+
+            Write-Host "  [$i] Subject:      $subject [MACHINE-WIDE]" -ForegroundColor White
+            Write-Host "      Thumbprint:  $thumbprint" -ForegroundColor Gray
+            Write-Host "      Valid:       $notBefore to $notAfter" -ForegroundColor Gray
+            Write-Host ""
+            $i++
+        }
     }
 }
 
-if ($existing.Count -eq 0) {
-    Write-Host "`nNo targeted certificates remain." -ForegroundColor Green
+# Combine all certificates for selection
+$allCerts = @($ajCerts) + @($lmAjCerts)
+
+if ($allCerts.Count -eq 0) {
+    Write-Host "`nNo AJ AlgoHomes certificates found." -ForegroundColor Green
     return
 }
 
-Write-Host "`nCertificates to remove: $($existing.Count)" -ForegroundColor Yellow
+Write-Host "Options:" -ForegroundColor Cyan
+Write-Host "  [A] Remove ALL listed certificates" -ForegroundColor White
+Write-Host "  [S] Select specific certificates by number (e.g. 1,3,5)" -ForegroundColor White
+Write-Host "  [C] Cancel - do nothing" -ForegroundColor White
 
-$confirm = Read-Host "Type DELETE to remove these five identified old root certificates"
+$choice = Read-Host "`nEnter choice [A/S/C]"
+
+switch ($choice.ToUpper()) {
+    "A" {
+        $certsToRemove = $allCerts
+    }
+    "S" {
+        $selection = Read-Host "Enter certificate numbers to remove (comma-separated, e.g. 1,3,5)"
+        $indices = $selection -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ }
+
+        $certsToRemove = @()
+        foreach ($idx in $indices) {
+            if ($idx -ge 1 -and $idx -le $allCerts.Count) {
+                $certsToRemove += $allCerts[$idx - 1]
+            } else {
+                Write-Host "[WARN] Invalid selection: $idx (ignored)" -ForegroundColor Yellow
+            }
+        }
+
+        if ($certsToRemove.Count -eq 0) {
+            Write-Host "No valid certificates selected. Cancelled." -ForegroundColor Yellow
+            return
+        }
+    }
+    default {
+        Write-Host "Cancelled. Nothing deleted." -ForegroundColor Yellow
+        return
+    }
+}
+
+# Show final confirmation
+Write-Host "`nCertificates to remove: $($certsToRemove.Count)" -ForegroundColor Yellow
+foreach ($cert in $certsToRemove) {
+    $scope = if ($cert.PSPath -like "*LocalMachine*") { "[MACHINE-WIDE]" } else { "[USER]" }
+    Write-Host "  $scope $($cert.Subject) - $($cert.Thumbprint)" -ForegroundColor White
+}
+
+$confirm = Read-Host "`nType DELETE to confirm removal"
 
 if ($confirm -cne "DELETE") {
     Write-Host "Cancelled. Nothing deleted." -ForegroundColor Yellow
     return
 }
 
+# Close browsers that might lock the certificate store
+Write-Host "`nClosing browsers to release certificate store locks..." -ForegroundColor Yellow
+$browsers = @("chrome", "msedge", "firefox", "brave")
+foreach ($browser in $browsers) {
+    Get-Process $browser -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+Start-Sleep -Seconds 2
+
 # Delete using Windows Certificate Utility
 $deleted = 0
 $failed = 0
 
-foreach ($thumb in $existing) {
+foreach ($cert in $certsToRemove) {
+    $thumbprint = $cert.Thumbprint
+    $scopeArg = if ($cert.PSPath -like "*LocalMachine*") { "-enterprise" } else { "-user" }
+    $scopeLabel = if ($scopeArg -eq "-enterprise") { "LocalMachine" } else { "CurrentUser" }
 
-    Write-Host "`nRemoving: $thumb" -ForegroundColor Cyan
+    Write-Host "`nRemoving from ${scopeLabel}: $thumbprint" -ForegroundColor Cyan
 
-    $result = & certutil.exe -user -delstore Root $thumb 2>&1
+    $result = & certutil.exe $scopeArg -delstore Root $thumbprint 2>&1
 
     $result | ForEach-Object {
         Write-Host $_
     }
 
     if ($LASTEXITCODE -eq 0) {
-        Write-Host "[CERTUTIL SUCCESS] $thumb" -ForegroundColor Green
+        Write-Host "[CERTUTIL SUCCESS] $thumbprint from $scopeLabel" -ForegroundColor Green
         $deleted++
     }
     else {
-        Write-Host "[CERTUTIL FAILED] $thumb (Exit: $LASTEXITCODE)" -ForegroundColor Red
+        Write-Host "[CERTUTIL FAILED] $thumbprint from $scopeLabel (Exit: $LASTEXITCODE)" -ForegroundColor Red
         $failed++
     }
 }
@@ -101,19 +174,19 @@ Write-Host "==============================================" -ForegroundColor Cya
 
 $remaining = @()
 
-foreach ($thumb in $thumbprints) {
+foreach ($cert in $certsToRemove) {
+    $thumbprint = $cert.Thumbprint
+    $scope = if ($cert.PSPath -like "*LocalMachine*") { "LocalMachine" } else { "CurrentUser" }
+    $storePath = "Cert:\$scope\Root"
 
-    $cert = Get-ChildItem Cert:\CurrentUser\Root |
-        Where-Object {
-            $_.Thumbprint -eq $thumb
-        }
+    $stillThere = Get-ChildItem $storePath -ErrorAction SilentlyContinue | Where-Object Thumbprint -EQ $thumbprint
 
-    if ($cert) {
-        $remaining += $thumb
-        Write-Host "[STILL PRESENT] $thumb" -ForegroundColor Red
+    if ($stillThere) {
+        $remaining += $thumbprint
+        Write-Host "[STILL PRESENT] $thumbprint in $scope" -ForegroundColor Red
     }
     else {
-        Write-Host "[CONFIRMED REMOVED] $thumb" -ForegroundColor Green
+        Write-Host "[CONFIRMED REMOVED] $thumbprint from $scope" -ForegroundColor Green
     }
 }
 
@@ -121,13 +194,13 @@ Write-Host "`n==============================================" -ForegroundColor C
 Write-Host " FINAL REPORT" -ForegroundColor Cyan
 Write-Host "==============================================" -ForegroundColor Cyan
 
-Write-Host "Initially present : $($existing.Count)"
-Write-Host "Certutil success  : $deleted" -ForegroundColor Green
-Write-Host "Certutil failures : $failed" -ForegroundColor Red
-Write-Host "Still remaining   : $($remaining.Count)" -ForegroundColor Yellow
+Write-Host "Selected for removal : $($certsToRemove.Count)"
+Write-Host "Certutil success     : $deleted" -ForegroundColor Green
+Write-Host "Certutil failures    : $failed" -ForegroundColor Red
+Write-Host "Still remaining      : $($remaining.Count)" -ForegroundColor Yellow
 
 if ($remaining.Count -eq 0) {
-    Write-Host "`nALL FIVE TARGETED CERTIFICATES REMOVED." -ForegroundColor Green
+    Write-Host "`nALL SELECTED CERTIFICATES REMOVED." -ForegroundColor Green
 }
 else {
     Write-Host "`nSome certificates still require investigation." -ForegroundColor Red

@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [string]$CertPath = "$env:USERPROFILE\Downloads\ajalgohomes-local-root-ca.crt",
-    [switch]$ElevatedRetry
+    [string]$DomainCertPath,
+    [switch]$ElevatedRetry,
+    [switch]$ListOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -13,12 +15,16 @@ function Test-IsAdministrator {
 }
 
 function Restart-AsAdministrator {
-    param([string]$CertificatePath)
+    param([string]$CertificatePath, [string]$DomainCertPath)
 
     $pwshPath = (Get-Process -Id $PID).Path
     $quotedScript = '"' + $PSCommandPath + '"'
     $quotedCert = '"' + $CertificatePath + '"'
-    $argumentLine = "-NoProfile -ExecutionPolicy Bypass -File $quotedScript -CertPath $quotedCert -ElevatedRetry"
+    $quotedDomain = ""
+    if ($DomainCertPath) {
+        $quotedDomain = ' -DomainCertPath "' + $DomainCertPath + '"'
+    }
+    $argumentLine = "-NoProfile -ExecutionPolicy Bypass -File $quotedScript -CertPath $quotedCert$quotedDomain -ElevatedRetry"
 
     Write-Host "`n[UAC] Administrator permission is required for the remaining policy change." -ForegroundColor Yellow
     try {
@@ -31,6 +37,91 @@ function Restart-AsAdministrator {
     catch {
         throw "Could not complete the elevated retry. Approve the UAC prompt and try again. $($_.Exception.Message)"
     }
+}
+
+function Find-DomainCertificates {
+    param([string]$RuntimeCertDir)
+
+    if (-not (Test-Path -LiteralPath $RuntimeCertDir)) {
+        return @()
+    }
+
+    $certs = Get-ChildItem -LiteralPath $RuntimeCertDir -Filter "*.pem" |
+        Where-Object { $_.Name -notmatch '^(http-local|localhost|aj-local-root-ca)' } |
+        Where-Object { $_.Name -notmatch '-key\.pem$' }
+
+    return $certs
+}
+
+function Install-DomainCertificate {
+    param([string]$DomainCertPath, [switch]$MachineWide)
+
+    if (-not (Test-Path -LiteralPath $DomainCertPath -PathType Leaf)) {
+        throw "Domain certificate file not found: $DomainCertPath"
+    }
+
+    $DomainCertPath = (Resolve-Path -LiteralPath $DomainCertPath).Path
+    $domainCert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($DomainCertPath)
+
+    $thumbprint = $domainCert.Thumbprint
+    $subject = $domainCert.Subject
+
+    Write-Host "`nInstalling domain certificate: $subject" -ForegroundColor Cyan
+    Write-Host "Thumbprint: $thumbprint" -ForegroundColor Cyan
+
+    try {
+        if ($MachineWide) {
+            if (-not (Test-IsAdministrator) -and -not $ElevatedRetry) {
+                Restart-AsAdministrator -CertificatePath $CertPath -DomainCertPath $DomainCertPath
+            }
+            $storeLocation = "LocalMachine"
+            $storePath = "Cert:\LocalMachine\Root"
+        } else {
+            $storeLocation = "CurrentUser"
+            $storePath = "Cert:\CurrentUser\Root"
+        }
+
+        $hasCert = Get-ChildItem $storePath -ErrorAction SilentlyContinue | Where-Object Thumbprint -EQ $thumbprint
+
+        if (-not $hasCert) {
+            Import-Certificate -FilePath $DomainCertPath -CertStoreLocation $storePath | Out-Null
+            Write-Host "[PASS] Domain certificate installed to $storeLocation\Root" -ForegroundColor Green
+        } else {
+            Write-Host "[INFO] Domain certificate already present in $storeLocation\Root" -ForegroundColor Yellow
+        }
+    }
+    catch {
+        Write-Host "[ERROR] Failed to install domain certificate: $($_.Exception.Message)" -ForegroundColor Red
+        throw
+    }
+}
+
+# If -ListOnly, just show available certificates and exit
+if ($ListOnly) {
+    $runtimeCertDir = Join-Path (Split-Path -Parent $PSCommandPath) "..\..\server\.runtime-cert"
+    $runtimeCertDir = Resolve-Path -LiteralPath $runtimeCertDir -ErrorAction SilentlyContinue
+
+    if (-not $runtimeCertDir) {
+        Write-Host "[ERROR] Could not find server/.runtime-cert directory. Run from deployment root." -ForegroundColor Red
+        exit 1
+    }
+
+    $domainCerts = Find-DomainCertificates -RuntimeCertDir $runtimeCertDir.Path
+
+    Write-Host "`nAvailable AJ AlgoHomes domain certificates in $($runtimeCertDir.Path):" -ForegroundColor Cyan
+    Write-Host "==============================================" -ForegroundColor Cyan
+
+    if ($domainCerts.Count -eq 0) {
+        Write-Host "No domain certificates found." -ForegroundColor Yellow
+    } else {
+        $i = 1
+        foreach ($cert in $domainCerts) {
+            Write-Host "  [$i] $($cert.Name) ($($cert.FullName))"
+            $i++
+        }
+    }
+    Write-Host "`nUsage: .\AJ-Install-AlgoHomes-CA.ps1 -DomainCertPath <path-to-cert.pem>"
+    exit 0
 }
 
 if (-not (Test-Path -LiteralPath $CertPath -PathType Leaf)) {
@@ -50,7 +141,7 @@ Write-Host "Subject:    $($cert.Subject)"
 Write-Host "Thumbprint: $thumbprint"
 Write-Host "Certificate: $CertPath"
 
-# Install the certificate for the signed-in Windows user.
+# Install the root CA for the signed-in Windows user.
 try {
     $userRootHasCert = Get-ChildItem Cert:\CurrentUser\Root |
         Where-Object Thumbprint -EQ $thumbprint
@@ -58,11 +149,11 @@ try {
     if (-not $userRootHasCert) {
         Import-Certificate -FilePath $CertPath -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
     }
-    Write-Host "[PASS] Certificate is trusted by the current Windows user." -ForegroundColor Green
+    Write-Host "[PASS] Root CA is trusted by the current Windows user." -ForegroundColor Green
 }
 catch {
     if (-not (Test-IsAdministrator) -and -not $ElevatedRetry) {
-        Restart-AsAdministrator -CertificatePath $CertPath
+        Restart-AsAdministrator -CertificatePath $CertPath -DomainCertPath $DomainCertPath
     }
 
     $machineRootHasCert = Get-ChildItem Cert:\LocalMachine\Root |
@@ -71,7 +162,7 @@ catch {
     if (-not $machineRootHasCert) {
         Import-Certificate -FilePath $CertPath -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
     }
-    Write-Host "[PASS] Certificate is trusted machine-wide." -ForegroundColor Green
+    Write-Host "[PASS] Root CA is trusted machine-wide." -ForegroundColor Green
 }
 
 # Firefox policy: prefer HKCU. If denied, request UAC and retry; then use HKLM if needed.
@@ -89,7 +180,7 @@ catch {
     Write-Host "[INFO] Could not write Firefox per-user policy: $($_.Exception.Message)" -ForegroundColor Yellow
 
     if (-not (Test-IsAdministrator) -and -not $ElevatedRetry) {
-        Restart-AsAdministrator -CertificatePath $CertPath
+        Restart-AsAdministrator -CertificatePath $CertPath -DomainCertPath $DomainCertPath
     }
 
     # Elevated retry: try the signed-in user's policy again before machine-wide policy.
@@ -107,14 +198,14 @@ catch {
     }
 }
 
-# Verify certificate trust and Firefox policy values.
+# Verify root CA trust and Firefox policy values.
 $trustedCert = @(
     Get-ChildItem Cert:\CurrentUser\Root, Cert:\LocalMachine\Root -ErrorAction SilentlyContinue |
         Where-Object Thumbprint -EQ $thumbprint
 )
 
 if ($trustedCert.Count -eq 0) {
-    throw "Verification failed: certificate is not present in CurrentUser\Root or LocalMachine\Root."
+    throw "Verification failed: root CA certificate is not present in CurrentUser\Root or LocalMachine\Root."
 }
 
 $userFirefoxValue = (Get-ItemProperty -Path $userPolicy -Name ImportEnterpriseRoots -ErrorAction SilentlyContinue).ImportEnterpriseRoots
@@ -127,6 +218,16 @@ if (($userFirefoxValue -ne 1) -and ($machineFirefoxValue -ne 1)) {
 Write-Host "`n[PASS] AJ AlgoHomes root CA is installed and verified." -ForegroundColor Green
 Write-Host "[PASS] Firefox ImportEnterpriseRoots = 1 ($firefoxPolicyLocation)." -ForegroundColor Green
 Write-Host "[PASS] Chrome and Edge can use the Windows trusted-root store." -ForegroundColor Green
+
+# If domain certificate path provided, install it too
+if ($DomainCertPath) {
+    Install-DomainCertificate -DomainCertPath $DomainCertPath -MachineWide:$false
+    # Also try machine-wide if admin
+    if (Test-IsAdministrator) {
+        Install-DomainCertificate -DomainCertPath $DomainCertPath -MachineWide:$true
+    }
+}
+
 Write-Host "`nClose all browser windows and reopen Chrome, Edge, and Firefox."
 
 Write-Host "`nReminder: this private CA is only needed for certificates issued by AJ AlgoHomes Root CA."

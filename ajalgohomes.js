@@ -1337,6 +1337,7 @@ async function startMode(mode, options) {
     say("2. Enter the same password again in Confirm Password.");
     say("3. Configure and save at least ONE broker API connection.");
     say("4. Complete the remaining first-run setup on the website.");
+    say("5. Run src/utils/AJ-Install-AlgoHomes-CA.ps1 to install local domain certificates for web browsers.");
     say("");
   }
   say("[PASS] Production services continue running in the background.");
