@@ -2810,32 +2810,16 @@ def _check_linux_prerequisites(source=None):
     if not uv_path:
         raise RuntimeError("Astral UV installation could not be verified.")
 
-    # Install Node.js 24 LTS if missing or invalid - try offline cache for SUSE/others
+    # Install Node.js 24 LTS if missing or invalid - use offline cache for ALL Linux families
     if not node_is_valid() or not npm_version:
         machine = info["architecture"]
         if machine not in {"x86_64", "aarch64"}:
             raise RuntimeError(f"Node.js 24 LTS is not available for architecture {machine}.")
-        family = info["family"]
-        if family == "debian":
-            print("[INSTALL] Configuring the official NodeSource Node.js 24 APT repository...", flush=True)
-            privilege = "sudo " if os.geteuid() != 0 else ""
-            run(["bash", "-lc",
-                 "set -euo pipefail; "
-                 f"{privilege}install -d -m 0755 /etc/apt/keyrings; "
-                 "curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key "
-                 f"| {privilege}gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg; "
-                 "echo 'deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main' "
-                 f"| {privilege}tee /etc/apt/sources.list.d/nodesource.list >/dev/null"], show_command=False)
-            apt_install(["nodejs"])
-        elif family == "rhel":
-            print("[INSTALL] Configuring the official NodeSource Node.js 24 RPM repository...", flush=True)
-            privilege = "sudo " if os.geteuid() != 0 else ""
-            run(["bash", "-lc", f"set -euo pipefail; curl -fsSL https://rpm.nodesource.com/setup_24.x | {privilege}bash -"], show_command=False)
-            apt_install(["nodejs"])
-        elif family == "suse":
-            offline_dir = tools_dir / "offline"
-            if not _install_node24_from_offline(offline_dir, tools_dir, machine):
-                _linux_install_official_node24(tools_dir, machine)
+        offline_dir = tools_dir / "offline"
+        print("[INSTALL] Installing Node.js 24 LTS from offline cache...", flush=True)
+        if not _install_node24_from_offline(offline_dir, tools_dir, machine):
+            # Fallback to network download
+            _linux_install_official_node24(tools_dir, machine)
         node_version = command_version("node", ["--version"])
         node_arch = command_version("node", ["-p", "process.arch"])
         npm_path = shutil.which("npm")
