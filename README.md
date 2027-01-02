@@ -4,26 +4,47 @@ Professional algorithmic trading platform with institutional-grade features.
 
 ## Quick Install
 
-<p align="center">
-  <a href="https://ajayrayaprolu.github.io/aj-institutional-trading-platform/?os=windows"><img src="docs/install/windows.svg" alt="Windows" height="44"></a>
-  <a href="https://ajayrayaprolu.github.io/aj-institutional-trading-platform/?os=macos"><img src="docs/install/macos.svg" alt="macOS" height="44"></a>
-  <a href="https://ajayrayaprolu.github.io/aj-institutional-trading-platform/?os=ubuntu"><img src="docs/install/ubuntu.svg" alt="Ubuntu" height="44"></a>
-  <a href="https://ajayrayaprolu.github.io/aj-institutional-trading-platform/?os=server"><img src="docs/install/server.svg" alt="Server" height="44"></a>
-</p>
+Click your system, then use the copy icon.
 
-**Windows (PowerShell)**
+<details name="os">
+<summary><b>Windows</b></summary>
 
 ```powershell
 irm https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Invoke-Deployment.ps1 | iex
 ```
 
-**macOS / Ubuntu / Server**
+</details>
+
+<details name="os">
+<summary><b>macOS</b></summary>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py -o aj-deploy.py && python3 aj-deploy.py
 ```
 
-Run the same command again to update. For Server, choose option 3 in the menu.
+</details>
+
+<details name="os">
+<summary><b>Ubuntu</b></summary>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py -o aj-deploy.py && python3 aj-deploy.py
+```
+
+</details>
+
+<details name="os">
+<summary><b>Server</b></summary>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py -o aj-deploy.py && python3 aj-deploy.py
+```
+
+Choose option 3 (Hosted Server) in the menu.
+
+</details>
+
+Run the same command again to update.
 
 ---
 
