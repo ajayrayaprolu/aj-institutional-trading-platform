@@ -2822,7 +2822,7 @@ def _check_linux_prerequisites(source=None):
             raise RuntimeError(f"Node.js 24 LTS is not available for architecture {machine}.")
         family = info["family"]
         if family == "debian":
-            print("[INSTALL] Configuring the official NodeSource Node.js 24 APT repository.", flush=True)
+            print("[INSTALL] Configuring the official NodeSource Node.js 24 APT repository...", flush=True)
             privilege = "sudo " if os.geteuid() != 0 else ""
             run(["bash", "-lc",
                  "set -euo pipefail; "
@@ -2830,12 +2830,12 @@ def _check_linux_prerequisites(source=None):
                  "curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key "
                  f"| {privilege}gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg; "
                  "echo 'deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main' "
-                 f"| {privilege}tee /etc/apt/sources.list.d/nodesource.list >/dev/null"])
+                 f"| {privilege}tee /etc/apt/sources.list.d/nodesource.list >/dev/null"], show_command=False)
             apt_install(["nodejs"])
         elif family == "rhel":
-            print("[INSTALL] Configuring the official NodeSource Node.js 24 RPM repository.", flush=True)
+            print("[INSTALL] Configuring the official NodeSource Node.js 24 RPM repository...", flush=True)
             privilege = "sudo " if os.geteuid() != 0 else ""
-            run(["bash", "-lc", f"set -euo pipefail; curl -fsSL https://rpm.nodesource.com/setup_24.x | {privilege}bash -"])
+            run(["bash", "-lc", f"set -euo pipefail; curl -fsSL https://rpm.nodesource.com/setup_24.x | {privilege}bash -"], show_command=False)
             apt_install(["nodejs"])
         elif family == "suse":
             offline_dir = tools_dir / "offline"
