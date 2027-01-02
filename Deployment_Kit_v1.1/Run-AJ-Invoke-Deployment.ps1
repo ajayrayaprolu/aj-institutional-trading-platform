@@ -65,7 +65,7 @@ $ErrorActionPreference = 'Continue'
                                 if ($sub) {
                                     $loc = [string]$sub.GetValue('InstallLocation')
                                     $icon = [string]$sub.GetValue('DisplayIcon')
-                                    if ($loc) { Add-Candidate (Join-Path $loc 'pwsh.exe'); Add-Candidate (Join-Path $loc '7\pwsh.exe') }
+                                    if ($loc) { $loc = $loc.Trim('"'); Add-Candidate (Join-Path $loc 'pwsh.exe'); Add-Candidate (Join-Path $loc '7\pwsh.exe') }
                                     if ($icon -match '^(.+?pwsh\.exe)') { Add-Candidate $Matches[1] }
                                     $sub.Dispose()
                                 }
