@@ -2741,15 +2741,15 @@ def _check_linux_prerequisites(source=None):
     rows = [
         ("Operating system", "SUPPORTED", os_label),
         ("Python 3.10+", "PASS" if sys.version_info >= (3, 10) else "INVALID", py_version),
-        ("Python pip", "DETECTED" if pip_detail else "MISSING", pip_detail or "not found"),
-        ("Node.js 24 LTS", "DETECTED" if node_is_valid() else ("INVALID" if node_version else "MISSING - AUTO INSTALL"),
+        ("Python pip", "DETECTING" if pip_detail else "MISSING", pip_detail or "not found"),
+        ("Node.js 24 LTS", "DETECTING" if node_version else "MISSING - AUTO INSTALL",
          f"{node_version} ({node_arch or 'architecture unknown'})" if node_version else "not found"),
-        ("npm", "DETECTED" if npm_version else "MISSING", npm_version or "not found; included with Node.js"),
-        ("Git", "DETECTED" if git_path else "MISSING - AUTO INSTALL", git_path or "will be installed"),
-        ("OpenSSL", "DETECTED" if openssl_path else "MISSING - AUTO INSTALL", openssl_path or "will be installed"),
-        ("curl / CA certificates", "DETECTED" if curl_path else "MISSING - AUTO INSTALL",
+        ("npm", "DETECTING" if npm_version else "MISSING", npm_version or "not found; included with Node.js"),
+        ("Git", "DETECTING" if git_path else "MISSING - AUTO INSTALL", git_path or "will be installed"),
+        ("OpenSSL", "DETECTING" if openssl_path else "MISSING - AUTO INSTALL", openssl_path or "will be installed"),
+        ("curl / CA certificates", "DETECTING" if curl_path else "MISSING - AUTO INSTALL",
          "curl and system CA bundle" if curl_path else "will be installed"),
-        ("UV", "DETECTED" if uv_path else "MISSING - AUTO INSTALL",
+        ("UV", "DETECTING" if uv_path else "MISSING - AUTO INSTALL",
          _uv_version(uv_path) + " | " + uv_path if uv_path else "not found; mandatory deployment prerequisite"),
         ("Native build toolchain", "DEFERRED",
          "installed only if npm reports a native module cannot use its prebuilt binary"),
@@ -2757,7 +2757,7 @@ def _check_linux_prerequisites(source=None):
         ("better-sqlite3 prebuilt", "LOCKED" if _locked_better_sqlite_version(source) else "PREFLIGHT - AUTO INSTALL",
          ("version " + str(_locked_better_sqlite_version(source)) + " | Linux prebuilt checked during npm ci")
          if _locked_better_sqlite_version(source) else f"baseline {LINUX_SQLITE_PREFLIGHT_VERSION} will be installed and smoke-tested before repository URL input"),
-        ("Network HTTPS", "CHECKING", "verified during vendor/GitHub requests"),
+        ("Network HTTPS", "DETECTING", "verified during vendor/GitHub requests"),
     ]
     _print_prerequisite_checklist(rows)
 
@@ -2817,9 +2817,33 @@ def _check_linux_prerequisites(source=None):
             raise RuntimeError(f"Node.js 24 LTS is not available for architecture {machine}.")
         offline_dir = tools_dir / "offline"
         print("[INSTALL] Installing Node.js 24 LTS from offline cache...", flush=True)
+        installed = False
         if not _install_node24_from_offline(offline_dir, tools_dir, machine):
-            # Fallback to network download
-            _linux_install_official_node24(tools_dir, machine)
+            # Fallback to network download from nodejs.org
+            try:
+                print("[INSTALL] Offline cache unavailable, downloading Node.js 24 from nodejs.org...", flush=True)
+                _linux_install_official_node24(tools_dir, machine)
+                installed = True
+            except Exception as exc:
+                print(f"[WARNING] Network download failed: {exc}", flush=True)
+                installed = False
+        else:
+            installed = True
+        # If still not installed, try apt for debian/ubuntu
+        if not installed and info["family"] == "debian":
+            try:
+                print("[INSTALL] Attempting Node.js 24 installation via apt...", flush=True)
+                _linux_install_packages(["nodejs"])
+                node_version = command_version("node", ["--version"])
+                node_arch = command_version("node", ["-p", "process.arch"])
+                npm_path = shutil.which("npm")
+                npm_version = _npm_version(npm_path) if npm_path else None
+                if node_is_valid() and npm_version:
+                    installed = True
+            except Exception as exc:
+                print(f"[WARNING] apt installation failed: {exc}", flush=True)
+        if not installed:
+            raise RuntimeError("Node.js 24 LTS installation failed: offline cache, network download, and package manager all failed.")
         node_version = command_version("node", ["--version"])
         node_arch = command_version("node", ["-p", "process.arch"])
         npm_path = shutil.which("npm")
