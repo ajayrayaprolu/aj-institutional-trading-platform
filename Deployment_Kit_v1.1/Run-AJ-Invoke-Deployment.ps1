@@ -366,6 +366,12 @@ $ErrorActionPreference = 'Continue'
         $env:UV_TOOL_BIN_DIR = Join-Path $DeployDir '.ajalgohomes-runtime\uv-tool-bin'
         $env:PIP_CACHE_DIR = Join-Path $DeployDir '.ajalgohomes-bootstrap\pip-cache'
 
+        # Set deployment directory so Python doesn't ask again
+        $env:AJ_SELECTED_DEPLOYMENT_DIR = $DeployDir
+        $env:AJ_DEPLOY_TOOLS_DIR = Join-Path $DeployDir '.ajalgohomes-tools'
+        $env:AJ_BOOTSTRAP_DIR = Join-Path $DeployDir '.ajalgohomes-bootstrap'
+        $env:AJ_RUNTIME_DIR = Join-Path $DeployDir '.ajalgohomes-runtime'
+
         # Find python
         $python = 'python'
         $pythonCheck = & $python --version 2>&1
