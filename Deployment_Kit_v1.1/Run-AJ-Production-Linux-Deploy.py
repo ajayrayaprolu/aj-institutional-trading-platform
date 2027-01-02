@@ -1076,6 +1076,27 @@ def _stop_previous_aj_runtime(install_root):
 
     candidates = find_owned_processes()
 
+    # Second: also find processes listening on our target ports (3001, 443)
+    # that are Node.js processes - these are likely orphaned AJ backends/proxies
+    # that don't have the expected command-line arguments.
+    target_ports = [3001, 443]
+    for port in target_ports:
+        listener = _linux_listener_details(port)
+        if listener.get("pid"):
+            pid = int(listener["pid"])
+            # Skip if this is our own process
+            if pid == os.getpid():
+                continue
+            # Check if already in candidates
+            if any(c.get("pid") == pid for c in candidates):
+                continue
+            # Get process snapshot to verify it's a Node.js process
+            snapshot = _linux_process_snapshot(pid)
+            exe = str(snapshot.get("exe") or "").lower()
+            if exe.startswith("node") or "https-proxy-node" in exe:
+                print(f"[PORT CHECK] Found Node.js process PID {pid} listening on port {port} (exe: {snapshot.get('exe')})", flush=True)
+                candidates.append(snapshot)
+
     if not candidates:
         print('[PASS] No running native Linux AJ Node runtime process was found for this installation.', flush=True)
         global _LINUX_LISTENING_PORTS

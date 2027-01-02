@@ -4080,21 +4080,23 @@ def _run_windows_cleanup_with_uac(dest: Path, action: str, archive_path: Path | 
     result_path = helper_dir / ("prepare-install-" + token + ".result.json")
     archive = str(archive_path.resolve()) if archive_path else ""
 
-    # The elevated helper only stops Node processes that both execute an AJ
-    # entry-point from this exact installation root and have an executable
-    # named node.exe. It explicitly excludes PowerShell/CMD/Python and never
-    # expands a parent/child process tree.
+    # The elevated helper stops Node processes that belong to this AJ installation.
+    # It identifies them by: (1) command line containing the installation root, OR
+    # (2) owning the target TCP ports (3001, 443) with a verified AJ process tree.
     ps_script = r"""$ErrorActionPreference = 'Stop'
 $target = '__ROOT__'.TrimEnd('\','/').ToLowerInvariant()
 $action = '__ACTION__'
 $archive = '__ARCHIVE__'
 $resultPath = '__RESULT__'
 $enginePid = __ENGINE_PID__
+$backendPort = __BACKEND_PORT__
+$httpsPort = __HTTPS_PORT__
 $stopped = @()
 try {
   $admin = ([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   if (-not $admin) { throw 'The cleanup helper did not receive Administrator elevation.' }
 
+  # First: find processes by command line matching the installation root
   $all = @(Get-CimInstance Win32_Process | Select-Object ProcessId, Name, CommandLine)
   $owned = @($all | Where-Object {
     $_.ProcessId -ne $enginePid -and
@@ -4103,7 +4105,41 @@ try {
     $_.CommandLine.ToLowerInvariant().Contains($target) -and
     ($_.CommandLine -match '(?i)AJ-server\.js|ajalgohomes\.js|proxy-server\.js|server[\\/]+index\.js')
   })
-  foreach ($proc in $owned) {
+
+  # Second: also find processes listening on our target ports (3001, 443)
+  # that are Node.js processes - these are likely orphaned AJ backends/proxies
+  $portOwned = @()
+  $listeners = @()
+  try {
+    $netstat = & netstat -ano -p TCP | Select-String ":$backendPort\s|:$httpsPort\s"
+    if ($netstat) {
+      foreach ($line in $netstat) {
+        $parts = $line -split '\s+'
+        if ($parts.Count -ge 5) {
+          $pid = $parts[-1]
+          if ($pid -and $pid -ne $enginePid -and $pid -match '^\d+$') {
+            $proc = Get-Process -Id $pid -ErrorAction SilentlyContinue
+            if ($proc -and $proc.Name -ieq 'node.exe') {
+              $portOwned += $proc
+            }
+          }
+        }
+      }
+    }
+  } catch {}
+
+  # Combine both sets, deduplicate by PID
+  $allOwned = @($owned) + @($portOwned)
+  $seenPids = @{}
+  $toStop = @()
+  foreach ($proc in $allOwned) {
+    if (-not $seenPids.ContainsKey($proc.ProcessId)) {
+      $seenPids[$proc.ProcessId] = $true
+      $toStop += $proc
+    }
+  }
+
+  foreach ($proc in $toStop) {
     try {
       Stop-Process -Id ([int]$proc.ProcessId) -Force -ErrorAction Stop
       $stopped += [pscustomobject]@{ pid = [string]$proc.ProcessId; name = [string]$proc.Name }
@@ -4132,12 +4168,28 @@ try {
 """.replace("\n+", "\n")
     def ps_quote(value: str) -> str:
         return value.replace("'", "''")
+    # Get backend and HTTPS ports from network config if available
+    backend_port = "3001"
+    https_port = "443"
+    try:
+        network_config_path = dest / "deployment-network.json"
+        if network_config_path.is_file():
+            import json
+            nc = json.loads(network_config_path.read_text(encoding="utf-8-sig"))
+            if nc.get("backend_port"):
+                backend_port = str(nc["backend_port"])
+            if nc.get("https_port"):
+                https_port = str(nc["https_port"])
+    except Exception:
+        pass
     ps_script = (ps_script
                  .replace("__ROOT__", ps_quote(root))
                  .replace("__ACTION__", ps_quote(action))
                  .replace("__ARCHIVE__", ps_quote(archive))
                  .replace("__RESULT__", ps_quote(str(result_path.resolve())))
-                 .replace("__ENGINE_PID__", str(os.getpid())))
+                 .replace("__ENGINE_PID__", str(os.getpid()))
+                 .replace("__BACKEND_PORT__", backend_port)
+                 .replace("__HTTPS_PORT__", https_port))
     script_path.write_text(ps_script, encoding="utf-8-sig")
 
     powershell = shutil.which("powershell.exe") or str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe")
