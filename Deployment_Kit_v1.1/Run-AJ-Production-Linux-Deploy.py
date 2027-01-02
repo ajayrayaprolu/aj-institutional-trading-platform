@@ -2857,10 +2857,10 @@ def _check_linux_prerequisites(source=None):
                 installed = False
         else:
             installed = True
-        # If still not installed, try apt for debian/ubuntu
+        # If still not installed, try apt for debian/ubuntu (default repos may have old version)
         if not installed and info["family"] == "debian":
             try:
-                print("[INSTALL] Attempting Node.js 24 installation via apt...", flush=True)
+                print("[INSTALL] Attempting Node.js 24 installation via apt (default repos)...", flush=True)
                 _linux_install_packages(["nodejs"])
                 node_version = command_version("node", ["--version"])
                 node_arch = command_version("node", ["-p", "process.arch"])
@@ -2869,9 +2869,32 @@ def _check_linux_prerequisites(source=None):
                 if node_is_valid() and npm_version:
                     installed = True
             except Exception as exc:
-                print(f"[WARNING] apt installation failed: {exc}", flush=True)
+                print(f"[WARNING] apt default repos installation failed: {exc}", flush=True)
+        # Last resort: NodeSource apt repository for Node.js 24 (debian/ubuntu only)
+        if not installed and info["family"] == "debian":
+            try:
+                print("[INSTALL] Attempting Node.js 24 installation via NodeSource apt repository...", flush=True)
+                privilege = "sudo " if os.geteuid() != 0 else ""
+                # Configure NodeSource repo
+                run(["bash", "-lc",
+                     "set -euo pipefail; "
+                     f"{privilege}install -d -m 0755 /etc/apt/keyrings; "
+                     "curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key "
+                     f"| {privilege}gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg; "
+                     "echo 'deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main' "
+                     f"| {privilege}tee /etc/apt/sources.list.d/nodesource.list >/dev/null"], show_command=False)
+                # Update and install
+                _linux_install_packages(["nodejs"])
+                node_version = command_version("node", ["--version"])
+                node_arch = command_version("node", ["-p", "process.arch"])
+                npm_path = shutil.which("npm")
+                npm_version = _npm_version(npm_path) if npm_path else None
+                if node_is_valid() and npm_version:
+                    installed = True
+            except Exception as exc:
+                print(f"[WARNING] NodeSource apt repository installation failed: {exc}", flush=True)
         if not installed:
-            raise RuntimeError("Node.js 24 LTS installation failed: offline cache, network download, and package manager all failed.")
+            raise RuntimeError("Node.js 24 LTS installation failed: offline cache, network download, apt default repos, and NodeSource repo all failed.")
         node_version = command_version("node", ["--version"])
         node_arch = command_version("node", ["-p", "process.arch"])
         npm_path = shutil.which("npm")
