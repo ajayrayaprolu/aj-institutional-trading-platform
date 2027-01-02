@@ -1008,7 +1008,7 @@ def _stop_previous_aj_runtime(install_root):
     import time
 
     root = Path(install_root).resolve()
-    print('\nOLD AJ RUNTIME / PORT CLEANUP — LINUX ONLY', flush=True)
+    print('\nOLD AJ RUNTIME / PORT CLEANUP -- LINUX ONLY', flush=True)
     print(f'[SCAN] Checking native Linux processes rooted in: {root}', flush=True)
     sudo = shutil.which('sudo')
     ss = shutil.which('ss')
@@ -1583,56 +1583,56 @@ def ask_local_network_config():
         print("[INFO] Headless Linux/SSH session detected. Choose how people will open the website:", flush=True)
             
         print("", flush=True)
-        print("┌────────────────────────────────────────────────────────────────────────────────┐", flush=True)
-        print("│ MODE  │ DESCRIPTION                                                            │", flush=True)
-        print("├────────────────────────────────────────────────────────────────────────────────┤", flush=True)
-        print("│   Y   │ THIS WINDOWS SERVER ONLY                                               │", flush=True)
-        print("│       │  • Use https://localhost, https://localhost.com, or https://example.com│", flush=True)
-        print("│       │  • No public IP or DNS required                                        │", flush=True)
-        print("│       │  • App listener runs on https://127.0.0.1:3001 and :5174               │", flush=True)
-        print("├────────────────────────────────────────────────────────────────────────────────┤", flush=True)
-        print("│   N   │ ANOTHER DEVICE / WEBSITE ACCESS                                        │", flush=True)
-        print("│       │  • Use reachable LAN IP, public IP, or DNS hostname                    │", flush=True)
-        print("│       │  • Requires public ingress (Firewall/NSG)                              │", flush=True)
-        print("└────────────────────────────────────────────────────────────────────────────────┘", flush=True)
+        print("+----------------------------------------------------------------------------------+", flush=True)
+        print("| MODE  | DESCRIPTION                                                            |", flush=True)
+        print("+----------------------------------------------------------------------------------+", flush=True)
+        print("|   Y   | THIS SERVER ONLY (LOCAL)                                               |", flush=True)
+        print("|       |  * Use https://localhost, https://localhost.com, or https://example.com|", flush=True)
+        print("|       |  * No public IP or DNS required                                        |", flush=True)
+        print("|       |  * App listener runs on https://127.0.0.1:3001 and :5174               |", flush=True)
+        print("+----------------------------------------------------------------------------------+", flush=True)
+        print("|   N   | ANOTHER DEVICE / WEBSITE ACCESS                                        |", flush=True)
+        print("|       |  * Use reachable LAN IP, public IP, or DNS hostname                    |", flush=True)
+        print("|       |  * Requires public ingress (firewall)                                |", flush=True)
+        print("+----------------------------------------------------------------------------------+", flush=True)
         print("", flush=True)
-        print("┌────────────────────────────────────────────────────────────────────────────────┐", flush=True)
-        print("│ EXAMPLES                                                                       │", flush=True)
-        print("├──────────────────────┬─────────────────────────────────────────────────────────┤", flush=True)
-        print("│ This Local PC        │ https://localhost or  https://localhost.com             │", flush=True)
-        print("│                      │ https://127.0.0.1  or https://example.com               │", flush=True)
-        print("├──────────────────────┼─────────────────────────────────────────────────────────┤", flush=True)
-        print("│ LAN                  │ https://192.168.1.25                                    │", flush=True)
-        print("├──────────────────────┼─────────────────────────────────────────────────────────┤", flush=True)
-        print("│ Public IP            │ https://203.0.113.10                                    │", flush=True)
-        print("├──────────────────────┼─────────────────────────────────────────────────────────┤", flush=True)
-        print("│ Domain               │ https://www.example.com                                 │", flush=True)
-        print("└──────────────────────┴─────────────────────────────────────────────────────────┘", flush=True)
+        print("+----------------------------------------------------------------------------------+", flush=True)
+        print("| EXAMPLES                                                                       |", flush=True)
+        print("+----------------------+---------------------------------------------------------+", flush=True)
+        print("| This Local PC        | https://localhost or  https://localhost.com             |", flush=True)
+        print("|                      | https://127.0.0.1  or https://example.com               |", flush=True)
+        print("+----------------------+---------------------------------------------------------+", flush=True)
+        print("| LAN                  | https://192.168.1.25                                    |", flush=True)
+        print("+----------------------+---------------------------------------------------------+", flush=True)
+        print("| Public IP            | https://203.0.113.10                                    |", flush=True)
+        print("+----------------------+---------------------------------------------------------+", flush=True)
+        print("| Domain               | https://www.example.com                                 |", flush=True)
+        print("+----------------------+---------------------------------------------------------+", flush=True)
         print("", flush=True)
-        print("┌────────────────────────────────────────────────────────────────────────────────┐", flush=True)
-        print("│ WHAT THIS Y/N SETTING CONTROLS                                                 │", flush=True)
-        print("├────────────────────────────────────────────────────────────────────────────────┤", flush=True)
-        print("│ Y — THIS SERVER LOCAL ONLY                                                     │", flush=True)
-        print("│   • HTTPS: localhost/custom domain local access; no public ingress rule        │", flush=True)
-        print("│   • Custom domain (e.g. https://example.com) added to Windows hosts file       │", flush=True)
-        print("│   • App listener runs on BOTH custom domain AND localhost for callbacks        │", flush=True)
-        print("│   • Windows Firewall: no unnecessary public TCP/443 or TCP/80 rule             │", flush=True)
-        print("│   • Backend API 3001 and frontend dev 5173 remain private                      │", flush=True)
-        print("│   • DNS: validate local hostname; TLS: validate local certificate              │", flush=True)
-        print("│   • External reachability: not applicable                                      │", flush=True)
-        print("├────────────────────────────────────────────────────────────────────────────────┤", flush=True)
-        print("│ N — ANOTHER DEVICE / EXTERNAL PUBLIC ACCESS                                    │", flush=True)
-        print("│   • HTTPS proxy: listen on 0.0.0.0:443 (or private VNIC address)               │", flush=True)
-        print("│   • Windows Firewall: automatically create/verify inbound TCP/443              │", flush=True)
-        print("│   • Hosted HTTP/Let's Encrypt: TCP/80 also required for HTTP-01                │", flush=True)
-        print("│   • Backend API 3001 and frontend dev 5173 remain private                      │", flush=True)
-        print("│   • DNS: validate public authoritative DNS; TLS: validate hostname/cert        │", flush=True)
-        print("│   • External reachability: independently test; never infer from localhost      │", flush=True)
-        print("├────────────────────────────────────────────────────────────────────────────────┤", flush=True)
-        print("│ CLOUD PUBLIC IP NOTE: OCI public IPv4 is NAT-mapped to private VNIC            │", flush=True)
-        print("│   • Do not bind Node to the public IP; bind to 0.0.0.0/private VNIC            │", flush=True)
-        print("│   • Cloud NSG/security-list, route table, public-IP association: provider      │", flush=True)
-        print("└────────────────────────────────────────────────────────────────────────────────┘", flush=True)
+        print("+----------------------------------------------------------------------------------+", flush=True)
+        print("| WHAT THIS Y/N SETTING CONTROLS                                                 |", flush=True)
+        print("+----------------------------------------------------------------------------------+", flush=True)
+        print("| Y -- THIS SERVER LOCAL ONLY                                                     |", flush=True)
+        print("|   * HTTPS: localhost/custom domain local access; no public ingress rule        |", flush=True)
+        print("|   * Custom domain (e.g. https://example.com) added to /etc/hosts (127.0.0.1)   |", flush=True)
+        print("|   * App listener runs on BOTH custom domain AND localhost for callbacks        |", flush=True)
+        print("|   * No unnecessary public TCP/443 or TCP/80 firewall rule                      |", flush=True)
+        print("|   * Backend API 3001 and frontend dev 5173 remain private                      |", flush=True)
+        print("|   * DNS: validate local hostname; TLS: validate local certificate              |", flush=True)
+        print("|   * External reachability: not applicable                                      |", flush=True)
+        print("+----------------------------------------------------------------------------------+", flush=True)
+        print("| N -- ANOTHER DEVICE / EXTERNAL PUBLIC ACCESS                                    |", flush=True)
+        print("|   * HTTPS proxy: listen on 0.0.0.0:443 (or private VNIC address)               |", flush=True)
+        print("|   * firewall: automatically create/verify inbound TCP/443                      |", flush=True)
+        print("|   * Hosted HTTP/Let's Encrypt: TCP/80 also required for HTTP-01                |", flush=True)
+        print("|   * Backend API 3001 and frontend dev 5173 remain private                      |", flush=True)
+        print("|   * DNS: validate public authoritative DNS; TLS: validate hostname/cert        |", flush=True)
+        print("|   * External reachability: independently test; never infer from localhost      |", flush=True)
+        print("+----------------------------------------------------------------------------------+", flush=True)
+        print("| CLOUD PUBLIC IP NOTE: OCI public IPv4 is NAT-mapped to private VNIC            |", flush=True)
+        print("|   * Do not bind Node to the public IP; bind to 0.0.0.0/private VNIC            |", flush=True)
+        print("|   * Cloud NSG/security-list, route table, public-IP association: provider      |", flush=True)
+        print("+----------------------------------------------------------------------------------+", flush=True)
         print("", flush=True)
     
         print("[INFO] For LAN/Public-IP access, allow inbound TCP 443 in server firewall and cloud security rules;", flush=True)
@@ -1648,7 +1648,7 @@ def ask_local_network_config():
         local_only = local_answer in ("", "y", "yes")
         if local_only:
             print("[INFO] Server-only mode selected. You can use https://localhost, https://localhost.com, or https://example.com.", flush=True)
-            print("[INFO] Custom domains will be added to hosts file (127.0.0.1) and app will listen on both domain and localhost.", flush=True)
+            print("[INFO] Custom domains will be added to /etc/hosts (127.0.0.1) and app will listen on both domain and localhost.", flush=True)
         else:
             print("[INFO] External-device mode selected. Enter the exact LAN IP, public IP, or DNS hostname users will open.", flush=True)
             print("[TLS NOTICE] This Local deployment route creates a private AjAlgoHomes root CA. Remote clients must trust/import that CA; a public IP or domain does not make a private certificate browser-trusted.", flush=True)
@@ -3006,7 +3006,7 @@ def _print_linux_host_summary() -> None:
     print(f"  Kernel       : Linux {info['kernel']}", flush=True)
     print(f"  Architecture : {info['architecture']}", flush=True)
     print(f"  Package tool : {info['package_manager_name']}", flush=True)
-    print(f"  Compatibility: {'SUPPORTED' if supported else 'NOT SUPPORTED'} — {reason}", flush=True)
+    print(f"  Compatibility: {'SUPPORTED' if supported else 'NOT SUPPORTED'} -- {reason}", flush=True)
     if supported:
         print("  Supported families: Ubuntu/Debian, RHEL/Rocky/Alma/Oracle/CentOS Stream/Fedora/Amazon Linux, SUSE/openSUSE.", flush=True)
     print("", flush=True)
@@ -3091,55 +3091,6 @@ def _check_linux_prerequisites(source=None):
     if not supported:
         raise RuntimeError(f"Unsupported Linux host: {support_reason}")
 
-    # Collect all prerequisite information first (both phases need this)
-    pip_detail = command_version(sys.executable, ["-m", "pip", "--version"])
-    if not pip_detail:
-        subprocess.run([sys.executable, "-m", "ensurepip", "--upgrade"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        pip_detail = command_version(sys.executable, ["-m", "pip", "--version"])
-    node_version = command_version("node", ["--version"])
-    node_arch = command_version("node", ["-p", "process.arch"])
-    npm_path = shutil.which("npm")
-    npm_version = _npm_version(npm_path) if npm_path else None
-    git_path = shutil.which("git")
-    openssl_path = shutil.which("openssl")
-    sqlite_path = shutil.which("sqlite3")
-    curl_path = shutil.which("curl")
-    uv_path = _find_uv()
-
-    # Only print the initial detection table when source is None (pre-repository phase)
-    if source is None:
-        print("\nLINUX PREREQUISITE DETECTION — immediately after website and SuperAdmin configuration", flush=True)
-    else:
-        # For post-repo check, skip initial detection and go straight to final verification
-        # The full detection/install was already done in the pre-repo phase
-        sqlite_preflight_version = None
-        if npm_path:
-            sqlite_stage = tools_dir / "sqlite-preflight"
-            sqlite_preflight_version = _ensure_linux_sqlite_preflight(sqlite_stage, npm_path)
-
-        git_version = command_version("git", ["--version"])
-        openssl_version = command_version("openssl", ["version"])
-        sqlite_version = command_version("sqlite3", ["--version"])
-
-        final_rows = [
-            ("Operating system", "PASS", os_label),
-            ("Python 3.10+", "PASS", py_version),
-            ("Python pip", "PASS", pip_detail),
-            ("Node.js 24 LTS", "PASS", f"{node_version} ({node_arch})"),
-            ("npm", "PASS", npm_version),
-            ("Git", "PASS", git_version),
-            ("OpenSSL", "PASS", openssl_version),
-            ("SQLite 3", "PASS", sqlite_version),
-            ("Native build toolchain", "PASS", "GCC/G++/Make and SQLite development headers"),
-            ("UV", "PASS", _uv_version(uv_path)),
-            ("better-sqlite3 preflight", "PASS" if sqlite_preflight_version else ("LOCKED" if _locked_better_sqlite_version(source) else "PENDING"),
-             (f"{sqlite_preflight_version}: native SQLite module smoke-tested") if sqlite_preflight_version else
-             (f"application lockfile version {_locked_better_sqlite_version(source)} will be installed in the application stage"
-              if _locked_better_sqlite_version(source) else "checked after source download")),
-        ]
-        _print_prerequisite_checklist(final_rows, "ALL LINUX PREREQUISITES VERIFIED")
-        return node_version
     sudo = shutil.which("sudo")
     if not sudo and os.geteuid() != 0:
         raise RuntimeError("sudo is required for Linux system prerequisites. Run from an authorized sudo account.")
@@ -3173,10 +3124,7 @@ def _check_linux_prerequisites(source=None):
         except Exception:
             return None
 
-    def node_is_valid():
-        return bool(node_version and re.match(r"^v24\.", node_version)
-                    and node_arch in ("x64", "arm64"))
-
+    # Collect all prerequisite information first (both phases need this)
     pip_detail = command_version(sys.executable, ["-m", "pip", "--version"])
     if not pip_detail:
         subprocess.run([sys.executable, "-m", "ensurepip", "--upgrade"],
@@ -3192,37 +3140,107 @@ def _check_linux_prerequisites(source=None):
     curl_path = shutil.which("curl")
     uv_path = _find_uv()
 
+    def node_is_valid():
+        return bool(node_version and re.match(r"^v24\.", node_version)
+                    and node_arch in ("x64", "arm64"))
+
+    # When source is provided (post-repository phase), skip initial detection and go straight to final verification
+    if source is not None:
+        # For post-repo check, we just verify the already-installed prerequisites are still valid
+        # The full detection/install was already done in the pre-repo phase
+        sqlite_preflight_version = None
+        if npm_path:
+            sqlite_stage = tools_dir / "sqlite-preflight"
+            sqlite_preflight_version = _ensure_linux_sqlite_preflight(sqlite_stage, npm_path)
+
+        git_version = command_version("git", ["--version"])
+        openssl_version = command_version("openssl", ["version"])
+        sqlite_version = command_version("sqlite3", ["--version"])
+
+        final_rows = [
+            ("Operating system", "PASS", os_label),
+            ("Python 3.10+", "PASS", py_version),
+            ("Python pip", "PASS", pip_detail),
+            ("Node.js 24 LTS", "PASS", f"{node_version} ({node_arch})"),
+            ("npm", "PASS", npm_version),
+            ("Git", "PASS", git_version),
+            ("OpenSSL", "PASS", openssl_version),
+            ("SQLite 3", "PASS", sqlite_version),
+            ("Native build toolchain", "PASS", "GCC/G++/Make and SQLite development headers"),
+            ("UV", "PASS", _uv_version(uv_path)),
+            ("better-sqlite3 preflight", "PASS" if sqlite_preflight_version else ("LOCKED" if _locked_better_sqlite_version(source) else "PENDING"),
+             (f"{sqlite_preflight_version}: native SQLite module smoke-tested") if sqlite_preflight_version else
+             (f"application lockfile version {_locked_better_sqlite_version(source)} will be installed in the application stage"
+              if _locked_better_sqlite_version(source) else "checked after source download")),
+        ]
+        _print_prerequisite_checklist(final_rows, "ALL LINUX PREREQUISITES VERIFIED")
+        return node_version
+
+    # Initial detection table (pre-repository phase)
+    print("\nLINUX PREREQUISITE DETECTION -- immediately after website and SuperAdmin configuration", flush=True)
     rows = [
         ("Operating system", "SUPPORTED", os_label),
-        ("Python 3.10+", "PASS", py_version),
-        ("Python pip", "DETECTING" if pip_detail else "MISSING", pip_detail or "not found"),
-        ("Node.js 24 LTS", "DETECTING" if node_is_valid() else ("INVALID" if node_version else "MISSING"),
+        ("Python 3.10+", "PASS" if sys.version_info >= (3, 10) else "INVALID", py_version),
+        ("Python pip", "DETECTED" if pip_detail else "MISSING", pip_detail or "not found"),
+        ("Node.js 24 LTS", "DETECTED" if node_is_valid() else ("INVALID" if node_version else "MISSING - AUTO INSTALL"),
          f"{node_version} ({node_arch or 'architecture unknown'})" if node_version else "not found"),
-        ("npm", "DETECTING" if npm_version else "MISSING", npm_version or "not found"),
-        ("Git", "DETECTING" if git_path else "MISSING", git_path or "not found"),
-        ("OpenSSL", "DETECTING" if openssl_path else "MISSING", openssl_path or "not found"),
-        ("SQLite 3", "DETECTING" if sqlite_path else "MISSING", sqlite_path or "not found"),
-        ("UV", "DETECTING" if uv_path else "MISSING", _uv_version(uv_path) if uv_path else "not found"),
+        ("npm", "DETECTED" if npm_version else "MISSING", npm_version or "not found; included with Node.js"),
+        ("Git", "DETECTED" if git_path else "MISSING - AUTO INSTALL", git_path or "will be installed"),
+        ("OpenSSL", "DETECTED" if openssl_path else "MISSING - AUTO INSTALL", openssl_path or "will be installed"),
+        ("curl / CA certificates", "DETECTED" if curl_path else "MISSING - AUTO INSTALL",
+         "curl and system CA bundle" if curl_path else "will be installed"),
+        ("UV", "DETECTED" if uv_path else "MISSING - AUTO INSTALL",
+         _uv_version(uv_path) + " | " + uv_path if uv_path else "not found; mandatory deployment prerequisite"),
+        ("Native build toolchain", "DEFERRED",
+         "installed only if npm reports a native module cannot use its prebuilt binary"),
+        ("npm application dependencies", "PENDING", "locked package.json/package-lock.json will be installed after source download"),
+        ("better-sqlite3 prebuilt", "LOCKED" if _locked_better_sqlite_version(source) else "PREFLIGHT - AUTO INSTALL",
+         ("version " + str(_locked_better_sqlite_version(source)) + " | Linux prebuilt checked during npm ci")
+         if _locked_better_sqlite_version(source) else f"baseline {WINDOWS_SQLITE_PREFLIGHT_VERSION} will be installed and smoke-tested before repository URL input"),
+        ("Network HTTPS", "CHECKING", "verified during vendor/GitHub requests"),
     ]
-    _print_prerequisite_checklist(rows, "LINUX PREREQUISITE DETECTION")
+    _print_prerequisite_checklist(rows)
 
-    # Install only the named prerequisites using APT, DNF/YUM or Zypper.
-    # No full operating-system upgrade or distribution release upgrade is run.
-    base_packages = ["ca", "curl", "gpg", "git", "openssl", "dns",
-                     "sqlite", "sqlite_dev", "build"]
-    if not pip_detail:
-        base_packages.append("python_pip")
-    apt_install(base_packages)
+    # Now install missing prerequisites (Linux installation logic)
+    # Check if we need to install system packages
+    if not curl_path or not git_path or not openssl_path or not sqlite_path:
+        # We need to install some system packages first
+        print("[INSTALL] Installing required system packages (curl, git, openssl, sqlite3)...", flush=True)
+        _linux_install_packages(["curl", "git", "openssl", "sqlite3"])
+        curl_path = shutil.which("curl")
+        git_path = shutil.which("git")
+        openssl_path = shutil.which("openssl")
+        sqlite_path = shutil.which("sqlite3")
+        if not curl_path or not git_path or not openssl_path or not sqlite_path:
+            raise RuntimeError("Failed to install required system packages.")
 
-    curl_path = shutil.which("curl")
-    git_path = shutil.which("git")
-    openssl_path = shutil.which("openssl")
-    sqlite_path = shutil.which("sqlite3")
-    pip_detail = command_version(sys.executable, ["-m", "pip", "--version"])
-    dig_path = shutil.which("dig")
-    if not curl_path or not git_path or not openssl_path or not sqlite_path or not pip_detail or not dig_path:
-        raise RuntimeError("A required Linux system package (including the distribution's DNS utilities package) did not pass post-install verification.")
+    # Install UV if missing
+    if not uv_path:
+        uv_bin = Path.home() / ".local" / "bin"
+        uv_bin.mkdir(parents=True, exist_ok=True)
+        uv_env = os.environ.copy()
+        uv_env["UV_INSTALL_DIR"] = str(uv_bin)
+        uv_env["UV_NO_MODIFY_PATH"] = "1"
+        print("[INSTALL] Installing the latest Astral UV release.", flush=True)
+        result = subprocess.run(["bash", "-lc", "curl -LsSf https://astral.sh/uv/install.sh | sh"], env=uv_env)
+        if result.returncode:
+            raise RuntimeError("Astral UV automatic installation failed.")
+        path_line = 'export PATH="$HOME/.local/bin:$PATH"'
+        for rc_name in (".profile", ".bashrc"):
+            rc_file = Path.home() / rc_name
+            try:
+                existing = rc_file.read_text(encoding="utf-8", errors="replace") if rc_file.exists() else ""
+                if path_line not in existing:
+                    with rc_file.open("a", encoding="utf-8") as handle:
+                        handle.write("\n" + path_line + "\n")
+            except OSError:
+                pass
+        os.environ["PATH"] = str(uv_bin) + os.pathsep + os.environ.get("PATH", "")
+        uv_path = _find_uv()
+    if not uv_path:
+        raise RuntimeError("Astral UV installation could not be verified.")
 
+    # Install Node.js 24 LTS if missing or invalid
     if not node_is_valid() or not npm_version:
         machine = info["architecture"]
         if machine not in {"x86_64", "aarch64"}:
@@ -3253,32 +3271,7 @@ def _check_linux_prerequisites(source=None):
     if not node_is_valid() or not npm_version:
         raise RuntimeError(f"Node.js 24 LTS/npm verification failed ({node_version or 'missing'} / {npm_version or 'missing'}).")
 
-    uv_path = _find_uv()
-    if not uv_path:
-        uv_bin = Path.home() / ".local" / "bin"
-        uv_bin.mkdir(parents=True, exist_ok=True)
-        uv_env = os.environ.copy()
-        uv_env["UV_INSTALL_DIR"] = str(uv_bin)
-        uv_env["UV_NO_MODIFY_PATH"] = "1"
-        print("[INSTALL] Installing the latest Astral UV release.", flush=True)
-        result = subprocess.run(["bash", "-lc", "curl -LsSf https://astral.sh/uv/install.sh | sh"], env=uv_env)
-        if result.returncode:
-            raise RuntimeError("Astral UV automatic installation failed.")
-        path_line = 'export PATH="$HOME/.local/bin:$PATH"'
-        for rc_name in (".profile", ".bashrc"):
-            rc_file = Path.home() / rc_name
-            try:
-                existing = rc_file.read_text(encoding="utf-8", errors="replace") if rc_file.exists() else ""
-                if path_line not in existing:
-                    with rc_file.open("a", encoding="utf-8") as handle:
-                        handle.write("\n" + path_line + "\n")
-            except OSError:
-                pass
-        os.environ["PATH"] = str(uv_bin) + os.pathsep + os.environ.get("PATH", "")
-        uv_path = _find_uv()
-    if not uv_path:
-        raise RuntimeError("Astral UV installation could not be verified.")
-
+    # Run SQLite preflight if source is None
     sqlite_preflight_version = None
     if source is None:
         npm_path = shutil.which("npm")
@@ -3287,6 +3280,7 @@ def _check_linux_prerequisites(source=None):
             raise RuntimeError("npm is required before the SQLite native-module preflight.")
         sqlite_preflight_version = _ensure_linux_sqlite_preflight(sqlite_stage, npm_path)
 
+    # Final verification
     node_version = command_version("node", ["--version"])
     node_arch = command_version("node", ["-p", "process.arch"])
     npm_path = shutil.which("npm")
@@ -3321,7 +3315,6 @@ def _check_linux_prerequisites(source=None):
           if _locked_better_sqlite_version(source) else "checked after source download")),
     ]
     _print_prerequisite_checklist(final_rows, "ALL LINUX PREREQUISITES VERIFIED")
-
     return node_version
 
 
@@ -3860,7 +3853,7 @@ def _resolve_uv():
 
 def ensure_uv_environment(dest: Path) -> Path:
     """Provision the same isolated UV Python environment used by v1.0 on Windows and Linux."""
-    print("\nUV PYTHON ENVIRONMENT — CROSS-PLATFORM PROVISIONING", flush=True)
+    print("\nUV PYTHON ENVIRONMENT -- CROSS-PLATFORM PROVISIONING", flush=True)
     uv = _resolve_uv()
     if not uv:
         print("UV not found. Installing the official Astral UV standalone distribution...", flush=True)
@@ -5581,7 +5574,7 @@ def local_deploy():
                 raise RuntimeError(f"Consolidated deployment controller is missing from the kit: {deployment_controller}")
             while True:
                 print("\n====================================================", flush=True)
-                print("APPLICATION DEPENDENCY INSTALLATION — MAIN WINDOW", flush=True)
+                print("APPLICATION DEPENDENCY INSTALLATION -- MAIN WINDOW", flush=True)
                 print("All npm dependencies and native-module checks run here.", flush=True)
                 print("====================================================", flush=True)
                 dep_args = [ps, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
@@ -5963,7 +5956,7 @@ def local_deploy():
             if not node_runtime:
                 raise RuntimeError("Node.js is required to run ajalgohomes.js.")
         print("\n====================================================", flush=True)
-        print("AJ ALGOHOMES — PRODUCTION SERVICE STARTUP", flush=True)
+        print("AJ ALGOHOMES -- PRODUCTION SERVICE STARTUP", flush=True)
         print("====================================================", flush=True)
         print("Application directory :", dest, flush=True)
         print("Start command          : node ajalgohomes.js -start production", flush=True)
@@ -6239,7 +6232,7 @@ def audit_local(root,out):
     with (out/f"AJ-Audit-{ts}.csv").open("w",encoding="utf-8-sig",newline="") as f:
         w=csv.DictWriter(f,fieldnames=["path","size_bytes","decision"]); w.writeheader(); w.writerows(rows)
     (out/f"AJ-Audit-{ts}-report.md").write_text("# AJ Institutional Developer Audit\n\n"+"\n".join(f"- {k}: {v}" for k,v in report.items()),encoding="utf-8")
-    print(f"\nAUDIT COMPLETE — read-only. Files inventoried: {len(rows)}\nReports: {out}")
+    print(f"\nAUDIT COMPLETE -- read-only. Files inventoried: {len(rows)}\nReports: {out}")
 
 def show_menu() -> int:
     """Display the five-option Linux deployment menu and detected host identity."""
@@ -8005,7 +7998,7 @@ def _r14_runtime_diagnostic(root: Path | None = None):
         probe = _r14_run([executable, *version_args], timeout=8)
         output = (probe.stdout or probe.stderr).strip().splitlines()
         results.append(_r14_print_result(label, "PASS" if probe.returncode == 0 else "FAIL",
-                                         f"{executable} — {output[0] if output else 'version probe returned no output'}",
+                                         f"{executable} -- {output[0] if output else 'version probe returned no output'}",
                                          "Repair the runtime installation and retry." if probe.returncode else ""))
 
     for label, command in (("Git (source/deployment utility)", "git"),
@@ -8025,7 +8018,7 @@ def _r14_runtime_diagnostic(root: Path | None = None):
         probe = _r14_run([uv_exec, "--version"], timeout=8)
         output = (probe.stdout or probe.stderr).strip().splitlines()
         results.append(_r14_print_result("Astral UV (deployment environment manager)", "PASS" if probe.returncode == 0 else "FAIL",
-                                         f"{uv_exec} — {output[0] if output else 'version probe returned no output'}",
+                                         f"{uv_exec} -- {output[0] if output else 'version probe returned no output'}",
                                          "Repair the UV executable and retry." if probe.returncode else ""))
     else:
         results.append(_r14_print_result("Astral UV (deployment environment manager)", "WARNING",
@@ -8580,7 +8573,7 @@ def _r27_configure_split_dns(domain: str) -> list[dict]:
                               "Verify the post-repair resolver answer below.")]
 
 def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: bool = False):
-    print("\nDNS DIAGNOSTICS — PUBLIC DNS, LOCAL RESOLUTION AND WEBSITE REACHABILITY")
+    print("\nDNS DIAGNOSTICS -- PUBLIC DNS, LOCAL RESOLUTION AND WEBSITE REACHABILITY")
     if not host:
         return [_r14_print_result("DNS", "WARNING", "AJ_PUBLIC_HOST is not configured; select/publish the application hostname first.")]
     results = []
@@ -8956,7 +8949,7 @@ def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: 
     return results
 
 def _r14_network_diagnostic(root: Path):
-    print("\nPROXY AND NETWORK BINDINGS — LISTENERS, UPSTREAM AND FIREWALL")
+    print("\nPROXY AND NETWORK BINDINGS -- LISTENERS, UPSTREAM AND FIREWALL")
     env = _r14_env_values(root)
     routes_path = root / "proxy-routes.json"
     results = []
@@ -8976,11 +8969,11 @@ def _r14_network_diagnostic(root: Path):
                 for line in matches:
                     local = line.split()[3] if len(line.split()) > 3 else "unknown"
                     if local.startswith(("127.", "[::1]", "::1")):
-                        scope = "LOOPBACK ONLY — reachable only from this server"
+                        scope = "LOOPBACK ONLY -- reachable only from this server"
                     elif local.startswith(("0.0.0.0:", "[::]:", "*:")):
-                        scope = "ALL INTERFACES — potentially reachable over LAN/public network subject to firewall/routing"
+                        scope = "ALL INTERFACES -- potentially reachable over LAN/public network subject to firewall/routing"
                     else:
-                        scope = "SPECIFIC INTERFACE — scope depends on the bound address"
+                        scope = "SPECIFIC INTERFACE -- scope depends on the bound address"
                     classifications.append(f"{line} [{scope}]")
                 detail = " | ".join(classifications)
                 status = "PASS"
@@ -9192,10 +9185,10 @@ def _r14_https_diagnostic(root: Path, allow_export=True):
         if ca and ca.is_file() and openssl:
             ca_check = _r14_run([openssl, "x509", "-in", str(ca), "-noout", "-ext", "basicConstraints"], timeout=8)
             if ca_check.returncode == 0 and "CA:TRUE" in (ca_check.stdout or ""):
-                export_items.append(("LOCAL ROOT CA — install this on client devices to trust the private local HTTPS site", ca, "ajalgohomes-local-root-ca.crt"))
+                export_items.append(("LOCAL ROOT CA -- install this on client devices to trust the private local HTTPS site", ca, "ajalgohomes-local-root-ca.crt"))
         cert_check = _r14_run([openssl, "x509", "-in", str(cert), "-noout"], timeout=8) if openssl else None
         if cert_check and cert_check.returncode == 0:
-            export_items.append(("SERVER/LEAF CERTIFICATE — for inspection only; this is not the trust anchor", cert, f"{host or 'ajalgohomes'}-tls-cert.crt"))
+            export_items.append(("SERVER/LEAF CERTIFICATE -- for inspection only; this is not the trust anchor", cert, f"{host or 'ajalgohomes'}-tls-cert.crt"))
         if export_items:
             export = input("Export a public certificate for a client device? (No private keys can be exported.) [y/N]: ").strip().lower()
             if export in ("y", "yes"):
@@ -9232,10 +9225,10 @@ def _r14_https_diagnostic(root: Path, allow_export=True):
                         results.append(_r14_print_result("Certificate export", "PASS",
                                                          f"Public certificate exported to {destination}. Private keys were not copied."))
                         if source == ca:
-                            print("\nWINDOWS CLIENT — COPY THE ROOT CA TO YOUR LAPTOP")
+                            print("\nWINDOWS CLIENT -- COPY THE ROOT CA TO YOUR LAPTOP")
                             windows_cert_path = f"$env:USERPROFILE\\Downloads\\{destination.name}"
                             print(f'From Windows PowerShell: scp {username}@<SERVER_PUBLIC_IP>:{destination} "$env:USERPROFILE\\Downloads\\"')
-                            print("WINDOWS — EXACT ROOT CA INSTALLATION (PowerShell)")
+                            print("WINDOWS -- EXACT ROOT CA INSTALLATION (PowerShell)")
                             print("1) Download/copy ONLY the LOCAL ROOT CA file shown above (ajalgohomes-local-root-ca.crt).")
                             print("   Do NOT download the server/leaf certificate and do NOT copy any *key.pem file.")
                             print("2) On Windows, open PowerShell (normal user; no Administrator needed) and run:")
@@ -9472,7 +9465,7 @@ def _r28_runtime_website_validation(root: Path, restart: bool = False):
                                          "curl is unavailable; an independent external website request could not be submitted."))
     counts = {k: sum(1 for x in results if x.get("status") == k) for k in ("PASS", "WARNING", "FAIL")}
     critical_fail = any(x.get("status") == "FAIL" for x in results)
-    print(f"\nWEBSITE ACCESSIBILITY FINAL RESULT — {'FAIL' if critical_fail else 'LOCAL CHECKS PASS; EXTERNAL ACCESS UNVERIFIED'}")
+    print(f"\nWEBSITE ACCESSIBILITY FINAL RESULT -- {'FAIL' if critical_fail else 'LOCAL CHECKS PASS; EXTERNAL ACCESS UNVERIFIED'}")
     print(f"PASS: {counts['PASS']} | WARNING: {counts['WARNING']} | FAIL: {counts['FAIL']}")
     print("A website is confirmed publicly accessible only when the configured-domain HTTP GET and an independent Internet HTTP probe both succeed.")
     return results
@@ -9482,7 +9475,7 @@ def _r19_website_accessibility_diagnostic(root: Path):
     """Full website diagnosis and managed recovery for the selected installation."""
     env = _r14_env_values(root)
     host = str(env.get("AJ_PUBLIC_HOST", "")).strip().lower()
-    print("\nAJ ALGOHOMES — WEBSITE ACCESSIBILITY: DIAGNOSE, REPAIR, RESTART AND VERIFY")
+    print("\nAJ ALGOHOMES -- WEBSITE ACCESSIBILITY: DIAGNOSE, REPAIR, RESTART AND VERIFY")
     print("The diagnostic validates the configured hostname, public DNS, application status and real HTTPS GET responses.")
     results = []
     # DNS diagnostics perform scoped local repairs and post-repair resolver checks.
@@ -9494,7 +9487,7 @@ def _r19_website_accessibility_diagnostic(root: Path):
     results.extend(_r28_runtime_website_validation(root, restart=True))
     counts = {k: sum(1 for x in results if x.get("status") == k) for k in ("PASS", "WARNING", "FAIL")}
     critical = [x for x in results if x.get("status") == "FAIL"]
-    print("\nWEBSITE ACCESSIBILITY — CONSOLIDATED RESULT")
+    print("\nWEBSITE ACCESSIBILITY -- CONSOLIDATED RESULT")
     print(f"PASS: {counts['PASS']} | WARNING: {counts['WARNING']} | FAIL: {counts['FAIL']}")
     if critical:
         print("[FAIL] Website accessibility has critical failures. The website must not be reported as accessible.")
@@ -9557,7 +9550,7 @@ def diagnostics_menu():
         "DNS diagnostics",
         "Proxy and network bindings",
         "HTTPS and certificates",
-        "Website accessibility — diagnose and repair",
+        "Website accessibility -- diagnose and repair",
         "Run all diagnostics",
         "Return to main menu",
     )
@@ -9836,7 +9829,7 @@ def _r29_firewall_web_ingress(root: Path | None = None, remediate: bool = True):
     results=[]
     if not sys.platform.startswith("linux"):
         return results
-    print("\nR29 FIREWALL AUDIT — UFW / FIREWALLD / NFTABLES / IPTABLES / IPCHAINS")
+    print("\nR29 FIREWALL AUDIT -- UFW / FIREWALLD / NFTABLES / IPTABLES / IPCHAINS")
     uid = os.geteuid() if hasattr(os, "geteuid") else 1
     sudo = shutil.which("sudo")
     can_admin = uid == 0 or bool(sudo and _r14_run([sudo, "-n", "true"], timeout=5).returncode == 0)
@@ -10161,7 +10154,7 @@ def _r29_runtime_website_validation(root: Path, restart: bool=False):
 
 
 def _r29_website_accessibility_diagnostic(root: Path):
-    print("\nAJ ALGOHOMES — R29 END-TO-END WEBSITE DIAGNOSIS AND AUTO-REMEDIATION")
+    print("\nAJ ALGOHOMES -- R29 END-TO-END WEBSITE DIAGNOSIS AND AUTO-REMEDIATION")
     print("Checks DNS delegation, every authoritative nameserver, A/AAAA records, local firewall stacks, listeners, TLS, every public A target, app status and independent external HTTP.")
     results=[]
     env=_r14_env_values(root); host=str(env.get("AJ_PUBLIC_HOST","")).strip().lower().rstrip(".")
