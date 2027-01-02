@@ -2477,34 +2477,29 @@ def _download_linux_prerequisites_offline(tools_dir: Path, info: dict) -> Path:
             uv_path.unlink(missing_ok=True)
             uv_sha_path.unlink(missing_ok=True)
 
-    # 2) Node.js 24 LTS
-    if info["family"] in ("debian", "rhel"):
-        # NodeSource handles via apt/yum, no offline download needed
-        pass
-    else:
-        # SUSE/other: download official tarball
-        node_arch = {"x86_64": "x64", "aarch64": "arm64"}.get(norm_arch)
-        if node_arch:
-            index_url = "https://nodejs.org/dist/index.json"
-            try:
-                with urllib.request.urlopen(index_url, timeout=30) as response:
-                    releases = json.loads(response.read().decode("utf-8"))
-                versions = [str(item.get("version", "")) for item in releases
-                            if re.fullmatch(r"v24\.\d+\.\d+", str(item.get("version", "")))
-                            and f"linux-{node_arch}" in (item.get("files") or [])]
-                if versions:
-                    def version_key(v):
-                        return tuple(int(p) for p in v.lstrip("v").split("."))
-                    latest = max(versions, key=version_key)
-                    node_name = f"node-{latest}-linux-{node_arch}.tar.xz"
-                    node_url = f"https://nodejs.org/dist/{latest}/{node_name}"
-                    node_path = offline_dir / node_name
-                    if not node_path.is_file():
-                        print(f"[OFFLINE] Downloading Node.js: {node_name}", flush=True)
-                        with urllib.request.urlopen(node_url, timeout=120) as resp, node_path.open("wb") as out:
-                            shutil.copyfileobj(resp, out)
-            except Exception as exc:
-                print(f"[OFFLINE] Node.js download failed: {exc}", flush=True)
+    # 2) Node.js 24 LTS - Download official tarball for ALL Linux families (avoid NodeSource)
+    node_arch = {"x86_64": "x64", "aarch64": "arm64"}.get(norm_arch)
+    if node_arch:
+        index_url = "https://nodejs.org/dist/index.json"
+        try:
+            with urllib.request.urlopen(index_url, timeout=30) as response:
+                releases = json.loads(response.read().decode("utf-8"))
+            versions = [str(item.get("version", "")) for item in releases
+                        if re.fullmatch(r"v24\.\d+\.\d+", str(item.get("version", "")))
+                        and f"linux-{node_arch}" in (item.get("files") or [])]
+            if versions:
+                def version_key(v):
+                    return tuple(int(p) for p in v.lstrip("v").split("."))
+                latest = max(versions, key=version_key)
+                node_name = f"node-{latest}-linux-{node_arch}.tar.xz"
+                node_url = f"https://nodejs.org/dist/{latest}/{node_name}"
+                node_path = offline_dir / node_name
+                if not node_path.is_file():
+                    print(f"[OFFLINE] Downloading Node.js: {node_name}", flush=True)
+                    with urllib.request.urlopen(node_url, timeout=120) as resp, node_path.open("wb") as out:
+                        shutil.copyfileobj(resp, out)
+        except Exception as exc:
+            print(f"[OFFLINE] Node.js download failed: {exc}", flush=True)
 
     # 3) better-sqlite3 npm package (use preflight version for offline cache)
     locked_version = LINUX_SQLITE_PREFLIGHT_VERSION
