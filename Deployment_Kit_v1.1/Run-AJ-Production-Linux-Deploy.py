@@ -2317,6 +2317,8 @@ def _linux_install_official_node24(tools_dir: Path, architecture: str) -> None:
     if not node_arch:
         raise RuntimeError(f"Official Node.js 24 binaries are unavailable for architecture {architecture}.")
 
+    GITHUB_RAW_BASE = "https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1"
+
     # Try to fetch latest version with retries
     index_url = "https://nodejs.org/dist/index.json"
     releases = None
@@ -2340,17 +2342,25 @@ def _linux_install_official_node24(tools_dir: Path, architecture: str) -> None:
     latest = max(versions, key=version_key)
     archive_name = f"node-{latest}-linux-{node_arch}.tar.xz"
     archive_url = f"https://nodejs.org/dist/{latest}/{archive_name}"
+    # GitHub mirror has fixed version
+    archive_github_name = "node-v24.1.0-linux-x64.tar.xz" if node_arch == "x64" else "node-v24.1.0-linux-arm64.tar.xz"
+    archive_github_url = f"{GITHUB_RAW_BASE}/{archive_github_name}"
     stage = Path(tools_dir) / "node24-stage"
     stage.mkdir(parents=True, exist_ok=True)
     archive_path = stage / archive_name
     print(f"[INSTALL] Downloading official Node.js {latest} ({architecture}) from nodejs.org.", flush=True)
 
-    # Use curl with retries for more robust download
+    # Use curl with retries for more robust download, fallback to GitHub
     curl = ["curl", "-4", "-fL", "--connect-timeout", "15", "--max-time", "180", "--retry", "3", "--retry-delay", "2", "--progress-bar", "-o", str(archive_path), archive_url]
     try:
         subprocess.run(curl, check=True)
     except subprocess.CalledProcessError as exc:
-        raise RuntimeError(f"Failed to download Node.js {latest} from nodejs.org: {exc}")
+        print(f"[WARNING] Primary download failed, trying GitHub mirror...", flush=True)
+        curl_github = ["curl", "-4", "-fL", "--connect-timeout", "15", "--max-time", "180", "--retry", "3", "--retry-delay", "2", "--progress-bar", "-o", str(archive_path), archive_github_url]
+        try:
+            subprocess.run(curl_github, check=True)
+        except subprocess.CalledProcessError as exc2:
+            raise RuntimeError(f"Failed to download Node.js from both nodejs.org and GitHub mirror: {exc2}")
 
     extracted = stage / f"node-{latest}"
     extracted.mkdir(parents=True, exist_ok=True)
@@ -2478,21 +2488,40 @@ def _download_linux_prerequisites_offline(tools_dir: Path, info: dict) -> Path:
     arch_map = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}
     norm_arch = arch_map.get(arch, "x86_64")
 
+    # GitHub repo raw URL base for fallback mirrors
+    GITHUB_RAW_BASE = "https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1"
+
+    def _download_with_fallback(curl_base: list, primary_url: str, fallback_url: str, output_path: Path, description: str) -> bool:
+        """Download with primary URL, fallback to GitHub mirror on failure."""
+        try:
+            print(f"[OFFLINE] Downloading {description} (primary)...", flush=True)
+            subprocess.run(curl_base + ["--progress-bar", "-o", str(output_path), primary_url], check=True)
+            return True
+        except subprocess.CalledProcessError as exc:
+            print(f"[OFFLINE] Primary download failed, trying GitHub mirror...", flush=True)
+            try:
+                subprocess.run(curl_base + ["--progress-bar", "-o", str(output_path), fallback_url], check=True)
+                return True
+            except subprocess.CalledProcessError as exc2:
+                print(f"[OFFLINE] {description} download failed (both sources): {exc2}", flush=True)
+                output_path.unlink(missing_ok=True)
+                return False
+
+    curl_base = ["curl", "-4", "-fL", "--connect-timeout", "15", "--max-time", "180", "--retry", "3", "--retry-delay", "2"]
+
     # 1) UV binary + SHA256
     uv_name = f"uv-{norm_arch}-unknown-linux-gnu.tar.gz"
     uv_url = f"https://github.com/astral-sh/uv/releases/latest/download/{uv_name}"
+    uv_github_url = f"{GITHUB_RAW_BASE}/{uv_name}"
     uv_path = offline_dir / uv_name
     uv_sha_path = offline_dir / (uv_name + ".sha256")
     if not (uv_path.is_file() and uv_sha_path.is_file()):
-        print(f"[OFFLINE] Downloading UV: {uv_name}", flush=True)
-        curl = ["curl", "-4", "-fL", "--connect-timeout", "15", "--max-time", "180", "--retry", "2"]
-        try:
-            subprocess.run(curl + ["--progress-bar", "-o", str(uv_path), uv_url], check=True)
-            subprocess.run(curl + ["-sS", "-o", str(uv_sha_path), uv_url + ".sha256"], check=True)
-        except subprocess.CalledProcessError as exc:
-            print(f"[OFFLINE] UV download failed: {exc}", flush=True)
-            uv_path.unlink(missing_ok=True)
-            uv_sha_path.unlink(missing_ok=True)
+        _download_with_fallback(curl_base, uv_url, uv_github_url, uv_path, f"UV: {uv_name}")
+        if uv_path.is_file():
+            # Download SHA256
+            uv_sha_primary = uv_url + ".sha256"
+            uv_sha_github = f"{GITHUB_RAW_BASE}/{uv_name}.sha256"
+            _download_with_fallback(curl_base, uv_sha_primary, uv_sha_github, uv_sha_path, f"UV SHA256: {uv_name}")
 
     # 2) Node.js 24 LTS - Download official tarball for ALL Linux families (avoid NodeSource)
     node_arch = {"x86_64": "x64", "aarch64": "arm64"}.get(norm_arch)
@@ -2519,29 +2548,22 @@ def _download_linux_prerequisites_offline(tools_dir: Path, info: dict) -> Path:
                 latest = max(versions, key=version_key)
                 node_name = f"node-{latest}-linux-{node_arch}.tar.xz"
                 node_url = f"https://nodejs.org/dist/{latest}/{node_name}"
+                # GitHub mirror has fixed version
+                node_github_name = "node-v24.1.0-linux-x64.tar.xz" if node_arch == "x64" else "node-v24.1.0-linux-arm64.tar.xz"
+                node_github_url = f"{GITHUB_RAW_BASE}/{node_github_name}"
                 node_path = offline_dir / node_name
                 if not node_path.is_file():
-                    print(f"[OFFLINE] Downloading Node.js: {node_name}", flush=True)
-                    curl = ["curl", "-4", "-fL", "--connect-timeout", "15", "--max-time", "180", "--retry", "3", "--retry-delay", "2", "--progress-bar", "-o", str(node_path), node_url]
-                    try:
-                        subprocess.run(curl, check=True)
-                    except subprocess.CalledProcessError as exc:
-                        print(f"[OFFLINE] Node.js download failed: {exc}", flush=True)
-                        node_path.unlink(missing_ok=True)
+                    _download_with_fallback(curl_base, node_url, node_github_url, node_path, f"Node.js: {node_name}")
 
     # 3) better-sqlite3 npm package (use preflight version for offline cache)
     locked_version = LINUX_SQLITE_PREFLIGHT_VERSION
     sqlite_name = f"better-sqlite3-{locked_version}.tgz"
     sqlite_url = f"https://registry.npmjs.org/better-sqlite3/-/better-sqlite3-{locked_version}.tgz"
+    sqlite_github_name = f"better-sqlite3-{locked_version}.tgz"
+    sqlite_github_url = f"{GITHUB_RAW_BASE}/{sqlite_github_name}"
     sqlite_path = offline_dir / sqlite_name
     if not sqlite_path.is_file():
-        print(f"[OFFLINE] Downloading better-sqlite3: {sqlite_name}", flush=True)
-        try:
-            with urllib.request.urlopen(sqlite_url, timeout=120) as resp, sqlite_path.open("wb") as out:
-                shutil.copyfileobj(resp, out)
-        except Exception as exc:
-            print(f"[OFFLINE] better-sqlite3 download failed: {exc}", flush=True)
-            sqlite_path.unlink(missing_ok=True)
+        _download_with_fallback(curl_base, sqlite_url, sqlite_github_url, sqlite_path, f"better-sqlite3: {sqlite_name}")
 
     return offline_dir
 
