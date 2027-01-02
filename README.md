@@ -4,17 +4,26 @@ Professional algorithmic trading platform with institutional-grade features.
 
 ## Quick Install
 
-### Windows (PowerShell)
+<p align="center">
+  <a href="https://ajayrayaprolu.github.io/aj-institutional-trading-platform/?os=windows"><img src="docs/install/windows.svg" alt="Windows" height="44"></a>
+  <a href="https://ajayrayaprolu.github.io/aj-institutional-trading-platform/?os=macos"><img src="docs/install/macos.svg" alt="macOS" height="44"></a>
+  <a href="https://ajayrayaprolu.github.io/aj-institutional-trading-platform/?os=ubuntu"><img src="docs/install/ubuntu.svg" alt="Ubuntu" height="44"></a>
+  <a href="https://ajayrayaprolu.github.io/aj-institutional-trading-platform/?os=server"><img src="docs/install/server.svg" alt="Server" height="44"></a>
+</p>
+
+**Windows (PowerShell)**
+
 ```powershell
 irm https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Invoke-Deployment.ps1 | iex
 ```
-Installs AJ Institutional and starts it on your computer. Run the same command again to update.
 
-### Linux / macOS / Ubuntu / Server
+**macOS / Ubuntu / Server**
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py | python3 -
+curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py -o aj-deploy.py && python3 aj-deploy.py
 ```
-Installs AJ Institutional and starts it on your computer. Run the same command again to update.
+
+Run the same command again to update. For Server, choose option 3 in the menu.
 
 ---
 

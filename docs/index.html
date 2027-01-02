@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install AJ Institutional</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:"Segoe UI",sans-serif;color:#171717;background:#fcfcfc linear-gradient(#eee 1px,transparent 1px),linear-gradient(90deg,#eee 1px,transparent 1px);background-size:44px 44px}
+main{width:min(880px,92vw);text-align:center}
+.tabs{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:24px 0 20px}
+button{font:600 16px "Segoe UI",sans-serif;cursor:pointer;border-radius:999px;padding:10px 26px;border:1px solid #ddd;background:#fff;color:#666}
+.tabs button[aria-selected=true]{background:#171717;border-color:#171717;color:#fff}
+.box{display:flex;align-items:center;gap:14px;background:#0b0b0b;color:#fff;border-radius:18px;padding:16px 16px 16px 24px;text-align:left}
+.box span{color:#888;font-family:Consolas,monospace}
+code{flex:1;overflow-x:auto;white-space:nowrap;font:15px Consolas,monospace;padding:6px 0}
+#copy{background:#1c1c1c;border-color:#333;color:#fff;border-radius:14px}
+p{color:#666}
+</style>
+</head>
+<body>
+<main>
+<h1>AJ Institutional Trading Platform</h1>
+<div class="tabs" role="tablist">
+<button role="tab" data-os="windows">Windows</button>
+<button role="tab" data-os="macos">macOS</button>
+<button role="tab" data-os="ubuntu">Ubuntu</button>
+<button role="tab" data-os="server">Server</button>
+</div>
+<div class="box"><span id="prompt"></span><code id="cmd"></code><button id="copy">Copy</button></div>
+<p id="note"></p>
+<p><a href="https://github.com/ajayrayaprolu/aj-institutional-trading-platform">View on GitHub</a></p>
+</main>
+<script>
+const win='irm https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Invoke-Deployment.ps1 | iex';
+const nix='curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py -o aj-deploy.py && python3 aj-deploy.py';
+const data={
+windows:['PS>',win,'Run in PowerShell as Administrator.'],
+macos:['$',nix,'Run in Terminal.'],
+ubuntu:['$',nix,'Run in a terminal.'],
+server:['$',nix,'Run on your Linux server, then choose option 3 (Hosted Server).']};
+const tabs=document.querySelectorAll('[data-os]');
+const el=id=>document.getElementById(id);
+function show(os){
+if(!Object.hasOwn(data,os))os='windows';
+tabs.forEach(t=>t.setAttribute('aria-selected',t.dataset.os===os));
+[el('prompt').textContent,el('cmd').textContent,el('note').textContent]=data[os];
+el('copy').textContent='Copy';}
+tabs.forEach(t=>t.onclick=()=>show(t.dataset.os));
+el('copy').onclick=()=>navigator.clipboard.writeText(el('cmd').textContent).then(()=>el('copy').textContent='Copied',()=>el('copy').textContent='Select and copy');
+show(new URLSearchParams(location.search).get('os'));
+</script>
+</body>
+</html>
