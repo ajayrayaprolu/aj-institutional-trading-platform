@@ -2316,9 +2316,20 @@ def _linux_install_official_node24(tools_dir: Path, architecture: str) -> None:
     node_arch = {"x86_64": "x64", "aarch64": "arm64"}.get(architecture)
     if not node_arch:
         raise RuntimeError(f"Official Node.js 24 binaries are unavailable for architecture {architecture}.")
+
+    # Try to fetch latest version with retries
     index_url = "https://nodejs.org/dist/index.json"
-    with urllib.request.urlopen(index_url, timeout=30) as response:
-        releases = json.loads(response.read().decode("utf-8"))
+    releases = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(index_url, timeout=30) as response:
+                releases = json.loads(response.read().decode("utf-8"))
+            break
+        except Exception as exc:
+            if attempt == 2:
+                raise RuntimeError(f"Failed to fetch Node.js release index after 3 attempts: {exc}")
+            time.sleep(2)
+
     versions = [str(item.get("version", "")) for item in releases
                 if re.fullmatch(r"v24\.\d+\.\d+", str(item.get("version", "")))
                 and f"linux-{node_arch}" in (item.get("files") or [])]
@@ -2333,8 +2344,14 @@ def _linux_install_official_node24(tools_dir: Path, architecture: str) -> None:
     stage.mkdir(parents=True, exist_ok=True)
     archive_path = stage / archive_name
     print(f"[INSTALL] Downloading official Node.js {latest} ({architecture}) from nodejs.org.", flush=True)
-    with urllib.request.urlopen(archive_url, timeout=90) as response, archive_path.open("wb") as output:
-        shutil.copyfileobj(response, output)
+
+    # Use curl with retries for more robust download
+    curl = ["curl", "-4", "-fL", "--connect-timeout", "15", "--max-time", "180", "--retry", "3", "--retry-delay", "2", "--progress-bar", "-o", str(archive_path), archive_url]
+    try:
+        subprocess.run(curl, check=True)
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(f"Failed to download Node.js {latest} from nodejs.org: {exc}")
+
     extracted = stage / f"node-{latest}"
     extracted.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive_path, "r:xz") as archive:
@@ -2481,9 +2498,18 @@ def _download_linux_prerequisites_offline(tools_dir: Path, info: dict) -> Path:
     node_arch = {"x86_64": "x64", "aarch64": "arm64"}.get(norm_arch)
     if node_arch:
         index_url = "https://nodejs.org/dist/index.json"
-        try:
-            with urllib.request.urlopen(index_url, timeout=30) as response:
-                releases = json.loads(response.read().decode("utf-8"))
+        releases = None
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(index_url, timeout=30) as response:
+                    releases = json.loads(response.read().decode("utf-8"))
+                break
+            except Exception as exc:
+                if attempt == 2:
+                    print(f"[OFFLINE] Node.js index fetch failed after 3 attempts: {exc}", flush=True)
+                    releases = None
+                time.sleep(2)
+        if releases:
             versions = [str(item.get("version", "")) for item in releases
                         if re.fullmatch(r"v24\.\d+\.\d+", str(item.get("version", "")))
                         and f"linux-{node_arch}" in (item.get("files") or [])]
@@ -2496,10 +2522,12 @@ def _download_linux_prerequisites_offline(tools_dir: Path, info: dict) -> Path:
                 node_path = offline_dir / node_name
                 if not node_path.is_file():
                     print(f"[OFFLINE] Downloading Node.js: {node_name}", flush=True)
-                    with urllib.request.urlopen(node_url, timeout=120) as resp, node_path.open("wb") as out:
-                        shutil.copyfileobj(resp, out)
-        except Exception as exc:
-            print(f"[OFFLINE] Node.js download failed: {exc}", flush=True)
+                    curl = ["curl", "-4", "-fL", "--connect-timeout", "15", "--max-time", "180", "--retry", "3", "--retry-delay", "2", "--progress-bar", "-o", str(node_path), node_url]
+                    try:
+                        subprocess.run(curl, check=True)
+                    except subprocess.CalledProcessError as exc:
+                        print(f"[OFFLINE] Node.js download failed: {exc}", flush=True)
+                        node_path.unlink(missing_ok=True)
 
     # 3) better-sqlite3 npm package (use preflight version for offline cache)
     locked_version = LINUX_SQLITE_PREFLIGHT_VERSION
