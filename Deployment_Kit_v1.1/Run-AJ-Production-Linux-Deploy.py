@@ -2353,7 +2353,13 @@ def _linux_install_official_node24(tools_dir: Path, architecture: str) -> None:
     if not sudo and os.geteuid() != 0:
         raise RuntimeError("sudo is required to install the persistent official Node.js runtime.")
     install_root = Path("/usr/local/lib/ajalgohomes-node24")
-    version_dir = install_root / latest
+    # Extract version from archive_root (e.g., "node-v24.1.0-linux-x64" -> "v24.1.0")
+    version = archive_root
+    if version.startswith("node-"):
+        version = version[5:]
+    if version.endswith(f"-linux-{node_arch}"):
+        version = version[:-len(f"-linux-{node_arch}")]
+    version_dir = install_root / version
     prefix = [sudo] if sudo and os.geteuid() != 0 else []
     run(prefix + ["install", "-d", "-m", "0755", str(install_root)])
     run(prefix + ["cp", "-a", str(extracted_full), str(version_dir)])
@@ -2553,8 +2559,8 @@ def _install_node24_from_offline(offline_dir: Path, tools_dir: Path, architectur
     node_arch = {"x86_64": "x64", "aarch64": "arm64"}.get(architecture)
     if not node_arch:
         return False
-    # Find any node-*-linux-{arch}.tar.xz in offline
-    candidates = list(offline_dir.glob(f"node-*-linux-{node_arch}.tar.xz"))
+    # Find any node-*-linux-{arch}.tar.xz in offline (includes v24.1.0)
+    candidates = list(offline_dir.glob(f"node*-linux-{node_arch}.tar.xz"))
     if not candidates:
         return False
     node_path = candidates[0]
@@ -2564,19 +2570,29 @@ def _install_node24_from_offline(offline_dir: Path, tools_dir: Path, architectur
         extracted = stage / "extracted"
         extracted.mkdir(parents=True, exist_ok=True)
         with tarfile.open(node_path, "r:xz") as archive:
-            root_name = f"node-{node_path.stem.replace('.tar','')}/"
+            # Get the actual root folder name from the archive
+            root_names = set()
             for member in archive.getmembers():
-                if not member.name.startswith(root_name):
-                    raise RuntimeError("Unexpected archive structure")
+                parts = member.name.split('/')
+                if parts:
+                    root_names.add(parts[0])
+            if len(root_names) != 1:
+                raise RuntimeError("Unexpected archive structure")
+            archive_root = list(root_names)[0]
             archive.extractall(stage)
-        extracted_full = stage / node_path.stem.replace(".tar", "")
+        extracted_full = stage / archive_root
         if not (extracted_full / "bin" / "node").is_file() or not (extracted_full / "bin" / "npm").is_file():
             return False
         sudo = shutil.which("sudo")
         if not sudo and os.geteuid() != 0:
             return False
         install_root = Path("/usr/local/lib/ajalgohomes-node24")
-        version = node_path.stem.replace("node-", "").replace(f"-linux-{node_arch}", "")
+        # Extract version from archive_root (e.g., "node-v24.1.0-linux-x64" -> "v24.1.0")
+        version = archive_root
+        if version.startswith("node-"):
+            version = version[5:]  # Remove "node-"
+        if version.endswith(f"-linux-{node_arch}"):
+            version = version[:-len(f"-linux-{node_arch}")]
         version_dir = install_root / version
         prefix = [sudo] if sudo and os.geteuid() != 0 else []
         run(prefix + ["install", "-d", "-m", "0755", str(install_root)])
