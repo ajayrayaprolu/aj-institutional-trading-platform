@@ -235,6 +235,110 @@ $ErrorActionPreference = 'Continue'
         return $choice.Trim()
     }
 
+    function Get-UV {
+        param([string]$Root)
+        $uvDir = Join-Path $Root '.ajalgohomes-tools\uv-bin'
+        New-Item -ItemType Directory -Force -Path $uvDir | Out-Null
+        $uv = Join-Path $uvDir 'uv.exe'
+
+        # Check if existing deployment-local uv is verified
+        if (Test-Path -LiteralPath $uv -PathType Leaf) {
+            $localUvVersion = (& $uv --version 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -eq 0 -and $localUvVersion -match '^uv\s+(.+)$') {
+                $localTag = $Matches[1].Trim()
+                # Check official latest
+                $headers = @{
+                    'User-Agent' = 'AJ-Institutional-Deployment-Kit'
+                    'Accept' = 'application/vnd.github+json'
+                }
+                try {
+                    $rel = Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/astral-sh/uv/releases/latest' -TimeoutSec 30
+                    $tag = ([string]$rel.tag_name).TrimStart('v')
+                    if ($localTag -eq $tag) {
+                        Write-AJOk "UV $localTag is current and verified: $uv"
+                        return $uv
+                    }
+                    Write-AJNote "UV update available: $localTag -> $tag"
+                } catch {
+                    Write-AJNote "Could not check UV updates, using existing: $localTag"
+                    return $uv
+                }
+            }
+        }
+
+        # Install/Update UV
+        Write-AJStep "Installing/updating uv..."
+        $headers = @{
+            'User-Agent' = 'AJ-Institutional-Deployment-Kit'
+            'Accept' = 'application/vnd.github+json'
+        }
+        $rel = Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/astral-sh/uv/releases/latest'
+        $tag = ([string]$rel.tag_name).TrimStart('v')
+        $name = 'uv-x86_64-pc-windows-msvc.zip'
+        $assetInfo = $rel.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
+        if (-not $assetInfo) {
+            throw "The official uv Windows x64 release asset '$name' was not found."
+        }
+        $url = "https://releases.astral.sh/github/uv/releases/download/$tag/$name"
+        $expected = ([string]$assetInfo.digest).Trim().ToLowerInvariant()
+        if ($expected.StartsWith('sha256:')) { $expected = $expected.Substring(7) }
+
+        # Download checksum if needed
+        if ($expected -notmatch '^[0-9a-f]{64}$') {
+            $checksumUrls = @(
+                "$url.sha256",
+                "https://github.com/astral-sh/uv/releases/download/$tag/$name.sha256"
+            )
+            foreach ($checksumUrl in $checksumUrls) {
+                try {
+                    $response = Invoke-WebRequest -Uri $checksumUrl -UseBasicParsing -TimeoutSec 30 -UserAgent 'AJ-Institutional-Deployment-Kit'
+                    if ($response.StatusCode -eq 200) {
+                        $body = $response.Content.Trim().ToLowerInvariant()
+                        if ($body -match '^[0-9a-f]{64}$') { $expected = $body; break }
+                    }
+                } catch {}
+            }
+        }
+        if ($expected -notmatch '^[0-9a-f]{64}$') { throw "uv SHA-256 unavailable." }
+
+        $archive = Join-Path $uvDir 'uv.zip'
+        $extract = Join-Path $uvDir 'uv-extract'
+        $downloadUrls = @($url, "https://github.com/astral-sh/uv/releases/download/$tag/$name")
+        $downloaded = $false
+
+        foreach ($downloadUrl in $downloadUrls) {
+            try {
+                Invoke-WebRequest -UseBasicParsing -Uri $downloadUrl -OutFile $archive -TimeoutSec 240 -UserAgent 'AJ-Institutional-Deployment-Kit'
+                if ((Get-Item -LiteralPath $archive).Length -gt 1024) {
+                    $downloaded = $true
+                    break
+                }
+                throw 'The downloaded uv ZIP is unexpectedly small.'
+            } catch {
+                Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+            }
+        }
+        if (-not $downloaded) { throw 'The uv ZIP could not be downloaded.' }
+
+        $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected) {
+            Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+            throw 'The downloaded uv ZIP failed official SHA-256 verification.'
+        }
+
+        if (Test-Path -LiteralPath $extract) { Remove-Item -LiteralPath $extract -Recurse -Force }
+        Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
+        $found = Get-ChildItem -LiteralPath $extract -Filter uv.exe -File -Recurse | Select-Object -First 1
+        if (-not $found) { throw 'uv.exe was not present inside the verified official ZIP.' }
+
+        Copy-Item -LiteralPath $found.FullName -Destination $uv -Force
+        Remove-Item $archive, $extract -Recurse -Force -ErrorAction SilentlyContinue
+        $uvCheck = & $uv --version 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "uv.exe verification failed: $($uvCheck -join ' ')" }
+        Write-AJOk "Installed uv $tag"
+        return $uv
+    }
+
     function Invoke-PythonDeployment {
         param([string]$Mode, [string]$DeployDir)
         $pythonScript = "$DeployDir\Deployment_Kit_v1.1\Run-AJ-Production-Win-Deploy.py"
@@ -248,8 +352,31 @@ $ErrorActionPreference = 'Continue'
             Remove-Item -Recurse -Force $tempDir 2>$null
         }
 
+        # Setup uv before running Python
+        $uv = Get-UV $DeployDir
+        $env:AJ_UV_PATH = $uv
+        $env:UV_INSTALL_DIR = Join-Path $DeployDir '.ajalgohomes-tools\uv-bin'
+        $env:UV_CACHE_DIR = Join-Path $DeployDir '.ajalgohomes-bootstrap\uv-cache'
+        $env:UV_PYTHON_INSTALL_DIR = Join-Path $DeployDir '.ajalgohomes-runtime\python-managed'
+        $env:UV_PYTHON_BIN_DIR = Join-Path $DeployDir '.ajalgohomes-runtime\python-bin'
+        $env:UV_PYTHON_INSTALL_BIN = '0'
+        $env:UV_PYTHON_NO_REGISTRY = '1'
+        $env:UV_PYTHON_PREFERENCE = 'only-managed'
+        $env:UV_TOOL_DIR = Join-Path $DeployDir '.ajalgohomes-runtime\uv-tools'
+        $env:UV_TOOL_BIN_DIR = Join-Path $DeployDir '.ajalgohomes-runtime\uv-tool-bin'
+        $env:PIP_CACHE_DIR = Join-Path $DeployDir '.ajalgohomes-bootstrap\pip-cache'
+
+        # Find python
+        $python = 'python'
+        $pythonCheck = & $python --version 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            $python = 'python3'
+            $pythonCheck = & $python --version 2>&1
+            if ($LASTEXITCODE -ne 0) { throw 'Python not found in PATH' }
+        }
+
         Write-AJStep "Starting Python deployment engine (Mode: $Mode)..."
-        & python $pythonScript --mode $Mode
+        & $python $pythonScript --mode $Mode
         if ($LASTEXITCODE -ne 0) {
             Write-Host "[ERROR] Python deployment failed with exit code $LASTEXITCODE" -ForegroundColor Red
             return $false
