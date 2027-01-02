@@ -2312,77 +2312,41 @@ def _linux_persist_path_entry(directory: Path) -> None:
 
 
 def _linux_install_official_node24(tools_dir: Path, architecture: str) -> None:
-    """Install the official Node.js 24 Linux tarball for distributions without NodeSource RPM/DEB."""
+    """Install the official Node.js 24 Linux tarball from GitHub mirror."""
     node_arch = {"x86_64": "x64", "aarch64": "arm64"}.get(architecture)
     if not node_arch:
         raise RuntimeError(f"Official Node.js 24 binaries are unavailable for architecture {architecture}.")
 
     GITHUB_RAW_BASE = "https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1"
 
-    # Try to fetch latest version with retries (fast timeout)
-    index_url = "https://nodejs.org/dist/index.json"
-    releases = None
-    for attempt in range(2):
-        try:
-            with urllib.request.urlopen(index_url, timeout=10) as response:
-                releases = json.loads(response.read().decode("utf-8"))
-            break
-        except Exception as exc:
-            if attempt == 1:
-                print(f"[INSTALL] Node.js index fetch failed, using fallback version...", flush=True)
-                releases = None
-            time.sleep(1)
-
-    if releases:
-        versions = [str(item.get("version", "")) for item in releases
-                    if re.fullmatch(r"v24\.\d+\.\d+", str(item.get("version", "")))
-                    and f"linux-{node_arch}" in (item.get("files") or [])]
-        if versions:
-            def version_key(value):
-                return tuple(int(part) for part in value.lstrip("v").split("."))
-            latest = max(versions, key=version_key)
-        else:
-            latest = "v24.1.0"
-    else:
-        latest = "v24.1.0"
-
-    archive_name = f"node-{latest}-linux-{node_arch}.tar.xz"
-    archive_url = f"https://nodejs.org/dist/{latest}/{archive_name}"
-    # GitHub mirror has fixed version
+    # Use fixed version from GitHub mirror
     archive_github_name = "node-v24.1.0-linux-x64.tar.xz" if node_arch == "x64" else "node-v24.1.0-linux-arm64.tar.xz"
     archive_github_url = f"{GITHUB_RAW_BASE}/{archive_github_name}"
     stage = Path(tools_dir) / "node24-stage"
     stage.mkdir(parents=True, exist_ok=True)
-    archive_path = stage / archive_name
-    print(f"[INSTALL] Downloading official Node.js {latest} ({architecture})...", flush=True)
+    archive_path = stage / archive_github_name
+    print(f"[INSTALL] Downloading Node.js 24 from GitHub mirror...", flush=True)
 
-    # Use curl with fast timeout, fallback to GitHub
-    curl = ["curl", "-4", "-fL", "--connect-timeout", "5", "--max-time", "60", "--retry", "1", "--retry-delay", "1", "--progress-bar", "-o", str(archive_path), archive_url]
+    # Use curl with fast timeout
+    curl = ["curl", "-4", "-fL", "--connect-timeout", "5", "--max-time", "60", "--retry", "1", "--retry-delay", "1", "--progress-bar", "-o", str(archive_path), archive_github_url]
     try:
         subprocess.run(curl, check=True)
     except subprocess.CalledProcessError as exc:
-        print(f"[WARNING] Primary download failed, trying GitHub mirror...", flush=True)
-        curl_github = ["curl", "-4", "-fL", "--connect-timeout", "5", "--max-time", "60", "--retry", "1", "--retry-delay", "1", "--progress-bar", "-o", str(archive_path), archive_github_url]
-        try:
-            subprocess.run(curl_github, check=True)
-        except subprocess.CalledProcessError as exc2:
-            raise RuntimeError(f"Failed to download Node.js from both nodejs.org and GitHub mirror: {exc2}")
+        raise RuntimeError(f"Failed to download Node.js from GitHub mirror: {exc}")
 
-    extracted = stage / f"node-{latest}"
-    extracted.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive_path, "r:xz") as archive:
-        root_name = f"node-{latest}-linux-{node_arch}/"
+        # Get the actual root folder name from the archive
+        root_names = set()
         for member in archive.getmembers():
-            if not member.name.startswith(root_name):
-                raise RuntimeError("Official Node.js archive contains an unexpected top-level path.")
-            relative = member.name[len(root_name):]
-            if not relative:
-                continue
-            target = (extracted / relative).resolve()
-            if extracted.resolve() not in target.parents and target != extracted.resolve():
-                raise RuntimeError("Unsafe path detected in the official Node.js archive.")
+            parts = member.name.split('/')
+            if parts:
+                root_names.add(parts[0])
+        if len(root_names) != 1:
+            raise RuntimeError("Official Node.js archive has unexpected structure.")
+        archive_root = list(root_names)[0]
+        # Extract all
         archive.extractall(stage)
-    extracted_full = stage / f"node-{latest}-linux-{node_arch}"
+    extracted_full = stage / archive_root
     if not (extracted_full / "bin" / "node").is_file() or not (extracted_full / "bin" / "npm").is_file():
         raise RuntimeError("Downloaded official Node.js archive failed node/npm content verification.")
     sudo = shutil.which("sudo")
@@ -2532,34 +2496,17 @@ def _download_linux_prerequisites_offline(tools_dir: Path, info: dict) -> Path:
     # 2) Node.js 24 LTS - Download official tarball for ALL Linux families (avoid NodeSource)
     node_arch = {"x86_64": "x64", "aarch64": "arm64"}.get(norm_arch)
     if node_arch:
-        index_url = "https://nodejs.org/dist/index.json"
-        releases = None
-        for attempt in range(2):
+        # GitHub mirror has fixed version
+        node_github_name = "node-v24.1.0-linux-x64.tar.xz" if node_arch == "x64" else "node-v24.1.0-linux-arm64.tar.xz"
+        node_github_url = f"{GITHUB_RAW_BASE}/{node_github_name}"
+        node_path = offline_dir / node_github_name
+        if not node_path.is_file():
+            print(f"[OFFLINE] Downloading Node.js: {node_github_name}", flush=True)
             try:
-                with urllib.request.urlopen(index_url, timeout=10) as response:
-                    releases = json.loads(response.read().decode("utf-8"))
-                break
-            except Exception as exc:
-                if attempt == 1:
-                    print(f"[OFFLINE] Node.js index fetch failed, will use fallback version...", flush=True)
-                    releases = None
-                time.sleep(1)
-        if releases:
-            versions = [str(item.get("version", "")) for item in releases
-                        if re.fullmatch(r"v24\.\d+\.\d+", str(item.get("version", "")))
-                        and f"linux-{node_arch}" in (item.get("files") or [])]
-            if versions:
-                def version_key(v):
-                    return tuple(int(p) for p in v.lstrip("v").split("."))
-                latest = max(versions, key=version_key)
-                node_name = f"node-{latest}-linux-{node_arch}.tar.xz"
-                node_url = f"https://nodejs.org/dist/{latest}/{node_name}"
-                # GitHub mirror has fixed version
-                node_github_name = "node-v24.1.0-linux-x64.tar.xz" if node_arch == "x64" else "node-v24.1.0-linux-arm64.tar.xz"
-                node_github_url = f"{GITHUB_RAW_BASE}/{node_github_name}"
-                node_path = offline_dir / node_name
-                if not node_path.is_file():
-                    _download_with_fallback(curl_base, node_url, node_github_url, node_path, f"Node.js: {node_name}")
+                subprocess.run(curl_base + ["--progress-bar", "-o", str(node_path), node_github_url], check=True)
+            except subprocess.CalledProcessError as exc:
+                print(f"[OFFLINE] Node.js download failed from GitHub mirror: {exc}", flush=True)
+                node_path.unlink(missing_ok=True)
 
     # 3) better-sqlite3 npm package (use preflight version for offline cache)
     locked_version = LINUX_SQLITE_PREFLIGHT_VERSION
@@ -2866,63 +2813,26 @@ def _check_linux_prerequisites(source=None):
     if not uv_path:
         raise RuntimeError("Astral UV installation could not be verified.")
 
-    # Install Node.js 24 LTS if missing or invalid - use offline cache for ALL Linux families
+    # Install Node.js 24 LTS if missing or invalid - use offline cache, then GitHub mirror
     if not node_is_valid() or not npm_version:
         machine = info["architecture"]
         if machine not in {"x86_64", "aarch64"}:
             raise RuntimeError(f"Node.js 24 LTS is not available for architecture {machine}.")
         offline_dir = tools_dir / "offline"
-        print("[INSTALL] Installing Node.js 24 LTS from offline cache...", flush=True)
+        print("[INSTALL] Installing Node.js 24 LTS...", flush=True)
         installed = False
-        if not _install_node24_from_offline(offline_dir, tools_dir, machine):
-            # Fallback to network download from nodejs.org
+        # Try offline cache first
+        if _install_node24_from_offline(offline_dir, tools_dir, machine):
+            installed = True
+        else:
+            # Download from GitHub mirror directly
             try:
-                print("[INSTALL] Offline cache unavailable, downloading Node.js 24 from nodejs.org...", flush=True)
                 _linux_install_official_node24(tools_dir, machine)
                 installed = True
             except Exception as exc:
-                print(f"[WARNING] Network download failed: {exc}", flush=True)
-                installed = False
-        else:
-            installed = True
-        # If still not installed, try apt for debian/ubuntu (default repos may have old version)
-        if not installed and info["family"] == "debian":
-            try:
-                print("[INSTALL] Attempting Node.js 24 installation via apt (default repos)...", flush=True)
-                _linux_install_packages(["nodejs"])
-                node_version = command_version("node", ["--version"])
-                node_arch = command_version("node", ["-p", "process.arch"])
-                npm_path = shutil.which("npm")
-                npm_version = _npm_version(npm_path) if npm_path else None
-                if node_is_valid() and npm_version:
-                    installed = True
-            except Exception as exc:
-                print(f"[WARNING] apt default repos installation failed: {exc}", flush=True)
-        # Last resort: NodeSource apt repository for Node.js 24 (debian/ubuntu only)
-        if not installed and info["family"] == "debian":
-            try:
-                print("[INSTALL] Attempting Node.js 24 installation via NodeSource apt repository...", flush=True)
-                privilege = "sudo " if os.geteuid() != 0 else ""
-                # Configure NodeSource repo
-                run(["bash", "-lc",
-                     "set -euo pipefail; "
-                     f"{privilege}install -d -m 0755 /etc/apt/keyrings; "
-                     "curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key "
-                     f"| {privilege}gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg; "
-                     "echo 'deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main' "
-                     f"| {privilege}tee /etc/apt/sources.list.d/nodesource.list >/dev/null"], show_command=False)
-                # Update and install
-                _linux_install_packages(["nodejs"])
-                node_version = command_version("node", ["--version"])
-                node_arch = command_version("node", ["-p", "process.arch"])
-                npm_path = shutil.which("npm")
-                npm_version = _npm_version(npm_path) if npm_path else None
-                if node_is_valid() and npm_version:
-                    installed = True
-            except Exception as exc:
-                print(f"[WARNING] NodeSource apt repository installation failed: {exc}", flush=True)
+                print(f"[ERROR] Failed to download Node.js from GitHub mirror: {exc}", flush=True)
         if not installed:
-            raise RuntimeError("Node.js 24 LTS installation failed: offline cache, network download, apt default repos, and NodeSource repo all failed.")
+            raise RuntimeError("Node.js 24 LTS installation failed: offline cache and GitHub mirror both unavailable.")
         node_version = command_version("node", ["--version"])
         node_arch = command_version("node", ["-p", "process.arch"])
         npm_path = shutil.which("npm")
