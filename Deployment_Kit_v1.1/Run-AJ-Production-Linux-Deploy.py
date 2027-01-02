@@ -3222,8 +3222,16 @@ def _check_linux_prerequisites(source=None):
         uv_env = os.environ.copy()
         uv_env["UV_INSTALL_DIR"] = str(uv_bin)
         uv_env["UV_NO_MODIFY_PATH"] = "1"
-        print("[INSTALL] Installing the latest Astral UV release.", flush=True)
-        result = subprocess.run(["bash", "-lc", "curl -LsSf https://astral.sh/uv/install.sh | sh"], env=uv_env)
+        print("[INSTALL] Installing the latest Astral UV release...", flush=True)
+        # Use curl with progress bar to show download status
+        install_cmd = (
+            "set -euo pipefail; "
+            "curl -fL --progress-bar https://astral.sh/uv/install.sh -o /tmp/uv-install.sh; "
+            "chmod +x /tmp/uv-install.sh; "
+            "/tmp/uv-install.sh; "
+            "rm -f /tmp/uv-install.sh"
+        )
+        result = subprocess.run(["bash", "-lc", install_cmd], env=uv_env)
         if result.returncode:
             raise RuntimeError("Astral UV automatic installation failed.")
         path_line = 'export PATH="$HOME/.local/bin:$PATH"'
@@ -3238,6 +3246,7 @@ def _check_linux_prerequisites(source=None):
                 pass
         os.environ["PATH"] = str(uv_bin) + os.pathsep + os.environ.get("PATH", "")
         uv_path = _find_uv()
+        print("[PASS] Astral UV installed and verified.", flush=True)
     if not uv_path:
         raise RuntimeError("Astral UV installation could not be verified.")
 

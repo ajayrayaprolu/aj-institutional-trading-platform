@@ -2274,11 +2274,20 @@ def _ensure_python_tools():
         uv_env = os.environ.copy()
         uv_env["UV_INSTALL_DIR"] = str(uv_bin)
         uv_env["UV_NO_MODIFY_PATH"] = "1"
-        result = subprocess.run(["bash", "-lc", "curl -LsSf https://astral.sh/uv/install.sh | sh"], env=uv_env)
+        print("[INSTALL] Installing the latest Astral UV release...", flush=True)
+        install_cmd = (
+            "set -euo pipefail; "
+            "curl -fL --progress-bar https://astral.sh/uv/install.sh -o /tmp/uv-install.sh; "
+            "chmod +x /tmp/uv-install.sh; "
+            "/tmp/uv-install.sh; "
+            "rm -f /tmp/uv-install.sh"
+        )
+        result = subprocess.run(["bash", "-lc", install_cmd], env=uv_env)
         if result.returncode:
             raise RuntimeError("Official UV installer failed. Install UV manually into " + str(uv_bin))
         os.environ["PATH"] = str(uv_bin) + os.pathsep + os.environ.get("PATH", "")
         uv = shutil.which("uv")
+        print("[PASS] Astral UV installed and verified.", flush=True)
     elif not uv and os.name == "nt":
         uv = _install_uv_windows()
         os.environ["PATH"] = str(uv_bin) + os.pathsep + os.environ.get("PATH", "")
@@ -2990,11 +2999,16 @@ def _install_uv_windows():
     bootstrap.mkdir(parents=True, exist_ok=True)
     archive = bootstrap / asset_name
     print(f"Downloading official Astral uv {tag} for Windows x64...", flush=True)
-    with urllib.request.urlopen(
-        urllib.request.Request(download_url, headers={"User-Agent": headers["User-Agent"]}),
-        timeout=180,
-    ) as response, archive.open("wb") as output:
-        shutil.copyfileobj(response, output)
+    # Download with progress indication using curl
+    import subprocess as sp
+    result = sp.run([
+        "curl", "-fL", "--progress-bar",
+        "-H", "User-Agent: AJ-Institutional-Deployment-Kit",
+        "-o", str(archive),
+        download_url
+    ])
+    if result.returncode != 0:
+        raise RuntimeError(f"uv ZIP download failed with exit code {result.returncode}")
     actual = hashlib.sha256(archive.read_bytes()).hexdigest()
     if actual.lower() != expected:
         archive.unlink(missing_ok=True)
