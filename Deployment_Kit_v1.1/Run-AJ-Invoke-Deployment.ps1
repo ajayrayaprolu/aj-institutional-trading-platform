@@ -444,20 +444,24 @@ $ErrorActionPreference = 'Continue'
 
     # Step 3: Main menu
     $choice = Show-MainMenu
+    $deploymentSucceeded = $false
     switch ($choice) {
         '1' {
             if (Invoke-PythonDeployment '1' $deployDir) {
                 Write-Host ''; Write-Host '[SUCCESS] Audit completed!' -ForegroundColor Green
+                $deploymentSucceeded = $true
             }
         }
         '2' {
             if (Invoke-PythonDeployment '2' $deployDir) {
                 Write-Host ''; Write-Host '[SUCCESS] Local deployment completed!' -ForegroundColor Green
+                $deploymentSucceeded = $true
             }
         }
         '3' {
             if (Invoke-PythonDeployment '3' $deployDir) {
                 Write-Host ''; Write-Host '[SUCCESS] Hosted deployment completed!' -ForegroundColor Green
+                $deploymentSucceeded = $true
             }
         }
         '4' { Invoke-Diagnostics $deployDir }
@@ -465,10 +469,12 @@ $ErrorActionPreference = 'Continue'
         default { Write-Host "[ERROR] Invalid option: $choice. Please select 1-5." -ForegroundColor Red }
     }
 
-    Write-Host ''
-    Write-Host '[SUCCESS] AJ Institutional deployment completed!' -ForegroundColor Green
-    Write-Host ''
-    Write-Host 'Next steps:'
-    Write-Host '  - Access the platform at https://localhost or your configured domain'
-    Write-Host '  - Run the same command again to update: irm ... | iex'
+    if ($deploymentSucceeded) {
+        Write-Host ''
+        Write-Host '[SUCCESS] AJ Institutional deployment completed!' -ForegroundColor Green
+        Write-Host ''
+        Write-Host 'Next steps:'
+        Write-Host '  - Access the platform at https://localhost or your configured domain'
+        Write-Host '  - Run the same command again to update: irm ... | iex'
+    }
 }  # End of script block
