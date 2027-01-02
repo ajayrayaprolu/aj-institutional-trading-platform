@@ -11,7 +11,7 @@ param(
     [string]$PythonPath,
     [string]$PythonArgs = '',
     [string]$KitDir,
-    [ValidateSet('1','2','3')][string]$Mode,
+    [ValidateSet('1','2','3')][string]$Mode = '1',
     [string]$Config
 )
 
