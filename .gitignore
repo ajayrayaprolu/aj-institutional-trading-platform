@@ -96,7 +96,8 @@ server/fyers/data/
 *diagnostic*.txt
 *execution-scope*.txt
 *.har
-**.md
+# **.md (except README.md)
+!README.md
 
 # Backups and editor swap files
 /backups/
