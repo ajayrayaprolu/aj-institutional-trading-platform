@@ -382,9 +382,10 @@ $ErrorActionPreference = 'Continue'
         }
 
         Write-AJStep "Starting Python deployment engine (Mode: $Mode)..."
-        & $python $pythonScript --mode $Mode
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "[ERROR] Python deployment failed with exit code $LASTEXITCODE" -ForegroundColor Red
+        $process = Start-Process -FilePath $python -ArgumentList "$pythonScript --mode $Mode" -NoNewWindow -Wait -PassThru
+        $exitCode = $process.ExitCode
+        if ($exitCode -ne 0) {
+            Write-Host "[ERROR] Python deployment failed with exit code $exitCode" -ForegroundColor Red
             return $false
         }
         return $true
