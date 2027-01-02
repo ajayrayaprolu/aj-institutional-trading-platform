@@ -442,18 +442,27 @@ $ErrorActionPreference = 'Continue'
     $deployDir = Get-DeploymentDirectory
     Write-AJOk "Selected deployment directory: $deployDir"
 
-    # Step 3: Main menu loop
-    while ($true) {
-        $choice = Show-MainMenu
-        switch ($choice) {
-            '1' { Invoke-PythonDeployment '1' $deployDir }
-            '2' { Invoke-PythonDeployment '2' $deployDir }
-            '3' { Invoke-PythonDeployment '3' $deployDir }
-            '4' { Invoke-Diagnostics $deployDir }
-            '5' { Write-Host 'Exit selected.'; break }
-            default { Write-Host "[ERROR] Invalid option: $choice. Please select 1-5." -ForegroundColor Red }
+    # Step 3: Main menu
+    $choice = Show-MainMenu
+    switch ($choice) {
+        '1' {
+            if (Invoke-PythonDeployment '1' $deployDir) {
+                Write-Host ''; Write-Host '[SUCCESS] Audit completed!' -ForegroundColor Green
+            }
         }
-        if ($choice -eq '5') { break }
+        '2' {
+            if (Invoke-PythonDeployment '2' $deployDir) {
+                Write-Host ''; Write-Host '[SUCCESS] Local deployment completed!' -ForegroundColor Green
+            }
+        }
+        '3' {
+            if (Invoke-PythonDeployment '3' $deployDir) {
+                Write-Host ''; Write-Host '[SUCCESS] Hosted deployment completed!' -ForegroundColor Green
+            }
+        }
+        '4' { Invoke-Diagnostics $deployDir }
+        '5' { Write-Host 'Exit selected.' }
+        default { Write-Host "[ERROR] Invalid option: $choice. Please select 1-5." -ForegroundColor Red }
     }
 
     Write-Host ''
