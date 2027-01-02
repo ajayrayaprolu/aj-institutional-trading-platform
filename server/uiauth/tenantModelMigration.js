@@ -145,7 +145,7 @@ export function writeTenantAudit(db, event) {
   ]);
   if (!event || !allowedActions.has(event.action)) throw new Error("Unsupported audit action.");
   const safe = {};
-  for (const key of ["changedFields", "reason", "requestId"]) {
+  for (const key of ["changedFields", "reason", "requestId", "revokedMemberships", "previousStatus", "status", "role"]) {
     const v = event.metadata?.[key];
     if (typeof v === "string" && v.length <= 200) safe[key] = v;
     else if (Array.isArray(v) && v.length <= 20 && v.every(x => typeof x === "string" && x.length <= 64)) safe[key] = v;

@@ -1496,14 +1496,14 @@ router.delete(
         writeTenantAudit(db, {
           actorUserId: req.ajUser.id,
           tenantId,
-          action: "tenant.delete",
+          action: "tenant.archive",
           targetType: "tenant",
           targetId: tenantId,
           metadata: {
             changedFields: ["status"],
             previousStatus: "active",
             status: "archived",
-            revokedMemberships: activeMemberships.length
+            revokedMemberships: String(activeMemberships.length)
           }
         });
 
