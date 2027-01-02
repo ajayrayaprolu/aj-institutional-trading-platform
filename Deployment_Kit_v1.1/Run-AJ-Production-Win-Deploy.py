@@ -10168,8 +10168,12 @@ def main():
                 print("Developer audit complete. No project files or services changed.")
             elif n == 2:
                 local_deploy()
+                if args.mode is not None:
+                    return 0
             elif n == 3:
                 hosted_deploy()
+                if args.mode is not None:
+                    return 0
         except KeyboardInterrupt:
             print("\nOperation cancelled by user.", flush=True)
             if args.mode is not None:

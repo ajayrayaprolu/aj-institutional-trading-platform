@@ -7761,6 +7761,8 @@ def main():
                 root = input(f"Existing AjAlgoHomes project path [{DEFAULT_LINUX}]: ").strip() or str(DEFAULT_LINUX)
                 audit_local(Path(root), KIT_ROOT / "deployment-audit")
                 print("Audit complete. No project files or services changed.")
+                if args.mode is not None:
+                    return 0
             elif n == 2:
                 if sys.platform.startswith("linux"):
                     os.environ["AJ_LINUX_RESUME_MODE"] = "2"
@@ -7769,8 +7771,12 @@ def main():
                 finally:
                     # execve replaces this process during bootstrap.
                     os.environ.pop("AJ_LINUX_RESUME_MODE", None)
+                if args.mode is not None:
+                    return 0
             elif n == 3:
                 hosted_deploy()
+                if args.mode is not None:
+                    return 0
             elif n == 4:
                 diagnostics_menu()
         except KeyboardInterrupt:
