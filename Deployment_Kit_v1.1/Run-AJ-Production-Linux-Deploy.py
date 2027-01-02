@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """AJ AlgoHomes cross-platform deployment menu and engine."""
 from __future__ import annotations
-import atexit, base64, csv, datetime as dt, json, os, platform, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request, zipfile, io, stat, socket, secrets, ssl, inspect, time, shlex, ipaddress
+import atexit, base64, csv, datetime as dt, json, os, platform, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request, zipfile, io, stat, socket, secrets, ssl, inspect, time, shlex, ipaddress, hashlib
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
@@ -2271,12 +2271,7 @@ def _ensure_python_tools():
     uv_bin.mkdir(parents=True, exist_ok=True)
     uv = shutil.which("uv")
     if not uv and os.name != "nt":
-        uv_env = os.environ.copy()
-        uv_env["UV_INSTALL_DIR"] = str(uv_bin)
-        uv_env["UV_NO_MODIFY_PATH"] = "1"
-        result = subprocess.run(["bash", "-lc", "curl -LsSf https://astral.sh/uv/install.sh | sh"], env=uv_env)
-        if result.returncode:
-            raise RuntimeError("Official UV installer failed. Install UV manually into " + str(uv_bin))
+        _linux_install_uv(uv_bin)
         os.environ["PATH"] = str(uv_bin) + os.pathsep + os.environ.get("PATH", "")
         uv = shutil.which("uv")
     elif not uv and os.name == "nt":
@@ -2513,6 +2508,42 @@ def print_manual_install_url(error_text):
     for label, url in links:
         print(f"  {label}: {url}", flush=True)
     print("Install only the dependency reported missing. Return to THIS deployment window and press R to recheck.", flush=True)
+
+
+def _linux_install_uv(uv_bin: Path) -> None:
+    """Install uv with hard timeouts: GitHub release first, then PyPI. astral.sh is not used."""
+    arch = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}.get(platform.machine().lower())
+    uv_bin = Path(uv_bin)
+    uv_bin.mkdir(parents=True, exist_ok=True)
+    target = uv_bin / "uv"
+    with tempfile.TemporaryDirectory(prefix="aj-uv-") as tmp:
+        tmp = Path(tmp)
+        if arch and shutil.which("curl"):
+            name = f"uv-{arch}-unknown-linux-gnu.tar.gz"
+            url = f"https://github.com/astral-sh/uv/releases/latest/download/{name}"
+            curl = ["curl", "-fL", "--connect-timeout", "15", "--max-time", "240", "--retry", "1"]
+            print(f"[INSTALL] Source 1/2: {url}", flush=True)
+            try:
+                subprocess.run(curl + ["--progress-bar", "-o", str(tmp / name), url], check=True)
+                subprocess.run(curl + ["-sS", "-o", str(tmp / (name + ".sha256")), url + ".sha256"], check=True)
+                expected = (tmp / (name + ".sha256")).read_text().split()[0].lower()
+                if hashlib.sha256((tmp / name).read_bytes()).hexdigest() != expected:
+                    raise RuntimeError("SHA-256 mismatch")
+                subprocess.run(["tar", "-xzf", str(tmp / name), "-C", str(tmp)], check=True)
+                shutil.copy2(tmp / f"uv-{arch}-unknown-linux-gnu" / "uv", target)
+                target.chmod(0o755)
+                subprocess.run([str(target), "--version"], check=True, timeout=30)
+                return
+            except Exception as exc:
+                print(f"[NOTE] GitHub download failed: {exc}", flush=True)
+        print("[INSTALL] Source 2/2: PyPI (pip)", flush=True)
+        site = tmp / "pypi"
+        subprocess.run([sys.executable, "-m", "pip", "install", "--break-system-packages",
+                        "--timeout", "30", "--retries", "2", "--target", str(site), "uv"],
+                       check=True, timeout=600)
+        shutil.copy2(site / "bin" / "uv", target)
+        target.chmod(0o755)
+        subprocess.run([str(target), "--version"], check=True, timeout=30)
 
 
 def _find_uv():
@@ -3219,21 +3250,11 @@ def _check_linux_prerequisites(source=None):
     if not uv_path:
         uv_bin = Path.home() / ".local" / "bin"
         uv_bin.mkdir(parents=True, exist_ok=True)
-        uv_env = os.environ.copy()
-        uv_env["UV_INSTALL_DIR"] = str(uv_bin)
-        uv_env["UV_NO_MODIFY_PATH"] = "1"
         print("[INSTALL] Installing the latest Astral UV release...", flush=True)
-        # Use curl with progress bar to show download status
-        install_cmd = (
-            "set -euo pipefail; "
-            "curl -fL --progress-bar https://astral.sh/uv/install.sh -o /tmp/uv-install.sh; "
-            "chmod +x /tmp/uv-install.sh; "
-            "/tmp/uv-install.sh; "
-            "rm -f /tmp/uv-install.sh"
-        )
-        result = subprocess.run(["bash", "-lc", install_cmd], env=uv_env)
-        if result.returncode:
-            raise RuntimeError("Astral UV automatic installation failed.")
+        try:
+            _linux_install_uv(uv_bin)
+        except Exception as exc:
+            raise RuntimeError(f"Astral UV automatic installation failed: {exc}")
         path_line = 'export PATH="$HOME/.local/bin:$PATH"'
         for rc_name in (".profile", ".bashrc"):
             rc_file = Path.home() / rc_name
@@ -3874,7 +3895,8 @@ def ensure_uv_environment(dest: Path) -> Path:
                 raise RuntimeError("PowerShell is required to install UV on Windows.")
             proc = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "irm https://astral.sh/uv/install.ps1 | iex"], cwd=dest)
         else:
-            proc = subprocess.run(["sh", "-lc", "if command -v curl >/dev/null 2>&1; then curl -LsSf https://astral.sh/uv/install.sh | sh; elif command -v wget >/dev/null 2>&1; then wget -qO- https://astral.sh/uv/install.sh | sh; else exit 127; fi"], cwd=dest)
+            _linux_install_uv(Path.home() / ".local" / "bin")
+            proc = subprocess.CompletedProcess([], 0)
         if proc.returncode:
             raise RuntimeError(f"Official UV installation failed with exit code {proc.returncode}.")
         uv = _resolve_uv()
