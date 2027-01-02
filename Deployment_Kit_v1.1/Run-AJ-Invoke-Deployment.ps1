@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [Parameter(ValueFromPipeline=$false)]
     [ValidateSet('Menu','Dependencies','Build','RestartProxy','RollbackProxy','InstallPython','Deploy','Promote')]
     [string]$Action = 'Menu',
     [string]$Source,
@@ -11,7 +12,9 @@ param(
     [string]$PythonPath,
     [string]$PythonArgs = '',
     [string]$KitDir,
-    [ValidateSet('1','2','3')][string]$Mode = '1',
+    [ValidateNotNullOrEmpty()]
+    [ValidateSet('1','2','3')]
+    [string]$Mode = '1',
     [string]$Config
 )
 
