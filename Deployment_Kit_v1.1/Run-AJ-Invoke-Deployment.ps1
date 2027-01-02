@@ -218,7 +218,16 @@ $ErrorActionPreference = 'Continue'
         }
 
         $prompt = "Existing AjAlgoHomes installation directory [Enter or DEFAULT = $defaultDir]: "
+        # When running via irm | iex, stdin is redirected and Read-Host returns null/empty
+        # Use default directory in non-interactive mode
+        if ([Console]::IsInputRedirected) {
+            Write-Host "Non-interactive mode detected, using default directory: $defaultDir"
+            return $defaultDir
+        }
         $choice = Read-Host $prompt
+        if ($null -eq $choice -or $choice -eq '') {
+            return $defaultDir
+        }
         return $choice.Trim()
     }
 
@@ -236,6 +245,13 @@ $ErrorActionPreference = 'Continue'
         Write-Host ''
         $prompt = 'Select an option [1/2/3/4/5]'
         $choice = $null
+
+        # Check for pre-selected mode via environment variable (for automation)
+        if ($env:AJ_DEPLOY_MODE) {
+            Write-Host "Pre-selected mode: $($env:AJ_DEPLOY_MODE)"
+            return $env:AJ_DEPLOY_MODE.Trim()
+        }
+
         if ([Console]::IsInputRedirected) {
             # When piped, use Read-Host
             $choice = Read-Host $prompt
@@ -243,7 +259,14 @@ $ErrorActionPreference = 'Continue'
             Write-Host -NoNewline ($prompt + ': ')
             $choice = [Console]::ReadLine()
         }
-        if ($null -eq $choice) { $choice = '' }
+        if ($null -eq $choice -or $choice -eq '') {
+            # Default to local deployment (option 2) in non-interactive mode
+            if ([Console]::IsInputRedirected) {
+                Write-Host "Non-interactive mode, defaulting to option 2 (Local Deployment)"
+                return '2'
+            }
+            $choice = ''
+        }
         return $choice.Trim()
     }
 
@@ -295,23 +318,26 @@ $ErrorActionPreference = 'Continue'
         $expected = ([string]$assetInfo.digest).Trim().ToLowerInvariant()
         if ($expected.StartsWith('sha256:')) { $expected = $expected.Substring(7) }
 
-        # Download checksum if needed
-        if ($expected -notmatch '^[0-9a-f]{64}$') {
-            $checksumUrls = @(
-                "$url.sha256",
-                "https://github.com/astral-sh/uv/releases/download/$tag/$name.sha256"
-            )
-            foreach ($checksumUrl in $checksumUrls) {
-                try {
-                    $response = Invoke-WebRequest -Uri $checksumUrl -UseBasicParsing -TimeoutSec 30 -UserAgent 'AJ-Institutional-Deployment-Kit'
-                    if ($response.StatusCode -eq 200) {
-                        $body = $response.Content.Trim().ToLowerInvariant()
-                        if ($body -match '^[0-9a-f]{64}$') { $expected = $body; break }
+        # Download checksum from official sources (GitHub API digest is often unavailable)
+        $checksumUrls = @(
+            "$url.sha256",
+            "https://github.com/astral-sh/uv/releases/download/$tag/$name.sha256",
+            "https://github.com/astral-sh/uv/releases/download/$tag/SHA256SUMS"
+        )
+        foreach ($checksumUrl in $checksumUrls) {
+            try {
+                $response = Invoke-WebRequest -Uri $checksumUrl -UseBasicParsing -TimeoutSec 30 -UserAgent 'AJ-Institutional-Deployment-Kit'
+                if ($response.StatusCode -eq 200) {
+                    $body = $response.Content.Trim()
+                    # Try to extract 64-char hex SHA256
+                    if ($body -match '([0-9a-f]{64})') {
+                        $expected = $Matches[1].ToLowerInvariant()
+                        break
                     }
-                } catch {}
-            }
+                }
+            } catch {}
         }
-        if ($expected -notmatch '^[0-9a-f]{64}$') { throw "uv SHA-256 unavailable." }
+        if ($expected -notmatch '^[0-9a-f]{64}$') { throw "uv SHA-256 unavailable from all sources." }
 
         $archive = Join-Path $uvDir 'uv.zip'
         $extract = Join-Path $uvDir 'uv-extract'

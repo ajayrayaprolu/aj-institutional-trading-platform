@@ -396,6 +396,7 @@ _EMBEDDED_SUPPORT_ZIP_B64 = (
 DEFAULT_REPOSITORY = "https://github.com/ajayrayaprolu/aj-institutional-trading-platform.git"
 BRANCH = "main"
 DEFAULT_LINUX = Path("/usr/AjAlgoHomes")
+LINUX_SQLITE_PREFLIGHT_VERSION = "13.0.3"
 # The current production lifecycle is consolidated in ajalgohomes.js.
 # start-production.js remains an optional legacy entry point.
 REQUIRED = (
@@ -3196,7 +3197,7 @@ def _check_linux_prerequisites(source=None):
         ("npm application dependencies", "PENDING", "locked package.json/package-lock.json will be installed after source download"),
         ("better-sqlite3 prebuilt", "LOCKED" if _locked_better_sqlite_version(source) else "PREFLIGHT - AUTO INSTALL",
          ("version " + str(_locked_better_sqlite_version(source)) + " | Linux prebuilt checked during npm ci")
-         if _locked_better_sqlite_version(source) else f"baseline {WINDOWS_SQLITE_PREFLIGHT_VERSION} will be installed and smoke-tested before repository URL input"),
+         if _locked_better_sqlite_version(source) else f"baseline {LINUX_SQLITE_PREFLIGHT_VERSION} will be installed and smoke-tested before repository URL input"),
         ("Network HTTPS", "CHECKING", "verified during vendor/GitHub requests"),
     ]
     _print_prerequisite_checklist(rows)
