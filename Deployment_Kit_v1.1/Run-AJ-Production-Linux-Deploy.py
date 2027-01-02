@@ -2319,27 +2319,33 @@ def _linux_install_official_node24(tools_dir: Path, architecture: str) -> None:
 
     GITHUB_RAW_BASE = "https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1"
 
-    # Try to fetch latest version with retries
+    # Try to fetch latest version with retries (fast timeout)
     index_url = "https://nodejs.org/dist/index.json"
     releases = None
-    for attempt in range(3):
+    for attempt in range(2):
         try:
-            with urllib.request.urlopen(index_url, timeout=30) as response:
+            with urllib.request.urlopen(index_url, timeout=10) as response:
                 releases = json.loads(response.read().decode("utf-8"))
             break
         except Exception as exc:
-            if attempt == 2:
-                raise RuntimeError(f"Failed to fetch Node.js release index after 3 attempts: {exc}")
-            time.sleep(2)
+            if attempt == 1:
+                print(f"[INSTALL] Node.js index fetch failed, using fallback version...", flush=True)
+                releases = None
+            time.sleep(1)
 
-    versions = [str(item.get("version", "")) for item in releases
-                if re.fullmatch(r"v24\.\d+\.\d+", str(item.get("version", "")))
-                and f"linux-{node_arch}" in (item.get("files") or [])]
-    if not versions:
-        raise RuntimeError(f"No official Node.js 24 binary release is available for linux-{node_arch}.")
-    def version_key(value):
-        return tuple(int(part) for part in value.lstrip("v").split("."))
-    latest = max(versions, key=version_key)
+    if releases:
+        versions = [str(item.get("version", "")) for item in releases
+                    if re.fullmatch(r"v24\.\d+\.\d+", str(item.get("version", "")))
+                    and f"linux-{node_arch}" in (item.get("files") or [])]
+        if versions:
+            def version_key(value):
+                return tuple(int(part) for part in value.lstrip("v").split("."))
+            latest = max(versions, key=version_key)
+        else:
+            latest = "v24.1.0"
+    else:
+        latest = "v24.1.0"
+
     archive_name = f"node-{latest}-linux-{node_arch}.tar.xz"
     archive_url = f"https://nodejs.org/dist/{latest}/{archive_name}"
     # GitHub mirror has fixed version
@@ -2348,15 +2354,15 @@ def _linux_install_official_node24(tools_dir: Path, architecture: str) -> None:
     stage = Path(tools_dir) / "node24-stage"
     stage.mkdir(parents=True, exist_ok=True)
     archive_path = stage / archive_name
-    print(f"[INSTALL] Downloading official Node.js {latest} ({architecture}) from nodejs.org.", flush=True)
+    print(f"[INSTALL] Downloading official Node.js {latest} ({architecture})...", flush=True)
 
-    # Use curl with retries for more robust download, fallback to GitHub
-    curl = ["curl", "-4", "-fL", "--connect-timeout", "15", "--max-time", "180", "--retry", "3", "--retry-delay", "2", "--progress-bar", "-o", str(archive_path), archive_url]
+    # Use curl with fast timeout, fallback to GitHub
+    curl = ["curl", "-4", "-fL", "--connect-timeout", "5", "--max-time", "60", "--retry", "1", "--retry-delay", "1", "--progress-bar", "-o", str(archive_path), archive_url]
     try:
         subprocess.run(curl, check=True)
     except subprocess.CalledProcessError as exc:
         print(f"[WARNING] Primary download failed, trying GitHub mirror...", flush=True)
-        curl_github = ["curl", "-4", "-fL", "--connect-timeout", "15", "--max-time", "180", "--retry", "3", "--retry-delay", "2", "--progress-bar", "-o", str(archive_path), archive_github_url]
+        curl_github = ["curl", "-4", "-fL", "--connect-timeout", "5", "--max-time", "60", "--retry", "1", "--retry-delay", "1", "--progress-bar", "-o", str(archive_path), archive_github_url]
         try:
             subprocess.run(curl_github, check=True)
         except subprocess.CalledProcessError as exc2:
@@ -2507,7 +2513,7 @@ def _download_linux_prerequisites_offline(tools_dir: Path, info: dict) -> Path:
                 output_path.unlink(missing_ok=True)
                 return False
 
-    curl_base = ["curl", "-4", "-fL", "--connect-timeout", "15", "--max-time", "180", "--retry", "3", "--retry-delay", "2"]
+    curl_base = ["curl", "-4", "-fL", "--connect-timeout", "5", "--max-time", "30", "--retry", "1", "--retry-delay", "1"]
 
     # 1) UV binary + SHA256
     uv_name = f"uv-{norm_arch}-unknown-linux-gnu.tar.gz"
@@ -2528,16 +2534,16 @@ def _download_linux_prerequisites_offline(tools_dir: Path, info: dict) -> Path:
     if node_arch:
         index_url = "https://nodejs.org/dist/index.json"
         releases = None
-        for attempt in range(3):
+        for attempt in range(2):
             try:
-                with urllib.request.urlopen(index_url, timeout=30) as response:
+                with urllib.request.urlopen(index_url, timeout=10) as response:
                     releases = json.loads(response.read().decode("utf-8"))
                 break
             except Exception as exc:
-                if attempt == 2:
-                    print(f"[OFFLINE] Node.js index fetch failed after 3 attempts: {exc}", flush=True)
+                if attempt == 1:
+                    print(f"[OFFLINE] Node.js index fetch failed, will use fallback version...", flush=True)
                     releases = None
-                time.sleep(2)
+                time.sleep(1)
         if releases:
             versions = [str(item.get("version", "")) for item in releases
                         if re.fullmatch(r"v24\.\d+\.\d+", str(item.get("version", "")))
