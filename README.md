@@ -7,7 +7,7 @@ Professional algorithmic trading platform with institutional-grade features.
 Click your system, then use the copy icon.
 
 <details name="os">
-<summary><b>Windows</b></summary>
+<summary><picture><img src="docs/install/windows.svg" alt="Windows" height="44" align="middle"></picture></summary>
 
 ```powershell
 irm https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Invoke-Deployment.ps1 | iex
@@ -16,7 +16,7 @@ irm https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-pla
 </details>
 
 <details name="os">
-<summary><b>macOS</b></summary>
+<summary><picture><img src="docs/install/macos.svg" alt="macOS" height="44" align="middle"></picture></summary>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py -o aj-deploy.py && python3 aj-deploy.py
@@ -25,7 +25,7 @@ curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trad
 </details>
 
 <details name="os">
-<summary><b>Ubuntu</b></summary>
+<summary><picture><img src="docs/install/ubuntu.svg" alt="Ubuntu" height="44" align="middle"></picture></summary>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py -o aj-deploy.py && python3 aj-deploy.py
@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trad
 </details>
 
 <details name="os">
-<summary><b>Server</b></summary>
+<summary><picture><img src="docs/install/server.svg" alt="Server" height="44" align="middle"></picture></summary>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py -o aj-deploy.py && python3 aj-deploy.py
