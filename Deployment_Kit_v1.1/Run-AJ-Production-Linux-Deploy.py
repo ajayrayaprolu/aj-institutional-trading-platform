@@ -631,26 +631,16 @@ def parse_https_origin(raw: str, *, require_public_hostname: bool = False, allow
 
 
 def display_cmd(cmd):
-    return subprocess.list2cmdline([str(x) for x in cmd]) if os.name == "nt" else " ".join(__import__("shlex").quote(str(x)) for x in cmd)
+    import shlex
+    return " ".join(shlex.quote(str(x)) for x in cmd)
 
 def run(cmd, cwd=None, capture=False, input_text=None, check=True, show_command=True, show_output=True, env=None):
-    cmd=[str(x) for x in cmd]
-    if os.name == "nt" and cmd and cmd[0].lower() in ("npm", "npm.cmd"):
-        npm = shutil.which("npm.cmd") or shutil.which("npm")
-        if not npm:
-            raise RuntimeError("npm.cmd was not found. Node.js 24.x installation must be repaired.")
-        # Invoke the .cmd shim through CALL. This avoids the nested-quote failure
-        # seen when npm.cmd lives under C:\\Program Files\nodejs.
-        tail = subprocess.list2cmdline([str(x) for x in cmd[1:]])
-        command_line = f'call "{npm}" {tail}'.rstrip()
-        actual = ["cmd.exe", "/d", "/c", command_line]
-    else:
-        actual=cmd
+    cmd = [str(x) for x in cmd]
     if show_command:
         print("\n> " + display_cmd(cmd), flush=True)
-    p=subprocess.run(actual, cwd=str(cwd) if cwd else None, text=True, input=input_text, env=env,
-                     stdout=subprocess.PIPE if capture else None,
-                     stderr=subprocess.STDOUT if capture else None)
+    p = subprocess.run(cmd, cwd=str(cwd) if cwd else None, text=True, input=input_text, env=env,
+                       stdout=subprocess.PIPE if capture else None,
+                       stderr=subprocess.STDOUT if capture else None)
     if capture and p.stdout and show_output:
         print(p.stdout, end="" if p.stdout.endswith("\n") else "\n")
     if check and p.returncode:
@@ -661,85 +651,14 @@ def menu():
     """Compatibility wrapper for the canonical five-option menu."""
     return show_menu()
 
-def _windows_path_matches(buffer):
-    """Return matching directory completions for the current Windows path prefix."""
-    import ntpath
-    raw = buffer.strip().strip('"').strip("'")
-    if raw.endswith(("\\", "/")):
-        drive, tail = ntpath.splitdrive(raw)
-        parent, prefix = raw, ""
-        if drive and not tail.strip("\\/"):
-            parent = drive + "\\"
-    else:
-        parent, prefix = ntpath.split(raw)
-    if not parent:
-        parent = os.getcwd()
-    try:
-        with os.scandir(parent) as entries:
-            matches = sorted(
-                [ntpath.join(parent, entry.name) + "\\"
-                 for entry in entries
-                 if entry.is_dir(follow_symlinks=False) and entry.name.lower().startswith(prefix.lower())],
-                key=str.lower,
-            )
-        return matches
-    except OSError:
-        return []
-
-
-def _read_windows_path_line(prompt):
-    """Read a path on one console line; Tab completes and repeated Tab cycles directories."""
-    import msvcrt
-    buffer = ""
-    last_rendered = 0
-    cycle_matches = []
-    cycle_index = -1
-    last_completion = None
-    sys.stdout.write(prompt)
-    sys.stdout.flush()
-    while True:
-        key = msvcrt.getwch()
-        if key in ("\r", "\n"):
-            sys.stdout.write("\n")
-            sys.stdout.flush()
-            return buffer.strip()
-        if key == "\x03":
-            raise KeyboardInterrupt
-        if key in ("\x00", "\xe0"):
-            msvcrt.getwch()  # consume the second byte of a console navigation key
-            continue
-        if key == "\x08":
-            buffer = buffer[:-1]
-            cycle_matches = []
-            last_completion = None
-        elif key == "\t":
-            if not cycle_matches or buffer != last_completion:
-                cycle_matches = _windows_path_matches(buffer)
-                cycle_index = -1
-            if cycle_matches:
-                cycle_index = (cycle_index + 1) % len(cycle_matches)
-                buffer = cycle_matches[cycle_index]
-                last_completion = buffer
-        else:
-            buffer += key
-            cycle_matches = []
-            last_completion = None
-        rendered = prompt + buffer
-        sys.stdout.write("\r" + rendered + (" " * max(0, last_rendered - len(rendered))))
-        sys.stdout.flush()
-        last_rendered = len(rendered)
-
 
 def ask_path(default):
-    """Require an explicit path; on Windows keep one prompt line and support Tab completion."""
+    """Require an explicit path; on Linux prompt for absolute path."""
     default_text = str(default)
     prompt = f"Installation path [press Enter for DEFAULT: {default_text}]: "
     while True:
         try:
-            if os.name == "nt":
-                entered = _read_windows_path_line(prompt).strip()
-            else:
-                entered = input(prompt).strip()
+            entered = input(prompt).strip()
         except EOFError as exc:
             raise RuntimeError("Installation path input closed. No deployment was started.") from exc
         # A blank response accepts the displayed default. This is deliberately
@@ -750,10 +669,10 @@ def ask_path(default):
             expanded = os.path.expandvars(os.path.expanduser(raw))
             candidate = Path(expanded)
             if not candidate.is_absolute():
-                raise ValueError("Use an absolute path such as C:\\AjAlgoHomes or D:\\Trading\\AjAlgoHomes.")
+                raise ValueError("Use an absolute path such as /usr/AjAlgoHomes or /opt/AjAlgoHomes.")
             candidate = candidate.resolve()
             if candidate == Path(candidate.anchor) or candidate == Path.home():
-                raise ValueError("Choose a dedicated application directory, not a drive root or your home directory.")
+                raise ValueError("Choose a dedicated application directory, not a root filesystem or your home directory.")
             if used_default:
                 print(f"DEFAULT INSTALLATION DIRECTORY EXPLICITLY CONFIRMED: {candidate}", flush=True)
             else:
@@ -763,8 +682,6 @@ def ask_path(default):
             print(f"Invalid installation directory: {exc}", flush=True)
             print("Enter a different absolute path, or type DEFAULT.", flush=True)
 
-
-_WINDOWS_LISTENING_PORTS = None
 _LINUX_LISTENING_PORTS = None
 
 def _linux_listening_ports():
@@ -876,11 +793,6 @@ def _linux_listener_details(port):
         if not args and not cmdline:
             details.append(f"PID={pid}; process exited or /proc metadata remains inaccessible after sudo inspection")
             continue
-        windows_process = (
-            exe.lower().endswith(".exe")
-            or bool(re.search(r"(?i)(?:[a-z]:[\\/]|/mnt/[a-z]/[^ ]*\.exe(?:\s|$))", cmdline))
-            or bool(re.search(r"(?i)(?:^|\s)[a-z]:[\\/]", cmdline))
-        )
         root = cwd
         for arg in args[1:]:
             if Path(arg).name.lower() == "proxy-server.js":
@@ -888,7 +800,7 @@ def _linux_listener_details(port):
                 root = (candidate.parent if candidate.is_absolute() else cwd)
                 break
         details.append(f"PID={pid}; Process={exe}; CWD={cwd or 'unavailable'}; CommandLine={cmdline}")
-        if (not windows_process and "node" in exe.lower()
+        if ("node" in exe.lower()
                 and (("proxy-server.js" in cmdline.lower()) or (root and (root / "proxy-server.js").is_file()))):
             return {"description": "; ".join(details), "supported": True,
                     "root": str(root.resolve()) if root else None, "pid": pid,
@@ -1268,48 +1180,6 @@ def _stop_orphaned_aj_https_proxy(install_root):
     return True
 
 
-def _windows_listening_ports():
-    """Read the Windows TCP LISTEN table, including IPv4/IPv6 and wildcard binds."""
-    global _WINDOWS_LISTENING_PORTS
-    if os.name != "nt":
-        return None
-    if _WINDOWS_LISTENING_PORTS is not None:
-        return _WINDOWS_LISTENING_PORTS
-    # Query all listeners in one call. Unlike a bind-only probe, this detects
-    # listeners bound to a specific LAN address, 0.0.0.0, or IPv6 ::.
-    ps = shutil.which("powershell.exe") or shutil.which("pwsh.exe") or shutil.which("powershell")
-    if ps:
-        script = "$ErrorActionPreference='Stop'; @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Select-Object -ExpandProperty LocalPort -Unique) -join ','"
-        try:
-            result = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", script],
-                                    capture_output=True, text=True, timeout=12)
-            if result.returncode == 0:
-                ports = {int(x) for x in re.findall(r"\b\d{1,5}\b", result.stdout) if 0 < int(x) <= 65535}
-                _WINDOWS_LISTENING_PORTS = ports
-                return ports
-        except (OSError, subprocess.SubprocessError, ValueError):
-            pass
-    netstat = shutil.which("netstat.exe") or shutil.which("netstat")
-    if netstat:
-        try:
-            result = subprocess.run([netstat, "-ano", "-p", "tcp"], capture_output=True,
-                                    text=True, timeout=12)
-            if result.returncode == 0:
-                ports = set()
-                for line in result.stdout.splitlines():
-                    if "LISTENING" not in line.upper():
-                        continue
-                    match = re.search(r":(\d+)\s+LISTENING\b", line, re.I)
-                    if match:
-                        ports.add(int(match.group(1)))
-                _WINDOWS_LISTENING_PORTS = ports
-                return ports
-        except (OSError, subprocess.SubprocessError, ValueError):
-            pass
-    # None signals that the OS listener table could not be read; caller still
-    # performs conservative IPv4 and IPv6 bind checks rather than claiming certainty.
-    return None
-
 def _linux_privileged_ipv4_bind_check(port: int):
     """Return True/False from a root-owned IPv4 bind probe, or raise if unknown.
 
@@ -1359,10 +1229,6 @@ def _is_port_available(port, host="127.0.0.1"):
     probe. Listener tables remain diagnostic only; no process is modified.
     """
     port = int(port)
-    if os.name == "nt":
-        listening = _windows_listening_ports()
-        if listening is not None:
-            return port not in listening
 
     for family, bind_host in ((socket.AF_INET, "0.0.0.0"), (socket.AF_INET6, "::")):
         try:
@@ -1433,87 +1299,7 @@ def _select_free_port(preferred, candidates, label):
             print(f"{label} port {port}: OCCUPIED (TCP listener detected); checking fallback ports...", flush=True)
     raise RuntimeError(f"No free {label} port found in candidates: {[preferred, *candidates]}")
 
-def _windows_listener_details(port: int) -> dict:
-    """Return the owning Windows listener process as structured data, without changing it."""
-    if os.name != "nt":
-        return {}
-    ps = shutil.which("pwsh.exe") or shutil.which("pwsh") or shutil.which("powershell.exe")
-    if not ps:
-        return {}
-    script = (
-        f"$c=Get-NetTCPConnection -State Listen -LocalPort {int(port)} -ErrorAction SilentlyContinue | Select-Object -First 1; "
-        "if(-not $c){'{}';exit 0}; "
-        "$p=Get-CimInstance Win32_Process -Filter ('ProcessId='+$c.OwningProcess) -ErrorAction SilentlyContinue; "
-        "$parent=if($p){Get-CimInstance Win32_Process -Filter ('ProcessId='+$p.ParentProcessId) -ErrorAction SilentlyContinue}; "
-        "[pscustomobject]@{pid=[int]$c.OwningProcess;name=[string]$p.Name;path=[string]$p.ExecutablePath;"
-        "commandLine=[string]$p.CommandLine;parentPid=[int]$p.ParentProcessId;"
-        "parentCommandLine=[string]$parent.CommandLine}|ConvertTo-Json -Compress"
-    )
-    try:
-        result = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", script],
-                                capture_output=True, text=True, timeout=15)
-        if result.returncode == 0 and result.stdout.strip():
-            data = json.loads(result.stdout.strip().splitlines()[-1])
-            return data if isinstance(data, dict) else {}
-    except Exception:
-        pass
-    return {}
 
-
-def _describe_windows_listener(port: int) -> str:
-    """Human-readable, read-only description of the Windows TCP listener."""
-    details = _windows_listener_details(port)
-    if details:
-        pid = details.get("pid", "unknown")
-        name = details.get("name") or "process name unavailable"
-        executable = details.get("path") or "executable path unavailable"
-        command = details.get("commandLine") or "command line unavailable"
-        parent_pid = details.get("parentPid", "unknown")
-        parent_command = details.get("parentCommandLine") or ""
-        description = (
-            f"PID={pid}; Process={name}; Path={executable}; "
-            f"CommandLine={command}; ParentPID={parent_pid}"
-        )
-        if parent_command:
-            description += f"; ParentCommandLine={parent_command}"
-        return description
-
-    # netstat's PID and tasklist rather than pretending the listener is known.
-    netstat = shutil.which("netstat.exe") or shutil.which("netstat")
-    if netstat:
-        try:
-            result = subprocess.run([netstat, "-ano", "-p", "tcp"], capture_output=True, text=True, timeout=10)
-            for line in result.stdout.splitlines():
-                match = re.match(r"^\s*TCP\s+\S+:" + str(int(port)) + r"\s+\S+\s+LISTENING\s+(\d+)\s*$", line, re.I)
-                if not match:
-                    continue
-                pid = int(match.group(1))
-                tasklist = shutil.which("tasklist.exe") or shutil.which("tasklist")
-                process_name = "process name unavailable"
-                if tasklist:
-                    task = subprocess.run([tasklist, "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
-                                          capture_output=True, text=True, timeout=10)
-                    row = next((x for x in task.stdout.splitlines() if x.strip() and "No tasks" not in x), "")
-                    if row:
-                        try:
-                            process_name = next(csv.reader([row]))[0]
-                        except Exception:
-                            process_name = row
-                return f"PID={pid}; Process={process_name}; Path/CommandLine unavailable (PowerShell process inspection failed)"
-        except Exception:
-            pass
-    return f"TCP {int(port)} listener detected; process identity unavailable (PowerShell/netstat inspection failed)"
-
-
-def _windows_proxy_root_from_listener(details: dict) -> Path | None:
-    """Infer the AJ proxy project root only from a positively identified proxy-server.js command."""
-    command = str(details.get("commandLine") or "")
-    if not re.search(r'(?i)(?:^|[\\\\/])proxy-server\.js(?:["\s]|$)', command):
-        return None
-    match = re.search(r'(?i)([A-Z]:\\[^"]*?proxy-server\.js)', command)
-    if not match:
-        return None
-    return Path(match.group(1)).parent.resolve()
 
 
 
@@ -1770,37 +1556,24 @@ def ask_local_network_config():
         https_port = 443
         print("[PASS] TCP 443 is available. This installation will use it directly.", flush=True)
     else:
-        linux_listener = _linux_listener_details(443) if sys.platform.startswith("linux") else None
-        windows_listener = _windows_listener_details(443) if os.name == "nt" else {}
-        owner = linux_listener["description"] if linux_listener else (
-            _describe_windows_listener(443) if os.name == "nt" else "Listener detected; owner unavailable"
-        )
+        linux_listener = _linux_listener_details(443)
+        owner = linux_listener.get("description") if linux_listener else "Listener detected; owner unavailable"
         print("\nTCP 443 IS ALREADY IN USE", flush=True)
         print("Existing listener:", owner, flush=True)
-        windows_command = str(windows_listener.get("commandLine") or "")
-        windows_name = str(windows_listener.get("name") or "").lower()
-        windows_proxy_candidate = (
-            os.name == "nt" and windows_name in {"node.exe", "node"}
-            and bool(re.search(r'(?i)(?:^|[\\/])proxy-server\.js(?:["\s]|$)', windows_command))
-        )
-        supported_shared_proxy = windows_proxy_candidate or bool(linux_listener and linux_listener.get("supported"))
+        supported_shared_proxy = bool(linux_listener and linux_listener.get("supported"))
         if supported_shared_proxy:
             print("\nThe process using TCP 443 is a supported shared proxy.", flush=True)
             print("The deployment can add this hostname while preserving existing routes.", flush=True)
             upgrade = input("Add this hostname to the existing shared HTTPS proxy on port 443? [y/N]: ").strip().lower()
             if upgrade in ("y", "yes"):
-                inferred_windows_root = _windows_proxy_root_from_listener(windows_listener) if os.name == "nt" else None
-                default_proxy_root = ((linux_listener.get("root") or "/usr/AjAlgoHomes") if sys.platform.startswith("linux")
-                                      else (str(inferred_windows_root) if inferred_windows_root else r"C:\AI-Institutional"))
+                default_proxy_root = linux_listener.get("root") or "/usr/AjAlgoHomes"
                 entered_root = input(f"Existing shared proxy project directory [{default_proxy_root}]: ").strip() or default_proxy_root
                 shared_proxy_root = str(Path(entered_root).expanduser().resolve())
                 _validate_existing_aj_proxy_root(Path(shared_proxy_root))
                 proxy_source_text = (Path(shared_proxy_root) / "proxy-server.js").read_text(encoding="utf-8-sig", errors="replace")
                 dynamic_contract = ("AJ_MULTI_HOST_PROXY_V1", "function readRoutes()", "function routeFor(", "const ROUTES_FILE", "Number(route.targetPort)")
-                if sys.platform.startswith("linux") and not all(marker in proxy_source_text for marker in dynamic_contract):
+                if not all(marker in proxy_source_text for marker in dynamic_contract):
                     raise RuntimeError("The existing shared proxy does not support live multi-host route reload. Upgrade it before retrying; it has not been modified.")
-                if os.name == "nt" and not all(marker in proxy_source_text for marker in dynamic_contract):
-                    print("[INFO] An older supported shared proxy was detected; a guarded upgrade/restart will be used.", flush=True)
                 reserved_backend_ports = _shared_proxy_reserved_backend_ports(shared_proxy_root)
                 if backend_port in reserved_backend_ports:
                     owners = ", ".join(reserved_backend_ports[backend_port])
@@ -1814,24 +1587,11 @@ def ask_local_network_config():
                 https_port = 443
                 print("[PASS] Shared proxy validated. Its configuration will be backed up before modification.", flush=True)
             else:
-                if sys.platform.startswith("linux"):
-                    raise RuntimeError("Shared HTTPS 443 was declined. Linux deployment requires port 443; the existing proxy was left untouched.")
-                if not local_only:
-                    raise RuntimeError("Shared proxy attachment was declined. LAN/public deployment requires TCP 443; no alternate HTTPS port will be assigned.")
-                if not _is_port_available(8443):
-                    raise RuntimeError("TCP 8443 is also occupied. Free it and retry; the existing listener was left untouched.")
-                ingress_mode, https_port, local_test_fallback = "local-test-https-8443", 8443, True
-                print("[TEST MODE] TCP 443 remains untouched. Using local-only HTTPS port 8443.", flush=True)
+                raise RuntimeError("Shared HTTPS 443 was declined. Linux deployment requires port 443; the existing proxy was left untouched.")
         else:
             print("TCP 443 is in use, and the current process is not a shared proxy.", flush=True)
             print("The existing TCP 443 listener will be preserved; it will not be stopped or modified.", flush=True)
-            if not local_only:
-                raise RuntimeError("TCP 443 is occupied by a process that is not a shared proxy. Hosted/LAN deployment requires an available TCP 443 listener or a supported shared proxy. No existing process was changed.")
-            if not _is_port_available(8443):
-                raise RuntimeError("TCP 443 is occupied and TCP 8443 is also unavailable. No existing listener was changed; free TCP 8443 and retry.")
-            ingress_mode, https_port, local_test_fallback = "local-test-https-8443", 8443, True
-            # Keep the hostname entered by the user. Only the port changes.
-            print(f"[FALLBACK] Assigning TCP 8443 to this domain: https://{authority}:8443.", flush=True)
+            raise RuntimeError("TCP 443 is occupied by a process that is not a shared proxy. Linux deployment requires an available TCP 443 listener or a supported shared proxy. No existing process was changed.")
 
     # For local deployments with custom domain, AJ_PUBLIC_ORIGIN should include both
     # the custom domain and localhost for browser origin validation
@@ -1902,557 +1662,35 @@ def _is_wsl_environment() -> bool:
         return False
 
 
-def _install_wsl_windows_user_ca(ca_cert: Path) -> None:
-    """Trust the WSL-generated AjAlgoHomes root CA for Windows browsers under this user.
-
-    Chrome and Brave consume the Windows CurrentUser Root store. Firefox is
-    explicitly configured to import Windows enterprise roots; existing Firefox
-    profiles also receive the equivalent user preference for older installations.
-    No elevation, LocalMachine store, private key, or browser-specific certificate
-    database is required.
-    """
-    if not _is_wsl_environment():
-        return
-    if not ca_cert.is_file() or ca_cert.stat().st_size < 100:
-        raise RuntimeError(f"WSL Windows-browser trust was requested, but the AjAlgoHomes root CA is missing: {ca_cert}")
-
-    openssl = shutil.which("openssl")
-    if openssl:
-        inspect = subprocess.run(
-            [openssl, "x509", "-in", str(ca_cert), "-noout", "-subject", "-issuer", "-ext", "basicConstraints"],
-            capture_output=True, text=True
-        )
-        details = (inspect.stdout or "") + (inspect.stderr or "")
-        if inspect.returncode != 0 or not re.search(r"CA\s*:\s*TRUE", details, re.IGNORECASE):
-            raise RuntimeError(
-                "Refusing Windows browser trust installation because the selected file is not a valid CA certificate: "
-                + str(ca_cert) + ((" | " + details.strip()[-800:]) if details.strip() else "")
-            )
-
-    powershell = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
-    wslpath = shutil.which("wslpath")
-    if not powershell or not wslpath:
-        raise RuntimeError("WSL Windows-browser trust requires powershell.exe and wslpath; enable WSL interoperability and retry.")
-
-    converted = subprocess.run([wslpath, "-w", str(ca_cert.resolve())], capture_output=True, text=True)
-    if converted.returncode or not converted.stdout.strip():
-        raise RuntimeError("Could not convert the WSL AjAlgoHomes root CA path for Windows: " + (converted.stderr or converted.stdout).strip())
-    win_cert = converted.stdout.strip()
-    answer = input("[TLS] Trust this deployment's AjAlgoHomes root CA for Chrome, Firefox and Brave in the current Windows user? [Y/n]: ").strip().lower()
-    if answer not in ("", "y", "yes"):
-        raise RuntimeError("Windows browser certificate trust was declined. Linux deployment stopped before production startup.")
-
-    payload = __import__("base64").b64encode(win_cert.encode("utf-8")).decode("ascii")
-    script = r"""$ErrorActionPreference='Stop'
-$p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__CERT__'))
-if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw "AjAlgoHomes root CA is not visible to Windows: $p" }
-$cert=[System.Security.Cryptography.X509Certificates.X509Certificate2]::new($p)
-$bc=$cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.19' } | Select-Object -First 1
-if (-not $bc -or -not $bc.CertificateAuthority) { throw 'Selected certificate does not assert CA:TRUE; refusing to trust a server leaf certificate as a root CA.' }
-
-$store=[System.Security.Cryptography.X509Certificates.X509Store]::new('Root','CurrentUser')
-$store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
-try {
-  $existing=$store.Certificates | Where-Object { $_.Thumbprint -eq $cert.Thumbprint }
-  if (-not $existing) { $store.Add($cert) }
-  $verified=$store.Certificates | Where-Object { $_.Thumbprint -eq $cert.Thumbprint }
-  if (-not $verified) { throw 'AjAlgoHomes root CA was not found in CurrentUser Trusted Root after import.' }
-} finally { $store.Close() }
-
-$policy='HKCU:\Software\Policies\Mozilla\Firefox\Certificates'
-New-Item -Path $policy -Force | Out-Null
-New-ItemProperty -Path $policy -Name ImportEnterpriseRoots -PropertyType DWord -Value 1 -Force | Out-Null
-
-# Also seed existing profiles. Preserve every existing user.js line and avoid duplicates.
-$pref='user_pref("security.enterprise_roots.enabled", true);'
-$profileRoots=@(
-  (Join-Path $env:APPDATA 'Mozilla\Firefox\Profiles'),
-  (Join-Path $env:LOCALAPPDATA 'Mozilla\Firefox\Profiles')
-) | Select-Object -Unique
-$updated=0
-foreach ($root in $profileRoots) {
-  if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
-  Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | ForEach-Object {
-    $userJs=Join-Path $_.FullName 'user.js'
-    if (Test-Path -LiteralPath $userJs -PathType Leaf) {
-      $content=Get-Content -LiteralPath $userJs -Raw
-      if ($content -match 'user_pref\(["'']security\.enterprise_roots\.enabled["'']\s*,') {
-        $updatedContent = [regex]::Replace($content, 'user_pref\(["'']security\.enterprise_roots\.enabled["'']\s*,\s*(?:true|false)\s*\)\s*;', $pref)
-        if ($updatedContent -ne $content) {
-          Copy-Item -LiteralPath $userJs -Destination ($userJs + '.aj-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) -ErrorAction Stop
-          Set-Content -LiteralPath $userJs -Value $updatedContent -Encoding UTF8
-          $updated++
-        }
-      } else {
-        Copy-Item -LiteralPath $userJs -Destination ($userJs + '.aj-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) -ErrorAction Stop
-        Add-Content -LiteralPath $userJs -Value $pref -Encoding UTF8
-        $updated++
-      }
-    } else {
-      Set-Content -LiteralPath $userJs -Value $pref -Encoding UTF8
-      $updated++
-    }
-  }
-}
-Write-Output ('AJ_CA_TRUSTED:' + $cert.Thumbprint)
-Write-Output 'AJ_CHROME_BRAVE_TRUST:CURRENT_USER_ROOT'
-Write-Output 'AJ_FIREFOX_ENTERPRISE_ROOTS:ENABLED'
-Write-Output ('AJ_FIREFOX_PROFILES_UPDATED:' + $updated)
-""".replace("__CERT__", payload)
-    encoded = __import__("base64").b64encode(script.encode("utf-16le")).decode("ascii")
-    result = subprocess.run(
-        [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
-        capture_output=True, text=True, timeout=45
-    )
-    output = (result.stdout or "") + "\n" + (result.stderr or "")
-    required = ("AJ_CA_TRUSTED:", "AJ_CHROME_BRAVE_TRUST:CURRENT_USER_ROOT", "AJ_FIREFOX_ENTERPRISE_ROOTS:ENABLED")
-    if result.returncode != 0 or not all(marker in output for marker in required):
-        raise RuntimeError("Windows current-user browser certificate installation failed: " + (output.strip() or "PowerShell import/verification failed")[-1600:])
-    print("[INFO] Restart Chrome, Firefox and Brave before testing the HTTPS hostname.", flush=True)
 
 
-def _configure_windows_hosts(hostname: str, address: str) -> None:
-    ps = shutil.which("powershell.exe") or shutil.which("powershell")
-    if not ps:
-        raise RuntimeError("Windows PowerShell is required to update the Windows hosts file.")
-    payload = __import__("base64").b64encode(json.dumps({"hostname": hostname, "address": address}).encode()).decode()
-    script = r'''
-$ErrorActionPreference = 'Stop'
-$cfg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__CFG__')) | ConvertFrom-Json
-$hostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
-$lines = @(Get-Content -LiteralPath $hostsPath -ErrorAction Stop)
-$websiteHost = [string]$cfg.hostname; $address = [string]$cfg.address
-$kept = [System.Collections.Generic.List[string]]::new()
-foreach ($line in $lines) {
-  $body = ($line -split '#',2)[0].Trim()
-  if (-not $body) { $kept.Add($line); continue }
-  $parts = @($body -split '\s+')
-  # Remove malformed literal-backtick entries from older launcher metadata,
-  # but only when they carry our own marker. Never alter unmanaged host entries.
-  if ($line -match '#\s*AJ-ALGOHOMES-MANAGED' -and $line -match [regex]::Escape($websiteHost)) { continue }
-  if ($parts.Count -gt 1 -and $parts[1..($parts.Count-1)] -contains $websiteHost) {
-    if ($line -notmatch '#\s*AJ-ALGOHOMES-MANAGED') { throw "Conflicting unmanaged hosts entry exists for $websiteHost; it was not modified." }
-    continue
-  }
-  if ($line -match '#\s*AJ-ALGOHOMES-LOCALHOST') { continue }
-  $kept.Add($line)
-}
-if (-not ($kept | Where-Object { $p = (($_ -split '#',2)[0] -split '\s+'); $p.Count -gt 1 -and $p[0] -eq '127.0.0.1' -and $p[1..($p.Count-1)] -contains 'localhost' })) { $kept.Add("127.0.0.1`tlocalhost`t# AJ-ALGOHOMES-LOCALHOST") }
-$kept.Add("$address`t$websiteHost`t# AJ-ALGOHOMES-MANAGED")
-Set-Content -LiteralPath $hostsPath -Value $kept -Encoding ascii
-ipconfig.exe /flushdns | Out-Null
-try { Clear-DnsClientCache -ErrorAction SilentlyContinue } catch {}
-Write-Output 'HOSTS_UPDATED'
-''' .replace('__CFG__', payload)
-    encoded = __import__("base64").b64encode(script.encode("utf-16le")).decode("ascii")
-    check = subprocess.run(
-        [ps, "-NoProfile", "-NonInteractive", "-Command",
-         "([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)"],
-        capture_output=True, text=True, timeout=20)
-    elevated = check.returncode == 0 and check.stdout.strip().lower() == "true"
-    if elevated:
-        result = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
-                                capture_output=True, text=True, timeout=60)
-        if result.returncode == 0 and "HOSTS_UPDATED" not in result.stdout:
-            raise RuntimeError("Windows hosts-file updater exited without its success marker: " + (result.stdout or result.stderr).strip()[-1000:])
-    else:
-        encoded_literal = encoded.replace("'", "''")
-        command = (
-            "$ErrorActionPreference='Stop'; "
-            "$exe=(Get-Command powershell.exe -ErrorAction Stop).Source; "
-            f"$childArgs='-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded_literal}'; "
-            "$p=Start-Process -FilePath $exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList $childArgs; "
-            "if($null -eq $p){exit 1}; exit $p.ExitCode"
-        )
-        result = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
-                                capture_output=True, text=True, timeout=90)
-    if result.returncode:
-        raise RuntimeError("Windows hosts-file update failed: " + (result.stderr or result.stdout or "UAC was declined").strip()[-1200:])
-    # Verify the elevated child actually wrote the intended mapping. A zero
-    # Start-Process exit code alone is not sufficient evidence of success.
-    verify_host = __import__("base64").b64encode(hostname.encode("utf-8")).decode("ascii")
-    verify_script = (
-        "$p=Join-Path $env:SystemRoot 'System32\\drivers\\etc\\hosts'; "
-        "$h=Get-Content -LiteralPath $p -ErrorAction Stop; "
-        f"$wanted=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{verify_host}')); "
-        "$found=$false; foreach($line in $h){$body=($line -split '#',2)[0].Trim(); "
-        "if(($body -split '\\s+') -contains $wanted){$found=$true;break}}; "
-        "if(-not $found){exit 2}; Write-Output 'HOSTS_VERIFIED'"
-    )
-    verified = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", verify_script],
-                              capture_output=True, text=True, timeout=20)
-    if verified.returncode or "HOSTS_VERIFIED" not in verified.stdout:
-        raise RuntimeError("Windows hosts-file update could not be verified: " + (verified.stderr or verified.stdout or "mapping not found").strip()[-1000:])
 
 
-_SUDO_KEEPALIVE_STARTED = False
-
-def _start_sudo_keepalive() -> None:
-    """Keep the single initial sudo authorization alive during a long deployment."""
-    global _SUDO_KEEPALIVE_STARTED
-    if _SUDO_KEEPALIVE_STARTED:
-        return
-    import threading, time
-    stop = threading.Event()
-    def refresh():
-        while not stop.wait(45):
-            subprocess.run(["sudo", "-n", "-v"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    thread = threading.Thread(target=refresh, name="aj-sudo-keepalive", daemon=True)
-    thread.start()
-    _SUDO_KEEPALIVE_STARTED = True
 
 
-def _configure_linux_hosts(hostname: str, address: str) -> None:
-    if not shutil.which("sudo"):
-        raise RuntimeError("sudo is required to update /etc/hosts.")
-    run(["sudo", "-v"], show_command=False)
-    _start_sudo_keepalive()
-    payload = __import__("base64").b64encode(json.dumps({"hostname": hostname, "address": address}).encode()).decode()
-    code = r'''import base64,json,pathlib,sys
-c=json.loads(base64.b64decode(sys.argv[1])); host=c['hostname']; addr=c['address']; p=pathlib.Path('/etc/hosts')
-lines=p.read_text().splitlines(); out=[]; localhost=False
-for line in lines:
- body=line.split('#',1)[0].strip(); parts=body.split()
- if len(parts)>1 and parts[0]=='127.0.0.1' and 'localhost' in parts[1:]: localhost=True
- if host in parts[1:]:
-  if 'AJ-ALGOHOMES-MANAGED' not in line: raise SystemExit('Conflicting unmanaged /etc/hosts entry exists for '+host)
-  continue
- if 'AJ-ALGOHOMES-LOCALHOST' in line: continue
- out.append(line)
-if not localhost: out.append('127.0.0.1 localhost # AJ-ALGOHOMES-LOCALHOST')
-out.append(f'{addr} {host} # AJ-ALGOHOMES-MANAGED')
-p.write_text('\n'.join(out)+'\n')
-'''
-    result = subprocess.run(["sudo","python3","-c",code,payload],capture_output=True,text=True)
-    if result.returncode:
-        raise RuntimeError("Could not update /etc/hosts: " + (result.stderr or result.stdout).strip())
-    subprocess.run(["sudo","-n","resolvectl","flush-caches"],capture_output=True)
 
 
-def configure_hosts_entry(network: dict) -> None:
-    """Ensure localhost and selected website hostname resolve before TLS provisioning."""
-    host = str(network.get("hostname") or "").strip().strip("[]").lower().rstrip(".")
-    if not host or host == "localhost" or host.endswith(".localhost"):
-        print("[PASS] Website hostname uses the built-in localhost resolver.", flush=True)
-        return
-    try:
-        import ipaddress
-        ipaddress.ip_address(host)
-        print("[PASS] Website URL is an IP address; no hostname mapping is required.", flush=True)
-        return
-    except ValueError:
-        pass
-    if not network.get("local_only"):
-        # Public/LAN hostnames must use their real DNS records. Pinning a
-        # public hostname to this VM's private address makes local diagnostics
-        # and nslookup disagree with the public DNS view and breaks testing
-        # when two VMs intentionally share a multi-address DNS RRset.
-        print(f"[PASS] No /etc/hosts override created for public/external hostname {host}; system DNS remains authoritative.", flush=True)
-        return
-    address = "127.0.0.1"; source = "local loopback"
-    if os.name == "nt":
-        _configure_windows_hosts(host, address)
-    elif sys.platform.startswith("linux"):
-        # file from this branch. sudo authorization above is the sole admin
-        # boundary for /etc/hosts on Linux.
-        _configure_linux_hosts(host, address)
-        if _is_wsl_environment():
-            print(
-                "[INFO] WSL deployment updated Linux /etc/hosts only; "
-                "no Windows PowerShell or Windows Administrator prompt was used. "
-                "For a Windows browser using a custom hostname, configure that "
-                "hostname in Windows separately, or use https://localhost.",
-                flush=True,
-            )
-    else:
-        raise RuntimeError("Hosts-file management supports Windows and Linux only.")
-    network["hosts_entry"] = f"{address} {host}"
-    print(f"[PASS] Hosts mapping: {host} -> {address} ({source})", flush=True)
-    # file has been rewritten. Retry the OS resolver after the explicit cache flush.
-    resolved = None
-    last_error = None
-    for attempt in range(6):
-        try:
-            resolved = socket.gethostbyname(host)
-            if resolved == address:
-                break
-            last_error = RuntimeError(f"resolved to {resolved}, expected {address}")
-        except OSError as exc:
-            last_error = exc
-        if attempt < 5:
-            time.sleep(0.5)
-    if resolved != address:
-        hosts_path = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "drivers" / "etc" / "hosts" if os.name == "nt" else Path("/etc/hosts")
-        raise RuntimeError(
-            f"Hosts-file update completed, but the operating-system resolver did not return {address} for {host} "
-            f"after cache flush and retries. Last resolver result: {last_error}. "
-            f"Inspect {hosts_path} for a whitespace-separated line '{address} {host}'. "
-            "Do not continue with deployment until name resolution is correct."
-        )
-    print(f"[PASS] Name resolution verified: {host} -> {resolved}", flush=True)
 
-
-def ask_primary_admin_email(network, existing_env_path=None):
-    """Collect the installer-selected email for the SQLite first-run SuperAdmin."""
-    host = str(network.get("hostname") or "localhost").strip().lower()
-    existing = _read_env_file(existing_env_path)
-    # `localhost` is a valid local origin but not a valid email domain.
-    # Supply a valid default and keep prompting instead of failing deployment.
-    default_email = existing.get("AJALGOHOMES_PRIMARY_ADMIN_EMAIL") or (
-        "superadmin@localhost.com" if (host == "localhost" or _is_ip_address(host)) else f"superadmin@{host}"
-    )
-    print("\nINITIAL SUPERADMIN CONFIGURATION", flush=True)
-    print("The first SuperAdmin account will be created in SQLite during one-time setup.", flush=True)
-    while True:
-        email = input(f"SuperAdmin Email [{default_email}]: ").strip() or default_email
-        if re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
-            break
-        print("[INPUT REQUIRED] Enter a valid email address, for example superadmin@localhost.com.", flush=True)
-    normalized_email = email.lower()
-    tenant_domain = normalized_email.rsplit("@", 1)[1]
-    network["primary_admin_email"] = normalized_email
-    network["default_tenant_name"] = tenant_domain
-    network["default_tenant_domain"] = tenant_domain
-    network["existing_env_values"] = existing
-    print(f"SuperAdmin email selected: {normalized_email}", flush=True)
-    print(f"Default Tenant derived from email domain: {tenant_domain}", flush=True)
-    return normalized_email
-
-
-def selected_repository():
-    """Ask for the application repository only after the user selects deployment."""
-    print("\nAPPLICATION SOURCE REPOSITORY", flush=True)
-    print("Press Enter to use the AJ Institutional GitHub repository shown below.", flush=True)
-    while True:
-        entered = input(f"GitHub repository URL [{DEFAULT_REPOSITORY}]: ").strip()
-        candidate = entered or DEFAULT_REPOSITORY
-        try:
-            return github_repo_url(candidate)
-        except RuntimeError as exc:
-            print(f"Invalid repository URL: {exc}", flush=True)
-
-
-def _python_executable():
-    for candidate in ("python", "python3", "py"):
-        path = shutil.which(candidate)
-        if not path: continue
-        try:
-            args = [path, "-3", "--version"] if candidate == "py" else [path, "--version"]
-            if subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
-                return path
-        except Exception:
-            pass
-    return sys.executable
-
-def _ensure_python_tools():
-    py = _python_executable()
-    # pip is part of the Python prerequisite set. Bootstrap it if the distro omitted it.
-    pip_ok = subprocess.run([py, "-m", "pip", "--version"], stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL).returncode == 0
-    if not pip_ok:
-        if os.name == "nt":
-            run([py, "-m", "ensurepip", "--upgrade"])
-        elif sys.platform.startswith("linux"):
-            try:
-                _linux_install_packages(["python_pip", "python_venv"])
-            except Exception as exc:
-                raise RuntimeError(f"pip is missing and automatic installation failed for this Linux distribution: {exc}") from exc
-        else:
-            run([py, "-m", "ensurepip", "--upgrade"])
-    pip_ok = subprocess.run([py, "-m", "pip", "--version"], stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL).returncode == 0
-    if not pip_ok:
-        raise RuntimeError("pip is still unavailable after automatic bootstrap. Install pip for the detected Python and rerun.")
-    # uv is an installer/build utility prerequisite for the deployment environment.
-    tools = Path(os.environ.get("AJ_DEPLOY_TOOLS_DIR", ""))
-    if not str(tools):
-        raise RuntimeError("AJ_DEPLOY_TOOLS_DIR is not set; refusing to install UV outside the selected deployment directory.")
-    uv_bin = tools / "uv-bin"
-    uv_bin.mkdir(parents=True, exist_ok=True)
-    uv = shutil.which("uv")
-    if not uv and os.name != "nt":
-        _linux_install_uv(uv_bin)
-        os.environ["PATH"] = str(uv_bin) + os.pathsep + os.environ.get("PATH", "")
-        uv = shutil.which("uv")
-    elif not uv and os.name == "nt":
-        uv = _install_uv_windows()
-        os.environ["PATH"] = str(uv_bin) + os.pathsep + os.environ.get("PATH", "")
-    if not uv:
-        # Verify module entry point as a fallback if the user Scripts folder isn't on PATH.
-        if subprocess.run([py, "-m", "uv", "--version"], stdout=subprocess.DEVNULL,
-                          stderr=subprocess.DEVNULL).returncode != 0:
-            raise RuntimeError("uv installation could not be verified. The installer retained its workspace; install uv and rerun.")
-
-def _windows_install_official_msi(kind):
-    """Install Node.js 24 or PowerShell 7 from official vendor MSI without opening a terminal window."""
-    ps = shutil.which("powershell.exe") or shutil.which("powershell")
-    if not ps:
-        raise RuntimeError("Windows PowerShell 5.1 is required to bootstrap Windows prerequisites.")
-    if kind == "node":
-        script = r"""
-$ErrorActionPreference='Stop'
-$idx=Invoke-RestMethod 'https://nodejs.org/dist/index.json'
-$r=$idx | Where-Object { $_.version -match '^v24\.' -and $_.files -contains 'win-x64-msi' } | Select-Object -First 1
-if(-not $r){throw 'No Node.js 24 MSI release found'}
-$name='node-'+$r.version+'-x64.msi'
-$url='https://nodejs.org/dist/'+$r.version+'/'+$name
-"""
-        label = "Node.js 24"
-    elif kind == "pwsh":
-        script = r"""
-$ErrorActionPreference='Stop'
-$r=Invoke-RestMethod -Headers @{ 'User-Agent'='AJ-Institutional-Deployment-Kit' } 'https://api.github.com/repos/PowerShell/PowerShell/releases/latest'
-$a=$r.assets | Where-Object { $_.name -match 'win-x64\.msi$' } | Select-Object -First 1
-if(-not $a){throw 'No PowerShell 7 win-x64 MSI release found'}
-$name=$a.name
-$url=$a.browser_download_url
-"""
-        label = "PowerShell 7"
-    else:
-        raise ValueError(kind)
-    script += r"""
-$tools=$env:AJ_DEPLOY_TOOLS_DIR; if(-not $tools){throw 'AJ_DEPLOY_TOOLS_DIR must point inside the selected installation directory.'}; New-Item -ItemType Directory -Force -Path $tools | Out-Null; $msi=Join-Path $tools $name
-Write-Host ('Downloading '+$url)
-Invoke-WebRequest -Uri $url -OutFile $msi
-Write-Host 'Requesting administrator approval for MSI installation...'
-$p=Start-Process -FilePath 'msiexec.exe' -Verb RunAs -Wait -PassThru -ArgumentList @('/i',$msi,'/qn','/norestart')
-if($p.ExitCode -notin @(0,3010)){throw ('MSI installation failed: '+$p.ExitCode)}
-Remove-Item -LiteralPath $msi -Force -ErrorAction SilentlyContinue
-Write-Host 'Installation completed.'
-"""
-    encoded = __import__("base64").b64encode(script.encode("utf-16le")).decode("ascii")
-    result = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded])
-    if result.returncode:
-        raise RuntimeError(f"Automatic {label} installation failed (exit {result.returncode}). Approve the UAC prompt or install it manually, then press R to retry.")
-    os.environ["PATH"] = os.environ.get("PATH","") + os.pathsep + r"C:\Program Files\nodejs" + os.pathsep + r"C:\Program Files\PowerShell\7"
-    return True
-
-def _ensure_windows_git():
-    git = shutil.which("git.exe") or shutil.which("git")
-    if git:
-        return git
-    installed = False
-    if shutil.which("winget.exe") or shutil.which("winget"):
-        try:
-            run(["winget", "install", "--id", "Git.Git", "--exact", "--silent",
-                 "--accept-package-agreements", "--accept-source-agreements"], capture=True, show_command=False, show_output=False)
-            installed = True
-        except Exception:
-            print("Preparing the source download component...", flush=True)
-    if not installed:
-        ps = shutil.which("powershell.exe") or shutil.which("powershell")
-        if not ps:
-            raise RuntimeError("A required source download component is unavailable. Install the supported Windows prerequisites and retry.")
-        script = r"""
-$ErrorActionPreference='Stop'
-$headers=@{'User-Agent'='AJ-Institutional-Deployment-Kit'}
-$release=Invoke-RestMethod -Headers $headers 'https://api.github.com/repos/git-for-windows/git/releases/latest'
-$asset=$release.assets | Where-Object { $_.name -match '^Git-.*-64-bit\.exe$' } | Select-Object -First 1
-if(-not $asset){throw 'Official Git for Windows 64-bit installer was not found.'}
-$tools=$env:AJ_DEPLOY_TOOLS_DIR; if(-not $tools){throw 'AJ_DEPLOY_TOOLS_DIR must point inside the selected installation directory.'}; New-Item -ItemType Directory -Force -Path $tools | Out-Null; $installer=Join-Path $tools $asset.name
-Write-Host ('Downloading '+$asset.browser_download_url)
-Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $installer
-$p=Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT','/NORESTART','/SP-') -Verb RunAs -Wait -PassThru
-if($p.ExitCode -ne 0){throw ('Git for Windows setup failed: '+$p.ExitCode)}
-Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
-"""
-        encoded = __import__("base64").b64encode(script.encode("utf-16le")).decode("ascii")
-        print("Preparing the source download component...", flush=True)
-        result = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if result.returncode:
-            raise RuntimeError("The source download component could not be installed automatically. Repair the required prerequisites and retry.")
-    os.environ["PATH"] = os.environ.get("PATH","") + os.pathsep + r"C:\Program Files\Git\cmd" + os.pathsep + r"C:\Program Files\Git\bin"
-    git = shutil.which("git.exe") or shutil.which("git")
-    if not git:
-        raise RuntimeError("The source download component is not available after setup. Refresh the system PATH and retry.")
-    return git
-
-def refresh_windows_path():
-    """Refresh this process PATH after MSI/winget installs and add standard vendor locations."""
-    if os.name != "nt":
-        return
-    try:
-        import winreg
-        parts = []
-        for hive, key in (
-            (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
-            (winreg.HKEY_CURRENT_USER, r"Environment"),
-        ):
-            try:
-                with winreg.OpenKey(hive, key) as handle:
-                    value, _ = winreg.QueryValueEx(handle, "Path")
-                    parts.extend(value.split(os.pathsep))
-            except OSError:
-                pass
-        current = os.environ.get("PATH", "")
-        os.environ["PATH"] = os.pathsep.join(dict.fromkeys(
-            [p for p in parts + current.split(os.pathsep) if p]
-        ))
-    except Exception:
-        pass
-    standard = [
-        r"C:\Program Files\nodejs",
-        r"C:\Program Files\PowerShell\7",
-        r"C:\Program Files\Git\cmd",
-        r"C:\Program Files\Git\bin",
-        str(Path.home() / "AppData" / "Local" / "Programs" / "Python" / "Python312"),
-        str(Path.home() / "AppData" / "Local" / "Programs" / "Python" / "Python312" / "Scripts"),
-        str(Path.home() / ".local" / "bin"),
-    ]
-    os.environ["PATH"] = os.pathsep.join(standard + [os.environ.get("PATH", "")])
 
 def _find_npm():
-    if os.name == "nt":
-        refresh_windows_path()
-        candidates = [
-            shutil.which("npm.cmd"), shutil.which("npm"),
-            r"C:\Program Files\nodejs\npm.cmd",
-            str(Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "nodejs" / "npm.cmd"),
-        ]
-        for candidate in candidates:
-            if candidate and Path(str(candidate).strip('"')).is_file():
-                return str(candidate).strip('"')
-    else:
-        return shutil.which("npm")
-    return None
+    return shutil.which("npm")
 
-def _npm_version(npm_path, pwsh_path=None):
-    if os.name == "nt" and str(npm_path).lower().endswith((".cmd", ".bat")):
-        # cmd.exe /c string. This avoids doubled-quote failures for Program Files.
-        pwsh_path = pwsh_path or shutil.which("pwsh.exe") or shutil.which("pwsh")
-        if pwsh_path:
-            escaped = str(npm_path).replace("'", "''")
-            p = subprocess.run(
-                [pwsh_path, "-NoLogo", "-NoProfile", "-NonInteractive",
-                 "-Command", "& '" + escaped + "' --version"],
-                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
-            )
-        else:
-            # Correct cmd.exe /s /c form: the outer quote pair belongs to cmd.exe.
-            command = '""' + str(npm_path).strip('"') + '" --version'
-            p = subprocess.run(["cmd.exe", "/d", "/s", "/c", command],
-                               text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if p.returncode:
-            raise RuntimeError(f"npm version verification failed (exit {p.returncode}): {p.stdout.strip()}")
-        return p.stdout.strip().splitlines()[-1]
+def _npm_version(npm_path):
     return subprocess.check_output([npm_path, "--version"], text=True, stderr=subprocess.STDOUT).strip()
 
 def _print_prerequisite_checklist(rows, heading="PREREQUISITE DETECTION"):
-    if os.name == "nt":
-        urls = {
-            "Python 3.10+": "https://www.python.org/downloads/windows/",
-            "Python pip": "https://pip.pypa.io/en/stable/installation/",
-            "Git": "https://git-scm.com/download/win",
-            "Node.js 24": "https://nodejs.org/en/download",
-            "npm": "https://nodejs.org/en/download (included with Node.js)",
-            "OpenSSL": "https://slproweb.com/products/Win32OpenSSL.html",
-            "UV": "https://docs.astral.sh/uv/getting-started/installation/",
-            "better-sqlite3 prebuilt": "https://registry.npmjs.org/better-sqlite3/",
-            "npm application dependencies": "https://registry.npmjs.org/",
-            "Network HTTPS": "https://github.com/",
-        }
-    else:
-        urls = {}
+    urls = {
+        "Python 3.10+": "https://www.python.org/downloads/source/",
+        "Python pip": "https://pip.pypa.io/en/stable/installation/",
+        "Git": "https://git-scm.com/download/linux",
+        "Node.js 24": "https://nodejs.org/en/download",
+        "npm": "https://nodejs.org/en/download (included with Node.js)",
+        "OpenSSL": "https://www.openssl.org/source/",
+        "UV": "https://github.com/astral-sh/uv/releases",
+        "better-sqlite3 prebuilt": "https://registry.npmjs.org/better-sqlite3/",
+        "npm application dependencies": "https://registry.npmjs.org/",
+        "Network HTTPS": "https://github.com/",
+    }
     print("\n" + heading, flush=True)
     print("-" * 96, flush=True)
     for name, status, detail in rows:
@@ -2479,30 +1717,25 @@ def _print_prerequisite_checklist(rows, heading="PREREQUISITE DETECTION"):
 def print_manual_install_url(error_text):
     message = str(error_text).lower()
     links = []
-    if os.name != "nt":
-        print(f"[ACTION REQUIRED] Automatic prerequisite installation could not be verified: {error_text}", flush=True)
-        print("[ACTION] Resolve the reported network or package-manager issue, then press R to retry.", flush=True)
-        return
     if "git" in message:
-        links.append(("Git for Windows", "https://git-scm.com/download/win"))
+        links.append(("Git for Linux", "https://git-scm.com/download/linux"))
     if "node" in message or "npm" in message:
         links.append(("Node.js 24 (includes npm)", "https://nodejs.org/en/download"))
-    if "powershell" in message or "pwsh" in message:
-        links.append(("PowerShell 7", "https://github.com/PowerShell/PowerShell/releases"))
     if "openssl" in message:
-        links.append(("OpenSSL for Windows", "https://slproweb.com/products/Win32OpenSSL.html"))
+        links.append(("OpenSSL", "https://www.openssl.org/source/"))
     if "python" in message:
-        links.append(("Python for Windows", "https://www.python.org/downloads/windows/"))
+        links.append(("Python", "https://www.python.org/downloads/source/"))
     if "pip" in message:
         links.append(("pip installation", "https://pip.pypa.io/en/stable/installation/"))
     if "uv" in message:
-        links.append(("Astral UV", "https://docs.astral.sh/uv/getting-started/installation/"))
+        links.append(("Astral UV (GitHub releases)", "https://github.com/astral-sh/uv/releases"))
     if not links:
         links = [
-            ("Git for Windows", "https://git-scm.com/download/win"),
+            ("Git for Linux", "https://git-scm.com/download/linux"),
             ("Node.js 24 (includes npm)", "https://nodejs.org/en/download"),
-            ("PowerShell 7", "https://github.com/PowerShell/PowerShell/releases"),
-            ("OpenSSL for Windows", "https://slproweb.com/products/Win32OpenSSL.html"),
+            ("OpenSSL", "https://www.openssl.org/source/"),
+            ("Python", "https://www.python.org/downloads/source/"),
+            ("Astral UV (GitHub releases)", "https://github.com/astral-sh/uv/releases"),
         ]
     print("\nOFFICIAL DOWNLOAD LINKS FOR MANUAL RECOVERY", flush=True)
     for label, url in links:
@@ -2511,7 +1744,7 @@ def print_manual_install_url(error_text):
 
 
 def _linux_install_uv(uv_bin: Path) -> None:
-    """Install uv with hard timeouts: GitHub release first, then PyPI. astral.sh is not used."""
+    """Install uv with hard timeouts: GitHub release (IPv4) first, then PyPI. astral.sh is not used."""
     arch = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}.get(platform.machine().lower())
     uv_bin = Path(uv_bin)
     uv_bin.mkdir(parents=True, exist_ok=True)
@@ -2521,7 +1754,7 @@ def _linux_install_uv(uv_bin: Path) -> None:
         if arch and shutil.which("curl"):
             name = f"uv-{arch}-unknown-linux-gnu.tar.gz"
             url = f"https://github.com/astral-sh/uv/releases/latest/download/{name}"
-            curl = ["curl", "-fL", "--connect-timeout", "15", "--max-time", "240", "--retry", "1"]
+            curl = ["curl", "-4", "-fL", "--connect-timeout", "15", "--max-time", "180", "--retry", "1"]
             print(f"[INSTALL] Source 1/2: {url}", flush=True)
             try:
                 subprocess.run(curl + ["--progress-bar", "-o", str(tmp / name), url], check=True)
@@ -2540,46 +1773,43 @@ def _linux_install_uv(uv_bin: Path) -> None:
         site = tmp / "pypi"
         subprocess.run([sys.executable, "-m", "pip", "install", "--break-system-packages",
                         "--timeout", "30", "--retries", "2", "--target", str(site), "uv"],
-                       check=True, timeout=600)
-        shutil.copy2(site / "bin" / "uv", target)
-        target.chmod(0o755)
+                       check=True, timeout=300)
+        bundled_uv = site / "bin" / "uv"
+        if bundled_uv.is_file():
+            shutil.copy2(bundled_uv, target)
+            target.chmod(0o755)
+        else:
+            # Fallback wrapper if pip placed uv under the package directory
+            import shlex
+            uv_pkg = site / "uv"
+            shutil.copytree(uv_pkg, uv_bin / "uv-pkg", dirs_exist_ok=True)
+            target.write_text(
+                f"#!/bin/sh\nPYTHONPATH={shlex.quote(str(uv_bin / 'uv-pkg'))} exec {shlex.quote(sys.executable)} -m uv \"$@\"\n",
+                encoding="utf-8",
+            )
+            target.chmod(0o755)
         subprocess.run([str(target), "--version"], check=True, timeout=30)
 
 
 def _find_uv():
     tools = Path(os.environ.get("AJ_DEPLOY_TOOLS_DIR", ""))
-    if sys.platform.startswith("linux"):
-        candidates = [
-            shutil.which("uv"),
-            str(Path.home() / ".local" / "bin" / "uv"),
-            str(Path.home() / ".cargo" / "bin" / "uv"),
-            str(tools / "uv-bin" / "uv") if str(tools) else None,
-        ]
-        for candidate in candidates:
-            if not candidate:
-                continue
-            path = Path(candidate)
-            normalized = str(path).replace(chr(92), "/").lower()
-            if normalized.endswith(".exe") or re.match(r"^[a-z]:/", normalized) or re.match(r"^/mnt/[a-z]/", normalized):
-                continue
-            if path.is_file() and os.access(path, os.X_OK):
-                try:
-                    check = subprocess.run([str(path), "--version"], capture_output=True, text=True, timeout=5)
-                    if check.returncode == 0:
-                        return str(path)
-                except Exception:
-                    pass
-        return None
-
-    refresh_windows_path()
     candidates = [
-        shutil.which("uv.exe"), shutil.which("uv"),
-        str(tools / "uv-bin" / "uv.exe") if str(tools) else None,
+        shutil.which("uv"),
+        str(Path.home() / ".local" / "bin" / "uv"),
+        str(Path.home() / ".cargo" / "bin" / "uv"),
         str(tools / "uv-bin" / "uv") if str(tools) else None,
     ]
     for candidate in candidates:
-        if candidate and Path(candidate).is_file():
-            return str(candidate)
+        if not candidate:
+            continue
+        path = Path(candidate)
+        if path.is_file() and os.access(path, os.X_OK):
+            try:
+                check = subprocess.run([str(path), "--version"], capture_output=True, text=True, timeout=5)
+                if check.returncode == 0:
+                    return str(path)
+            except Exception:
+                pass
     return None
 
 def _uv_version(uv_path):
@@ -2587,7 +1817,7 @@ def _uv_version(uv_path):
         return "not found"
     try:
         version_output = subprocess.check_output([uv_path,"--version"],text=True,stderr=subprocess.STDOUT).strip()
-        # Extract version number from output like "uv 0.14.0 (5fa93ac02 2026-12-17 x86_64-pc-windows-msvc)"
+        # Extract version number from output like "uv 0.14.0 (5fa93ac02 2026-12-17 x86_64-unknown-linux-gnu)"
         # Return just "0.14.0" for clean table display
         parts = version_output.split()
         if len(parts) >= 2:
@@ -2596,26 +1826,7 @@ def _uv_version(uv_path):
     except Exception as exc:
         return f"detected at {uv_path}, version check failed: {exc}"
 
-def _install_uv_windows():
-    pwsh = shutil.which("pwsh.exe") or shutil.which("pwsh") or shutil.which("powershell.exe")
-    if not pwsh:
-        raise RuntimeError("UV is missing and no PowerShell executable is available to run the official installer.")
-    script = r"""
-$ErrorActionPreference='Stop'
-$tools=$env:AJ_DEPLOY_TOOLS_DIR; if(-not $tools){throw 'AJ_DEPLOY_TOOLS_DIR must point inside the selected installation directory.'}; New-Item -ItemType Directory -Force -Path $tools | Out-Null; $installer=Join-Path $tools 'aj-install-uv.ps1'; $uvDir=Join-Path $tools 'uv-bin'; New-Item -ItemType Directory -Force -Path $uvDir | Out-Null
-Write-Host 'Official UV installer: https://astral.sh/uv/install.ps1'
-Invoke-WebRequest -Uri 'https://astral.sh/uv/install.ps1' -OutFile $installer
-$env:UV_INSTALL_DIR=$uvDir; $env:UV_NO_MODIFY_PATH='1'
-& $installer
-Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
-"""
-    encoded = __import__("base64").b64encode(script.encode("utf-16le")).decode("ascii")
-    result = subprocess.run([pwsh,"-NoProfile","-ExecutionPolicy","Bypass","-EncodedCommand",encoded])
-    refresh_windows_path()
-    uv = _find_uv()
-    if result.returncode or not uv:
-        raise RuntimeError("UV automatic installation did not verify. Official installer: https://docs.astral.sh/uv/getting-started/installation/")
-    return uv
+
 
 def _locked_better_sqlite_version(source):
     if not source:
@@ -3116,6 +2327,197 @@ def _ensure_linux_sqlite_preflight(stage: Path, npm_path: str) -> str:
     return version
 
 
+def _download_linux_prerequisites_offline(tools_dir: Path, info: dict) -> Path:
+    """Download all Linux prerequisites upfront to an offline cache directory."""
+    offline_dir = tools_dir / "offline"
+    offline_dir.mkdir(parents=True, exist_ok=True)
+    arch = platform.machine().lower()
+    arch_map = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}
+    norm_arch = arch_map.get(arch, "x86_64")
+
+    # 1) UV binary + SHA256
+    uv_name = f"uv-{norm_arch}-unknown-linux-gnu.tar.gz"
+    uv_url = f"https://github.com/astral-sh/uv/releases/latest/download/{uv_name}"
+    uv_path = offline_dir / uv_name
+    uv_sha_path = offline_dir / (uv_name + ".sha256")
+    if not (uv_path.is_file() and uv_sha_path.is_file()):
+        print(f"[OFFLINE] Downloading UV: {uv_name}", flush=True)
+        curl = ["curl", "-4", "-fL", "--connect-timeout", "15", "--max-time", "180", "--retry", "2"]
+        try:
+            subprocess.run(curl + ["--progress-bar", "-o", str(uv_path), uv_url], check=True)
+            subprocess.run(curl + ["-sS", "-o", str(uv_sha_path), uv_url + ".sha256"], check=True)
+        except subprocess.CalledProcessError as exc:
+            print(f"[OFFLINE] UV download failed: {exc}", flush=True)
+            uv_path.unlink(missing_ok=True)
+            uv_sha_path.unlink(missing_ok=True)
+
+    # 2) Node.js 24 LTS
+    if info["family"] in ("debian", "rhel"):
+        # NodeSource handles via apt/yum, no offline download needed
+        pass
+    else:
+        # SUSE/other: download official tarball
+        node_arch = {"x86_64": "x64", "aarch64": "arm64"}.get(norm_arch)
+        if node_arch:
+            index_url = "https://nodejs.org/dist/index.json"
+            try:
+                with urllib.request.urlopen(index_url, timeout=30) as response:
+                    releases = json.loads(response.read().decode("utf-8"))
+                versions = [str(item.get("version", "")) for item in releases
+                            if re.fullmatch(r"v24\.\d+\.\d+", str(item.get("version", "")))
+                            and f"linux-{node_arch}" in (item.get("files") or [])]
+                if versions:
+                    def version_key(v):
+                        return tuple(int(p) for p in v.lstrip("v").split("."))
+                    latest = max(versions, key=version_key)
+                    node_name = f"node-{latest}-linux-{node_arch}.tar.xz"
+                    node_url = f"https://nodejs.org/dist/{latest}/{node_name}"
+                    node_path = offline_dir / node_name
+                    if not node_path.is_file():
+                        print(f"[OFFLINE] Downloading Node.js: {node_name}", flush=True)
+                        with urllib.request.urlopen(node_url, timeout=120) as resp, node_path.open("wb") as out:
+                            shutil.copyfileobj(resp, out)
+            except Exception as exc:
+                print(f"[OFFLINE] Node.js download failed: {exc}", flush=True)
+
+    # 3) better-sqlite3 npm package (use preflight version for offline cache)
+    locked_version = LINUX_SQLITE_PREFLIGHT_VERSION
+    sqlite_name = f"better-sqlite3-{locked_version}.tgz"
+    sqlite_url = f"https://registry.npmjs.org/better-sqlite3/-/better-sqlite3-{locked_version}.tgz"
+    sqlite_path = offline_dir / sqlite_name
+    if not sqlite_path.is_file():
+        print(f"[OFFLINE] Downloading better-sqlite3: {sqlite_name}", flush=True)
+        try:
+            with urllib.request.urlopen(sqlite_url, timeout=120) as resp, sqlite_path.open("wb") as out:
+                shutil.copyfileobj(resp, out)
+        except Exception as exc:
+            print(f"[OFFLINE] better-sqlite3 download failed: {exc}", flush=True)
+            sqlite_path.unlink(missing_ok=True)
+
+    return offline_dir
+
+
+def _install_uv_from_offline(offline_dir: Path, uv_bin: Path) -> bool:
+    """Install UV from offline cache. Returns True on success."""
+    arch = platform.machine().lower()
+    arch_map = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}
+    norm_arch = arch_map.get(arch, "x86_64")
+    uv_name = f"uv-{norm_arch}-unknown-linux-gnu.tar.gz"
+    uv_path = offline_dir / uv_name
+    uv_sha_path = offline_dir / (uv_name + ".sha256")
+    if not (uv_path.is_file() and uv_sha_path.is_file()):
+        return False
+    try:
+        expected = uv_sha_path.read_text().split()[0].lower()
+        if hashlib.sha256(uv_path.read_bytes()).hexdigest() != expected:
+            print("[OFFLINE] UV SHA-256 mismatch, skipping offline install", flush=True)
+            return False
+        with tempfile.TemporaryDirectory(prefix="aj-uv-") as tmp:
+            tmp = Path(tmp)
+            subprocess.run(["tar", "-xzf", str(uv_path), "-C", str(tmp)], check=True)
+            shutil.copy2(tmp / f"uv-{norm_arch}-unknown-linux-gnu" / "uv", uv_bin / "uv")
+        (uv_bin / "uv").chmod(0o755)
+        subprocess.run([str(uv_bin / "uv"), "--version"], check=True, timeout=30)
+        return True
+    except Exception as exc:
+        print(f"[OFFLINE] UV offline install failed: {exc}", flush=True)
+        return False
+
+
+def _install_node24_from_offline(offline_dir: Path, tools_dir: Path, architecture: str) -> bool:
+    """Install Node.js 24 from offline cache. Returns True on success."""
+    node_arch = {"x86_64": "x64", "aarch64": "arm64"}.get(architecture)
+    if not node_arch:
+        return False
+    # Find any node-*-linux-{arch}.tar.xz in offline
+    candidates = list(offline_dir.glob(f"node-*-linux-{node_arch}.tar.xz"))
+    if not candidates:
+        return False
+    node_path = candidates[0]
+    try:
+        stage = tools_dir / "node24-offline"
+        stage.mkdir(parents=True, exist_ok=True)
+        extracted = stage / "extracted"
+        extracted.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(node_path, "r:xz") as archive:
+            root_name = f"node-{node_path.stem.replace('.tar','')}/"
+            for member in archive.getmembers():
+                if not member.name.startswith(root_name):
+                    raise RuntimeError("Unexpected archive structure")
+            archive.extractall(stage)
+        extracted_full = stage / node_path.stem.replace(".tar", "")
+        if not (extracted_full / "bin" / "node").is_file() or not (extracted_full / "bin" / "npm").is_file():
+            return False
+        sudo = shutil.which("sudo")
+        if not sudo and os.geteuid() != 0:
+            return False
+        install_root = Path("/usr/local/lib/ajalgohomes-node24")
+        version = node_path.stem.replace("node-", "").replace(f"-linux-{node_arch}", "")
+        version_dir = install_root / version
+        prefix = [sudo] if sudo and os.geteuid() != 0 else []
+        run(prefix + ["install", "-d", "-m", "0755", str(install_root)])
+        run(prefix + ["cp", "-a", str(extracted_full), str(version_dir)])
+        run(prefix + ["ln", "-sfn", str(version_dir), str(install_root / "current")])
+        node_bin = install_root / "current" / "bin"
+        os.environ["PATH"] = str(node_bin) + os.pathsep + os.environ.get("PATH", "")
+        _linux_persist_path_entry(node_bin)
+        return True
+    except Exception as exc:
+        print(f"[OFFLINE] Node.js offline install failed: {exc}", flush=True)
+        return False
+
+
+def _ensure_linux_sqlite_preflight_from_offline(stage: Path, npm_path: str, offline_dir: Path) -> str | None:
+    """Run better-sqlite3 preflight using offline npm package."""
+    locked_version = _locked_better_sqlite_version(None)
+    if not locked_version:
+        return None
+    sqlite_name = f"better-sqlite3-{locked_version}.tgz"
+    sqlite_path = offline_dir / sqlite_name
+    if not sqlite_path.is_file():
+        return None
+    try:
+        cache = stage / "npm-cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        env = os.environ.copy()
+        env["npm_config_cache"] = str(cache)
+        package_dir = stage / "node_modules" / "better-sqlite3"
+        if package_dir.is_dir():
+            # Already installed from offline
+            installed = json.loads((package_dir / "package.json").read_text(encoding="utf-8")).get("version")
+            if installed == locked_version:
+                # Verify it works
+                smoke = subprocess.run(
+                    [shutil.which("node") or "node", "-e",
+                     "const Database=require('better-sqlite3');const db=new Database(':memory:');"
+                     "const row=db.prepare('SELECT 1 AS ok').get();if(row.ok!==1)throw new Error('SQLite smoke test failed');"
+                     "db.close();console.log('better-sqlite3 native module PASS');"],
+                    cwd=str(stage), env=env, capture_output=True, text=True, timeout=60
+                )
+                if smoke.returncode == 0:
+                    return locked_version
+        # Install from offline package
+        subprocess.run([npm_path, "install", "--legacy-peer-deps", "--ignore-scripts", str(sqlite_path)],
+                       cwd=str(stage), env=env, check=True, timeout=300)
+        # Run remaining lifecycle scripts
+        subprocess.run([npm_path, "rebuild", "--legacy-peer-deps", "--foreground-scripts"],
+                       cwd=str(stage), env=env, check=True, timeout=300)
+        # Verify
+        smoke = subprocess.run(
+            [shutil.which("node") or "node", "-e",
+             "const Database=require('better-sqlite3');const db=new Database(':memory:');"
+             "const row=db.prepare('SELECT 1 AS ok').get();if(row.ok!==1)throw new Error('SQLite smoke test failed');"
+             "db.close();console.log('better-sqlite3 native module PASS');"],
+            cwd=str(stage), env=env, capture_output=True, text=True, timeout=60
+        )
+        if smoke.returncode == 0:
+            return locked_version
+        return None
+    except Exception as exc:
+        print(f"[OFFLINE] better-sqlite3 offline preflight failed: {exc}", flush=True)
+        return None
+
+
 def _check_linux_prerequisites(source=None):
     info = _linux_distribution_info()
     supported, support_reason = _linux_supported_host(info)
@@ -3140,6 +2542,11 @@ def _check_linux_prerequisites(source=None):
     if not str(tools_dir) or str(tools_dir) == ".":
         raise RuntimeError("The deployment prerequisite staging directory is not configured.")
     tools_dir.mkdir(parents=True, exist_ok=True)
+
+    # Download all prerequisites upfront to offline cache (only in pre-repo phase)
+    # This happens during/after OS detection, before prerequisite table
+    if source is None:
+        _download_linux_prerequisites_offline(tools_dir, info)
 
     def apt_install(packages, *, refresh=True, upgrade_targeted=True):
         # Historical local name retained to keep the surrounding prerequisite
@@ -3246,15 +2653,19 @@ def _check_linux_prerequisites(source=None):
         if not curl_path or not git_path or not openssl_path or not sqlite_path:
             raise RuntimeError("Failed to install required system packages.")
 
-    # Install UV if missing
+    # Install UV if missing - try offline cache first, then network fallback
     if not uv_path:
         uv_bin = Path.home() / ".local" / "bin"
         uv_bin.mkdir(parents=True, exist_ok=True)
+        offline_dir = tools_dir / "offline"
         print("[INSTALL] Installing the latest Astral UV release...", flush=True)
-        try:
-            _linux_install_uv(uv_bin)
-        except Exception as exc:
-            raise RuntimeError(f"Astral UV automatic installation failed: {exc}")
+        # Try offline cache first
+        if not _install_uv_from_offline(offline_dir, uv_bin):
+            # Fallback to network download
+            try:
+                _linux_install_uv(uv_bin)
+            except Exception as exc:
+                raise RuntimeError(f"Astral UV automatic installation failed: {exc}")
         path_line = 'export PATH="$HOME/.local/bin:$PATH"'
         for rc_name in (".profile", ".bashrc"):
             rc_file = Path.home() / rc_name
@@ -3267,11 +2678,18 @@ def _check_linux_prerequisites(source=None):
                 pass
         os.environ["PATH"] = str(uv_bin) + os.pathsep + os.environ.get("PATH", "")
         uv_path = _find_uv()
+        # Copy uv to /usr/local/bin/uv when running as root for global PATH access
+        if uv_path and Path("/usr/local/bin").is_dir() and Path(uv_path) != Path("/usr/local/bin/uv"):
+            try:
+                shutil.copy2(uv_path, "/usr/local/bin/uv")
+                os.chmod("/usr/local/bin/uv", 0o755)
+            except OSError:
+                pass
         print("[PASS] Astral UV installed and verified.", flush=True)
     if not uv_path:
         raise RuntimeError("Astral UV installation could not be verified.")
 
-    # Install Node.js 24 LTS if missing or invalid
+    # Install Node.js 24 LTS if missing or invalid - try offline cache for SUSE/others
     if not node_is_valid() or not npm_version:
         machine = info["architecture"]
         if machine not in {"x86_64", "aarch64"}:
@@ -3294,7 +2712,9 @@ def _check_linux_prerequisites(source=None):
             run(["bash", "-lc", f"set -euo pipefail; curl -fsSL https://rpm.nodesource.com/setup_24.x | {privilege}bash -"])
             apt_install(["nodejs"])
         elif family == "suse":
-            _linux_install_official_node24(tools_dir, machine)
+            offline_dir = tools_dir / "offline"
+            if not _install_node24_from_offline(offline_dir, tools_dir, machine):
+                _linux_install_official_node24(tools_dir, machine)
         node_version = command_version("node", ["--version"])
         node_arch = command_version("node", ["-p", "process.arch"])
         npm_path = shutil.which("npm")
@@ -3302,14 +2722,18 @@ def _check_linux_prerequisites(source=None):
     if not node_is_valid() or not npm_version:
         raise RuntimeError(f"Node.js 24 LTS/npm verification failed ({node_version or 'missing'} / {npm_version or 'missing'}).")
 
-    # Run SQLite preflight if source is None
+    # Run SQLite preflight if source is None - try offline cache first
     sqlite_preflight_version = None
     if source is None:
         npm_path = shutil.which("npm")
         sqlite_stage = tools_dir / "sqlite-preflight"
         if not npm_path:
             raise RuntimeError("npm is required before the SQLite native-module preflight.")
-        sqlite_preflight_version = _ensure_linux_sqlite_preflight(sqlite_stage, npm_path)
+        offline_dir = tools_dir / "offline"
+        sqlite_preflight_version = _ensure_linux_sqlite_preflight_from_offline(sqlite_stage, npm_path, offline_dir)
+        if not sqlite_preflight_version:
+            # Fallback to network
+            sqlite_preflight_version = _ensure_linux_sqlite_preflight(sqlite_stage, npm_path)
 
     # Final verification
     node_version = command_version("node", ["--version"])
@@ -3453,10 +2877,7 @@ def is_managed_uv_environment(path: Path) -> bool:
     """Recognize only a real UV-created venv retained at the install root."""
     if path.name.lower() != ".venv" or not path.is_dir():
         return False
-    if os.name == "nt":
-        interpreter = path / "Scripts" / "python.exe"
-    else:
-        interpreter = path / "bin" / "python"
+    interpreter = path / "bin" / "python"
     return (path / "pyvenv.cfg").is_file() and interpreter.is_file()
 
 
@@ -3519,229 +2940,18 @@ def _migrate_legacy_aj_names(root: Path) -> None:
                     f"to {new_path}: {exc}"
                 ) from exc
 
-def _stop_windows_install_processes(dest: Path) -> list[dict]:
-    """Stop only processes whose command line references this installation path,
-    plus their child processes. Never stop a process based only on a port number."""
-    if os.name != "nt":
-        return []
-    target = str(dest.resolve()).rstrip("\\\\/").lower()
-    ps = r'''
-$ErrorActionPreference = 'Stop'
-$target = $env:AJ_INSTALL_TARGET.ToLowerInvariant().TrimEnd([char[]]@('\','/'))
-$all = @(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine)
-$roots = @($all | Where-Object { $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains($target) })
-$ids = [System.Collections.Generic.HashSet[int]]::new()
-foreach ($p in $roots) { [void]$ids.Add([int]$p.ProcessId) }
-$changed = $true
-while ($changed) {
-  $changed = $false
-  foreach ($p in $all) {
-    if ($ids.Contains([int]$p.ParentProcessId) -and -not $ids.Contains([int]$p.ProcessId)) {
-      [void]$ids.Add([int]$p.ProcessId); $changed = $true
-    }
-  }
-}
-$selected = @($all | Where-Object { $ids.Contains([int]$_.ProcessId) } | Sort-Object { $_.ProcessId } -Descending)
-foreach ($p in $selected) {
-  try { Stop-Process -Id ([int]$p.ProcessId) -Force -ErrorAction Stop; Write-Output ("STOPPED|{0}|{1}" -f $p.ProcessId,$p.Name) }
-  catch { Write-Output ("FAILED|{0}|{1}|{2}" -f $p.ProcessId,$p.Name,$_.Exception.Message) }
-}
-'''
-    env = os.environ.copy()
-    env["AJ_INSTALL_TARGET"] = target
-    result = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps],
-        capture_output=True, text=True, timeout=45, env=env
-    )
-    if result.returncode != 0:
-        raise RuntimeError("Could not safely inspect/stop processes belonging to the selected installation. "
-                           "No installation files were changed. " + (result.stderr.strip() or result.stdout.strip()))
-    stopped, failures = [], []
-    for raw in result.stdout.splitlines():
-        parts = raw.strip().split("|", 3)
-        if len(parts) >= 3 and parts[0] == "STOPPED":
-            stopped.append({"pid": parts[1], "name": parts[2]})
-        elif parts and parts[0] == "FAILED":
-            failures.append(" | ".join(parts[1:]))
-    if failures:
-        raise RuntimeError("Some installation-owned processes could not be stopped; refusing to alter files: "
-                           + "; ".join(failures))
-    for item in stopped:
-        print(f"[PROCESS] Stopped installation-owned process PID={item['pid']} Owner={item['name']}", flush=True)
-    if not stopped:
-        print("[PROCESS] No running process command line was found referencing this installation directory.", flush=True)
-    return stopped
-
-
-def _windows_clear_readonly_attributes(root: Path) -> None:
-    """Clear read-only attributes only inside the selected Windows cleanup tree."""
-    if os.name != "nt" or not root.exists():
-        return
-    # attrib handles DOS read-only flags on both files and directories. /D is
-    # important: without it, read-only directory entries can still block removal.
-    subprocess.run(
-        ["attrib.exe", "-R", "/S", "/D", str(root) + r"\*"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
-    )
-    # Also clear the attribute through Python for every descendant, including
-    # hidden/system entries and the root itself. Never traverse a reparse point.
-    for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
-        base = Path(current)
-        for name in list(dirs):
-            child = base / name
-            try:
-                if child.is_symlink():
-                    dirs.remove(name)
-                    continue
-                os.chmod(child, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
-            except OSError:
-                pass
-        for name in files:
-            child = base / name
-            try:
-                os.chmod(child, stat.S_IWRITE | stat.S_IREAD)
-            except OSError:
-                pass
-    try:
-        os.chmod(root, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
-    except OSError:
-        pass
-
-
-def _windows_remove_tree(path: Path) -> None:
-    """Reliably remove an AJ-owned Windows tree, including read-only Git pack files."""
-    if not path.exists() and not path.is_symlink():
-        return
-    if path.is_symlink() or not path.is_dir():
-        try:
-            path.unlink(missing_ok=True)
-            return
-        except PermissionError:
-            _windows_clear_readonly_attributes(path)
-            path.unlink(missing_ok=True)
-            return
-
-    last_error = None
-    for attempt in range(5):
-        try:
-            _windows_clear_readonly_attributes(path)
-            def _retry_remove(func, name, exc_info):
-                error = exc_info[1]
-                try:
-                    os.chmod(name, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
-                    func(name)
-                except OSError:
-                    raise error
-            shutil.rmtree(path, onerror=_retry_remove)
-            return
-        except FileNotFoundError:
-            return
-        except OSError as exc:
-            last_error = exc
-            if attempt == 1:
-                # A cloned tree may carry restrictive inherited ACLs. Grant
-                # Modify to the current interactive user on this exact AJ-owned
-                # temp/install subtree only; do not take ownership of other paths.
-                who = subprocess.run(["whoami"], capture_output=True, text=True, check=False)
-                identity = (who.stdout or "").strip()
-                if identity:
-                    subprocess.run(
-                        ["icacls.exe", str(path), "/grant", f"{identity}:(OI)(CI)F", "/T", "/C", "/Q"],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
-                    )
-            time.sleep(0.5 * (attempt + 1))
-    raise RuntimeError(
-        f"Windows could not remove the AJ-owned directory after clearing read-only attributes "
-        f"and retrying access: {path}. Last error: {last_error}. "
-        "Close any process or Explorer window using this folder, then rerun the deployment."
-    )
-
-
-def _prepare_windows_existing_install(dest: Path, action: str) -> Path | None:
-    """Windows-only clean reinstall: stop owned processes, optionally ZIP backup, then clear old files."""
-    if os.name != "nt":
-        raise RuntimeError("Windows installation cleanup was called outside the Windows deployment route.")
-    if action not in ("backup", "overwrite", "delete"):
-        return None
-    _stop_windows_install_processes(dest)
-    archive_path = None
-    if action == "backup":
-        archive_path = dest / ("backup_" + dt.datetime.now().strftime("%Y%m%d_%H%M%S") + ".zip")
-        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-            for item in dest.rglob("*"):
-                if not item.is_file() or item.is_symlink() or item == archive_path:
-                    continue
-                rel = item.relative_to(dest)
-                if item.name.lower().startswith("backup_") and item.suffix.lower() == ".zip":
-                    continue
-                archive.write(item, rel.as_posix())
-        with zipfile.ZipFile(archive_path, "r") as check:
-            bad = check.testzip()
-            if bad:
-                raise RuntimeError(f"Backup ZIP verification failed at {bad}; existing installation was not cleared.")
-        print(f"[BACKUP] Verified installation archive: {archive_path}", flush=True)
-    keep = {archive_path} if archive_path else set()
-    for item in list(dest.iterdir()):
-        if item in keep:
-            continue
-        if action == "overwrite" and item.name.lower() == ".ajalgohomes-backups":
-            continue
-        if item.is_dir() and not item.is_symlink():
-            _windows_remove_tree(item)
-        else:
-            try:
-                item.unlink(missing_ok=True)
-            except PermissionError:
-                _windows_clear_readonly_attributes(item)
-                item.unlink(missing_ok=True)
-    print(f"[{action.upper()}] Previous installation files cleared from: {dest}", flush=True)
-    return archive_path
 
 
 
-def _destination_policy_windows_legacy(dest):
-    """Windows-specific existing-directory decision; Linux policy is separate."""
-    if not dest.exists():
-        return dest, False, "fresh"
-    if not dest.is_dir():
-        raise RuntimeError(f"The selected installation path exists but is not a directory: {dest}")
-    entries = list(dest.iterdir())
-    if not entries:
-        return dest, False, "fresh"
-    is_aj_install = ((dest / "package.json").is_file()
-                     and (dest / "ajalgohomes.js").is_file()
-                     and (dest / "proxy-server.js").is_file())
-    marker_path = dest / ".ajalgohomes-deployment-owner.json"
-    receipt_path = dest / "AJ-DEPLOYMENT-INSTALL-RECEIPT.json"
-    managed = is_aj_install or marker_path.is_file() or receipt_path.is_file()
-    label = "existing application installation" if managed else "non-empty installation directory"
-    print(f"\nExisting {label} detected: {dest}", flush=True)
-    print("  B = Stop installation-owned processes, create a dated backup ZIP here, then remove old files.", flush=True)
-    print("  O = Stop installation-owned processes and overwrite old files without a new backup.", flush=True)
-    print("  D = Stop installation-owned processes and delete all old contents, including prior backups.", flush=True)
-    print("  Q = Cancel without stopping processes or changing files.", flush=True)
-    while True:
-        choice = input("Choose [B/O/D/Q] (default B): ").strip().lower() or "b"
-        if choice in ("b", "backup"):
-            return dest, True, "backup"
-        if choice in ("o", "overwrite"):
-            if input("Type OVERWRITE to confirm: ").strip() == "OVERWRITE":
-                return dest, True, "overwrite"
-            print("Overwrite not confirmed.", flush=True)
-        elif choice in ("d", "delete"):
-            if input("Type DELETE to confirm: ").strip() == "DELETE":
-                return dest, True, "delete"
-            print("Delete not confirmed.", flush=True)
-        elif choice in ("q", "quit", "cancel"):
-            raise RuntimeError("Deployment cancelled. Existing processes and files were not changed.")
-        else:
-            print("Enter B, O, D or Q.", flush=True)
+
+
+
+
+
 
 
 def destination_policy(dest):
     """Require an explicit Linux backup/overwrite/delete decision for non-empty paths."""
-    if os.name == "nt":
-        return _destination_policy_windows_legacy(dest)
     if not dest.exists():
         return dest, False, "fresh"
     if not dest.is_dir():
@@ -3870,10 +3080,8 @@ def copy_support(stage):
 
 def _resolve_uv():
     candidates = [shutil.which("uv"),
-        str(Path.home()/".local"/"bin"/("uv.exe" if os.name == "nt" else "uv")),
-        str(Path.home()/".cargo"/"bin"/("uv.exe" if os.name == "nt" else "uv"))]
-    if os.name == "nt":
-        candidates += [str(Path(os.environ.get("LOCALAPPDATA", str(Path.home()/"AppData/Local")))/"Programs/uv/uv.exe")]
+        str(Path.home() / ".local" / "bin" / "uv"),
+        str(Path.home() / ".cargo" / "bin" / "uv")]
     for item in candidates:
         if item and Path(item).is_file():
             result = subprocess.run([item, "--version"], text=True, capture_output=True)
@@ -3883,22 +3091,12 @@ def _resolve_uv():
 
 
 def ensure_uv_environment(dest: Path) -> Path:
-    """Provision the same isolated UV Python environment used by v1.0 on Windows and Linux."""
-    print("\nUV PYTHON ENVIRONMENT -- CROSS-PLATFORM PROVISIONING", flush=True)
+    """Provision the same isolated UV Python environment used by v1.0 on Linux."""
+    print("\nUV PYTHON ENVIRONMENT -- LINUX PROVISIONING", flush=True)
     uv = _resolve_uv()
     if not uv:
         print("UV not found. Installing the official Astral UV standalone distribution...", flush=True)
-        if os.name == "nt":
-            shells = [shutil.which("pwsh.exe"), shutil.which("powershell.exe"), shutil.which("powershell")]
-            shell = next((x for x in shells if x), None)
-            if not shell:
-                raise RuntimeError("PowerShell is required to install UV on Windows.")
-            proc = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "irm https://astral.sh/uv/install.ps1 | iex"], cwd=dest)
-        else:
-            _linux_install_uv(Path.home() / ".local" / "bin")
-            proc = subprocess.CompletedProcess([], 0)
-        if proc.returncode:
-            raise RuntimeError(f"Official UV installation failed with exit code {proc.returncode}.")
+        _linux_install_uv(Path.home() / ".local" / "bin")
         uv = _resolve_uv()
     if not uv:
         raise RuntimeError("UV installation finished but the executable could not be resolved.")
@@ -3928,7 +3126,7 @@ def ensure_uv_environment(dest: Path) -> Path:
             subprocess.run([uv, "venv", "--python", python_selector, str(venv)], cwd=dest, check=True)
     else:
         subprocess.run([uv, "venv", "--python", python_selector, str(venv)], cwd=dest, check=True)
-    vpy = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    vpy = venv / "bin/python"
     if not vpy.is_file():
         raise RuntimeError(f"UV did not create the expected virtual-environment interpreter: {vpy}")
     subprocess.run([str(vpy), "-m", "ensurepip", "--upgrade"], cwd=dest, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -3941,7 +3139,7 @@ def ensure_uv_environment(dest: Path) -> Path:
 
 
 def _remove_tree_with_retry(path, attempts=5):
-    """Remove a legacy AJ-owned temp tree; retry transient Windows locks/readonly bits."""
+    """Remove a legacy AJ-owned temp tree; retry transient locks/readonly bits."""
     import time
     last=None
     for attempt in range(attempts):
@@ -3952,8 +3150,6 @@ def _remove_tree_with_retry(path, attempts=5):
             return True
         except OSError as exc:
             last=exc
-            if os.name == "nt":
-                subprocess.run(["attrib", "-R", "/S", "/D", str(path)+r"\*"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             time.sleep(1.0 + attempt)
     print(f"WARNING: legacy temporary folder remains locked and could not be removed automatically: {path}: {last}")
     return False
@@ -3968,38 +3164,12 @@ def check_install_permissions(dest):
         print(f"Install-directory permissions: PASS ({dest})", flush=True)
         return
     except OSError as exc:
-        if os.name == "nt":
-            ps = shutil.which("powershell.exe") or shutil.which("powershell")
-            if not ps:
-                raise RuntimeError("The selected Windows install path is protected and Windows PowerShell is unavailable for UAC preparation.") from exc
-            import base64
-            target_b64 = base64.b64encode(str(dest).encode("utf-8")).decode("ascii")
-            identity = subprocess.check_output(["whoami"], text=True, stderr=subprocess.DEVNULL).strip()
-            identity_b64 = base64.b64encode(identity.encode("utf-8")).decode("ascii")
-            script = f"""
-$ErrorActionPreference = 'Stop'
-$target = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{target_b64}'))
-$identity = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{identity_b64}'))
-New-Item -ItemType Directory -Force -Path $target | Out-Null
-& icacls.exe $target /grant ("{{0}}:(OI)(CI)M" -f $identity) /C | Out-Null
-if ($LASTEXITCODE -ne 0) {{ throw 'Could not grant modify permission on the selected installation directory.' }}
-if (-not (Test-Path -LiteralPath $target -PathType Container)) {{ throw "Install directory was not created: $target" }}
-"""
-            encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
-            argline = f"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}"
-            ps_literal = "'" + ps.replace("'", "''") + "'"
-            cmd = f"$p = Start-Process -FilePath {ps_literal} -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '{argline}'; if ($null -eq $p) {{ exit 1 }}; exit $p.ExitCode"
-            print("The selected directory needs Administrator permission. Requesting UAC to prepare only this install directory...", flush=True)
-            result = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd])
-            if result.returncode:
-                raise RuntimeError("UAC permission preparation failed or was declined. Choose a writable directory or approve UAC, then rerun.") from exc
-        else:
-            sudo = shutil.which("sudo")
-            if not sudo:
-                raise RuntimeError("The selected Linux installation path is protected and sudo is unavailable.") from exc
-            run([sudo, "-v"])
-            run([sudo, "install", "-d", str(dest)])
-            run([sudo, "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(dest)])
+        sudo = shutil.which("sudo")
+        if not sudo:
+            raise RuntimeError("The selected Linux installation path is protected and sudo is unavailable.") from exc
+        run([sudo, "-v"])
+        run([sudo, "install", "-d", str(dest)])
+        run([sudo, "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(dest)])
         probe = dest / (".ajalgohomes-permission-check-" + str(os.getpid()))
         probe.write_text("ok", encoding="ascii")
         probe.unlink()
@@ -4008,7 +3178,7 @@ if (-not (Test-Path -LiteralPath $target -PathType Container)) {{ throw "Install
 
 
 def configure_domain_specific_local_tls_names(source: Path, network: dict) -> dict:
-    """Use the same hostname-specific backend TLS filename contract as Windows.
+    """Use the same hostname-specific backend TLS filename contract as Linux.
 
     Generate-TLS.py provisions the CA-signed backend pair in
     server/.runtime-cert/tls as <hostname>-tls-key.pem and
@@ -4544,11 +3714,10 @@ def validate_production_source_contract(source: Path) -> dict:
 def _configure_linux_direct_proxy_route(source: Path, network: dict) -> dict | None:
     """Repair only this installation's hostname route for a Linux direct proxy.
 
-    Older Windows-created proxy-routes.json files can contain drive-letter TLS
-    paths. Node's path.resolve(ROOT, "C:\\...") treats those as relative on
-    Linux, producing paths such as /usr/AjAlgoHomes/C:\\.... Store the TLS
-    paths relative to the application root so the same route survives promotion
-    from the temporary checkout into the final installation directory.
+    Older proxy-routes.json files can contain absolute TLS paths that may not
+    resolve correctly on Linux. Store the TLS paths relative to the application
+    root so the same route survives promotion from the temporary checkout into
+    the final installation directory.
     """
     if not sys.platform.startswith("linux") or network.get("ingress_mode") != "https-443-direct":
         return None
@@ -4697,18 +3866,6 @@ def _open_deployed_website(url: str) -> bool:
         parsed = urlsplit(target)
         if parsed.scheme not in ("https", "http") or not parsed.netloc:
             return False
-        if os.name == "nt":
-            os.startfile(target)  # type: ignore[attr-defined]
-            return True
-        if os.environ.get("WSL_DISTRO_NAME") or "microsoft" in platform.release().lower():
-            launcher = shutil.which("cmd.exe") or shutil.which("cmd")
-            if launcher:
-                subprocess.Popen(
-                    [launcher, "/c", "start", "", target],
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL, close_fds=True
-                )
-                return True
         opener = shutil.which("xdg-open")
         if opener:
             subprocess.Popen(
@@ -4912,7 +4069,6 @@ def configure_cloned_application(source: Path, network: dict) -> dict:
     \g<indent>    result => result.ok && result.contentType.toLowerCase().includes("text/html")
     \g<indent>);''',
              'shared proxy startup selection'),
-            (re.compile(r'(?m)^([ \t]*windowsHide:\s*)(?:false|true)(\s*)$'), r'\1true\2', 'spawn windowsHide'),
             ('"https://127.0.0.1:3001/health"', '`https://127.0.0.1:${env.BACKEND_PORT}/health`', 'backend health URL'),
             ('"https://127.0.0.1/"', '`https://127.0.0.1:${env.HTTPS_PORT}/`', 'proxy health URL'),
             (re.compile(
@@ -5413,19 +4569,18 @@ def install_linux_management_command(install_root: Path) -> bool:
 
 
 def local_deploy():
-    if platform.system().lower() not in ("windows", "linux"):
-        raise RuntimeError("Only Windows and Linux are supported.")
-    if sys.platform.startswith("linux"):
-        # Bootstrap before prompting for a destination or cleaning an existing install.
-        _ensure_linux_python_runtime()
-        host_info = _linux_distribution_info()
-        host_supported, host_reason = _linux_supported_host(host_info)
-        if not host_supported:
-            raise RuntimeError(
-                "This Linux host is not supported. The existing installation directory and services "
-                f"have not been changed. {host_reason}"
-            )
-    default = DEFAULT_WINDOWS if os.name == "nt" else DEFAULT_LINUX
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError("This deployment script only supports Linux.")
+    # Bootstrap before prompting for a destination or cleaning an existing install.
+    _ensure_linux_python_runtime()
+    host_info = _linux_distribution_info()
+    host_supported, host_reason = _linux_supported_host(host_info)
+    if not host_supported:
+        raise RuntimeError(
+            "This Linux host is not supported. The existing installation directory and services "
+            f"have not been changed. {host_reason}"
+        )
+    default = DEFAULT_LINUX
     chosen_path = ask_path(default)
     _migrate_legacy_aj_names(chosen_path)
     dest, had_existing_install, destination_action = destination_policy(chosen_path)
@@ -5450,9 +4605,7 @@ def local_deploy():
     # before backing up, overwriting, or deleting existing installation files.
     # The old AJ runtime has already been stopped, so port checks remain accurate.
     local_network = ask_local_network_config()
-    if os.name == "nt":
-        existing_env_for_migration = None
-    elif destination_action == "backup":
+    if destination_action == "backup":
         existing_env_for_migration = dest / ".env"
     else:
         existing_env_for_migration = None
@@ -5461,48 +4614,43 @@ def local_deploy():
         _migrate_legacy_aj_names(Path(local_network["shared_proxy_root"]))
 
     # Only now, after required inputs pass validation, alter the install tree.
-    if sys.platform.startswith("linux"):
-        if had_existing_install and destination_action == "backup":
-            backup_dir = dest / ".ajalgohomes-backups" / stamp()
-            backup_dir.mkdir(parents=True, exist_ok=False)
-            moved = []
-            for item in list(dest.iterdir()):
-                if item == dest / ".ajalgohomes-backups":
-                    continue
-                shutil.move(str(item), str(backup_dir / item.name))
-                moved.append(item.name)
-            promotion_started = True
-            print(f"[BACKUP] Archived {len(moved)} existing item(s) after identity validation: {backup_dir}", flush=True)
-            print("[BACKUP] Includes the old .venv, proxy files/routes, runtime state/PID files, logs and interrupted workspaces when present.", flush=True)
-        elif had_existing_install and destination_action in ("overwrite", "delete"):
-            for item in list(dest.iterdir()):
-                if destination_action == "overwrite" and item == dest / ".ajalgohomes-backups":
-                    continue
-                if item.is_dir() and not item.is_symlink():
-                    shutil.rmtree(item)
-                else:
-                    item.unlink(missing_ok=True)
-            print(f"[{destination_action.upper()}] Existing directory contents cleared after required inputs were validated, as confirmed.", flush=True)
+    if had_existing_install and destination_action == "backup":
+        backup_dir = dest / ".ajalgohomes-backups" / stamp()
+        backup_dir.mkdir(parents=True, exist_ok=False)
+        moved = []
+        for item in list(dest.iterdir()):
+            if item == dest / ".ajalgohomes-backups":
+                continue
+            shutil.move(str(item), str(backup_dir / item.name))
+            moved.append(item.name)
+        promotion_started = True
+        print(f"[BACKUP] Archived {len(moved)} existing item(s) after identity validation: {backup_dir}", flush=True)
+        print("[BACKUP] Includes the old .venv, proxy files/routes, runtime state/PID files, logs and interrupted workspaces when present.", flush=True)
+    elif had_existing_install and destination_action in ("overwrite", "delete"):
+        for item in list(dest.iterdir()):
+            if destination_action == "overwrite" and item == dest / ".ajalgohomes-backups":
+                continue
+            if item.is_dir() and not item.is_symlink():
+                shutil.rmtree(item)
+            else:
+                item.unlink(missing_ok=True)
+        print(f"[{destination_action.upper()}] Existing directory contents cleared after required inputs were validated, as confirmed.", flush=True)
     _prepare_support_bundle(dest)
     remember_install_path(dest, local_network.get("shared_proxy_root"))
     # Audit mode never enters this deployment path and never requests elevation.
     configure_hosts_entry(local_network)
     # Preserve the old SuperAdmin database from the actual archived
     # installation. Overwrite/delete must not inspect the cleared directory.
-    if sys.platform.startswith("linux"):
-        if had_existing_install and destination_action == "backup":
-            if backup_dir is None or not backup_dir.is_dir():
-                raise RuntimeError(
-                    "The confirmed old-installation backup is missing; "
-                    "refusing to inspect or replace existing SuperAdmin state."
-                )
-            local_network["existing_install_path"] = str(backup_dir)
-        else:
-            local_network["existing_install_path"] = None
+    if had_existing_install and destination_action == "backup":
+        if backup_dir is None or not backup_dir.is_dir():
+            raise RuntimeError(
+                "The confirmed old-installation backup is missing; "
+                "refusing to inspect or replace existing SuperAdmin state."
+            )
+        local_network["existing_install_path"] = str(backup_dir)
     else:
-        local_network["existing_install_path"] = str(dest) if had_existing_install else None
-    if sys.platform.startswith("linux"):
-        local_network["destination_action"] = destination_action
+        local_network["existing_install_path"] = None
+    local_network["destination_action"] = destination_action
     preflight_stage = None
     if sys.platform.startswith("linux"):
         preflight_stage = dest / ".ajalgohomes-prerequisite-stage"
@@ -5518,6 +4666,11 @@ def local_deploy():
             if preflight_stage is not None:
                 shutil.rmtree(preflight_stage, ignore_errors=True)
                 os.environ.pop("AJ_DEPLOY_TOOLS_DIR", None)
+            # Clean up offline prerequisite cache after successful verification
+            offline_cache = dest / ".ajalgohomes-tools" / "offline"
+            if offline_cache.is_dir():
+                shutil.rmtree(offline_cache, ignore_errors=True)
+                print("[CLEANUP] Removed offline prerequisite cache.", flush=True)
             break
         except Exception as preflight_error:
             print(f"\nAUTOMATIC SYSTEM SETUP NEEDS A RETRY: {preflight_error}", flush=True)
@@ -5531,11 +4684,8 @@ def local_deploy():
 
     # The selected destination is the sole local staging root. No checkout, archive,
     # installer, build log, or export is written to the user's profile or system TEMP.
-    if os.name == "nt":
-        dest.mkdir(parents=True, exist_ok=True)
-    else:
-        run(["sudo", "install", "-d", str(dest)])
-        run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(dest)])
+    run(["sudo", "install", "-d", str(dest)])
+    run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(dest)])
     bootstrap_work = dest / (".ajalgohomes-deploy-preflight-" + stamp())
     bootstrap_tools = bootstrap_work / "tools"
     work_root = None
@@ -5543,25 +4693,11 @@ def local_deploy():
     runtime_url = None
     shared_proxy_manifest = None
     try:
-        if os.name == "nt":
-            bootstrap_tools.mkdir(parents=True, exist_ok=True)
-            os.environ["AJ_DEPLOY_TOOLS_DIR"] = str(bootstrap_tools)
-            while True:
-                try:
-                    _ensure_windows_git()
-                    break
-                except Exception as git_error:
-                    print("\nA required source download component is unavailable. Installing or repairing it...")
-                    print_manual_install_url(git_error)
-                    if input("Install the required component in another window, return here, then press R to recheck (Q to quit): ").strip().lower() != "r":
-                        raise
-            shutil.rmtree(bootstrap_work, ignore_errors=True)
-        else:
-            if not shutil.which("git"):
-                raise RuntimeError("Git failed final verification after automatic prerequisite installation.")
+        if not shutil.which("git"):
+            raise RuntimeError("Git failed final verification after automatic prerequisite installation.")
 
         # Destination itself is writable after the targeted permission check.
-        if os.name != "nt" and os.geteuid() != 0:
+        if os.geteuid() != 0:
             run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(dest)])
         work_root = dest / (".ajalgohomes-deploy-work-" + stamp())
         work_root.mkdir(parents=True, exist_ok=False)
@@ -5589,6 +4725,11 @@ def local_deploy():
         while True:
             try:
                 nodever = check_prerequisites(source=source)
+                # Clean up offline prerequisite cache after successful post-repo verification
+                offline_cache = dest / ".ajalgohomes-tools" / "offline"
+                if offline_cache.is_dir():
+                    shutil.rmtree(offline_cache, ignore_errors=True)
+                    print("[CLEANUP] Removed offline prerequisite cache.", flush=True)
                 break
             except Exception as preflight_error:
                 print(f"\nAUTOMATIC SYSTEM SETUP NEEDS A RETRY: {preflight_error}", flush=True)
@@ -5597,68 +4738,6 @@ def local_deploy():
                 if choice == "r":
                     continue
                 raise RuntimeError("Preflight is incomplete. Checkout retained inside the selected installation directory; no application build was started.")
-
-        if os.name == "nt":
-            ps = shutil.which("pwsh.exe") or shutil.which("pwsh")
-            deployment_controller = kit_file("Run-AJ-Invoke-Deployment.ps1")
-            dependency_log = work_root / "windows-dependencies.log"
-            if not deployment_controller.is_file():
-                raise RuntimeError(f"Consolidated deployment controller is missing from the kit: {deployment_controller}")
-            while True:
-                print("\n====================================================", flush=True)
-                print("APPLICATION DEPENDENCY INSTALLATION -- MAIN WINDOW", flush=True)
-                print("All npm dependencies and native-module checks run here.", flush=True)
-                print("====================================================", flush=True)
-                dep_args = [ps, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                            str(deployment_controller), "-Action", "Dependencies",
-                            "-Source", str(source), "-LogFile", str(dependency_log)]
-                dep_result = subprocess.run(dep_args, cwd=str(source))
-                if dep_result.returncode == 0:
-                    print("APPLICATION DEPENDENCIES: ALL VERIFIED", flush=True)
-                    break
-                print(f"\nAPPLICATION DEPENDENCY INSTALLATION FAILED (exit {dep_result.returncode}).", flush=True)
-                if dependency_log.is_file():
-                    print(f"Full dependency log: {dependency_log}", flush=True)
-                    try:
-                        print("\n".join(dependency_log.read_text(encoding="utf-8", errors="replace").splitlines()[-18:]))
-                    except OSError:
-                        pass
-                print_manual_install_url("npm application dependencies / better-sqlite3")
-                if input("Press R to retry dependency installation in THIS window, or Q to stop and retain the checkout: ").strip().lower() != "r":
-                    raise RuntimeError("Application dependencies are incomplete. Checkout and diagnostic logs remain inside the selected installation directory.")
-
-            deployment_controller = kit_file("Run-AJ-Invoke-Deployment.ps1")
-            build_log = work_root / "windows-build.log"
-            args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(deployment_controller),
-                    "-Action", "Build", "-Source", str(source), "-LogFile", str(build_log),
-                    "-NetworkConfigPath", str(network_config_path)]
-            print("\nAll mandatory prerequisites and application dependencies are ready.", flush=True)
-            print("Website URL and port allocation are configured.", flush=True)
-            creation_flag = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
-            build_proc = subprocess.Popen([ps, *args], creationflags=creation_flag, cwd=str(source))
-            status_file = work_root / "windows-build.exit"
-            import time
-            while not status_file.exists():
-                if build_proc.poll() is not None:
-                    detail = ""
-                    if build_log.is_file():
-                        try:
-                            detail = "\n".join(build_log.read_text(encoding="utf-8", errors="replace").splitlines()[-30:])
-                        except OSError:
-                            pass
-                    raise RuntimeError(f"Build-only PowerShell window exited with code {build_proc.returncode} before writing its result marker. Log: {build_log}\n{detail or 'Inspect the PowerShell error displayed in the build window.'}")
-                time.sleep(1)
-            status = status_file.read_text(encoding="utf-8").strip()
-            build_proc.wait()
-            if status != "0" or build_proc.returncode not in (0, None):
-                detail = ""
-                if build_log.is_file():
-                    try:
-                        detail = "\n".join(build_log.read_text(encoding="utf-8", errors="replace").splitlines()[-30:])
-                    except OSError:
-                        pass
-                raise RuntimeError(f"Windows production build failed with exit code {status}. Log: {build_log}\n{detail}")
-        else:
             # the local certificate before build if the repository has no PEMs.
             host = (local_network or {}).get("hostname", "localhost")
             host_file_slug = re.sub(r"[^a-z0-9.-]", "-", str(host).lower()).strip(".") or "aj-host"
@@ -5666,7 +4745,7 @@ def local_deploy():
             tls_material_dir = certdir / "tls"
             cert = tls_material_dir / f"{host_file_slug}-tls-cert.pem"
             key = tls_material_dir / f"{host_file_slug}-tls-key.pem"
-            windows_ca = tls_material_dir / f"{host_file_slug}-local-root-ca.pem"
+            local_ca = tls_material_dir / f"{host_file_slug}-local-root-ca.pem"
             tls_mode = "local"  # Local deployment uses a locally trusted hostname/IP certificate, including LAN mode.
             tls_generator = stage_hostname_tls_generator(host, work_root)
 
@@ -5717,7 +4796,7 @@ def local_deploy():
                 tls_args.extend(["--aliases", ",".join(local_network["host_aliases"])])
             run(tls_args, cwd=source)
 
-            if not (cert.is_file() and key.is_file() and windows_ca.is_file()):
+            if not (cert.is_file() and key.is_file() and local_ca.is_file()):
                 raise RuntimeError("TLS provisioning did not produce the fresh leaf certificate, private key, and matching root CA.")
             # Keep a root-level hostname-specific copy for the shared proxy route.
             # The backend continues to read its active pair from server/.runtime-cert/tls.
@@ -5759,9 +4838,6 @@ def local_deploy():
                 if verify_tls.returncode != 0:
                     raise RuntimeError("The newly generated AjAlgoHomes certificate is NOT trusted by the Linux system CA bundle. The distribution-native trust-store refresh did not install the matching root CA.")
                 print("[TLS] PASS: newly generated hostname certificate chains to the Linux system trust store.", flush=True)
-            # current-user root store after explicit consent. Native Linux/Oracle
-            if _is_wsl_environment():
-                _install_wsl_windows_user_ca(windows_ca)
             if local_network.get("ingress_mode") == "https-443-direct":
                 _configure_linux_direct_proxy_route(source, local_network)
             print("\nInstalling locked npm application dependencies...", flush=True)
@@ -5809,17 +4885,12 @@ def local_deploy():
                 "Check server/utils/generate-local-tls.mjs and the build log."
             )
         try:
-            if os.name != "nt":
-                os.chmod(expected_local_key, 0o600)
-                os.chmod(expected_local_cert, 0o644)
+            os.chmod(expected_local_key, 0o600)
+            os.chmod(expected_local_cert, 0o644)
         except OSError:
             pass
         print(f"[LOCAL TLS] VERIFIED: {expected_local_key.relative_to(source)}", flush=True)
         print(f"[LOCAL TLS] VERIFIED: {expected_local_cert.relative_to(source)}", flush=True)
-        if os.name == "nt" and local_network.get("ingress_mode") == "https-443-direct":
-            windows_route_report = _configure_windows_direct_proxy_route(source, local_network, tls_name_report)
-            if windows_route_report:
-                source_config_report.setdefault("patched_files", []).append(windows_route_report)
         copy_support(source)
         receipt = {
             "kit_version": KIT_VERSION,
@@ -5837,12 +4908,7 @@ def local_deploy():
         (source / "AJ-DEPLOYMENT-INSTALL-RECEIPT.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
         # Keep promotion workspace inside dest. Linux applies the explicit
-        backup_contents = []
-        if os.name == "nt":
-            # its optional dated ZIP is retained in dest and the old tree is clear.
-            if had_existing_install:
-                promotion_started = True
-        elif had_existing_install:
+        if had_existing_install:
             if destination_action == "backup":
                 # The old tree was already moved before port allocation. Keep
                 # the new .venv and deployment workspace out of that archive.
@@ -5890,10 +4956,6 @@ def local_deploy():
             _installed_launcher_text = (dest / "ajalgohomes.js").read_text(encoding="utf-8")
             if re.search(r"(?<![?.])(?:previousManagedBackend|finalManagedBackend|finalBackendListener|managed|reused|backendListener|proxyListener|remainingListener|listener)\.(?:supervisor|listener)?\.?pid\b", _installed_launcher_text):
                 raise RuntimeError("Final installed Linux production launcher still contains an unguarded nullable PID read.")
-        elif os.name == "nt":
-            pass
-        else:
-            raise RuntimeError("Unsupported deployment platform; no platform-specific runtime changes were applied.")
 
         required_after = (dest / "dist" / "index.html", dest / "package.json", dest / "proxy-server.js", dest / "ajalgohomes.js")
         missing = [str(path) for path in required_after if not path.is_file()]
@@ -6446,8 +5508,8 @@ def publish_website_configuration() -> int:
         print("[INFO] Private CA is not publicly trusted. Every client device must import the CA certificate.")
         print(f"[CLIENT CA] Server file: {ca_path}")
         print(f"[CLIENT CA] FileZilla remote path: {ca_path}")
-        print(f"[CLIENT CA] From Windows PowerShell (replace server/key as appropriate): scp -i C:\\path\\to\\ssh-key ubuntu@SERVER_PUBLIC_IP:{ca_path} $env:USERPROFILE\\Downloads\\{slug}-local-root-ca.pem")
-        print(f"[CLIENT CA] Windows import: certutil -user -addstore Root .\\{slug}-local-root-ca.pem")
+        print(f"[CLIENT CA] From Linux/macOS terminal (replace server/key as appropriate): scp -i /path/to/ssh-key ubuntu@SERVER_PUBLIC_IP:{ca_path} ~/Downloads/{slug}-local-root-ca.pem")
+        print(f"[CLIENT CA] Linux import: sudo cp {slug}-local-root-ca.pem /usr/local/share/ca-certificates/ && sudo update-ca-certificates")
         print("[CLIENT CA] Firefox: Settings > Privacy & Security > Certificates > View Certificates > Authorities > Import; trust websites.")
 
     # Validate the generated cert for every name before changing the live route file.
@@ -6552,11 +5614,7 @@ def publish_website_configuration() -> int:
 
 def show_runtime_status() -> int:
     """Read-only runtime diagnostics for the last/default installation."""
-    if os.name == "nt":
-        entered = input(f"Installation path for status check [{DEFAULT_WINDOWS}]: ").strip()
-        install = Path(entered or str(DEFAULT_WINDOWS)).expanduser()
-    else:
-        install = DEFAULT_LINUX
+    install = DEFAULT_LINUX
     print("\nAJ ALGOHOMES - CURRENT PRODUCTION STATUS")
     print(f"Installation: {install}")
     bootstrap_state = install / "server" / "uiauth" / "data" / "first-run-bootstrap.json"
@@ -7360,7 +6418,7 @@ def _configure_linux_privileged_proc_inspection(launcher_path: Path) -> None:
         return
     text = launcher_path.read_text(encoding="utf-8")
     marker = "AJ_LINUX_PRIVILEGED_PROC_INSPECTION_V1"
-    helper_js = '// AJ_LINUX_PRIVILEGED_PROC_INSPECTION_V1\nconst AJ_LINUX_PROC_INSPECTOR_PY = String.raw`import os, sys, json, subprocess\nport = int(sys.argv[1]); wanted_pid = int(sys.argv[2])\nresult = {"port": port, "pid": wanted_pid, "ssOutput": "", "rows": [], "inodes": [], "owners": [], "child": None, "error": None}\ndef read_process(pid):\n    base = "/proc/%d" % pid\n    try:\n        raw = open(base + "/stat", "r", encoding="utf-8", errors="replace").read()\n        end = raw.rfind(")")\n        fields = raw[end + 2:].split()\n        state = fields[0] if fields else "?"\n        parent_pid = int(fields[1]) if len(fields) > 1 and fields[1].isdigit() else 0\n        starttime = fields[19] if len(fields) > 19 else None\n        if state in ("Z", "X"):\n            return {"pid": pid, "parentPid": parent_pid, "alive": False, "state": state, "startTime": starttime}\n        def link(name):\n            try: return os.readlink(base + "/" + name)\n            except OSError: return ""\n        try:\n            raw_args = open(base + "/cmdline", "rb").read()\n            args = [x.decode("utf-8", "replace") for x in raw_args.split(bytes([0])) if x]\n        except OSError:\n            args = []\n        exe = link("exe")\n        cwd = link("cwd")\n        return {"pid": pid, "parentPid": parent_pid, "alive": True, "state": state, "startTime": starttime,\n                "executablePath": exe, "name": os.path.basename(exe),\n                "commandLine": " ".join(args), "args": args, "cwd": cwd}\n    except (OSError, ValueError, IndexError):\n        return None\nif wanted_pid > 1:\n    result["child"] = read_process(wanted_pid)\nif port > 0:\n    inodes = set()\n    for table in ("/proc/net/tcp", "/proc/net/tcp6"):\n        try:\n            with open(table, "r", encoding="ascii", errors="replace") as stream:\n                next(stream, None)\n                for line in stream:\n                    fields = line.split()\n                    if len(fields) < 10: continue\n                    local = fields[1]\n                    state = fields[3].upper()\n                    inode = fields[9]\n                    try: local_port = int(local.rsplit(":", 1)[1], 16)\n                    except (ValueError, IndexError): continue\n                    if state != "0A" or local_port != port or not inode.isdigit() or int(inode) < 1: continue\n                    inodes.add(inode)\n                    result["rows"].append({"table": table, "localAddressHex": local, "inode": inode})\n        except OSError:\n            continue\n    result["inodes"] = sorted(inodes)\n    owners = {}\n    if inodes:\n        try: entries = list(os.scandir("/proc"))\n        except OSError: entries = []\n        for entry in entries:\n            if not entry.name.isdigit() or int(entry.name) < 1: continue\n            pid = int(entry.name)\n            fd_dir = "/proc/%d/fd" % pid\n            try: fds = list(os.scandir(fd_dir))\n            except OSError: continue\n            for fd in fds:\n                try: target = os.readlink(fd.path)\n                except OSError: continue\n                if target.startswith("socket:[") and target.endswith("]"):\n                    inode = target[8:-1]\n                    if inode in inodes:\n                        owners.setdefault(pid, set()).add(inode)\n        result["owners"] = [{"pid": pid, "socketInodes": sorted(values)} for pid, values in sorted(owners.items())]\n    try:\n        ss = subprocess.run(["ss", "-H", "-ltnp", "sport = :" + str(port)],\n                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,\n                            text=True, timeout=4, check=False)\n        result["ssOutput"] = ss.stdout\n    except (OSError, subprocess.SubprocessError) as exc:\n        result["ssOutput"] = "ss unavailable: " + str(exc)\nprint(json.dumps(result, separators=(",", ":")))\n`;\nlet AJ_LINUX_PROC_INSPECT_LAST_ERROR = "";\nlet AJ_LINUX_PROC_PRIVILEGE_READY = false;\nconst AJ_LINUX_PROXY_START_TIMES = new Map();\nconst AJ_LAUNCHED_PROXY_CHILDREN = new Map();\nfunction linuxPrivilegedSnapshot(port = 0, pid = 0) {\n  if (IS_WIN) return null;\n  const command = typeof process.getuid === "function" && process.getuid() === 0\n    ? ["python3", "-c", AJ_LINUX_PROC_INSPECTOR_PY, String(Number(port) || 0), String(Number(pid) || 0)]\n    : ["sudo", "-n", "python3", "-c", AJ_LINUX_PROC_INSPECTOR_PY, String(Number(port) || 0), String(Number(pid) || 0)];\n  try {\n    const raw = execFileSync(command[0], command.slice(1), {\n      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000\n    });\n    const data = JSON.parse(raw);\n    if (!data || typeof data !== "object") throw new Error("privileged proc inspector returned invalid JSON");\n    AJ_LINUX_PROC_INSPECT_LAST_ERROR = "";\n    return data;\n  } catch (error) {\n    AJ_LINUX_PROC_INSPECT_LAST_ERROR = String(error.stderr || error.message || error).trim();\n    return null;\n  }\n}\nfunction ensureLinuxProcInspectionPrivilege() {\n  if (IS_WIN || (typeof process.getuid === "function" && process.getuid() === 0)) return true;\n  if (AJ_LINUX_PROC_PRIVILEGE_READY) return true;\n  const result = spawnSync("sudo", ["-v"], { stdio: "inherit", windowsHide: true });\n  if (result.error || result.status !== 0) {\n    throw new Error("Linux proxy ownership verification requires authenticated sudo access to inspect file-capability process metadata in /proc. The proxy was not launched.");\n  }\n  const probe = linuxPrivilegedSnapshot(0, process.pid);\n  if (!probe || !probe.child || Number(probe.child.pid) !== Number(process.pid)) {\n    throw new Error("Authenticated sudo is available, but privileged /proc inspection could not be verified. The proxy was not launched. " + AJ_LINUX_PROC_INSPECT_LAST_ERROR);\n  }\n  AJ_LINUX_PROC_PRIVILEGE_READY = true;\n  return true;\n}\n\n'
+    helper_js = '// AJ_LINUX_PRIVILEGED_PROC_INSPECTION_V1\nconst AJ_LINUX_PROC_INSPECTOR_PY = String.raw`import os, sys, json, subprocess\nport = int(sys.argv[1]); wanted_pid = int(sys.argv[2])\nresult = {"port": port, "pid": wanted_pid, "ssOutput": "", "rows": [], "inodes": [], "owners": [], "child": None, "error": None}\ndef read_process(pid):\n    base = "/proc/%d" % pid\n    try:\n        raw = open(base + "/stat", "r", encoding="utf-8", errors="replace").read()\n        end = raw.rfind(")")\n        fields = raw[end + 2:].split()\n        state = fields[0] if fields else "?"\n        parent_pid = int(fields[1]) if len(fields) > 1 and fields[1].isdigit() else 0\n        starttime = fields[19] if len(fields) > 19 else None\n        if state in ("Z", "X"):\n            return {"pid": pid, "parentPid": parent_pid, "alive": False, "state": state, "startTime": starttime}\n        def link(name):\n            try: return os.readlink(base + "/" + name)\n            except OSError: return ""\n        try:\n            raw_args = open(base + "/cmdline", "rb").read()\n            args = [x.decode("utf-8", "replace") for x in raw_args.split(bytes([0])) if x]\n        except OSError:\n            args = []\n        exe = link("exe")\n        cwd = link("cwd")\n        return {"pid": pid, "parentPid": parent_pid, "alive": True, "state": state, "startTime": starttime,\n                "executablePath": exe, "name": os.path.basename(exe),\n                "commandLine": " ".join(args), "args": args, "cwd": cwd}\n    except (OSError, ValueError, IndexError):\n        return None\nif wanted_pid > 1:\n    result["child"] = read_process(wanted_pid)\nif port > 0:\n    inodes = set()\n    for table in ("/proc/net/tcp", "/proc/net/tcp6"):\n        try:\n            with open(table, "r", encoding="ascii", errors="replace") as stream:\n                next(stream, None)\n                for line in stream:\n                    fields = line.split()\n                    if len(fields) < 10: continue\n                    local = fields[1]\n                    state = fields[3].upper()\n                    inode = fields[9]\n                    try: local_port = int(local.rsplit(":", 1)[1], 16)\n                    except (ValueError, IndexError): continue\n                    if state != "0A" or local_port != port or not inode.isdigit() or int(inode) < 1: continue\n                    inodes.add(inode)\n                    result["rows"].append({"table": table, "localAddressHex": local, "inode": inode})\n        except OSError:\n            continue\n    result["inodes"] = sorted(inodes)\n    owners = {}\n    if inodes:\n        try: entries = list(os.scandir("/proc"))\n        except OSError: entries = []\n        for entry in entries:\n            if not entry.name.isdigit() or int(entry.name) < 1: continue\n            pid = int(entry.name)\n            fd_dir = "/proc/%d/fd" % pid\n            try: fds = list(os.scandir(fd_dir))\n            except OSError: continue\n            for fd in fds:\n                try: target = os.readlink(fd.path)\n                except OSError: continue\n                if target.startswith("socket:[") and target.endswith("]"):\n                    inode = target[8:-1]\n                    if inode in inodes:\n                        owners.setdefault(pid, set()).add(inode)\n        result["owners"] = [{"pid": pid, "socketInodes": sorted(values)} for pid, values in sorted(owners.items())]\n    try:\n        ss = subprocess.run(["ss", "-H", "-ltnp", "sport = :" + str(port)],\n                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,\n                            text=True, timeout=4, check=False)\n        result["ssOutput"] = ss.stdout\n    except (OSError, subprocess.SubprocessError) as exc:\n        result["ssOutput"] = "ss unavailable: " + str(exc)\nprint(json.dumps(result, separators=(",", ":")))\n`;\nlet AJ_LINUX_PROC_INSPECT_LAST_ERROR = "";\nlet AJ_LINUX_PROC_PRIVILEGE_READY = false;\nconst AJ_LINUX_PROXY_START_TIMES = new Map();\nconst AJ_LAUNCHED_PROXY_CHILDREN = new Map();\nfunction linuxPrivilegedSnapshot(port = 0, pid = 0) {\n  if (IS_WIN) return null;\n  const command = typeof process.getuid === "function" && process.getuid() === 0\n    ? ["python3", "-c", AJ_LINUX_PROC_INSPECTOR_PY, String(Number(port) || 0), String(Number(pid) || 0)]\n    : ["sudo", "-n", "python3", "-c", AJ_LINUX_PROC_INSPECTOR_PY, String(Number(port) || 0), String(Number(pid) || 0)];\n  try {\n    const raw = execFileSync(command[0], command.slice(1), {\n      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000\n    });\n    const data = JSON.parse(raw);\n    if (!data || typeof data !== "object") throw new Error("privileged proc inspector returned invalid JSON");\n    AJ_LINUX_PROC_INSPECT_LAST_ERROR = "";\n    return data;\n  } catch (error) {\n    AJ_LINUX_PROC_INSPECT_LAST_ERROR = String(error.stderr || error.message || error).trim();\n    return null;\n  }\n}\nfunction ensureLinuxProcInspectionPrivilege() {\n  if (IS_WIN || (typeof process.getuid === "function" && process.getuid() === 0)) return true;\n  if (AJ_LINUX_PROC_PRIVILEGE_READY) return true;\n  const result = spawnSync("sudo", ["-v"], { stdio: "inherit" });\n  if (result.error || result.status !== 0) {\n    throw new Error("Linux proxy ownership verification requires authenticated sudo access to inspect file-capability process metadata in /proc. The proxy was not launched.");\n  }\n  const probe = linuxPrivilegedSnapshot(0, process.pid);\n  if (!probe || !probe.child || Number(probe.child.pid) !== Number(process.pid)) {\n    throw new Error("Authenticated sudo is available, but privileged /proc inspection could not be verified. The proxy was not launched. " + AJ_LINUX_PROC_INSPECT_LAST_ERROR);\n  }\n  AJ_LINUX_PROC_PRIVILEGE_READY = true;\n  return true;\n}\n\n'
     if marker not in text:
         anchor = "function linuxTcpListenerSnapshot(port) {"
         if anchor not in text:
@@ -7518,28 +6576,6 @@ def run_embedded_launcher_validation(source_root: Path, temp_root: Path) -> None
     # Linux procfs transformations, simulated procfs/socket tests, and Linux
     import tempfile
     import textwrap
-
-    if os.name == "nt":
-        source = Path(source_root) / "ajalgohomes.js"
-        if not source.is_file():
-            raise RuntimeError(f"Windows launcher validation cannot find ajalgohomes.js in the freshly cloned GitHub source: {source}")
-        node = shutil.which("node")
-        if not node:
-            raise RuntimeError("Node.js is required to validate the Windows production launcher.")
-        temp_root = Path(temp_root).resolve()
-        temp_root.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix=".windows-launcher-check-", dir=str(temp_root)) as temporary:
-            launcher = Path(temporary) / "ajalgohomes.js"
-            shutil.copy2(source, launcher)
-            syntax = subprocess.run([node, "--check", str(launcher)], text=True, capture_output=True, timeout=30)
-            if syntax.returncode:
-                raise RuntimeError("Windows production launcher JavaScript syntax validation failed: " + (syntax.stderr or syntax.stdout))
-            launcher_text = launcher.read_text(encoding="utf-8")
-            required_windows = ("function getWindowsListeners(port)", "async function waitForProxy(port, pid, timeout = 30000)", "if (IS_WIN) {")
-            missing = [marker for marker in required_windows if marker not in launcher_text]
-            if missing:
-                raise RuntimeError("Windows launcher validation failed; required Windows behavior is missing: " + ", ".join(missing))
-        return
 
     if not sys.platform.startswith("linux"):
         raise RuntimeError("This launcher validation requires Linux.")
@@ -8932,9 +7968,6 @@ def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: 
                                      "Cannot be conclusively verified from inside this server. Cloud security lists, NSGs, provider firewalls and upstream routing are outside the host's local firewall tables.",
                                      "In the cloud console, allow inbound TCP/443 (and TCP/80 only if HTTP redirect or ACME HTTP-01 is required) from intended client source ranges; then test from a separate Internet connection. Do not open backend 3001 or frontend 5173 publicly."))
     print("External-client connectivity tests (run from a separate client, not as Linux server commands):")
-    print("  Windows PowerShell:")
-    print(f"    Test-NetConnection {host} -Port 443")
-    print(f"    Test-NetConnection {host} -Port 80")
     print("  Linux/macOS terminal (requires nc):")
     print(f"    nc -vz {host} 443")
     print(f"    nc -vz {host} 80")
@@ -9263,25 +8296,19 @@ def _r14_https_diagnostic(root: Path, allow_export=True):
                         results.append(_r14_print_result("Certificate export", "PASS",
                                                          f"Public certificate exported to {destination}. Private keys were not copied."))
                         if source == ca:
-                            print("\nWINDOWS CLIENT -- COPY THE ROOT CA TO YOUR LAPTOP")
-                            windows_cert_path = f"$env:USERPROFILE\\Downloads\\{destination.name}"
-                            print(f'From Windows PowerShell: scp {username}@<SERVER_PUBLIC_IP>:{destination} "$env:USERPROFILE\\Downloads\\"')
-                            print("WINDOWS -- EXACT ROOT CA INSTALLATION (PowerShell)")
+                            print("\nLINUX/MACOS CLIENT -- COPY THE ROOT CA TO YOUR MACHINE")
+                            print(f'From Linux/macOS terminal: scp {username}@<SERVER_PUBLIC_IP>:{destination} ~/Downloads/{destination.name}')
+                            print("LINUX -- EXACT ROOT CA INSTALLATION (Terminal)")
                             print("1) Download/copy ONLY the LOCAL ROOT CA file shown above (ajalgohomes-local-root-ca.crt).")
                             print("   Do NOT download the server/leaf certificate and do NOT copy any *key.pem file.")
-                            print("2) On Windows, open PowerShell (normal user; no Administrator needed) and run:")
-                            print(f'   certutil.exe -user -addstore -f Root "$env:USERPROFILE\\Downloads\\{destination.name}"')
-                            print("3) Verify that Windows now lists the AjAlgoHomes root CA:")
-                            print('   certutil.exe -user -store Root | findstr.exe /i "AjAlgoHomes"')
-                            print("   A successful import reports: CertUtil: -addstore command completed successfully.")
+                            print("2) On Linux, run:")
+                            print(f'   sudo cp ~/Downloads/{destination.name} /usr/local/share/ca-certificates/ && sudo update-ca-certificates')
+                            print("3) Verify that Linux now lists the AjAlgoHomes root CA:")
+                            print('   openssl x509 -in /usr/local/share/ca-certificates/ajalgohomes-local-root-ca.crt -noout -subject')
                             print("4) Close ALL browser windows and reopen the browser.")
-                            print("Chrome, Microsoft Edge and Brave: use the Windows Current User Root certificate store; no separate browser import is normally needed.")
+                            print("Chrome, Microsoft Edge and Brave: use the Linux system trust store; no separate browser import is normally needed.")
                             print("Firefox: Settings > Privacy & Security > Certificates > View Certificates > Authorities > Import.")
                             print("   Select the same ROOT CA file and enable trust for identifying websites; alternatively enable Firefox enterprise roots if your Firefox version offers that setting.")
-                            print("For all Windows accounts instead (PowerShell running as Administrator):")
-                            print(f'   Import-Certificate -FilePath "$env:USERPROFILE\\Downloads\\{destination.name}" -CertStoreLocation "Cert:\\LocalMachine\\Root"')
-                            print("If certutil rejects the file, confirm the downloaded file is the PEM/BASE64 ROOT CA certificate (not a private key); retry with the LocalMachine Import-Certificate command from elevated PowerShell.")
-                            print("Linux client: install the ROOT CA in that distribution's native trust store; do not use the Debian command on Oracle/RHEL systems.")
                             print("IMPORTANT: This private CA trust is required only for the private/local certificate. Publicly trusted certificates need no manual root CA installation.")
                         else:
                             print("The leaf/server certificate is for inspection; importing it as a root CA is not recommended.")
@@ -10214,10 +9241,10 @@ def _r29_website_accessibility_diagnostic(root: Path):
         print("[PASS] Independent external HTTP probe succeeded; review per-IP endpoint and TLS results for all DNS records.")
     print("Provider DNS records and OCI ingress/NSG/security-list rules are inspected where possible but are not claimed as repaired without provider control-plane access.")
     print("END-USER NOTE: If external HTTPS still fails, provide the exact public IP, TCP/443 test, curl -v output, and OCI VNIC/NSG/security-list ingress rules. Ping timeout alone does not prove the host is down.")
-    print("FROM A WINDOWS WORKSTATION (PowerShell), test EACH public A-record IP separately:")
-    print("  Test-NetConnection <PUBLIC_IP> -Port 443")
-    print("  curl.exe -4 -v --connect-timeout 15 https://<CONFIGURED_HOST>/")
-    print("  curl.exe -4 -v --connect-timeout 15 --resolve <CONFIGURED_HOST>:443:<PUBLIC_IP> https://<CONFIGURED_HOST>/")
+    print("FROM A LINUX/MACOS CLIENT, test EACH public A-record IP separately:")
+    print("  nc -vz <PUBLIC_IP> 443")
+    print("  curl -4 -v --connect-timeout 15 https://<CONFIGURED_HOST>/")
+    print("  curl -4 -v --connect-timeout 15 --resolve <CONFIGURED_HOST>:443:<PUBLIC_IP> https://<CONFIGURED_HOST>/")
     print("Repeat the --resolve command once for every A-record IP. This preserves the configured Host header and TLS SNI while pinning the connection to one endpoint.")
     print("DNS authoritative nameservers answer DNS queries; they do not serve the website. The A-record IPs are the web endpoints and each must serve the configured hostname if it remains published in DNS.")
     return results
