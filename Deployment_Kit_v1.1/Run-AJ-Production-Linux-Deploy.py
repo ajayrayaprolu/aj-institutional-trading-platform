@@ -647,6 +647,23 @@ def run(cmd, cwd=None, capture=False, input_text=None, check=True, show_command=
         raise RuntimeError(f"Command failed ({p.returncode}): {cmd[0]}")
     return p
 
+
+_SUDO_KEEPALIVE_STARTED = False
+
+def _start_sudo_keepalive() -> None:
+    """Keep the single initial sudo authorization alive during a long deployment."""
+    global _SUDO_KEEPALIVE_STARTED
+    if _SUDO_KEEPALIVE_STARTED:
+        return
+    import threading, time
+    stop = threading.Event()
+    def refresh():
+        while not stop.wait(45):
+            subprocess.run(["sudo", "-n", "-v"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    thread = threading.Thread(target=refresh, name="aj-sudo-keepalive", daemon=True)
+    thread.start()
+    _SUDO_KEEPALIVE_STARTED = True
+
 def menu():
     """Compatibility wrapper for the canonical five-option menu."""
     return show_menu()
