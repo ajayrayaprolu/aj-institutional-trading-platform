@@ -382,8 +382,16 @@ setPolicySaveSuccess("Tenant permissions saved successfully.");
     }
   }
   async function deleteTenant(tenant: { id: string; name: string }) {
+    // Count active memberships from users state
+    const activeMembershipCount = users.filter(
+      u => u.tenant_id === tenant.id && u.membership_role && u.disabled === 0
+    ).length;
+
     const confirmed = window.confirm(
-      `Archive tenant "${tenant.name}"? All its members will lose active tenant access.`
+      `This tenant has ${activeMembershipCount} assigned user${activeMembershipCount !== 1 ? 's' : ''}. ` +
+      `Archiving it will revoke their active tenant memberships. ` +
+      `Their user accounts will remain, but they will need to be assigned to another tenant if they require tenant access.\n\n` +
+      `Archive tenant "${tenant.name}"?`
     );
 
     if (!confirmed) return;
@@ -393,13 +401,14 @@ setPolicySaveSuccess("Tenant permissions saved successfully.");
     setTenantSaveSuccess("");
 
     try {
-      await api(
+      const result = await api(
         `/api/auth/admin-access/tenants/${encodeURIComponent(tenant.id)}`,
         { method: "DELETE" }
       );
 
       await loadTenants();
-      setMessage(`Tenant "${tenant.name}" archived successfully.`);
+      const revokedCount = result.tenant?.revokedMemberships ?? activeMembershipCount;
+      setMessage(`Tenant "${tenant.name}" archived successfully. ${revokedCount} active membership${revokedCount !== 1 ? 's were' : ' was'} revoked.`);
       setTenantSaveSuccess("Tenant archived successfully.");
     } catch (error) {
       setMessage(

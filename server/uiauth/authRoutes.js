@@ -1445,6 +1445,42 @@ router.delete(
           return null;
         }
 
+        // Count active memberships before revoking
+        const activeMemberships = db.prepare(`
+          SELECT id, user_id, role
+          FROM aj_tenant_memberships
+          WHERE tenant_id = ?
+            AND status = 'active'
+        `).all(tenantId);
+
+        // Revoke all active memberships for this tenant
+        if (activeMemberships.length > 0) {
+          const revokeStmt = db.prepare(`
+            UPDATE aj_tenant_memberships
+            SET status = 'revoked', updated_at = ?
+            WHERE tenant_id = ?
+              AND status = 'active'
+          `);
+          revokeStmt.run(now, tenantId);
+
+          // Write audit entries for each revoked membership
+          for (const membership of activeMemberships) {
+            writeTenantAudit(db, {
+              actorUserId: req.ajUser.id,
+              tenantId,
+              action: "membership.revoke",
+              targetType: "user",
+              targetId: membership.user_id,
+              metadata: {
+                changedFields: ["status"],
+                previousStatus: "active",
+                status: "revoked",
+                role: membership.role
+              }
+            });
+          }
+        }
+
         const result = db.prepare(`
           UPDATE aj_tenants
           SET status = 'archived',
@@ -1466,7 +1502,8 @@ router.delete(
           metadata: {
             changedFields: ["status"],
             previousStatus: "active",
-            status: "archived"
+            status: "archived",
+            revokedMemberships: activeMemberships.length
           }
         });
 
@@ -1474,7 +1511,8 @@ router.delete(
           id: tenant.id,
           name: tenant.name,
           status: "archived",
-          updated_at: now
+          updated_at: now,
+          revokedMemberships: activeMemberships.length
         };
       })();
 
