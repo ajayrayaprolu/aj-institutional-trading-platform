@@ -1693,6 +1693,90 @@ def _detect_lan_ipv4() -> str:
     return candidate
 
 
+def _configure_linux_hosts(hostname: str, address: str) -> None:
+    if not shutil.which("sudo"):
+        raise RuntimeError("sudo is required to update /etc/hosts.")
+    run(["sudo", "-v"], show_command=False)
+    _start_sudo_keepalive()
+    payload = __import__("base64").b64encode(json.dumps({"hostname": hostname, "address": address}).encode()).decode()
+    code = r'''import base64,json,pathlib,sys
+c=json.loads(base64.b64decode(sys.argv[1])); host=c['hostname']; addr=c['address']; p=pathlib.Path('/etc/hosts')
+lines=p.read_text().splitlines(); out=[]; localhost=False
+for line in lines:
+ body=line.split('#',1)[0].strip(); parts=body.split()
+ if len(parts)>1 and parts[0]=='127.0.0.1' and 'localhost' in parts[1:]: localhost=True
+ if host in parts[1:]:
+  if 'AJ-ALGOHOMES-MANAGED' not in line: raise SystemExit('Conflicting unmanaged /etc/hosts entry exists for '+host)
+  continue
+ if 'AJ-ALGOHOMES-LOCALHOST' in line: continue
+ out.append(line)
+if not localhost: out.append('127.0.0.1 localhost # AJ-ALGOHOMES-LOCALHOST')
+out.append(f'{addr} {host} # AJ-ALGOHOMES-MANAGED')
+p.write_text('\n'.join(out)+'\n')
+'''
+    result = subprocess.run(["sudo","python3","-c",code,payload],capture_output=True,text=True)
+    if result.returncode:
+        raise RuntimeError("Could not update /etc/hosts: " + (result.stderr or result.stdout).strip())
+    subprocess.run(["sudo","-n","resolvectl","flush-caches"],capture_output=True)
+
+
+def configure_hosts_entry(network: dict) -> None:
+    """Ensure localhost and selected website hostname resolve before TLS provisioning."""
+    host = str(network.get("hostname") or "").strip().strip("[]").lower().rstrip(".")
+    if not host or host == "localhost" or host.endswith(".localhost"):
+        print("[PASS] Website hostname uses the built-in localhost resolver.", flush=True)
+        return
+    try:
+        import ipaddress
+        ipaddress.ip_address(host)
+        print("[PASS] Website URL is an IP address; no hostname mapping is required.", flush=True)
+        return
+    except ValueError:
+        pass
+    if network.get("hosted_public_ip"):
+        address = str(network["hosted_public_ip"]); source = "authoritative DNS lookup (nslookup)"
+    elif network.get("local_only"):
+        address = "127.0.0.1"; source = "local loopback"
+    else:
+        address = _detect_lan_ipv4(); source = "detected local LAN interface"; network["lan_ipv4"] = address
+    if sys.platform.startswith("linux"):
+        _configure_linux_hosts(host, address)
+        if _is_wsl_environment():
+            print(
+                "[INFO] WSL deployment updated Linux /etc/hosts only; "
+                "no Windows PowerShell or Windows Administrator prompt was used. "
+                "For a Windows browser using a custom hostname, configure that "
+                "hostname in Windows separately, or use https://localhost.",
+                flush=True,
+            )
+    else:
+        raise RuntimeError("Hosts-file management supports Windows and Linux only.")
+    network["hosts_entry"] = f"{address} {host}"
+    print(f"[PASS] Hosts mapping: {host} -> {address} ({source})", flush=True)
+    resolved = None
+    last_error = None
+    resolver_attempts = 6
+    for attempt in range(resolver_attempts):
+        try:
+            resolved = socket.gethostbyname(host)
+            if resolved == address:
+                break
+            last_error = RuntimeError(f"resolved to {resolved}, expected {address}")
+        except OSError as exc:
+            last_error = exc
+        if attempt < resolver_attempts - 1:
+            time.sleep(0.5)
+    if resolved != address:
+        hosts_path = Path("/etc/hosts")
+        raise RuntimeError(
+            f"Hosts-file update completed, but the operating-system resolver did not return {address} for {host} "
+            f"after cache flush and retries. Last resolver result: {last_error}. "
+            f"Inspect {hosts_path} for a whitespace-separated line '{address} {host}'. "
+            "Do not continue with deployment until name resolution is correct."
+        )
+    print(f"[PASS] Name resolution verified: {host} -> {resolved}", flush=True)
+
+
 def _is_wsl_environment() -> bool:
     if not sys.platform.startswith("linux"):
         return False
