@@ -1653,6 +1653,31 @@ def _read_env_file(path):
     return values
 
 
+def ask_primary_admin_email(network, existing_env_path=None):
+    """Collect the installer-selected email for the SQLite first-run SuperAdmin."""
+    host = str(network.get("hostname") or "localhost").strip().lower()
+    existing = _read_env_file(existing_env_path)
+    default_email = existing.get("AJALGOHOMES_PRIMARY_ADMIN_EMAIL") or (
+        "superadmin@localhost.com" if (host == "localhost" or _is_ip_address(host)) else f"superadmin@{host}"
+    )
+    print("\nINITIAL SUPERADMIN CONFIGURATION", flush=True)
+    print("The first SuperAdmin account will be created in SQLite during one-time setup.", flush=True)
+    while True:
+        email = input(f"SuperAdmin Email [{default_email}]: ").strip() or default_email
+        if re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+            break
+        print("[INPUT REQUIRED] Enter a valid email address, for example superadmin@localhost.com.", flush=True)
+    normalized_email = email.lower()
+    tenant_domain = normalized_email.rsplit("@", 1)[1]
+    network["primary_admin_email"] = normalized_email
+    network["default_tenant_name"] = tenant_domain
+    network["default_tenant_domain"] = tenant_domain
+    network["existing_env_values"] = existing
+    print(f"SuperAdmin email selected: {normalized_email}", flush=True)
+    print(f"Default Tenant derived from email domain: {tenant_domain}", flush=True)
+    return normalized_email
+
+
 def _detect_lan_ipv4() -> str:
     """Return the preferred private LAN IPv4 without sending application data."""
     import ipaddress
