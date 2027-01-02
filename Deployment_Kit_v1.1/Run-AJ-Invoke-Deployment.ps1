@@ -77,7 +77,7 @@ $ErrorActionPreference = 'Continue'
     }
 
     Write-AJStep "Starting Python deployment engine..."
-    & python3 $pythonScript --mode $mode
+    & python $pythonScript --mode $mode
     if ($LASTEXITCODE -ne 0) {
         Stop-AJInstall "Python deployment failed with exit code $LASTEXITCODE"
     }
