@@ -995,7 +995,7 @@ def _stop_previous_aj_runtime(install_root):
     import time
 
     root = Path(install_root).resolve()
-    print('\nOLD AJ RUNTIME / PORT CLEANUP — LINUX ONLY', flush=True)
+    print('\nOLD AJ RUNTIME / PORT CLEANUP -- LINUX ONLY', flush=True)
     print(f'[SCAN] Checking native Linux processes rooted in: {root}', flush=True)
     sudo = shutil.which('sudo')
     ss = shutil.which('ss')
@@ -1512,8 +1512,8 @@ def _print_initial_port_status(ports):
         for port, label in ports:
             available = _is_port_available(port)
             details = {} if available else _windows_listener_details(port)
-            pid = str(details.get("pid", "—")) if details else "—"
-            owner = str(details.get("name") or "Unknown") if details else ("—" if available else "Unknown")
+            pid = str(details.get("pid", "--")) if details else "--"
+            owner = str(details.get("name") or "Unknown") if details else ("--" if available else "Unknown")
             status = "AVAILABLE" if available else "IN USE"
             rows.append((int(port), label, status, pid, owner))
         print("PORT   STATUS       PID       OWNER", flush=True)
@@ -1547,56 +1547,56 @@ def ask_local_network_config():
     print("Choose how people will open the website:", flush=True)
     
     print("", flush=True)
-    print("┌────────────────────────────────────────────────────────────────────────────────┐", flush=True)
-    print("│ MODE  │ DESCRIPTION                                                            │", flush=True)
-    print("├────────────────────────────────────────────────────────────────────────────────┤", flush=True)
-    print("│   Y   │ THIS WINDOWS SERVER ONLY                                               │", flush=True)
-    print("│       │  • Use https://localhost, https://localhost.com, or https://example.com│", flush=True)
-    print("│       │  • No public IP or DNS required                                        │", flush=True)
-    print("│       │  • App listener runs on https://127.0.0.1:3001 and :5174               │", flush=True)
-    print("├────────────────────────────────────────────────────────────────────────────────┤", flush=True)
-    print("│   N   │ ANOTHER DEVICE / WEBSITE ACCESS                                        │", flush=True)
-    print("│       │  • Use reachable LAN IP, public IP, or DNS hostname                    │", flush=True)
-    print("│       │  • Requires public ingress (Firewall/NSG)                              │", flush=True)
-    print("└────────────────────────────────────────────────────────────────────────────────┘", flush=True)
+    print("+----------------------------------------------------------------------------------+", flush=True)
+    print("| MODE  | DESCRIPTION                                                            |", flush=True)
+    print("+----------------------------------------------------------------------------------+", flush=True)
+    print("|   Y   | THIS WINDOWS SERVER ONLY                                               |", flush=True)
+    print("|       |  * Use https://localhost, https://localhost.com, or https://example.com|", flush=True)
+    print("|       |  * No public IP or DNS required                                        |", flush=True)
+    print("|       |  * App listener runs on https://127.0.0.1:3001 and :5174               |", flush=True)
+    print("+----------------------------------------------------------------------------------+", flush=True)
+    print("|   N   | ANOTHER DEVICE / WEBSITE ACCESS                                        |", flush=True)
+    print("|       |  * Use reachable LAN IP, public IP, or DNS hostname                    |", flush=True)
+    print("|       |  * Requires public ingress (Firewall/NSG)                              |", flush=True)
+    print("+----------------------------------------------------------------------------------+", flush=True)
     print("", flush=True)
-    print("┌────────────────────────────────────────────────────────────────────────────────┐", flush=True)
-    print("│ EXAMPLES                                                                       │", flush=True)
-    print("├──────────────────────┬─────────────────────────────────────────────────────────┤", flush=True)
-    print("│ This Local PC        │ https://localhost or  https://localhost.com             │", flush=True)
-    print("│                      │ https://127.0.0.1  or https://example.com               │", flush=True)
-    print("├──────────────────────┼─────────────────────────────────────────────────────────┤", flush=True)
-    print("│ LAN                  │ https://192.168.1.25                                    │", flush=True)
-    print("├──────────────────────┼─────────────────────────────────────────────────────────┤", flush=True)
-    print("│ Public IP            │ https://203.0.113.10                                    │", flush=True)
-    print("├──────────────────────┼─────────────────────────────────────────────────────────┤", flush=True)
-    print("│ Domain               │ https://www.example.com                                 │", flush=True)
-    print("└──────────────────────┴─────────────────────────────────────────────────────────┘", flush=True)
+    print("+----------------------------------------------------------------------------------+", flush=True)
+    print("| EXAMPLES                                                                       |", flush=True)
+    print("+----------------------+---------------------------------------------------------+", flush=True)
+    print("| This Local PC        | https://localhost or  https://localhost.com             |", flush=True)
+    print("|                      | https://127.0.0.1  or https://example.com               |", flush=True)
+    print("+----------------------+---------------------------------------------------------+", flush=True)
+    print("| LAN                  | https://192.168.1.25                                    |", flush=True)
+    print("+----------------------+---------------------------------------------------------+", flush=True)
+    print("| Public IP            | https://203.0.113.10                                    |", flush=True)
+    print("+----------------------+---------------------------------------------------------+", flush=True)
+    print("| Domain               | https://www.example.com                                 |", flush=True)
+    print("+----------------------+---------------------------------------------------------+", flush=True)
     print("", flush=True)
-    print("┌────────────────────────────────────────────────────────────────────────────────┐", flush=True)
-    print("│ WHAT THIS Y/N SETTING CONTROLS                                                 │", flush=True)
-    print("├────────────────────────────────────────────────────────────────────────────────┤", flush=True)
-    print("│ Y — THIS SERVER LOCAL ONLY                                                     │", flush=True)
-    print("│   • HTTPS: localhost/custom domain local access; no public ingress rule        │", flush=True)
-    print("│   • Custom domain (e.g. https://example.com) added to Windows hosts file       │", flush=True)
-    print("│   • App listener runs on BOTH custom domain AND localhost for callbacks        │", flush=True)
-    print("│   • Windows Firewall: no unnecessary public TCP/443 or TCP/80 rule             │", flush=True)
-    print("│   • Backend API 3001 and frontend dev 5173 remain private                      │", flush=True)
-    print("│   • DNS: validate local hostname; TLS: validate local certificate              │", flush=True)
-    print("│   • External reachability: not applicable                                      │", flush=True)
-    print("├────────────────────────────────────────────────────────────────────────────────┤", flush=True)
-    print("│ N — ANOTHER DEVICE / EXTERNAL PUBLIC ACCESS                                    │", flush=True)
-    print("│   • HTTPS proxy: listen on 0.0.0.0:443 (or private VNIC address)               │", flush=True)
-    print("│   • Windows Firewall: automatically create/verify inbound TCP/443              │", flush=True)
-    print("│   • Hosted HTTP/Let's Encrypt: TCP/80 also required for HTTP-01                │", flush=True)
-    print("│   • Backend API 3001 and frontend dev 5173 remain private                      │", flush=True)
-    print("│   • DNS: validate public authoritative DNS; TLS: validate hostname/cert        │", flush=True)
-    print("│   • External reachability: independently test; never infer from localhost      │", flush=True)
-    print("├────────────────────────────────────────────────────────────────────────────────┤", flush=True)
-    print("│ CLOUD PUBLIC IP NOTE: OCI public IPv4 is NAT-mapped to private VNIC            │", flush=True)
-    print("│   • Do not bind Node to the public IP; bind to 0.0.0.0/private VNIC            │", flush=True)
-    print("│   • Cloud NSG/security-list, route table, public-IP association: provider      │", flush=True)
-    print("└────────────────────────────────────────────────────────────────────────────────┘", flush=True)
+    print("+----------------------------------------------------------------------------------+", flush=True)
+    print("| WHAT THIS Y/N SETTING CONTROLS                                                 |", flush=True)
+    print("+----------------------------------------------------------------------------------+", flush=True)
+    print("| Y -- THIS SERVER LOCAL ONLY                                                     |", flush=True)
+    print("|   * HTTPS: localhost/custom domain local access; no public ingress rule        |", flush=True)
+    print("|   * Custom domain (e.g. https://example.com) added to Windows hosts file       |", flush=True)
+    print("|   * App listener runs on BOTH custom domain AND localhost for callbacks        |", flush=True)
+    print("|   * Windows Firewall: no unnecessary public TCP/443 or TCP/80 rule             |", flush=True)
+    print("|   * Backend API 3001 and frontend dev 5173 remain private                      |", flush=True)
+    print("|   * DNS: validate local hostname; TLS: validate local certificate              |", flush=True)
+    print("|   * External reachability: not applicable                                      |", flush=True)
+    print("+----------------------------------------------------------------------------------+", flush=True)
+    print("| N -- ANOTHER DEVICE / EXTERNAL PUBLIC ACCESS                                    |", flush=True)
+    print("|   * HTTPS proxy: listen on 0.0.0.0:443 (or private VNIC address)               |", flush=True)
+    print("|   * Windows Firewall: automatically create/verify inbound TCP/443              |", flush=True)
+    print("|   * Hosted HTTP/Let's Encrypt: TCP/80 also required for HTTP-01                |", flush=True)
+    print("|   * Backend API 3001 and frontend dev 5173 remain private                      |", flush=True)
+    print("|   * DNS: validate public authoritative DNS; TLS: validate hostname/cert        |", flush=True)
+    print("|   * External reachability: independently test; never infer from localhost      |", flush=True)
+    print("+----------------------------------------------------------------------------------+", flush=True)
+    print("| CLOUD PUBLIC IP NOTE: OCI public IPv4 is NAT-mapped to private VNIC            |", flush=True)
+    print("|   * Do not bind Node to the public IP; bind to 0.0.0.0/private VNIC            |", flush=True)
+    print("|   * Cloud NSG/security-list, route table, public-IP association: provider      |", flush=True)
+    print("+----------------------------------------------------------------------------------+", flush=True)
     print("", flush=True)
     
     local_answer = input("Will access be limited to this (LOCAL-Y/PUBLIC-n) server only? [Y/n]: ").strip().lower()
@@ -1608,7 +1608,7 @@ def ask_local_network_config():
     else:
         print("[INFO] External-device mode selected. Enter the exact LAN IP, public IP, or DNS hostname users will open.", flush=True)
         if os.name == "nt":
-            print("\nWINDOWS FIREWALL — AUTOMATIC PUBLIC HTTPS INGRESS SETUP", flush=True)
+            print("\nWINDOWS FIREWALL -- AUTOMATIC PUBLIC HTTPS INGRESS SETUP", flush=True)
             fw = _r20_windows_ensure_web_firewall_rules((443,), remediate=True)
             print(f"[FIREWALL] {fw.get('status','INFO')}: {fw.get('detail','No firewall result returned.')}", flush=True)
             if fw.get("status") != "PASS":
@@ -2168,7 +2168,7 @@ def _report_external_dns(host: str) -> None:
     if _is_ip_address(host):
         print(f"[DNS] Website address is an IP literal ({host}); hostname DNS lookup is not applicable.", flush=True)
         return
-    print("\nDNS VALIDATION — SYSTEM RESOLVER AND INDEPENDENT PUBLIC RESOLVERS", flush=True)
+    print("\nDNS VALIDATION -- SYSTEM RESOLVER AND INDEPENDENT PUBLIC RESOLVERS", flush=True)
     system_records = _dns_a_records(host)
     google_records = _dns_a_records(host, "8.8.8.8")
     cloudflare_records = _dns_a_records(host, "1.1.1.1")
@@ -4518,7 +4518,7 @@ def _resolve_uv():
 
 def ensure_uv_environment(dest: Path) -> Path:
     """Provision the isolated UV Python environment for this deployment."""
-    print("\nUV PYTHON ENVIRONMENT — CROSS-PLATFORM PROVISIONING", flush=True)
+    print("\nUV PYTHON ENVIRONMENT -- CROSS-PLATFORM PROVISIONING", flush=True)
     uv = _resolve_uv()
     if not uv:
         print("UV not found. Installing the official Astral UV standalone distribution...", flush=True)
@@ -6425,7 +6425,11 @@ def local_deploy():
         raise RuntimeError("Only Windows and Linux are supported.")
     default = DEFAULT_WINDOWS if os.name == "nt" else DEFAULT_LINUX
     selected_root = os.environ.get("AJ_SELECTED_DEPLOYMENT_DIR", "").strip()
-    chosen_path = Path(selected_root).expanduser().resolve() if selected_root else ask_path(default)
+    if selected_root:
+        chosen_path = Path(selected_root).expanduser().resolve()
+        print(f"USING DEPLOYMENT DIRECTORY FROM LAUNCHER: {chosen_path}", flush=True)
+    else:
+        chosen_path = ask_path(default)
     _migrate_legacy_aj_names(chosen_path)
     dest, had_existing_install, destination_action = destination_policy(chosen_path)
     backup_dir = None
@@ -6619,7 +6623,7 @@ def local_deploy():
                     raise RuntimeError(f"Consolidated deployment controller is missing from the kit: {deployment_controller}")
                 while True:
                     print("\n====================================================", flush=True)
-                    print("APPLICATION DEPENDENCY INSTALLATION — MAIN WINDOW", flush=True)
+                    print("APPLICATION DEPENDENCY INSTALLATION -- MAIN WINDOW", flush=True)
                     print("All npm dependencies and native-module checks run here.", flush=True)
                     print("No second PowerShell window will open until this stage passes.", flush=True)
                     print("====================================================", flush=True)
@@ -7018,7 +7022,7 @@ def local_deploy():
                 if not node_runtime:
                     raise RuntimeError("Node.js is required to run ajalgohomes.js.")
             print("\n====================================================", flush=True)
-            print("AJ ALGOHOMES — PRODUCTION SERVICE STARTUP", flush=True)
+            print("AJ ALGOHOMES -- PRODUCTION SERVICE STARTUP", flush=True)
             print("====================================================", flush=True)
             print("Application directory :", dest, flush=True)
             print("Start command          : node ajalgohomes.js -start production", flush=True)
@@ -7366,7 +7370,7 @@ def audit_local(root,out):
     with (out/f"AJ-Audit-{ts}.csv").open("w",encoding="utf-8-sig",newline="") as f:
         w=csv.DictWriter(f,fieldnames=["path","size_bytes","decision"]); w.writeheader(); w.writerows(rows)
     (out/f"AJ-Audit-{ts}-report.md").write_text("# AJ Institutional Developer Audit\n\n"+"\n".join(f"- {k}: {v}" for k,v in report.items()),encoding="utf-8")
-    print(f"\nAUDIT COMPLETE — read-only. Files inventoried: {len(rows)}\nReports: {out}")
+    print(f"\nAUDIT COMPLETE -- read-only. Files inventoried: {len(rows)}\nReports: {out}")
 
 def show_menu() -> int:
     """Display the canonical five-option menu used by the Linux deployment kit."""
@@ -9386,7 +9390,7 @@ def _r14_runtime_diagnostic(root: Path | None = None):
         pyver = (pv.stdout or pv.stderr).strip() or platform.python_version()
     except Exception:
         pyver = platform.python_version()
-    results.append(_r14_print_result("Python runtime", "PASS", f"{pyver} — {py}"))
+    results.append(_r14_print_result("Python runtime", "PASS", f"{pyver} -- {py}"))
     results.append(_r14_print_result("uv package manager", "PASS" if uv else "WARNING",
                                       str(uv or "uv was not found in the selected installation.")))
     user_path = os.environ.get("PATH", "")
@@ -9452,7 +9456,7 @@ def _r14_public_egress_ip(family: int=4):
 
 def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: bool = False):
     """Compare Windows/hosts resolution with independent public DNS."""
-    print("\nDNS DIAGNOSTICS — WINDOWS RESOLUTION, HOSTS OVERRIDES AND PUBLIC DNS")
+    print("\nDNS DIAGNOSTICS -- WINDOWS RESOLUTION, HOSTS OVERRIDES AND PUBLIC DNS")
     host = str(host or "").strip().strip("[]").rstrip(".").lower()
     if not host:
         return [_r14_print_result("DNS", "WARNING", "AJ_PUBLIC_HOST is not configured; no hostname can be tested.")]
@@ -9483,7 +9487,7 @@ def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: 
                 elif ip.is_private or ip.is_link_local or ip.is_unspecified or ip.is_multicast: bad.append(f"{value} (non-public)")
             except ValueError: bad.append(f"{value} (invalid)")
         results.append(_r14_print_result(f"Public DNS A via {resolver}", "FAIL" if bad else "PASS",
-            ", ".join(records) + ((" — " + ", ".join(bad)) if bad else ""),
+            ", ".join(records) + ((" -- " + ", ".join(bad)) if bad else ""),
             "Replace loopback/private A records with the intended public ingress IP at the authoritative DNS provider." if bad else ""))
     nonempty = [v for v in public_sets.values() if v]
     if len(nonempty) == 2:
@@ -9518,7 +9522,7 @@ def _r14_dns_diagnostic(host: str, root: Path | None = None, allow_cache_flush: 
 
 def _r14_network_diagnostic(root: Path):
     """Inspect ingress bind address, process owner, Windows firewall and cloud NAT reality."""
-    print("\nPROXY AND NETWORK BINDINGS — LISTENERS, UPSTREAM AND WINDOWS FIREWALL")
+    print("\nPROXY AND NETWORK BINDINGS -- LISTENERS, UPSTREAM AND WINDOWS FIREWALL")
     root = Path(root).resolve()
     results = []
     try:
@@ -9604,7 +9608,7 @@ $rows = foreach ($rule in $rules) { foreach ($filter in @($rule | Get-NetFirewal
 
 def _r14_https_diagnostic(root: Path, allow_export: bool = True):
     """Inspect configured leaf/root certificates, validate TLS and safely export public root CA."""
-    print("\nHTTPS AND CERTIFICATES — INSPECTION, CHAIN VALIDATION AND PUBLIC EXPORT")
+    print("\nHTTPS AND CERTIFICATES -- INSPECTION, CHAIN VALIDATION AND PUBLIC EXPORT")
     root = Path(root).resolve()
     env = _r14_env_values(root)
     host = str(env.get("AJ_PUBLIC_HOST", "")).strip().lower().rstrip(".")
@@ -9677,7 +9681,7 @@ def _r14_https_diagnostic(root: Path, allow_export: bool = True):
     if allow_export and openssl and ca and ca.is_file():
         ca_check = _r14_run([openssl, "x509", "-in", str(ca), "-noout", "-ext", "basicConstraints"], timeout=8)
         if ca_check.returncode == 0 and "CA:TRUE" in (ca_check.stdout or "").upper():
-            print("\nPUBLIC CERTIFICATE EXPORT — PRIVATE KEYS ARE NEVER EXPORTED")
+            print("\nPUBLIC CERTIFICATE EXPORT -- PRIVATE KEYS ARE NEVER EXPORTED")
             answer = input("Export the AjAlgoHomes root CA certificate for client-device trust? [y/N]: ").strip().lower()
             if answer in ("y", "yes"):
                 target_prompt = "Export destination directory or full .crt/.cer/.pem file path: "
@@ -9846,7 +9850,7 @@ def _r19_website_accessibility_diagnostic(root: Path):
     env = _r14_env_values(root)
     host = str(env.get("AJ_PUBLIC_HOST", "")).strip().lower().rstrip(".")
     origin = str(env.get("AJ_PUBLIC_ORIGIN", "")).strip() or ("https://" + host if host else "")
-    print("\nAJ ALGOHOMES — WEBSITE ACCESSIBILITY: DIAGNOSE, REPAIR, RESTART AND VERIFY")
+    print("\nAJ ALGOHOMES -- WEBSITE ACCESSIBILITY: DIAGNOSE, REPAIR, RESTART AND VERIFY")
     print("Local HTTPS success is not reported as public Internet success. Cloud NAT/security rules and authoritative DNS are checked separately.")
     results = []
     if not host:
@@ -9904,7 +9908,7 @@ def _r19_website_accessibility_diagnostic(root: Path):
         status_text[-1800:] if status_text else "Managed CLI returned no status output.",
         "A controlled stop/start recovery will be attempted only if the service is not healthy." if not status_ok else ""))
     if not local_ok or not status_ok:
-        print("\nCONTROLLED AJ ALGOHOMES RECOVERY — stop -> start production -> status -> local HTTPS GET")
+        print("\nCONTROLLED AJ ALGOHOMES RECOVERY -- stop -> start production -> status -> local HTTPS GET")
         stop = _r20_windows_cli(root, "-stop", timeout=45)
         results.append(_r14_print_result("Managed application stop", "PASS" if stop.returncode == 0 else "FAIL",
             (stop.stdout or stop.stderr or "No stop output.").strip()))
@@ -9981,7 +9985,7 @@ def _r19_website_accessibility_diagnostic(root: Path):
             "Run a real test from a different Internet connection or mobile network; server-local checks cannot prove public reachability."))
 
     counts = {k: sum(1 for x in results if x.get("status") == k) for k in ("PASS", "WARNING", "FAIL")}
-    print("\nWEBSITE ACCESSIBILITY SUMMARY — PASS: {PASS} | WARNING: {WARNING} | FAIL: {FAIL}".format(**counts))
+    print("\nWEBSITE ACCESSIBILITY SUMMARY -- PASS: {PASS} | WARNING: {WARNING} | FAIL: {FAIL}".format(**counts))
     if any(x.get("status") == "FAIL" for x in results):
         print("[FAIL] Website is not fully verified. Review each failed check; cloud DNS/public ingress must be corrected in the provider console.")
     else:
@@ -10021,7 +10025,7 @@ def diagnostics_menu(root: Path | None=None):
     print("====================================================")
     options=("First-time SuperAdmin setup","Runtime and user PATH","Domain, hostname and origin",
              "Configuration encryption","DNS diagnostics","Proxy and network bindings",
-             "HTTPS and certificates","Website accessibility — diagnose and repair",
+             "HTTPS and certificates","Website accessibility -- diagnose and repair",
              "Run all diagnostics","Return to main menu")
     while True:
         for i,label in enumerate(options,1): print(f"  {i}. {label}")
@@ -10042,16 +10046,16 @@ def diagnostics_menu(root: Path | None=None):
 def _windows_post_deployment_status(root: Path):
     """Verify production status through the same selected-root CLI used by end users."""
     root = Path(root).resolve()
-    print("\nAJ ALGOHOMES — POST-DEPLOYMENT STATUS")
+    print("\nAJ ALGOHOMES -- POST-DEPLOYMENT STATUS")
     print(f"Installation: {root}")
     state = _r14_auth_state(root)
     if state["db_valid"] and isinstance(state["account_count"], int) and state["account_count"] > 0:
         print(f"FIRST-RUN SUPERADMIN: ACCOUNT CREATED / {state['account_count']} account record(s)")
         print("SETUP TOKEN FILE:", "PRESENT (stale/cleanup pending; contents protected)" if state["bootstrap"].is_file() else "CLEARED")
     elif state["bootstrap"].is_file():
-        print("FIRST-RUN SUPERADMIN: PENDING — no account record found in the auth database")
+        print("FIRST-RUN SUPERADMIN: PENDING -- no account record found in the auth database")
         token_present = any(p.is_file() for p in state["token_paths"])
-        print("SETUP TOKEN FILE:", "PRESENT (contents protected)" if token_present else "MISSING — recovery available in diagnostics")
+        print("SETUP TOKEN FILE:", "PRESENT (contents protected)" if token_present else "MISSING -- recovery available in diagnostics")
     else:
         print("FIRST-RUN SUPERADMIN: NOT CONFIRMED")
         if state.get("reason"):

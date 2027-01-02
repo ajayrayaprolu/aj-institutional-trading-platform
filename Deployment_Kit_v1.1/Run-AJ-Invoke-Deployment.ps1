@@ -137,86 +137,89 @@ $ErrorActionPreference = 'Continue'
         Write-Host '===================================================='
         Write-Host ''
 
-        # Tab completion for directory paths
-        function global:Read-Host {
-            [CmdletBinding()]
-            param(
-                [Parameter(Position=0)][string]$Prompt,
-                [switch]$AsSecureString
-            )
-            if ($Prompt -match '(?i)installation directory' -and -not $AsSecureString -and -not [Console]::IsInputRedirected) {
-                $buffer = ''
-                $promptText = $Prompt + ': '
-                $renderedLength = $promptText.Length
-                $completionMatches = @()
-                $cycleIndex = -1
-                $lastCompletion = $null
-                [Console]::Write($promptText)
-                while ($true) {
-                    $key = [Console]::ReadKey($true)
-                    if ($key.Key -eq [ConsoleKey]::Enter) {
-                        [Console]::WriteLine()
-                        $result = $buffer.Trim().Trim('"').Trim("'")
-                        if ([string]::IsNullOrWhiteSpace($result) -or $result -ieq 'DEFAULT') {
-                            return $defaultDir
+        # Tab completion for directory paths - only when not piped
+        if (-not [Console]::IsInputRedirected) {
+            function global:Read-Host {
+                [CmdletBinding()]
+                param(
+                    [Parameter(Position=0)][string]$Prompt,
+                    [switch]$AsSecureString
+                )
+                if ($Prompt -match '(?i)installation directory' -and -not $AsSecureString) {
+                    $buffer = ''
+                    $promptText = $Prompt + ': '
+                    $renderedLength = $promptText.Length
+                    $completionMatches = @()
+                    $cycleIndex = -1
+                    $lastCompletion = $null
+                    [Console]::Write($promptText)
+                    while ($true) {
+                        $key = [Console]::ReadKey($true)
+                        if ($key.Key -eq [ConsoleKey]::Enter) {
+                            [Console]::WriteLine()
+                            $result = $buffer.Trim().Trim('"').Trim("'")
+                            if ([string]::IsNullOrWhiteSpace($result) -or $result -ieq 'DEFAULT') {
+                                return $defaultDir
+                            }
+                            return $result
                         }
-                        return $result
-                    }
-                    if ($key.Key -eq [ConsoleKey]::Backspace) {
-                        if ($buffer.Length -gt 0) { $buffer = $buffer.Substring(0, $buffer.Length - 1) }
-                        $completionMatches = @(); $cycleIndex = -1; $lastCompletion = $null
-                    }
-                    elseif ($key.Key -eq [ConsoleKey]::Escape) {
-                        $buffer = ''; $completionMatches = @(); $cycleIndex = -1; $lastCompletion = $null
-                    }
-                    elseif ($key.Key -eq [ConsoleKey]::Tab) {
-                        if ($completionMatches.Count -eq 0 -or $buffer -ne $lastCompletion) {
-                            $candidate = $buffer.Trim().Trim('"').Trim("'")
-                            $trimmedCandidate = $candidate.TrimEnd([char[]]@([char]92, [char]47))
-                            $completionMatches = @()
-                            $cycleIndex = -1
+                        if ($key.Key -eq [ConsoleKey]::Backspace) {
+                            if ($buffer.Length -gt 0) { $buffer = $buffer.Substring(0, $buffer.Length - 1) }
+                            $completionMatches = @(); $cycleIndex = -1; $lastCompletion = $null
+                        }
+                        elseif ($key.Key -eq [ConsoleKey]::Escape) {
+                            $buffer = ''; $completionMatches = @(); $cycleIndex = -1; $lastCompletion = $null
+                        }
+                        elseif ($key.Key -eq [ConsoleKey]::Tab) {
+                            if ($completionMatches.Count -eq 0 -or $buffer -ne $lastCompletion) {
+                                $candidate = $buffer.Trim().Trim('"').Trim("'")
+                                $trimmedCandidate = $candidate.TrimEnd([char[]]@([char]92, [char]47))
+                                $completionMatches = @()
+                                $cycleIndex = -1
 
-                            if (($candidate.EndsWith('\') -or $candidate.EndsWith('/')) -and
-                                (Test-Path -LiteralPath $trimmedCandidate -PathType Container)) {
-                                $completionMatches = @($trimmedCandidate.TrimEnd([char]92) + '\')
+                                if (($candidate.EndsWith('\') -or $candidate.EndsWith('/')) -and
+                                    (Test-Path -LiteralPath $trimmedCandidate -PathType Container)) {
+                                    $completionMatches = @($trimmedCandidate.TrimEnd([char]92) + '\')
+                                }
+                                else {
+                                    $parent = [IO.Path]::GetDirectoryName($trimmedCandidate)
+                                    $prefix = [IO.Path]::GetFileName($trimmedCandidate)
+                                    if ([string]::IsNullOrWhiteSpace($parent)) { $parent = (Get-Location).Path }
+                                    if ($parent -match '^[A-Za-z]:$') { $parent += '\' }
+                                    try {
+                                        $completionMatches = @(Get-ChildItem -LiteralPath $parent -Directory -Force -ErrorAction Stop |
+                                            Where-Object { $_.Name.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) } |
+                                            Sort-Object Name |
+                                            ForEach-Object { $_.FullName.TrimEnd([char]92) + '\' })
+                                    }
+                                    catch { $completionMatches = @() }
+                                }
+                            }
+                            if ($completionMatches.Count -gt 0) {
+                                $cycleIndex = ($cycleIndex + 1) % $completionMatches.Count
+                                $buffer = [string]$completionMatches[$cycleIndex]
+                                $lastCompletion = $buffer
                             }
                             else {
-                                $parent = [IO.Path]::GetDirectoryName($trimmedCandidate)
-                                $prefix = [IO.Path]::GetFileName($trimmedCandidate)
-                                if ([string]::IsNullOrWhiteSpace($parent)) { $parent = (Get-Location).Path }
-                                if ($parent -match '^[A-Za-z]:$') { $parent += '\' }
-                                try {
-                                    $completionMatches = @(Get-ChildItem -LiteralPath $parent -Directory -Force -ErrorAction Stop |
-                                        Where-Object { $_.Name.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) } |
-                                        Sort-Object Name |
-                                        ForEach-Object { $_.FullName.TrimEnd([char]92) + '\' })
-                                }
-                                catch { $completionMatches = @() }
+                                try { [Console]::Beep(750, 90) } catch {}
                             }
                         }
-                        if ($completionMatches.Count -gt 0) {
-                            $cycleIndex = ($cycleIndex + 1) % $completionMatches.Count
-                            $buffer = [string]$completionMatches[$cycleIndex]
-                            $lastCompletion = $buffer
+                        elseif (-not [char]::IsControl($key.KeyChar)) {
+                            $buffer += $key.KeyChar
+                            $completionMatches = @(); $cycleIndex = -1; $lastCompletion = $null
                         }
-                        else {
-                            try { [Console]::Beep(750, 90) } catch {}
-                        }
+                        $rendered = $promptText + $buffer
+                        [Console]::Write("`r" + $rendered + (' ' * [Math]::Max(0, $renderedLength - $rendered.Length)))
+                        $renderedLength = $rendered.Length
                     }
-                    elseif (-not [char]::IsControl($key.KeyChar)) {
-                        $buffer += $key.KeyChar
-                        $completionMatches = @(); $cycleIndex = -1; $lastCompletion = $null
-                    }
-                    $rendered = $promptText + $buffer
-                    [Console]::Write("`r" + $rendered + (' ' * [Math]::Max(0, $renderedLength - $rendered.Length)))
-                    $renderedLength = $rendered.Length
                 }
+                return Microsoft.PowerShell.Utility\Read-Host @PSBoundParameters
             }
-            return Microsoft.PowerShell.Utility\Read-Host @PSBoundParameters
         }
 
-        $choice = Read-Host "Existing AjAlgoHomes installation directory [Enter or DEFAULT = $defaultDir]"
-        return $choice
+        $prompt = "Existing AjAlgoHomes installation directory [Enter or DEFAULT = $defaultDir]: "
+        $choice = Read-Host $prompt
+        return $choice.Trim()
     }
 
     function Show-MainMenu {
@@ -231,7 +234,16 @@ $ErrorActionPreference = 'Continue'
         Write-Host '  5. Exit'
         Write-Host '===================================================='
         Write-Host ''
-        $choice = Read-Host 'Select an option [1/2/3/4/5]'
+        $prompt = 'Select an option [1/2/3/4/5]'
+        $choice = $null
+        if ([Console]::IsInputRedirected) {
+            # When piped, use Read-Host
+            $choice = Read-Host $prompt
+        } else {
+            Write-Host -NoNewline ($prompt + ': ')
+            $choice = [Console]::ReadLine()
+        }
+        if ($null -eq $choice) { $choice = '' }
         return $choice.Trim()
     }
 
@@ -421,7 +433,13 @@ $ErrorActionPreference = 'Continue'
         Write-AJOk "FOUND $($pwshInfo.Path) VERSION $($pwshInfo.Version)"
     } else {
         Write-Host "PowerShell 7.6 LTS is missing or below the supported minimum."
-        $install = Read-Host "Download and install PowerShell 7.6 LTS now? [Y/n]"
+        $installPrompt = 'Download and install PowerShell 7.6 LTS now? [Y/n]: '
+        if ([Console]::IsInputRedirected) {
+            $install = Read-Host $installPrompt
+        } else {
+            Write-Host -NoNewline $installPrompt
+            $install = [Console]::ReadLine()
+        }
         if ($install -eq '' -or $install -like 'y*') {
             if (-not (Install-PowerShell7)) {
                 Write-Host "[ERROR] PowerShell installation failed." -ForegroundColor Red
