@@ -6,7 +6,7 @@ Professional algorithmic trading platform with institutional-grade features.
 
 ### Windows (PowerShell)
 ```powershell
-irm https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Invoke-Deployment.ps1 | iex
+iex (irm 'https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Invoke-Deployment.ps1')
 ```
 Installs AJ Institutional and starts it on your computer. Run the same command again to update.
 
@@ -43,7 +43,7 @@ If you prefer to download first:
 git clone https://github.com/ajayrayaprolu/aj-institutional-trading-platform.git
 cd aj-institutional-trading-platform/Deployment_Kit_v1.1
 
-# Windows
+# Windows (after download)
 .\Run-AJ-Invoke-Deployment.ps1
 
 # Linux/macOS
