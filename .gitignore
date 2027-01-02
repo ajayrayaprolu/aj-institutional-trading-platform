@@ -167,3 +167,6 @@ server/.runtime-cert/
 
 # per-user indicators
 src/indicators/CustomIndicators/
+
+# Per-installation shared proxy runtime state
+.shared-proxy.json

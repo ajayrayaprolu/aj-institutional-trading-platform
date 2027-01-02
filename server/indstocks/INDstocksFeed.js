@@ -44,6 +44,12 @@ function normalizeSymbol(symbol) {
 const OPTION_PATTERN =
   /^([A-Z][A-Z0-9&.-]*?)\s*(\d{1,2})\s*([A-Z]{3})\s*(?:(\d{2}|\d{4})\s*([CP])\s*(\d+(?:\.\d+)?)|([0-9]+(?:\.\d+)?)\s*(CE|PE))$/;
 
+// The contract master is keyed NSE_/BSE_, but option quotes are requested as NFO_/BFO_.
+function derivativeContract(instrument) {
+  const masterKey = instrument.key.replace(/^NFO_/, "NSE_").replace(/^BFO_/, "BSE_");
+  return getIndstocksContractBySymbol(masterKey, "") ?? getIndstocksContractBySymbol(instrument.key, instrument.exchange);
+}
+
 export function createIndstocksFeed() {
 
   let running = false;
@@ -246,12 +252,10 @@ export function createIndstocksFeed() {
 
     const instrument = resolveInstrument(symbol);
 
-    const contract =
-      getIndstocksContractBySymbol(instrument.key, "") ??
-      getIndstocksContractBySymbol(instrument.key, instrument.exchange);
+    const contract = derivativeContract(instrument);
 
     const wsInstrument = socketFor(context).subscribeIndstocksInstrument({
-      exchange: instrument.exchange,
+      exchange: contract?.exchange ?? instrument.exchange,
       securityId: instrument.securityId,
       instrumentType: contract?.instrumentType ?? "",
       optionType: contract?.optionType ?? "",
@@ -273,12 +277,10 @@ export function createIndstocksFeed() {
       throw new Error(`[INDSTOCKS FEED] Invalid unsubscribe symbol "${symbol}".`);
     }
 
-    const contract =
-      getIndstocksContractBySymbol(instrument.key, "") ??
-      getIndstocksContractBySymbol(instrument.key, instrument.exchange);
+    const contract = derivativeContract(instrument);
 
     socketFor(context).unsubscribeIndstocksInstrument({
-      exchange: instrument.exchange,
+      exchange: contract?.exchange ?? instrument.exchange,
       securityId: instrument.securityId,
       instrumentType: contract?.instrumentType ?? "",
       optionType: contract?.optionType ?? "",

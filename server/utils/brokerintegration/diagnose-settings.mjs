@@ -144,7 +144,7 @@ function finish() {
     KEY_MISSING: "The server is running WITHOUT AJ_CONFIG_ENCRYPTION_KEY, so every read/save of broker credentials throws. Start the server the same way as before (the way that loads .env), or add the key back to .env, then restart.",
     KEY_INVALID: "AJ_CONFIG_ENCRYPTION_KEY exists but is not 64 hex characters / 32 bytes. Restore the original value in .env.",
     DECRYPT_FAILED: "Saved values were encrypted with a different key than the one now configured. Restore the ORIGINAL AJ_CONFIG_ENCRYPTION_KEY in .env (compare the fingerprint with an older run) and restart. Do not generate a new key unless you accept re-entering every broker credential.",
-    DB_MISSING: "The server uses process.cwd()/server/uiauth/data/aj-auth.sqlite. Start the server from C:\\AI-Institutional (the project root) - starting it from another folder makes it use a different, empty database.",
+    DB_MISSING: "The server uses process.cwd()/server/uiauth/data/aj-auth.sqlite. Start the server with the project root as its working directory (the directory containing package.json); starting it elsewhere can make it use a different, empty database.",
     DB_NOT_WRITABLE: "Give the account that runs the server write access to the database file and its folder (and the -wal/-shm files).",
     DB_LOCKED: "Another process holds the database write lock (a second server copy, a DB browser, a backup tool). Stop it and retry.",
     DB_READONLY: "SQLite opened the database read-only: check file permissions and that the folder is writable.",

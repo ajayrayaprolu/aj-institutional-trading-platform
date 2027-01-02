@@ -1,5 +1,5 @@
 //========================================================
-// File : C:\AI-Institutional\ecosystem.config.cjs
+// File : ecosystem.config.cjs
 //=======================================================
 // PM2 process definition for the AI-Institutional stack.
 // Named .cjs explicitly so it's always loaded as CommonJS
@@ -24,7 +24,7 @@
 // SETUP (one-time):
 //   npm install -g pm2
 //
-// DAILY USE (from C:\AI-Institutional):
+// DAILY USE (from the project root):
 //   pm2 start ecosystem.config.cjs     start it (background, no window)
 //   pm2 status                         is it running? (this replaces "eyeballing a popup window")
 //   pm2 logs ai-institutional          tail the live console output on demand
@@ -46,7 +46,7 @@ module.exports = {
         {
             name: "ai-institutional",
             script: "start-server.js",
-            cwd: "C:\\AI-Institutional",
+            cwd: __dirname,
             interpreter: "node",
 
             // start-server.js already handles backend/vite/proxy
