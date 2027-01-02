@@ -19,7 +19,7 @@ irm https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-pla
 <summary><picture><img src="docs/install/macos.svg" alt="macOS" height="44" align="middle"></picture></summary>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py
+curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py -o aj-deploy.py && python3 aj-deploy.py
 ```
 
 </details>
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trad
 <summary><picture><img src="docs/install/ubuntu.svg" alt="Ubuntu" height="44" align="middle"></picture></summary>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py
+curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py -o aj-deploy.py && python3 aj-deploy.py
 ```
 
 </details>
@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trad
 <summary><picture><img src="docs/install/server.svg" alt="Server" height="44" align="middle"></picture></summary>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py
+curl -fsSL https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Production-Linux-Deploy.py -o aj-deploy.py && python3 aj-deploy.py
 ```
 
 Choose option 3 (Hosted Server) in the menu.
