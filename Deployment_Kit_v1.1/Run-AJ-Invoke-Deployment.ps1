@@ -23,11 +23,129 @@ $ErrorActionPreference = 'Continue'
     $InstallCmd = 'irm https://raw.githubusercontent.com/ajayrayaprolu/aj-institutional-trading-platform/main/Deployment_Kit_v1.1/Run-AJ-Invoke-Deployment.ps1 | iex'
 
     function Write-AJLine([string]$Text) { Write-Host $Text }
-    function Write-AJOk([string]$Text) { Write-Host "  [OK] $Text" }
-    function Write-AJNote([string]$Text) { Write-Host "  [NOTE] $Text" }
+    function Write-AJOk([string]$Text) { Write-Host "  [OK] $Text" -ForegroundColor Green }
+    function Write-AJNote([string]$Text) { Write-Host "  [NOTE] $Text" -ForegroundColor Cyan }
     function Write-AJStep([string]$Text) { Write-Host ''; Write-Host "[$Text]" }
 
-    function Show-AJMenu {
+    function Find-PowerShell7 {
+        $minimum = [version]'7.6.6'
+        $candidates = [System.Collections.Generic.List[string]]::new()
+
+        function Add-Candidate([string]$p) {
+            if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) {
+                [void]$candidates.Add($p)
+            }
+        }
+
+        # From PATH
+        try { foreach ($x in (Get-Command pwsh.exe -All -ErrorAction SilentlyContinue)) { Add-Candidate ([string]$x.Path); Add-Candidate ([string]$x.Source) } } catch {}
+
+        # where.exe
+        try { foreach ($line in (& where.exe pwsh.exe 2>$null)) { Add-Candidate ([string]$line) } } catch {}
+
+        # Standard locations
+        foreach ($p in @(
+            (Join-Path $env:ProgramW6432 'PowerShell\7\pwsh.exe'),
+            (Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'PowerShell\7\pwsh.exe'),
+            (Join-Path $env:LOCALAPPDATA 'Programs\PowerShell\7\pwsh.exe'),
+            (Join-Path $env:LOCALAPPDATA 'Programs\PowerShell\pwsh.exe')
+        )) { Add-Candidate $p }
+
+        # Registry
+        foreach ($view in @([Microsoft.Win32.RegistryView]::Registry64, [Microsoft.Win32.RegistryView]::Registry32)) {
+            try {
+                $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, $view)
+                foreach ($keyPath in @('SOFTWARE\Microsoft\PowerShellCore\InstalledVersions', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall')) {
+                    $key = $base.OpenSubKey($keyPath)
+                    if ($key) {
+                        foreach ($n in $key.GetSubKeyNames()) {
+                            try {
+                                $sub = $key.OpenSubKey($n)
+                                if ($sub) {
+                                    $loc = [string]$sub.GetValue('InstallLocation')
+                                    $icon = [string]$sub.GetValue('DisplayIcon')
+                                    if ($loc) { Add-Candidate (Join-Path $loc 'pwsh.exe'); Add-Candidate (Join-Path $loc '7\pwsh.exe') }
+                                    if ($icon -match '^(.+?pwsh\.exe)') { Add-Candidate $Matches[1] }
+                                    $sub.Dispose()
+                                }
+                            } catch {}
+                        }
+                        $key.Dispose()
+                    }
+                }
+                $base.Dispose()
+            } catch {}
+        }
+
+        $best = $null
+        $bestV = [version]'0.0'
+        foreach ($p in ($candidates | Select-Object -Unique)) {
+            try {
+                $v = (& $p -NoLogo -NoProfile -NonInteractive -Command '[Console]::Write($PSVersionTable.PSVersion.ToString())' 2>$null)
+                if ($LASTEXITCODE -eq 0 -and $v) {
+                    $ver = [version]$v.Trim()
+                    if ($ver -ge $minimum -and $ver -gt $bestV) {
+                        $best = $p
+                        $bestV = $ver
+                    }
+                }
+            } catch {}
+        }
+        if ($best) { return @{ Path = $best; Version = $bestV } }
+        return $null
+    }
+
+    function Install-PowerShell7 {
+        Write-AJStep "Downloading and installing PowerShell 7.6 LTS..."
+        $stage = Join-Path $env:TEMP 'AJ-PowerShell-Bootstrap'
+        if (-not (Test-Path $stage)) { New-Item -ItemType Directory -Force -Path $stage | Out-Null }
+        $minimum = [version]'7.6.6'
+        $tag = 'v7.6.6'
+        try {
+            $releases = Invoke-RestMethod -Uri 'https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=100' -Headers @{'User-Agent'='AJ-Institutional-Deployment-Kit'} -TimeoutSec 45
+            $stable = @($releases | Where-Object { -not $_.prerelease -and $_.tag_name -match '^v7\.6\.\d+$' } | Sort-Object { [version]($_.tag_name.TrimStart('v')) } -Descending)
+            if ($stable.Count -gt 0) { $tag = [string]$stable[0].tag_name }
+        } catch { Write-AJNote "Using fallback version v7.6.6" }
+        $version = $tag.TrimStart('v')
+        if ([version]$version -lt $minimum) { throw "Resolved release $version is below minimum $minimum" }
+        $name = 'PowerShell-' + $version + '-win-x64.msi'
+        $url = 'https://github.com/PowerShell/PowerShell/releases/download/' + $tag + '/' + $name
+        $msi = Join-Path $stage $name
+        $msiLog = Join-Path $stage 'powershell-msiexec-verbose.log'
+        Write-AJNote "Downloading $url"
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $msi -TimeoutSec 300
+        if (-not (Test-Path -LiteralPath $msi) -or (Get-Item -LiteralPath $msi).Length -lt 20000000) { throw 'PowerShell MSI download is incomplete' }
+        $sig = Get-AuthenticodeSignature -LiteralPath $msi
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft') { throw ('Microsoft Authenticode signature verification failed: ' + $sig.Status) }
+        $msiArguments = '/i "' + $msi + '" /qn /norestart ADD_PATH=1 /l*v "' + $msiLog + '"'
+        $proc = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\msiexec.exe') -Verb RunAs -Wait -PassThru -ArgumentList $msiArguments
+        if ($proc.ExitCode -notin @(0, 3010)) { throw ('Windows Installer returned exit code ' + $proc.ExitCode) }
+        if ($proc.ExitCode -eq 3010) { Write-AJNote 'Reboot required (MSI returned 3010)' }
+        Write-AJOk "PowerShell $version installed successfully"
+        return $true
+    }
+
+    function Get-DeploymentDirectory {
+        $defaultDir = 'C:\AjAlgoHomes'
+        if ($env:AJ_DEPLOY_DIR) { return $env:AJ_DEPLOY_DIR }
+
+        Write-Host ''
+        Write-Host '===================================================='
+        Write-Host '  AJ INSTITUTIONAL TRADING PLATFORM - DEPLOYMENT'
+        Write-Host '===================================================='
+        Write-Host ''
+        Write-Host "Default deployment directory: $defaultDir"
+        Write-Host ''
+        $choice = Read-Host "Press Enter to use default, or type a custom path"
+        if ([string]::IsNullOrWhiteSpace($choice)) {
+            return $defaultDir
+        }
+        return $choice.Trim().Trim('"').Trim("'")
+    }
+
+    function Show-MainMenu {
         Write-Host ''
         Write-Host '===================================================='
         Write-Host '  AJ INSTITUTIONAL TRADING PLATFORM - DEPLOYMENT'
@@ -43,17 +161,16 @@ $ErrorActionPreference = 'Continue'
         return $choice.Trim()
     }
 
-    function Invoke-AJDeployPython {
-        param([string]$Mode)
-        $deployDir = if ($env:AJ_DEPLOY_DIR) { $env:AJ_DEPLOY_DIR } else { (Get-Location).Path }
-        $pythonScript = "$deployDir\Deployment_Kit_v1.1\Run-AJ-Production-Win-Deploy.py"
+    function Invoke-PythonDeployment {
+        param([string]$Mode, [string]$DeployDir)
+        $pythonScript = "$DeployDir\Deployment_Kit_v1.1\Run-AJ-Production-Win-Deploy.py"
 
         if (-not (Test-Path $pythonScript)) {
             Write-Host "Downloading deployment kit..."
-            $tempDir = "$deployDir\aj-temp"
+            $tempDir = "$DeployDir\aj-temp"
             if (Test-Path $tempDir) { Remove-Item -Recurse -Force $tempDir }
             git clone $RepoUrl $tempDir 2>$null
-            Move-Item -Force "$tempDir\Deployment_Kit_v1.1" "$deployDir\Deployment_Kit_v1.1"
+            Move-Item -Force "$tempDir\Deployment_Kit_v1.1" "$DeployDir\Deployment_Kit_v1.1"
             Remove-Item -Recurse -Force $tempDir 2>$null
         }
 
@@ -66,16 +183,16 @@ $ErrorActionPreference = 'Continue'
         return $true
     }
 
-    function Invoke-AJDiagnostics {
-        $deployDir = if ($env:AJ_DEPLOY_DIR) { $env:AJ_DEPLOY_DIR } else { (Get-Location).Path }
-        $pythonScript = "$deployDir\Deployment_Kit_v1.1\Run-AJ-Production-Win-Deploy.py"
+    function Invoke-Diagnostics {
+        param([string]$DeployDir)
+        $pythonScript = "$DeployDir\Deployment_Kit_v1.1\Run-AJ-Production-Win-Deploy.py"
 
         if (-not (Test-Path $pythonScript)) {
             Write-Host "Downloading deployment kit..."
-            $tempDir = "$deployDir\aj-temp"
+            $tempDir = "$DeployDir\aj-temp"
             if (Test-Path $tempDir) { Remove-Item -Recurse -Force $tempDir }
             git clone $RepoUrl $tempDir 2>$null
-            Move-Item -Force "$tempDir\Deployment_Kit_v1.1" "$deployDir\Deployment_Kit_v1.1"
+            Move-Item -Force "$tempDir\Deployment_Kit_v1.1" "$DeployDir\Deployment_Kit_v1.1"
             Remove-Item -Recurse -Force $tempDir 2>$null
         }
 
@@ -83,13 +200,49 @@ $ErrorActionPreference = 'Continue'
         & python $pythonScript --mode 4
     }
 
+    # ===== MAIN FLOW =====
+    Write-Host ''
+    Write-Host 'AJ INSTITUTIONAL DEPLOYMENT - KIT 1.1'
+    Write-Host ''
+
+    # Step 1: Check/Install PowerShell 7
+    Write-AJStep "Detecting Windows version, architecture, and installed PowerShell 7 runtime..."
+    $pwshInfo = Find-PowerShell7
+    if ($pwshInfo) {
+        Write-Host "WINDOWS OS: Windows 10/11 | architecture $env:PROCESSOR_ARCHITECTURE"
+        Write-AJOk "FOUND $($pwshInfo.Path) VERSION $($pwshInfo.Version)"
+    } else {
+        Write-Host "PowerShell 7.6 LTS is missing or below the supported minimum."
+        $install = Read-Host "Download and install PowerShell 7.6 LTS now? [Y/n]"
+        if ($install -eq '' -or $install -like 'y*') {
+            if (-not (Install-PowerShell7)) {
+                Write-Host "[ERROR] PowerShell installation failed." -ForegroundColor Red
+                return
+            }
+            $pwshInfo = Find-PowerShell7
+            if (-not $pwshInfo) {
+                Write-Host "[ERROR] PowerShell installed but not found." -ForegroundColor Red
+                return
+            }
+            Write-AJOk "VERIFIED $($pwshInfo.Path) VERSION $($pwshInfo.Version)"
+        } else {
+            Write-Host "PowerShell 7.6.6+ is required. Exiting."
+            return
+        }
+    }
+
+    # Step 2: Get deployment directory
+    $deployDir = Get-DeploymentDirectory
+    Write-AJOk "Selected deployment directory: $deployDir"
+
+    # Step 3: Main menu loop
     while ($true) {
-        $choice = Show-AJMenu
+        $choice = Show-MainMenu
         switch ($choice) {
-            '1' { Invoke-AJDeployPython '1' }
-            '2' { Invoke-AJDeployPython '2' }
-            '3' { Invoke-AJDeployPython '3' }
-            '4' { Invoke-AJDiagnostics }
+            '1' { Invoke-PythonDeployment '1' $deployDir }
+            '2' { Invoke-PythonDeployment '2' $deployDir }
+            '3' { Invoke-PythonDeployment '3' $deployDir }
+            '4' { Invoke-Diagnostics $deployDir }
             '5' { Write-Host 'Exit selected.'; break }
             default { Write-Host "[ERROR] Invalid option: $choice. Please select 1-5." -ForegroundColor Red }
         }
